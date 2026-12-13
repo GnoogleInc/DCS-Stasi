@@ -30,7 +30,7 @@ svg{display:block;width:100%;height:auto;max-height:470px;background:var(--bg);b
 .map-site{cursor:pointer}.map-site:hover rect,.map-site:focus rect{stroke:var(--warn);stroke-width:2}
 footer{color:var(--muted);font-size:12px;border-top:1px solid var(--line);margin-top:20px;padding-top:12px}
 @media(max-width:720px){main,header{padding:12px}.grid2{grid-template-columns:1fr}.panel{padding:12px}nav button{padding:9px}.metric strong{font-size:19px}.metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.toolbar input{min-width:0;width:100%}}
-progress{accent-color:var(--accent)}#freight select{max-width:100%}#freight label{max-width:100%}details{margin-top:18px}summary{cursor:pointer}</style>
+progress{accent-color:var(--accent)}#freight select{max-width:100%}#freight label{max-width:100%}details{margin-top:18px}summary{cursor:pointer}#campaignDetail .live{color:var(--accent)}.badSave{color:var(--warn)}#campaignDetail td:last-child{white-space:nowrap}#campaignDetail .metric strong{font-size:18px;font-variant-numeric:tabular-nums}button[data-operation=save]:enabled{background:var(--accent);color:#101719;font-weight:600}</style>
 </head>
 <body>
 <header><div><span class="tag">Syria / Stasi</span><h1>Campaign Command</h1><small>Local host · native DCS fleet</small></div><div id="status" role="status">Waiting for campaign</div></header>
@@ -40,7 +40,7 @@ progress{accent-color:var(--accent)}#freight select{max-width:100%}#freight labe
 <div id="connection" class="notice"></div>
 <div id="notice" class="notice" role="status">Waiting for the current session.</div>
 <section id="body" class="panel" role="tabpanel" tabindex="0"></section>
-<footer>Local host interface · Polls DCS every two seconds · Foundation 04a saves fleet and Market changes, including debug edits.</footer>
+<footer>Local host interface · Polls DCS every two seconds · Foundation 04b saves fleet and Market changes, including debug edits.</footer>
 </main>
 <script>
 'use strict';
@@ -53,7 +53,7 @@ const number=x=>Number.isFinite(x)?x.toLocaleString('en-GB'):'—';
 const money=x=>Number.isFinite(x)?'$'+number(x):'—';
 const table=(cols,rows)=>rows.length?'<div class="tablewrap"><table><thead><tr>'+cols.map(c=>'<th>'+esc(c)+'</th>').join('')+'</tr></thead><tbody>'+rows.map(r=>'<tr>'+r.map(v=>'<td>'+esc(v)+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>':'<p>No records available.</p>';
 const metrics=items=>'<div class="metrics">'+items.map(([k,v])=>'<div class="metric"><small>'+esc(k)+'</small><strong>'+esc(v)+'</strong></div>').join('')+'</div>';
-const tabs=['Overview','Aircraft','Headquarters','Market','Treasury','Orders','CTLD stock','Ground forces','Logistics','Map','Debug'];
+const tabs=['Overview','Campaign','Aircraft','Headquarters','Market','Treasury','Orders','CTLD stock','Ground forces','Logistics','Map','Debug'];
 let tab='Overview',state=null,catalog=[],reference=null,referenceError=false,zoom=1,siteSelected=false,networkError=false,lastSignature='';
 function nav(){
   $('tabs').replaceChildren(...tabs.map(n=>{const b=document.createElement('button');b.type='button';b.textContent=n;b.setAttribute('role','tab');b.setAttribute('aria-selected',String(n===tab));b.onclick=()=>{tab=n;nav();render()};return b}));
@@ -104,8 +104,8 @@ function marketData(){
 }
 function marketView(){
  const s=marketData();
- return '<h3>Delivery to Rayak</h3><div class="notice">Campaign Market · Freight enters the Commander ledger after verified parking. It does not replenish native DCS ammunition or CTLD. Aircraft enter Rayak stock directly. 04a restores the latest verified campaign save.</div>'+
- '<p role="status">'+esc(marketMessage)+'</p>'+(!s.connected?'<p>Orders paused. Host 04a, unpause and wait for an active hook and a free command queue.</p>':'')+
+ return '<h3>Delivery to Rayak</h3><div class="notice">Campaign Market · Freight enters the Commander ledger after verified parking. It does not replenish native DCS ammunition or CTLD. Aircraft enter Rayak stock directly. 04b restores the latest verified campaign save.</div>'+
+ '<p role="status">'+esc(marketMessage)+'</p>'+(!s.connected?'<p>Orders paused. Host 04b, unpause and wait for an active hook and a free command queue.</p>':'')+
  (s.inbound?'<p>A delivery is outstanding. Follow it in Orders.</p>':'')+
  '<div id="freight"></div><p>Spendable funds <strong>'+money(s.availableCash)+'</strong></p>'+
  '<h3>Aircraft for collection</h3><div class="toolbar"><label>Pickup airport <select disabled><option>Rayak</option></select></label>'+
@@ -241,7 +241,7 @@ function debugView(){
  const kinds=[...new Set([...catalog.map(a=>a.model),...Object.keys(state?.stock||{}),debugModel])].sort((a,b)=>airName(a).localeCompare(airName(b)));
  const enabled=Boolean(debugToken&&debugState?.enabled&&!debugBusy);
  const disabled=enabled?'':' disabled';
- return '<p>Host development controls · Rayak only. These bypass the campaign economy and are included in 04a saves. Normal players do not have access.</p>'+
+ return '<p>Host development controls · Rayak only. These bypass the campaign economy and are included in 04b saves. Normal players do not have access.</p>'+
  '<div class="subpanel"><h3>Aircraft stock</h3><div class="toolbar"><label>Aircraft<select id="debugModel">'+kinds.map(k=>option(k,airName(k)+' ('+k+')',debugModel)).join('')+'</select></label>'+
  '<label>Quantity<input id="debugQty" type="number" min="1" max="10" step="1" value="'+esc(debugQty)+'"></label>'+
  '<button data-debug="add"'+disabled+'>Add stock</button><button data-debug="remove"'+disabled+'>Remove stock</button><button data-debug="receipt"'+disabled+'>Simulate completed delivery</button></div>'+
@@ -282,9 +282,92 @@ async function sendDebug(action){
  }catch(e){debugError=e.message+' — check status before retrying.';debugState={...debugState,enabled:false}}
  finally{debugBusy=false;reportDebug()}
 }
+let campaign=null, campaignNote='', campaignBusy=false, campaignPoll=false, saveToken='', campaignError='';
+const playtime=t=>Number.isFinite(t)?[Math.floor(t/3600),Math.floor(t/60)%60,Math.floor(t)%60].map(n=>String(n).padStart(2,'0')).join(':'):'—';
+const saveDate=t=>new Date(t*1000).toLocaleString('en-GB');
+async function campaignAPI(q){
+ const res=await fetch('/api/campaign',{method:'POST',cache:'no-store',headers:{'Content-Type':'application/json','X-Stasi-Debug':debugToken},body:JSON.stringify(q),signal:globalThis.AbortSignal?.timeout?.(15000)});
+ if(!res.headers.get('Content-Type')?.includes('json'))throw Error('Reopen Commander from the current launcher.');
+ const data=await res.json();
+ if(!res.ok)throw Error(data.error||'Campaign request failed');
+ return data;
+}
+function drawCampaign(){
+ if(tab!=='Campaign'||!$('campaignDetail'))return;
+ const c=campaign;
+ if(!c){$('campaignDetail').textContent=campaignError||'Checking campaign saves…';return}
+ const active=c.history.filter(r=>r.active), latest=active.find(r=>r.valid);
+ const live=state?.status==='recent'&&state.release==='04b'&&c.loaded&&!networkError;
+ const blocked=campaignBusy||!!campaignError;
+ const button=(action,label,disabled=false,id='')=>'<button type="button" data-operation="'+action+'" data-key="'+esc(id)+'" '+(blocked||disabled?'disabled':'')+'>'+label+'</button>';
+ const history=rows=>marketTable(['Saved locally','Playtime','Available','Orders','Integrity','Actions'],rows.map(r=>[
+  esc(saveDate(r.time))+'<br><small>'+esc(r.id.split('/')[0].slice(0,8))+' · #'+Number(r.id.slice(-17,-5))+'</small>',
+  playtime(r.seconds),number(r.available),number(r.orders),r.valid?'<span class="live">Verified</span>':'<span class="badSave">Unreadable</span>',
+  button('load','Load',!r.valid,r.id)+' '+button('export','Export',!r.valid,r.id)]));
+ const archive=c.history.filter(r=>!r.active);
+ const el=$('campaignDetail'), expanded=$('olderRuns')?.open;
+ const html=metrics([['Campaign playtime',playtime(live?state.elapsed:latest?.seconds)],['Last verified save',latest?esc(saveDate(latest.time)):'No saves yet'],['Autosave','60 s'],['Valid backups',active.filter(r=>r.valid).length+' / '+active.length]])+
+ '<div class="toolbar">'+button('save',c.waiting?'Saving…':'Save now',!live||!!c.waiting||state?.hook!=='active')+button('new','New campaign')+button('import','Import save')+'</div>'+
+ '<p role="status">'+esc(campaignError||campaignNote||c.message)+'</p>'+
+ (c.pending?'<div class="notice">Next mission · '+esc(c.pending.reason)+' '+button('cancel','Cancel selection')+'</div>':'')+
+ '<p>Load, import and new campaign take effect when you next host 04b. Your current mission continues saving separately.</p>'+
+ '<h3>Current campaign</h3>'+(active.length?history(active):'<p>Unpause 04b to generate your first save.</p>')+
+ (archive.length?'<details id="olderRuns" '+(expanded?'open':'')+'><summary>Earlier campaigns · '+archive.length+' saves</summary>'+history(archive)+'</details>':'');
+ if(el.dataset.previous!==html){el.innerHTML=html;el.dataset.previous=html}
+}
+async function refreshCampaign(){
+ if(campaignPoll||campaignBusy||tab!=='Campaign')return;
+ campaignPoll=true;
+ try{
+  const value=await campaignAPI({action:'status'});
+  if(campaignBusy)return;
+  if(campaign?.session!==value.session)campaignNote='';
+  campaign=value;campaignError='';
+  if(saveToken&&!value.waiting){
+   campaignNote=value.confirmed===saveToken?'Save verified. '+value.message:'Save unconfirmed. '+value.message;
+   saveToken='';
+  }
+ }catch(e){campaignError=e.message}
+ finally{campaignPoll=false;drawCampaign()}
+}
+async function campaignAction(action,id,file){
+ if(!campaign||campaignBusy||campaignError)return;
+ if(action==='import'&&!file){$('saveUpload').click();return}
+ const current=campaign;
+ if(['new','load','import'].includes(action)){
+  const label=action==='new'?'Start a fresh campaign':action==='load'?'Load '+id:'Import '+file.name;
+  if(!confirm(label+' next time you host 04b? This replaces any pending selection. Existing saves stay available.'))return;
+ }
+ campaignBusy=true;campaignNote='Working…';drawCampaign();
+ try{
+  const q={action,id,revision:current.revision,session:current.session};
+  if(file){
+   if(file.size>8388608)throw Error('Choose a JSON save no larger than 8 MiB.');
+   q.file=JSON.parse(await file.text());
+  }
+  const result=await campaignAPI(q);
+  if(action==='export'){
+   const a=document.createElement('a');
+   a.href=URL.createObjectURL(new Blob([JSON.stringify(result)],{type:'application/json'}));
+   a.download='Stasi-Syria-'+id.replace('/','-');a.click();
+   setTimeout(()=>URL.revokeObjectURL(a.href),5000);
+   campaignNote='Save exported.';
+  }else if(action==='save'){
+   saveToken=result.request;campaignNote='Waiting for a verified checkpoint. Keep the mission unpaused.';
+  }else campaignNote=result.message;
+ }catch(e){campaignNote=e.message}
+ finally{campaignBusy=false;drawCampaign();refreshCampaign()}
+}
+function bindCampaign(){
+ $('campaignDetail').onclick=e=>{const d=e.target.dataset;if(d.operation)campaignAction(d.operation,d.key)};
+ $('saveUpload').onchange=e=>{const file=e.target.files[0];e.target.value='';if(file)campaignAction('import','',file)};
+ drawCampaign();refreshCampaign();
+}
+
 function render(){
  let body='';
  switch(tab){
+ case 'Campaign':body='<input type="file" id="saveUpload" accept=".json,application/json" hidden><div id="campaignDetail"></div>';break;
  case 'Overview':body=overview();break;
  case 'Aircraft':body=aircraft();break;
  case 'Headquarters':body=hq();break;
@@ -301,6 +384,7 @@ function render(){
  if(tab==='Market'){
    bindMarket();
  }
+ if(tab==='Campaign')bindCampaign();
  if(tab==='Map')bindMap();
  if(tab==='Debug')bindDebug();
 }
@@ -318,11 +402,11 @@ async function poll(){
    if(marketChanged&&['Market','Orders','CTLD stock','Treasury'].includes(tab))render();
    // Ignore changing age when deciding whether to redraw a view; do not reset filters.
    const signature=JSON.stringify([state.status,state.hq,state.stock,state.available,state.parked,state.occupied,state.held,state.lost,state.cash,Math.floor((state.elapsed||0)/60)]);
-   if(signature!==lastSignature){lastSignature=signature;if(tab!=='Market'&&tab!=='Debug')render()}
+   if(signature!==lastSignature){lastSignature=signature;if(!['Market','Debug','Campaign'].includes(tab))render()}
  }catch{networkError=true}
  finally{
   if(tab==='Debug'&&!debugBusy){try{const fresh=await get('/api/debug');if(!debugBusy)debugState=fresh}catch{debugState={...debugState,enabled:false,message:'Debug status unavailable'}}reportDebug()}
-  header();setTimeout(poll,2000)
+  header();refreshCampaign();setTimeout(poll,2000)
  }
 }
 async function loadReferences(){

@@ -26,6 +26,16 @@ function callbacks.onSimulationFrame()
         end
         return
     end
+    local save=io.open(lfs.writedir().."StasiDebug/save-now.txt","rb")
+    if save then
+        local line=save:read(66);save:close()
+        local session,id=(line or ""):match("^(%x+)|(%x+)$")
+        if session and #session==32 and #id==32 then
+            local call=string.format("if StasiDebug and StasiDebug.saveNow then return StasiDebug.saveNow(%q,%q) end return 'unavailable'",session,id)
+            local dispatch="if StasiDebug then "..call.." end if a_do_script then return a_do_script("..string.format("%q",call)..") end return 'unavailable'"
+            pcall(net.dostring_in,"mission",dispatch)
+        end
+    end
     local f=io.open(path,"rb")
     if not f then return end
     local line=f:read(512);f:close()

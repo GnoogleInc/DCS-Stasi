@@ -1,5 +1,6 @@
 """Syria campaign checkpoints. No browser or mission filesystem access required."""
 import hashlib
+from manage04 import Management,verify_orders,MAX
 import json
 import logging
 import os
@@ -52,6 +53,7 @@ def validate(data):
             raise ValueError('Invalid order state')
         if type(o['cost']) is not int or o['cost']<=0 or not isinstance(o['basket'],dict):
             raise ValueError('Invalid manifest')
+    verify_orders(data)
     return data
 
 
@@ -60,22 +62,30 @@ def encode(data):
 
 
 def read(path):
-    envelope=json.loads(path.read_bytes())
+    if path.stat().st_size>MAX:
+        raise ValueError('File too large')
+    return unpack(json.loads(path.read_bytes()))
+
+
+def unpack(envelope):
+    if not isinstance(envelope,dict) or set(envelope)!={'data','sha256'}:
+        raise ValueError('Invalid save')
     data=envelope['data']
     if hashlib.sha256(encode(data)).hexdigest()!=envelope['sha256']:
         raise ValueError('Digest mismatch')
     return validate(data)
 
 
-class Campaign:
+class Campaign(Management):
     def __init__(self,bridge):
         self.b=bridge
         self.root=bridge.profile/'StasiCampaign'/'Syria'
         self.root.mkdir(exist_ok=True,parents=True)
+        self.setup()
         self.packet=bridge.root/'restore.txt'
         self.packet.unlink(missing_ok=True)
         self.boot=self.session=None
-        self.message='Waiting for Foundation 04a'
+        self.message='Damaged selection. Choose a backup or start fresh.' if self.blocked else 'Waiting for Foundation 04b'
         self.pos=0
         self.identity=None
         self.partial=b''
@@ -86,11 +96,11 @@ class Campaign:
 
     def load(self):
         self.fallback=False
-        files=sorted(self.root.glob('save-*.json'),reverse=True)
+        files=self.files(self.root)
         for path in files:
             try:
                 return read(path)
-            except (ValueError,KeyError,TypeError,AttributeError):
+            except (ValueError,KeyError,TypeError,AttributeError,RecursionError):
                 self.fallback=True
                 logging.warning('Damaged save %s',path)
         if files:
@@ -98,6 +108,7 @@ class Campaign:
         return dict(seconds=0,fleet='new',orders=[])
 
     def begin(self,boot):
+        self.activate()
         data=self.load()
         session=secrets.token_hex(16)
         flight=next((o['id']+':'+o['kind'] for o in data['orders'] if o['status']=='restart'),'none')
@@ -115,9 +126,18 @@ class Campaign:
 
     def commit(self,seconds,raw):
         rows,results=raw.split(';')
-        outcomes=dict(pair.split(':') for pair in results.split('|') if pair)
+        outcomes={}
+        for pair in results.split('|') if results else []:
+            key,state=pair.split(':')
+            if not ID.fullmatch(key) or key in outcomes or state not in ('restart','applied','complete','lost','review','rejected'):
+                raise ValueError('Invalid or repeated receipt')
+            outcomes[key]=state
+        if self.saved_seconds is not None and seconds<self.saved_seconds:
+            raise ValueError('Campaign clock went backwards')
         with self.b.lock:
             book=json.loads((self.b.root/('market-'+self.session+'.json')).read_bytes())
+        if book['session']!=self.session or not set(self.baseline).issubset({o['id'] for o in book['orders']}):
+            raise ValueError('Incomplete or mismatched Market journal')
         orders=[]
         for o in book['orders']:
             # The mission snapshot, not a later browser poll, defines this cut.
@@ -133,10 +153,13 @@ class Campaign:
                 state=('collected' if o['action']=='receipt' else 'restart') if result=='applied' else result
             orders.append(dict(o,status=state))
         data=validate(dict(version=1,theatre='Syria',seconds=seconds,fleet=rows,orders=orders))
-        files=sorted(self.root.glob('save-*.json'),reverse=True)
+        files=self.files(self.root)
         index=int(files[0].stem[5:])+1 if files else 1
         dest=self.root/('save-%012d.json'%index)
-        atomic(dest,encode(dict(data=data,sha256=hashlib.sha256(encode(data)).hexdigest())))
+        encoded=encode(dict(data=data,sha256=hashlib.sha256(encode(data)).hexdigest()))
+        if len(encoded)>MAX:
+            raise ValueError('Campaign exceeds supported size')
+        atomic(dest,encoded)
         if read(dest)!=data:
             raise OSError('Checkpoint read-back failed')
         for old in files[4:]:
@@ -146,7 +169,7 @@ class Campaign:
         logging.info('%s %s',self.message,dest)
 
     def line(self,line):
-        marker=b'[STASI-04a] '
+        marker=b'[STASI-04b] ' if b'[STASI-04b] ' in line else b'[STASI-04a] '
         if marker not in line:
             return
         prefix=line.split(marker,1)[0]
@@ -161,6 +184,7 @@ class Campaign:
             return
         if text.startswith('restored '+self.session+' '):
             self.packet.unlink(missing_ok=True)
+            self.loaded=True
             self.message='Campaign ready · '+text.split('seconds=')[-1]+'s · autosave every 60s'
             logging.info(self.message)
         if not text.startswith('save '+self.session+' '):
@@ -174,7 +198,9 @@ class Campaign:
                 raise ValueError('Bad checkpoint chunk')
             self.parts[(seq,int(part))]=rest[:-1]
             return
-        count,seconds,digest=rest.split()
+        fields=rest.split()
+        count,seconds,digest=fields[:3]
+        request=fields[3] if len(fields)==4 else None
         if not 1<=int(count)<=100:
             raise ValueError('Bad checkpoint size')
         pieces=self.parts
@@ -184,6 +210,10 @@ class Campaign:
             raise ValueError('Incomplete mission checkpoint')
         self.commit(int(seconds),raw)
         self.latest=seq
+        if self.waiting and request==self.waiting:
+            self.confirmed=self.waiting
+            self.waiting=None
+            self.request.unlink(missing_ok=True)
 
     def poll(self):
         try:
@@ -203,7 +233,8 @@ class Campaign:
         self.partial=lines.pop()[-4096:]
         for line in lines:
             try:
-                self.line(line)
+                with self.guard:
+                    self.line(line)
             except Exception as exc:
                 self.message='Save error · '+str(exc)
                 logging.exception('Campaign persistence failure')
@@ -212,6 +243,11 @@ class Campaign:
         while True:
             try:
                 self.poll()
+                with self.guard:
+                    if self.waiting and time.monotonic()-self.issued>45:
+                        self.waiting=None
+                        self.request.unlink(missing_ok=True)
+                        self.message='Save unconfirmed. Unpause and check the hook before retrying.'
             except OSError as exc:
                 self.message='Cannot read DCS log · '+str(exc)
             if stop.wait(1):
@@ -238,3 +274,4 @@ def autosave(bridge):
         stop.set()
         thread.join()
         campaign.packet.unlink(missing_ok=True)
+        campaign.request.unlink(missing_ok=True)

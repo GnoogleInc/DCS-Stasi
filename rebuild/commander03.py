@@ -3,6 +3,7 @@ from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from pathlib import Path
 import logging
 import market03
+from manage04 import MAX
 import argparse, json, re, time, threading, os, hmac
 
 ROOT=Path(__file__).resolve().parents[1]
@@ -10,7 +11,7 @@ CONFIG=json.loads((ROOT/'src/Commander/CampaignDefaults.json').read_text(encodin
 # Adapted from the legacy Commander's profile selection and bounded frame reader.
 FRAME=re.compile(rb'\[STASI-02\] elapsed=(\d+(?:\.\d+)?) (ready|heartbeat|checkout AS-004 unit=\d+|return AS-004 unit=\d+) HQ Rayak \| \$(\d+) \| fleet (\d+)/(\d+) available \| revision (\d+)\s*$')
 NATIVE=re.compile(rb'\[STASI-(03b|03c)\] elapsed=(\d+(?:\.\d+)?) (heartbeat|status) Rayak \| A-10A=(\d+) AH-64D_BLK_II=(\d+) C-130J-30=(\d+)(?: MiG-21Bis=(\d+))? Su-25T=(\d+) \| occupied=(\d+)\s*$')
-FLEET=re.compile(rb'\[STASI-(03[defgh]|04a)\] elapsed=(\d+(?:\.\d+)?) (heartbeat|status) Rayak \| stock=([A-Za-z0-9_ /.,:\-]+) \| occupied=(\d+) \| parked=(\d+) \| held=(\d+) \| lost=(\d+)\s*$')
+FLEET=re.compile(rb'\[STASI-(03[defgh]|04[ab])\] elapsed=(\d+(?:\.\d+)?) (heartbeat|status) Rayak \| stock=([A-Za-z0-9_ /.,:\-]+) \| occupied=(\d+) \| parked=(\d+) \| held=(\d+) \| lost=(\d+)\s*$')
 LIMIT=256*1024
 STALE=35
 
@@ -134,7 +135,7 @@ def connection(reader, debug):
     if debug and hasattr(debug,'campaign'):
         c=debug.campaign
         data['autosave']=('Recovered backup · ' if c.fallback else '')+c.message
-        if (data.get('release')=='04a' and data.get('status')=='recent'
+        if (data.get('release')=='04b' and data.get('status')=='recent'
             and c.saved_seconds is not None and data['elapsed']>c.saved_seconds+75):
             data['autosave']='Autosave overdue · '+data['autosave']
     data['ack'] = 'none'
@@ -148,7 +149,7 @@ def connection(reader, debug):
         with debug.lock:
             status = debug._status()
             last = status['last']
-            if data.get('release') in ('03h','04a') and status['session']:
+            if data.get('release') in ('03h','04a','04b') and status['session']:
                 data['market']={**market03.summary(debug,CONFIG),'session':status['session'],
                                 'enabled':status['enabled'] and data['hook']=='active'}
                 data['cash']=data['market']['availableCash']
@@ -177,7 +178,7 @@ def handler(reader,debug=None):
             body=json.dumps(data,allow_nan=False).encode()
             self.send_response(code);self.send_header('Content-Type','application/json');self.send_header('Content-Length',str(len(body)));self.send_header('Cache-Control','no-store');self.end_headers();self.wfile.write(body)
         def do_POST(self):
-            if not debug or self.path not in ('/api/debug','/api/market'):
+            if not debug or self.path not in ('/api/debug','/api/market','/api/campaign'):
                 self.send_error(405,'Read only');return
             host=self.headers.get('Host','')
             port=self.server.server_port
@@ -187,19 +188,24 @@ def handler(reader,debug=None):
                 self.send_error(415);return
             try:
                 n=int(self.headers.get('Content-Length','0'))
-                if not 1<=n<=2048: raise ValueError('Invalid request length')
+                if not 1<=n<=(MAX+1024 if self.path=='/api/campaign' else 2048): raise ValueError('Invalid request length')
                 self.connection.settimeout(5)
                 q=json.loads(self.rfile.read(n))
                 session=self.headers.get('X-Stasi-Session','')
-                if self.path=='/api/market':
+                if self.path=='/api/campaign':
+                    if not hasattr(debug,'campaign'):
+                        raise RuntimeError('Campaign manager unavailable')
+                    result=debug.campaign.describe() if q=={'action':'status'} else debug.campaign.command(q)
+                    self.reply_json(200,result)
+                elif self.path=='/api/market':
                     pulse=debug.root/'hook.pulse'
                     if not pulse.exists() or not 0<=time.time()-pulse.stat().st_mtime<=15:
                         raise RuntimeError('Wait for an active host hook.')
                     self.reply_json(202,debug.purchase(q,session,CONFIG))
                 else:
                     self.reply_json(202,debug.submit(q,session))
-            except (ValueError,TypeError,UnicodeError):
-                self.reply_json(400,{'error':'Invalid action, model, quantity or manifest'})
+            except (ValueError,TypeError,KeyError,AttributeError,RecursionError,UnicodeError):
+                self.reply_json(400,{'error':'Invalid campaign file or request. No save was applied.' if self.path=='/api/campaign' else 'Invalid action, model, quantity or manifest'})
             except RuntimeError as exc:
                 self.reply_json(409,{'error':str(exc)})
             except OSError:

@@ -41,6 +41,13 @@ function StasiDebug.restore(packet)
     log("restored "..session.." seconds="..seconds)
     return "loaded"
 end
+local requestId,lastRequest
+function StasiDebug.saveNow(session,id)
+    if ready and session==debugSession and #id==32 and id:match("^%x+$") and id~=lastRequest then
+        requestId=id;lastRequest=id;checkpointRequested=true
+    end
+    return "requested"
+end
 local function checkpoint(now)
     local elapsed=math.floor(now-started)
     if elapsed<nextSave and not checkpointRequested then return end
@@ -55,7 +62,8 @@ local function checkpoint(now)
     local prefix="save "..debugSession.." "..sequenceNo.." "
     local n=math.ceil(#data/700)
     for i=1,n do log(prefix..i.." "..data:sub((i-1)*700+1,i*700).."!") end
-    log(prefix.."end "..n.." "..(campaignOffset+elapsed).." "..checksum(data))
+    log(prefix.."end "..n.." "..(campaignOffset+elapsed).." "..checksum(data)..(requestId and " "..requestId or ""))
+    requestId=nil
     if elapsed>=nextSave then nextSave=(math.floor(elapsed/60)+1)*60 end
     checkpointRequested=false
 end
