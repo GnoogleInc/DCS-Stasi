@@ -61,6 +61,14 @@ class Host(unittest.TestCase):
         self.assertFalse(p.exists())
 
     def test_http(self):
+        self.run_command(False)
+
+    def test_supplier_separate_environments(self):
+        self.run_command(True)
+
+    def run_command(self,supplier):
+        command = (dict(action='supplier',kind='C-130J-30',quantity=1) if supplier else
+                   dict(action='add',kind='Su-25T',quantity=2))
         b=self.bridge
         server=ThreadingHTTPServer(('127.0.0.1',0),handler(self.reader,b))
         threading.Thread(target=server.serve_forever,daemon=True).start()
@@ -70,7 +78,7 @@ class Host(unittest.TestCase):
         def call(path,expected,**headers):
             c=HTTPConnection('127.0.0.1',port,timeout=3)
             if headers:
-                c.request('POST',path,json.dumps(dict(action='add',kind='Su-25T',quantity=2)),headers)
+                c.request('POST',path,json.dumps(command),headers)
             else:
                 c.request('GET',path)
             r=c.getresponse()
@@ -106,24 +114,55 @@ net={dostring_in=function(where,code)
  assert(where=='mission')
  calls=calls+1
  if calls==1 then return nil,false end
- local result=assert(load(code))()
+ local env=_G
+ if split then
+    env={a_do_script=function(inner)
+        local value=assert(load(inner))()
+        assert(type(value)=='string')
+        return value
+    end}
+ end
+ local result=assert(load(code,'trigger','t',env))()
  if calls==2 then error('lost reply') end
  return result,true
 end}
 dofile('Scripts/Hooks/StasiDebugHook.lua')
 for i=1,6 do callbacks.onSimulationFrame() end
 assert(calls==3 and #debugQueue==1)
-debugPoll({},20,true,false)
-assert(Fleet.counts(fleet)['Su-25T']==6)
+if split then
+    country={id={CJTF_BLUE=1}}
+    Group={Category={AIRPLANE=0}}
+    land={getHeight=function() return 0 end}
+    local spawned=0
+    coalition={addGroup=function(_,_,g)
+        assert(g.units[1].type=='C-130J-30')
+        spawned=spawned+1
+        return {}
+    end}
+    local base={getPoint=function()return {x=0,y=0,z=0}end,getID=function()return 1 end}
+    debugPoll(base,18,false,false)
+    assert(spawned==0)
+    debugPoll(base,20,true,false)
+    debugPoll(base,22,true,false)
+    assert(spawned==1)
+else
+    debugPoll({},20,true,false)
+    assert(Fleet.counts(fleet)['Su-25T']==6)
+end
 """
+        lua='split='+str(supplier).lower()+'\n'+lua
         (self.home/'test.lua').write_text(lua,encoding='utf8')
         with installed_debug_hook(b):
             run=subprocess.run(['texlua','test.lua'],cwd=self.home,capture_output=True)
             self.assertEqual(run.returncode,0,run.stdout+run.stderr)
+            self.assertIn('duplicate',b.status()['last']['detail'])
             with self.log.open('ab') as f:f.write(run.stdout)
+            self.assertEqual(json.loads(call('/api/state',200))['ack'],'applied')
             state=json.loads(call('/api/debug',200))
             self.assertEqual(state['last']['result'],'applied')
             self.assertTrue(state['enabled'])
+            if supplier:
+                self.assertEqual(state['flights'][0]['state'],'inbound')
 
 if __name__=='__main__':
     unittest.main()

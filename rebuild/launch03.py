@@ -84,9 +84,12 @@ def installed_debug_hook(bridge):
     if not owned:
         existing = target.read_bytes()
         if existing.replace(b'\r\n', b'\n') != source.replace(b'\r\n', b'\n'):
-            # Only migrate the stock pre-pulse 03f hook after an unclean exit.
+            # Only migrate known stock 03f hooks after an unclean exit.
             digest = hashlib.sha256(existing.replace(b'\r\n', b'\n')).hexdigest()
-            if digest != '8f973c2380442856442f0771b0b2555a749a70a7e31fc274c057b3851901e900':
+            if digest not in {
+                '8f973c2380442856442f0771b0b2555a749a70a7e31fc274c057b3851901e900',
+                'f11d7242f6bd92632740a5d788e4d986520f4cf8584da2c1fe58531fecb1a5a3',
+            }:
                 raise RuntimeError(f'Conflicting StasiDebugHook.lua. Inspect {target}')
             with tempfile.NamedTemporaryFile(dir=bridge.root, suffix='.lua.bak', delete=False) as backup:
                 backup.write(existing)

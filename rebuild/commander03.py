@@ -134,11 +134,11 @@ def connection(reader, debug):
             data['hook'] = 'active' if 0 <= age <= 15 else 'stale'
         except OSError:
             data['hook'] = 'waiting'
+        # Collect receipts even when the browser leaves the Debug tab.
         with debug.lock:
-            if debug.last:
-                data['ack'] = debug.last['result']
-            if debug.pending and data['ack'] == 'none':
-                data['ack'] = 'pending'
+            last = debug._status()['last'] if debug.pending else debug.last
+            if last:
+                data['ack'] = last['result']
     status = (data['status'], data['hook'], data['ack'])
     if getattr(reader, 'last_connection', None) != status:
         logging.info("Mission %s | hook %s | last command %s", *status)

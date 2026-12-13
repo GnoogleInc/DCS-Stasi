@@ -29,7 +29,16 @@ function callbacks.onSimulationFrame()
     if retryId~=id then retryId=id;attempts=0 end
     attempts=attempts+1
     local code=string.format("if StasiDebug then return StasiDebug.submit(%q,%q,%q,%q,%d) end return 'unavailable'",session,id,action,kind,qty)
-    local ok,result=pcall(net.dostring_in,"mission",code)
+    -- The trigger environment may be separate from the mission script globals.
+    -- Run exactly one path and only return a scalar across the DCS boundary.
+    local dispatch="if StasiDebug then "..code.." end "..
+        "if a_do_script then return a_do_script("..string.format("%q",code)..") end return 'unavailable'"
+    local ok,result=pcall(net.dostring_in,"mission",dispatch)
+    local allowed={queued=true,duplicate=true,limit=true,unavailable=true,invalid=true,["wrong session"]=true}
+    local stage=ok and allowed[result] and result or "no reply"
+    local receipt=io.open(lfs.writedir().."StasiDebug/forward.txt","wb")
+    if receipt then receipt:write(session,"|",id,"|",stage);receipt:close() end
+    if log then log.write("STASI_DEBUG",log.INFO,"Forward id="..id.." attempt="..attempts.." stage="..stage) end
     -- Retry only the identical session/id. The mission deduplicates before enqueue.
     if ok and (result=="queued" or result=="duplicate" or result=="limit") then
         lastId=id

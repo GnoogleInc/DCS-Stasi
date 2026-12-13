@@ -1,4 +1,5 @@
 """Local host-only typed debug bridge. No arbitrary commands or mission file access."""
+import logging
 import json
 import os
 from pathlib import Path
@@ -41,6 +42,23 @@ class DebugBridge:
         end=raw.rfind(b'\n')
         return raw[:end+1].splitlines() if end>=0 else []
 
+    def _progress(self):
+        if self.last['result'] == 'queued':
+            return 'Mission queued the request. Waiting for a safe mission tick.'
+        try:
+            with (self.root/'forward.txt').open('rb') as f:
+                raw = f.read(128)
+        except OSError:
+            raw = b''
+        prefix = (self.session+'|'+self.pending['id']+'|').encode()
+        if raw.startswith(prefix):
+            stage = raw[len(prefix):]
+            if stage in (b'queued', b'duplicate', b'limit'):
+                return 'Hook received '+stage.decode()+'. Waiting for the mission log.'
+            if stage in (b'invalid', b'wrong session', b'unavailable', b'no reply'):
+                return 'Hook attempted delivery. Mission response was '+stage.decode()+'.'
+        return 'No matching hook receipt. Check the hook indicator and DCS log.'
+
     def _status(self):
         snapshot=self.reader.snapshot()
         lines=self._read()
@@ -74,8 +92,17 @@ class DebugBridge:
         live=bool(session and snapshot.get('release')=='03f' and snapshot.get('status')=='recent')
         overdue=bool(self.pending and self.clock()-self.pending['sent']>90)
         last=self.last
-        if overdue and last['result']!='review':
-            last={**self.pending,'result':'review','detail':'No final mission acknowledgement. Do not repeat the command; restart or inspect logs.'}
+        if self.pending and last['result']!='review':
+            progress = self._progress()
+            if overdue:
+                last = {**self.pending, 'result':'review',
+                        'detail':progress+' No final acknowledgement after 90s. Do not resend.'}
+            else:
+                last = {**last, 'detail':progress}
+        observation = (last['id'],last['result'],last['detail']) if last else None
+        if observation and observation != getattr(self, '_observed', None):
+            logging.info('Debug id=%s result=%s detail=%s', *observation)
+            self._observed = observation
         return {'session':session,'enabled':live and self.pending is None,'live':live,'pending':self.pending is not None,
                 'last':last,'flights':list(self.flights.values())[-10:],
                 'suppliers':list(SUPPLIERS),
@@ -110,6 +137,7 @@ class DebugBridge:
             tmp=self.path.with_suffix('.tmp')
             tmp.write_bytes(wire.encode('ascii'))
             os.replace(tmp,self.path)
+            logging.info('Debug submitted id=%s action=%s kind=%s qty=%s',request_id,action,kind,qty)
             self.pending={'id':request_id,'action':action,'kind':kind,'quantity':qty,'sent':self.clock()}
             self.last={**self.pending,'result':'submitted','detail':'Awaiting DCS mission acknowledgement'}
             return self.last
