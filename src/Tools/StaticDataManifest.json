@@ -1,0 +1,12 @@
+{
+  "mission_sha256": "69c06498fe20cf3607042ca6e90c65b1b2fa46a6d5b56efca91d89088449223d",
+  "embedded_data_sha256": "225853742dc7363ca5fcd21e72ca479fc4e08c19077714d85ce8d4a365b363be",
+  "crossfire_sha256": "c0b34380f46463750ebed7c16e240c0ecf57fb881a762f1cad5d5869bb9bf4cd",
+  "roles": 165,
+  "stock_candidate_rows": 1307,
+  "stock_types": 25,
+  "late_templates": 73,
+  "distinct_default_template_names": 31,
+  "zone_names": 201,
+  "missing_default_templates": []
+}

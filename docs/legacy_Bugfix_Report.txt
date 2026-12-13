@@ -1,0 +1,28 @@
+DCS Antistasi Syria 0.31x | Bug fixes | 13 December 2026
+
+- Fixed F10 Resume for held trucks. It now uses the current destination,
+  including one-way trips and redirected routes. Waiting routes no longer
+  offer an unusable Recall command.
+- Commander blocks conflicting HQ moves and pending cargo orders in both
+  directions. It also checks for queued export pickups before an HQ move.
+  Single-item orders now respect the mission's HQ transfer lock.
+- The market falls back to the campaign's configured prices when the live
+  catalogue is missing. Mixed freight keeps its order type in the ledger.
+- Serialised order publication and inbox cleanup. Invalid quantities and
+  oversized files are rejected. Failed writes clean up temporary files.
+- Prevented older dashboard replies from replacing newer data. Campaign
+  and HQ changes refresh focused controls. Orders are blocked when offline.
+- Fixed the map status so a successful empty scan differs from a failed scan.
+- Corrected the mission filename and version shown in Commander. Old log
+  entries no longer create a false live heartbeat during startup, and log
+  rotation clears stale flight details.
+
+Checks
+All enabled checks in 18 Python scripts passed, including Lua syntax,
+mocked mission behaviour, file exchange and 600 stock comparisons.
+The Node dashboard test with simulated requests and the defaults check passed.
+The optional Chromium test could not run because its executable was missing.
+Windows and live DCS were not tested. The earlier crash remains unconfirmed.
+
+Use Start Commander.cmd and host Antistasi_Syria_031x.miz from this folder.
+The mission filename and save paths are unchanged. Automatic tests remain off.

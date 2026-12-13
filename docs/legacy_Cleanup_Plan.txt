@@ -1,0 +1,57 @@
+0.31t isolation: automatic diagnostics off, manual diagnostics lazy-start, certification bypassed; all other 0.31s simulation behavior retained. Test normal mission before issuing orders.
+
+ANTISTASI RUNTIME CLEANUP — 0.31s
+
+PHASE 1 — remove unnecessary systems (implemented in 0.31n)
+- Removed legacy EWRS scripted radar reports, cached radar userdata, detection polling, F10 menus, and radar-report player preference persistence. Native radar, SAM and AWACS behavior is unchanged. Old EWRS preferences are ignored if loaded.
+- Removed Jupiter map-marker developer/admin commands and event registration. Previous configuration disabled Jupiter at startup but a separate unconditional event registration still existed. Use Commander and the existing diagnostic F10 commands instead.
+- Removed disabled legacy repeating Crossfire MOTD.
+- Kept the economy, native fleet and parking, CTLD, capture, RED AI, stock, missile system, XP/red role, saves, bridge and diagnostics. No changes to actual combat logic or inventory quantities.
+- Based on 0.31m to retain player fleet chat and parked identifiers. Retained the 240-second first journal delay from 0.31k delayed test; subsequent interval remains 300 seconds. These are differences from 0.31k, so this is not a strictly single-variable test.
+- Latest 0.31k trace: 1,001 EWRS getController calls, 14 EWRS scheduled scans, 1,327 Jupiter event invocations in 148.6 simulation seconds. Removing those paths removes those categories of calls, not a measured DCS FPS or memory improvement.
+
+PHASE 2 — move invariant work into build tooling (first pass implemented)
+1. IMPLEMENTED: Offline validation of 31 distinct default template names (73 late-activated templates indexed, none missing). Runtime uses direct indexed paths and falls back to the original full scan if a referenced path is absent or changed.
+2. PARTIAL: 201 zone names indexed offline; no repeated linear lookup for unchanged mission. Geometry and land heights still read live; pairwise distances not yet precomputed.
+3. PARTIAL: 1,307 stock candidate rows across 25 categories and 165 aircraft role entries generated offline. Runtime filters allowed items and draws random quantities; sorted iteration means individual random draws may map to different items. Exact stock distribution/budget logic and native warehouse operations remain. Baking final inventories would alter random quantities and ownership-dependent allocation; defer until there is a validated DCS identifier/stock baseline.
+4. Continue using the existing offline aircraft/weapon compatibility catalogue; no runtime definition exporter.
+
+PHASE 3 — optimise necessary work (first warehouse pass implemented)
+- Batch or eliminate redundant warehouse writes only when exact stock semantics are preserved; audit startup burst first.
+- Review object lifetime, re-resolve names/IDs and avoid storing stale native handles; verify group controller access timing across inherited spawn paths.
+- Profile periodic site/AI scans and bridge projection; cache immutable geometry but not live ownership.
+- Make extensive crash tracing and supplier certification explicit development options after stability is established; not changed for this comparison.
+
+TEST PROCEDURE
+Run Start Commander.cmd; manually host Antistasi_Syria_031v.miz in a disposable fresh session. Keep pagefile and graphics settings unchanged. Observe at least 10 simulation minutes; baseline is 300 simulation seconds then eight overlapping supplier tests. Capture Diagnostics/Sessions/<latest>/DCS-exit on crash. This package is not proven stable in DCS; offline tests cannot reproduce native engine behavior.
+
+DEVELOPMENT REBUILD (not required to play)
+Tools/BuildStaticData.py evaluates only declarative source sections and pure functions from the trusted mission with Lua 5.4, not the mission startup. Requires a Lua 5.4 executable or shared library. Run from the package root:
+  python Tools/BuildStaticData.py Antistasi_Syria_031v.miz --output Tools/StaticData.lua
+Optional --rebuilt-miz NEW.miz writes a separate mission with refreshed data. It rejects missing default template refs. Regenerate manifest hashes and update test target before release. Never run on untrusted mission archives. No additional dependency is needed to host.
+TESTS: TestStaticData.py compares legacy/new stock generation in 600 cases with fixed RNG values (default and restrictive eligibility, all categories and sides), all aircraft roles, all packaged zone names and template validation/fallback; regenerates and checks hashes. These checks are offline, not native DCS tests. Random draw order changes but quantity rules do not. Browser UI test was skipped; exact procurement data join passed. No measured FPS/RAM improvement claimed. First checkpoint delay and automatic flight diagnostics retained.
+
+0.31q WAREHOUSE PASS
+- Previous CrashTrace(2).log: 14,692 total traced addItem starts; 14,232 at incoming-supply/legacy aircraft-add sites (some earlier FARP aircraft included), including 14,147 at 4.000 seconds. Most are distinct per-base/item writes, not duplicates. No bulk native API assumed.
+- Fresh RED initial supply allocation now yields after 64 item operations in the existing staged startup coroutine; one item operation can include more than one native call. The existing 0.05-second cadence is unchanged. Startup is deliberately longer, with the economy/bridge order gate still inactive until ready. Missing warehouse during a slice fails startup rather than silently skipping it. No initial stock counts are baked or deleted; generation and tier rounding remain unchanged. Random events can interleave differently because startup takes longer. Non-startup supply distribution is synchronous and follows existing budget rules.
+- Native restore compares current inventory and skips unchanged numeric balances; known zero entries are skipped when clearing. No changes to native checkpoint or compact journal format. Existing absent RED aircraft cleanup stays.
+- Nearest-zone side filtering moved before distance calculation, retaining tie and discovery rules. No large distance matrix added (memory/benefit tradeoff). Static placement still requires actual DCS terrain, runway and live occupancy validation; no unverified positions baked.
+- New tests: 15 distribution parity scenarios with all/missing tiers and mock limited budgets, stale-handle detection across simulated yields, restore fallback and zero writes; 4,824 nearest-zone parity cases. Previous regression suites pass; optional browser test skipped. Live DCS stability and memory savings not confirmed. Next: use trace results to isolate remaining native object lifetime issues and evaluate static placement from a verified terrain export.
+
+0.31q OBJECT/PLACEMENT PASS
+- Parked proxies store IDs and names, no persistent unit/group userdata. Fresh lookup and identity verification before cleanup/recheck; old death event cannot mark a different ID as lost. Three delayed capture/convoy callbacks no longer capture old native group/controller handles. Other player, CTLD, weapon, MIST and AI handles remain for future audit.
+- Corrected vec2 sphere center to terrain-height vec3; direct numeric land check avoids MIST's mutating terrain validator. Depots/comms towers require a clear point at initial placement and rebuild. Failure defers placement to normal rebuild logic; supply cap and comms availability may be affected until rebuilt. Legacy garrison fallback retained, no positions baked without a real terrain validation run.
+- 12 offline suites passed enabled checks; optional browser skipped. Live DCS tests and performance measurement remain outstanding.
+- Next: audit remaining delayed native references and reduce repeated polling/bridge projection, then use a verified terrain export for static placement candidates if required.
+
+0.31r POLLING AND PROJECTION PASS
+- Cache frontline distance queries by exact coordinates (512 entries maximum, invalidated when cached_segments is replaced; no approximate coordinates or change to geometry recalculation). Synthetic test: 1,024 parity checks and 1,536 segment calculations avoided on second pass.
+- Empty tanker/AWACS tables skip their monitoring routines; active monitoring cadence stays at 15 seconds. Comms tower checks reuse a single fresh native lookup within each synchronous check.
+- Do not scan/sort supplier orders while the one active supplier slot is occupied. Free-slot ordering, refunds, certification and existing test gate retained. Another delayed attack convoy destroy uses name + ID validation.
+- Commander caches at most two decoded snapshots by exact frame body. Re-read files and validate freshness, footer, session, server, schema, heartbeat every time. Synthetic 25 repeat reads decode only two unchanged frames rather than 50. Does not reduce DCS-side JSON generation or map export frequency. No protocol changes, no cache of native objects introduced.
+- 13 offline suites passed enabled checks; optional browser skipped. Actual native crash remains unverified. Next: run this build to collect new crash/performance evidence before broad scheduling changes; if failure persists, isolate map/framework/campaign systems with controlled diagnostic variants. Static placement baking still requires a verified terrain export.
+
+0.31s RED GARRISON STREAMING
+- All BLUE assets and all aircraft remain exempt. Regular stationary RED ground garrisons may be dormant with radius-based activation; EWR sites, artillery/mortars, unknown types, convoys, infrastructure and other non-garrison groups remain live. Mixed batteries and groups stay intact. See README and Tools/GroundStreaming.lua for tunable defaults, queue limits, and caveats.
+- Capture/RED survivor counts include dormant units; native saves retain dormant group definitions, compact log recovery retains counts only. Fresh sessions recommended; older native saved groups may remain live. Attack task zones pin awake, with bounded CAS/SEAD retry. Combat-engaged, damaged or moved groups are conservatively retained rather than reconstructing their state.
+- TestGroundStreaming.py covers mocked coalition and category guards, ranges, battery composition, BLUE AI anchors, no-player HQ, blocked placement, combat and damage, death, unload hysteresis, attack pins and native dormant restore. All 14 offline tests pass enabled checks. Optional browser skipped. DCS live validation remains necessary; no measured RAM or FPS reduction or confirmed crash fix.

@@ -1,0 +1,37 @@
+=== Tools/TestAuditFixes.py
+PASS: search enumeration continues after irrelevant objects; coalition and static exclusion filters; valid vec3 clearance and malformed-input rejection.
+PASS: valid command, idempotent acknowledgement, malformed/duplicate/unknown/odd-hex and excessive quantity rejection.
+PASS: single-item partial delivery credits actual stock, refunds missing quantity and never repeats completed line.
+PASS: pending order survives offline/paused interval; cash reservation retained; stale sessions archived; acknowledged order removed; streaming statistics exposed.
+=== Tools/TestCrashTrace.py
+PASS: both embedded Lua scripts compile; real flushed traces, nested calls, nil return values, errors, original handler identity, timer rescheduling and session marker.
+=== Tools/TestFleetAvailability.py
+PASS: exact embedded module; fleet counts, occupied/inaccessible exclusion, spectators, BLUE observers, RED exclusion, refresh, checkout, rejoin, empty stock, network failure/backoff.
+=== Tools/TestGroundStreaming.py
+PASS: RED-ground-only registration, range classes, intact battery, BLUE AI proximity, no-player HQ, hysteresis, shot/damage protection, blocked retry, dead-group removal, attack pin, save/restore, fail-open, ownership guard, name collision, uncertain destruction and invalid event participant.
+=== Tools/TestLeanRuntime.py
+PASS: removed subsystems have no remaining references; core entry points and delayed recurring journal remain.
+=== Tools/TestNativeSafety.py
+PASS: generation-aware native lookup, replacement/occupied aircraft cleanup, missing/dead handle handling, vec3 sphere center, runway/water/occupied rejection, strict vs legacy fallback and input immutability.
+=== Tools/TestParallelFlights.py
+PASS: startup has no automatic test aircraft, diagnostic scheduler or event handler; supplier dispatch unblocked; manual flight lazy activation and cleanup
+PASS: all eight concurrent flights, unique spawn positions, 10 results, stand verification, no test cargo, parking timeout, departure timeout and credited cargo retained
+=== Tools/TestParkedIdentity.py
+PASS: embedded parked aircraft identities, valid ranges, deterministic numbering and first 72 unique callsigns.
+=== Tools/TestPolling.py
+PASS: 1,024 distance parity checks; 1,536 repeated segment calculations avoided; bounded reset and geometry invalidation.
+PASS: occupied supplier skips queue scans; free supplier retains sequence; active manual tests block dispatch.
+PASS: 25 repeat reads decode only two frames; replacement, torn frame, stale frame, wrong server and changed session rejected or fallback preserved.
+=== Tools/TestProcurement.py
+PASS: exact live warehouse join, separate variants, no invented variant, missing/duplicate exclusion, stable ID despite SKU changes
+SKIP: optional headless Chromium test (browser not installed)
+=== Tools/TestStandalone.py
+PASS: sandbox normalization, Lua syntax, no definition exporter, real disk heartbeat, snapshot and order acknowledgement with void write/close returns.
+=== Tools/TestStaticData.py
+PASS: 600 stock parity cases, all aircraft roles, all zones, template validation and stale-index fallback, reproducible build data and manifest.
+=== Tools/TestSupplierProtection.py
+PASS: both models, all diagnostic routes, normal spawn, delayed reinforcement, no premature controller access
+=== Tools/TestWarehouseStartup.py
+PASS: 15 staged/unstaged distribution parity cases (all/missing tiers, unlimited/limited/empty budgets), max slice 64, fresh handles, native restore delta, failed inventory fallback, zero-write skip.
+=== Tools/TestZoneDistance.py
+PASS: 4824 nearest-zone parity cases, including ties/discovery/type/side filters; 153132 unnecessary distance calculations avoided in fixture.

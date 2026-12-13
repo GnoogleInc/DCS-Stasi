@@ -1,0 +1,2258 @@
+{
+ "A-10A": {
+  "name": "A-10A Thunderbolt II",
+  "kind": "plane",
+  "size": {
+   "y": 4.9285900592803955,
+   "x": 16.430421829223633,
+   "z": 17.855661392211914
+  },
+  "mode": "plane"
+ },
+ "A-10C": {
+  "name": "A-10C Warthog · Original",
+  "kind": "plane",
+  "size": {
+   "y": 4.9285900592803955,
+   "x": 16.430421829223633,
+   "z": 17.855661392211914
+  },
+  "mode": "plane"
+ },
+ "A-10C_2": {
+  "name": "A-10C II Tank Killer",
+  "kind": "plane",
+  "size": {
+   "y": 4.9285900592803955,
+   "x": 16.430421829223633,
+   "z": 17.855661392211914
+  },
+  "mode": "plane"
+ },
+ "A-20G": {
+  "name": "A-20G",
+  "kind": "plane",
+  "size": {
+   "y": 6.244495391845703,
+   "x": 14.973326206207275,
+   "z": 19.00256633758545
+  },
+  "mode": null
+ },
+ "A-50": {
+  "name": "a-50",
+  "kind": "plane",
+  "size": {
+   "y": 14.792832136154175,
+   "x": 49.02980422973633,
+   "z": 51.992374420166016
+  },
+  "mode": null
+ },
+ "A6E": {
+  "name": "A6E",
+  "kind": "plane",
+  "size": {
+   "y": 10.943446159362793,
+   "x": 36.526193618774414,
+   "z": 16.693546295166016
+  },
+  "mode": null
+ },
+ "AH-1W": {
+  "name": "ah-1w  super cobra",
+  "kind": "helicopter",
+  "size": {
+   "y": 3.7945268154144287,
+   "x": 13.916845798492432,
+   "z": 3.4548126459121704
+  },
+  "mode": null
+ },
+ "AH-64A": {
+  "name": "ah-64a apache",
+  "kind": "helicopter",
+  "size": {
+   "y": 4.968720197677612,
+   "x": 15.00757884979248,
+   "z": 5.2922563552856445
+  },
+  "mode": null
+ },
+ "AH-64D": {
+  "name": "ah-64d apache longbow",
+  "kind": "helicopter",
+  "size": {
+   "y": 4.968720197677612,
+   "x": 15.00757884979248,
+   "z": 5.2922563552856445
+  },
+  "mode": null
+ },
+ "AH-64D_BLK_II": {
+  "name": "AH-64D Apache Longbow · Block II",
+  "kind": "helicopter",
+  "size": {
+   "y": 7.339360952377319,
+   "x": 19.934191703796387,
+   "z": 16.121110916137695
+  },
+  "mode": "helicopter"
+ },
+ "AJS37": {
+  "name": "AJS 37 Viggen",
+  "kind": "plane",
+  "size": {
+   "y": 6.831518888473511,
+   "x": 22.10511875152588,
+   "z": 11.924104690551758
+  },
+  "mode": "plane"
+ },
+ "AV8BNA": {
+  "name": "AV-8B Harrier II NA",
+  "kind": "plane",
+  "size": {
+   "y": 4.465275049209595,
+   "x": 14.319307804107666,
+   "z": 9.175512313842773
+  },
+  "mode": "plane"
+ },
+ "An-26B": {
+  "name": "an-26b",
+  "kind": "plane",
+  "size": {
+   "y": 8.423975944519043,
+   "x": 24.822486877441406,
+   "z": 31.072171211242676
+  },
+  "mode": null
+ },
+ "An-30M": {
+  "name": "an-30m",
+  "kind": "plane",
+  "size": {
+   "y": 8.423976421356201,
+   "x": 25.219127655029297,
+   "z": 31.072171211242676
+  },
+  "mode": null
+ },
+ "B-1B": {
+  "name": "b-1b",
+  "kind": "plane",
+  "size": {
+   "y": 11.56991958618164,
+   "x": 48.33317756652832,
+   "z": 47.6652889251709
+  },
+  "mode": null
+ },
+ "B-52H": {
+  "name": "b-52h",
+  "kind": "plane",
+  "size": {
+   "y": 12.931739330291748,
+   "x": 48.99814414978027,
+   "z": 56.7981071472168
+  },
+  "mode": null
+ },
+ "Bf-109K-4": {
+  "name": "Bf 109 K-4 Kurfürst",
+  "kind": "plane",
+  "size": {
+   "y": 3.0003867149353027,
+   "x": 11.62767505645752,
+   "z": 11.113875389099121
+  },
+  "mode": "plane"
+ },
+ "C-101CC": {
+  "name": "C-101CC Aviojet",
+  "kind": "plane",
+  "size": {
+   "y": 5.1216840744018555,
+   "x": 12.84190320968628,
+   "z": 10.78316593170166
+  },
+  "mode": "plane"
+ },
+ "C-101EB": {
+  "name": "C-101EB Aviojet",
+  "kind": "plane",
+  "size": {
+   "y": 5.1216840744018555,
+   "x": 12.84190320968628,
+   "z": 10.78316593170166
+  },
+  "mode": "plane"
+ },
+ "C-130": {
+  "name": "c-130j",
+  "kind": "plane",
+  "size": {
+   "y": 13.542988538742065,
+   "x": 29.707756996154785,
+   "z": 41.33658981323242
+  },
+  "mode": null
+ },
+ "C-130J-30": {
+  "name": "C-130J-30 Super Hercules",
+  "kind": "plane",
+  "size": {
+   "y": 12.118359565734863,
+   "x": 35.1322135925293,
+   "z": 41.032880783081055
+  },
+  "mode": "large"
+ },
+ "C-17A": {
+  "name": "c-17",
+  "kind": "plane",
+  "size": {
+   "y": 17.336126944981515,
+   "x": 53.56490135192871,
+   "z": 52.51959991455078
+  },
+  "mode": null
+ },
+ "CH-47D": {
+  "name": "ch-47d chinook",
+  "kind": "helicopter",
+  "size": {
+   "y": 4.737051486968994,
+   "x": 15.116232872009277,
+   "z": 3.7647191286087036
+  },
+  "mode": null
+ },
+ "CH-47Fbl1": {
+  "name": "CH-47F Chinook · Block I",
+  "kind": "helicopter",
+  "size": {
+   "y": 5.883208513259888,
+   "x": 15.820816993713379,
+   "z": 4.379505157470703
+  },
+  "mode": "helicopter"
+ },
+ "CH-53E": {
+  "name": "ch-53e super stallion",
+  "kind": "helicopter",
+  "size": {
+   "y": 7.768499851226807,
+   "x": 27.220600128173828,
+   "z": 22.242599487304688
+  },
+  "mode": null
+ },
+ "CHAP_TigerUHT": {
+  "name": "CHAP_TigerUHT",
+  "kind": "helicopter",
+  "size": null,
+  "mode": null
+ },
+ "Christen Eagle II": {
+  "name": "Christen Eagle II",
+  "kind": "plane",
+  "size": {
+   "y": 2.3706575632095337,
+   "x": 5.807890892028809,
+   "z": 6.266369342803955
+  },
+  "mode": "plane"
+ },
+ "E-2C": {
+  "name": "e-2c hawkeye",
+  "kind": "plane",
+  "size": {
+   "y": 7.4725024700164795,
+   "x": 19.392064094543457,
+   "z": 26.221317291259766
+  },
+  "mode": null
+ },
+ "E-3A": {
+  "name": "e-3a",
+  "kind": "plane",
+  "size": {
+   "y": 12.477343559265137,
+   "x": 47.872243881225586,
+   "z": 45.88212203979492
+  },
+  "mode": null
+ },
+ "F-100D": {
+  "name": "F-100D Super Sabre",
+  "kind": "plane",
+  "size": {
+   "y": 4.86276912689209,
+   "x": 16.537594318389893,
+   "z": 12.73200511932373
+  },
+  "mode": "plane"
+ },
+ "F-104G": {
+  "name": "F-104G",
+  "kind": "plane",
+  "size": {
+   "y": 4.314509630203247,
+   "x": 18.506762504577637,
+   "z": 7.623387575149536
+  },
+  "mode": null
+ },
+ "F-117A": {
+  "name": "f-117",
+  "kind": "plane",
+  "size": {
+   "y": 4.82374382019043,
+   "x": 19.651074409484863,
+   "z": 13.366609573364258
+  },
+  "mode": null
+ },
+ "F-14A": {
+  "name": "f-14a",
+  "kind": "plane",
+  "size": {
+   "y": 4.845600008964539,
+   "x": 19.26380968093872,
+   "z": 18.85984992980957
+  },
+  "mode": null
+ },
+ "F-14A-135-GR": {
+  "name": "F-14A Tomcat · Block 135",
+  "kind": "plane",
+  "size": null,
+  "mode": "plane"
+ },
+ "F-14A-135-GR-Early": {
+  "name": "F-14A Tomcat · Block 135 Early",
+  "kind": "plane",
+  "size": null,
+  "mode": "plane"
+ },
+ "F-14A-95-GR": {
+  "name": "F-14A Tomcat · Block 95",
+  "kind": "plane",
+  "size": {
+   "y": 6.288811922073364,
+   "x": 19.623674392700195,
+   "z": 20.342467308044434
+  },
+  "mode": "plane"
+ },
+ "F-14B": {
+  "name": "F-14B Tomcat",
+  "kind": "plane",
+  "size": {
+   "y": 6.288811922073364,
+   "x": 19.623674392700195,
+   "z": 20.342467308044434
+  },
+  "mode": "plane"
+ },
+ "F-14BU": {
+  "name": "F-14B Tomcat · Upgrade",
+  "kind": "plane",
+  "size": {
+   "y": 6.288811922073364,
+   "x": 19.623674392700195,
+   "z": 20.342467308044434
+  },
+  "mode": "plane"
+ },
+ "F-15C": {
+  "name": "F-15C Eagle",
+  "kind": "plane",
+  "size": {
+   "y": 4.529473781585693,
+   "x": 19.738595962524414,
+   "z": 13.361562252044678
+  },
+  "mode": "plane"
+ },
+ "F-15E": {
+  "name": "F-15E",
+  "kind": "plane",
+  "size": {
+   "y": 4.119658827781677,
+   "x": 18.46345043182373,
+   "z": 12.90754747390747
+  },
+  "mode": null
+ },
+ "F-15ESE": {
+  "name": "F-15E Strike Eagle",
+  "kind": "plane",
+  "size": {
+   "y": 4.119658827781677,
+   "x": 18.46345043182373,
+   "z": 12.90754747390747
+  },
+  "mode": "plane"
+ },
+ "F-16A": {
+  "name": "F-16A",
+  "kind": "plane",
+  "size": {
+   "y": 5.110153913497925,
+   "x": 15.166473388671875,
+   "z": 10.19200325012207
+  },
+  "mode": null
+ },
+ "F-16A MLU": {
+  "name": "F-16A",
+  "kind": "plane",
+  "size": {
+   "y": 5.110153913497925,
+   "x": 15.166473388671875,
+   "z": 10.19200325012207
+  },
+  "mode": null
+ },
+ "F-16C bl.50": {
+  "name": "F-16c",
+  "kind": "plane",
+  "size": {
+   "y": 5.110153913497925,
+   "x": 15.166473388671875,
+   "z": 10.19200325012207
+  },
+  "mode": null
+ },
+ "F-16C bl.52d": {
+  "name": "F-16c",
+  "kind": "plane",
+  "size": {
+   "y": 5.110153913497925,
+   "x": 15.166473388671875,
+   "z": 10.19200325012207
+  },
+  "mode": null
+ },
+ "F-16C_50": {
+  "name": "F-16C Viper · Block 50",
+  "kind": "plane",
+  "size": {
+   "y": 5.337334394454956,
+   "x": 15.047252655029297,
+   "z": 9.867156982421875
+  },
+  "mode": "plane"
+ },
+ "F-4E": {
+  "name": "f-4e phantom ii",
+  "kind": "plane",
+  "size": {
+   "y": 5.492110013961792,
+   "x": 19.184499740600586,
+   "z": 12.715250015258789
+  },
+  "mode": null
+ },
+ "F-4E-45MC": {
+  "name": "F-4E Phantom II · Block 45",
+  "kind": "plane",
+  "size": {
+   "y": 5.498659610748291,
+   "x": 18.543437957763672,
+   "z": 12.68250846862793
+  },
+  "mode": "plane"
+ },
+ "F-5E": {
+  "name": "F-5E",
+  "kind": "plane",
+  "size": {
+   "y": 4.606581211090088,
+   "x": 14.50553274154663,
+   "z": 8.470754623413086
+  },
+  "mode": null
+ },
+ "F-5E-3": {
+  "name": "F-5E Tiger II",
+  "kind": "plane",
+  "size": {
+   "y": 3.208042025566101,
+   "x": 14.120205879211426,
+   "z": 7.93399715423584
+  },
+  "mode": "plane"
+ },
+ "F-5E-3_FC": {
+  "name": "F-5E Tiger II · Flaming Cliffs",
+  "kind": "plane",
+  "size": {
+   "y": 3.208042025566101,
+   "x": 14.120205879211426,
+   "z": 7.93399715423584
+  },
+  "mode": "plane"
+ },
+ "F-86F Sabre": {
+  "name": "F-86F Sabre",
+  "kind": "plane",
+  "size": {
+   "y": 5.5201733112335205,
+   "x": 13.077655792236328,
+   "z": 13.077655792236328
+  },
+  "mode": "plane"
+ },
+ "F-86F_FC": {
+  "name": "F-86F Sabre · Flaming Cliffs",
+  "kind": "plane",
+  "size": {
+   "y": 5.5201733112335205,
+   "x": 13.077655792236328,
+   "z": 13.077655792236328
+  },
+  "mode": "plane"
+ },
+ "F/A-18A": {
+  "name": "f-18a",
+  "kind": "plane",
+  "size": {
+   "y": 5.509109020233154,
+   "x": 17.073505401611328,
+   "z": 11.502421379089355
+  },
+  "mode": null
+ },
+ "F/A-18C": {
+  "name": "f-18c",
+  "kind": "plane",
+  "size": {
+   "y": 3.673341751098633,
+   "x": 17.134719848632812,
+   "z": 11.8281831741333
+  },
+  "mode": null
+ },
+ "F4U-1D": {
+  "name": "F4U-1D Corsair",
+  "kind": "plane",
+  "size": {
+   "y": 5.406142711639404,
+   "x": 11.433730840682983,
+   "z": 14.10006332397461
+  },
+  "mode": "plane"
+ },
+ "F4U-1D_CW": {
+  "name": "F4U-1D Corsair · Clipped wing",
+  "kind": "plane",
+  "size": {
+   "y": 5.406142711639404,
+   "x": 11.433730840682983,
+   "z": 14.10006332397461
+  },
+  "mode": "plane"
+ },
+ "FA-18C_hornet": {
+  "name": "F/A-18C Hornet · Lot 20",
+  "kind": "plane",
+  "size": {
+   "y": 5.509881019592285,
+   "x": 17.134719848632812,
+   "z": 11.8281831741333
+  },
+  "mode": "plane"
+ },
+ "FW-190A8": {
+  "name": "Fw 190 A-8 Anton",
+  "kind": "plane",
+  "size": {
+   "y": 5.446579694747925,
+   "x": 11.210289001464844,
+   "z": 11.210289001464844
+  },
+  "mode": "plane"
+ },
+ "FW-190D9": {
+  "name": "Fw 190 D-9 Dora",
+  "kind": "plane",
+  "size": {
+   "y": 3.0003867149353027,
+   "x": 10.247406482696533,
+   "z": 11.113875389099121
+  },
+  "mode": "plane"
+ },
+ "Falcon_Gyrocopter": {
+  "name": "Falcon_Gyrocopter",
+  "kind": "plane",
+  "size": {
+   "y": 3.790917754173279,
+   "x": 6.249702334403992,
+   "z": 2.853857398033142
+  },
+  "mode": null
+ },
+ "H-6J": {
+  "name": "H-6J",
+  "kind": "plane",
+  "size": {
+   "y": 9.24658489227295,
+   "x": 36.63725662231445,
+   "z": 34.667110443115234
+  },
+  "mode": null
+ },
+ "Hawk": {
+  "name": "Hawk T.1A",
+  "kind": "plane",
+  "size": {
+   "y": 4.448327541351318,
+   "x": 11.609330654144287,
+   "z": 9.367924690246582
+  },
+  "mode": "plane"
+ },
+ "I-16": {
+  "name": "I-16 Ishak",
+  "kind": "plane",
+  "size": {
+   "y": 3.309785842895508,
+   "x": 6.186809420585632,
+   "z": 9.521060943603516
+  },
+  "mode": "plane"
+ },
+ "IL-76MD": {
+  "name": "il-76md",
+  "kind": "plane",
+  "size": {
+   "y": 14.792832136154175,
+   "x": 47.03140068054199,
+   "z": 51.992374420166016
+  },
+  "mode": null
+ },
+ "IL-78M": {
+  "name": "il-78m",
+  "kind": "plane",
+  "size": {
+   "y": 14.375638246536255,
+   "x": 46.49966239929199,
+   "z": 50.379844665527344
+  },
+  "mode": null
+ },
+ "J-11A": {
+  "name": "J-11A Flanker",
+  "kind": "plane",
+  "size": {
+   "y": 4.785841464996338,
+   "x": 21.28606128692627,
+   "z": 14.768970489501953
+  },
+  "mode": "plane"
+ },
+ "JF-17": {
+  "name": "JF-17 Thunder",
+  "kind": "plane",
+  "size": {
+   "y": 4.45359992980957,
+   "x": 14.670766353607178,
+   "z": 8.99905014038086
+  },
+  "mode": "plane"
+ },
+ "KC-135": {
+  "name": "kc-135",
+  "kind": "plane",
+  "size": {
+   "y": 10.29595422744751,
+   "x": 39.955759048461914,
+   "z": 41.071563720703125
+  },
+  "mode": null
+ },
+ "KC130": {
+  "name": "KC130",
+  "kind": "plane",
+  "size": {
+   "y": 17.45786428451538,
+   "x": 40.95706081390381,
+   "z": 40.24766540527344
+  },
+  "mode": null
+ },
+ "KC135MPRS": {
+  "name": "KC135MPRS",
+  "kind": "plane",
+  "size": {
+   "y": 10.29595422744751,
+   "x": 39.955759048461914,
+   "z": 41.071563720703125
+  },
+  "mode": null
+ },
+ "KJ-2000": {
+  "name": "KJ-2000",
+  "kind": "plane",
+  "size": {
+   "y": 15.057090997695923,
+   "x": 47.03140068054199,
+   "z": 52.019243240356445
+  },
+  "mode": null
+ },
+ "Ka-27": {
+  "name": "ka-27",
+  "kind": "helicopter",
+  "size": {
+   "y": 12.47586727142334,
+   "x": 12.475866317749023,
+   "z": 12.47586727142334
+  },
+  "mode": null
+ },
+ "Ka-50": {
+  "name": "Ka-50 Black Shark · Original",
+  "kind": "helicopter",
+  "size": {
+   "y": 5.362320780754089,
+   "x": 15.529014110565186,
+   "z": 7.4299702644348145
+  },
+  "mode": "helicopter"
+ },
+ "Ka-50_3": {
+  "name": "Ka-50 Black Shark 3",
+  "kind": "helicopter",
+  "size": {
+   "y": 5.362320780754089,
+   "x": 15.529014110565186,
+   "z": 7.4299702644348145
+  },
+  "mode": "helicopter"
+ },
+ "L-39C": {
+  "name": "L-39C Albatros",
+  "kind": "plane",
+  "size": {
+   "y": 4.894605278968811,
+   "x": 12.186734676361084,
+   "z": 9.602226257324219
+  },
+  "mode": "plane"
+ },
+ "L-39ZA": {
+  "name": "L-39ZA Albatros",
+  "kind": "plane",
+  "size": {
+   "y": 5.5201733112335205,
+   "x": 13.077655792236328,
+   "z": 13.077655792236328
+  },
+  "mode": "plane"
+ },
+ "La-7": {
+  "name": "La-7",
+  "kind": "plane",
+  "size": {
+   "y": 3.3097859621047974,
+   "x": 8.993286848068237,
+   "z": 9.521060943603516
+  },
+  "mode": "plane"
+ },
+ "M-2000C": {
+  "name": "Mirage 2000C",
+  "kind": "plane",
+  "size": {
+   "y": 3.8571017682552338,
+   "x": 14.314915657043457,
+   "z": 9.286638259887695
+  },
+  "mode": "plane"
+ },
+ "MB-339A": {
+  "name": "MB-339A",
+  "kind": "plane",
+  "size": {
+   "y": 4.316821217536926,
+   "x": 11.381669998168945,
+   "z": 11.164599418640137
+  },
+  "mode": "plane"
+ },
+ "MB-339APAN": {
+  "name": "MB-339A PAN",
+  "kind": "plane",
+  "size": {
+   "y": 4.316821217536926,
+   "x": 11.381669998168945,
+   "z": 11.164599418640137
+  },
+  "mode": "plane"
+ },
+ "MQ-9 Reaper": {
+  "name": "MQ-9 Reaper",
+  "kind": "plane",
+  "size": {
+   "y": 4.983832359313965,
+   "x": 13.046194076538086,
+   "z": 21.71694278717041
+  },
+  "mode": null
+ },
+ "Mi-24P": {
+  "name": "Mi-24P Hind",
+  "kind": "helicopter",
+  "size": {
+   "y": 4.257733702659607,
+   "x": 19.070059776306152,
+   "z": 3.1430232524871826
+  },
+  "mode": "helicopter"
+ },
+ "Mi-24V": {
+  "name": "mi_24w",
+  "kind": "helicopter",
+  "size": {
+   "y": 5.257200241088867,
+   "x": 18.52042865753174,
+   "z": 7.715882062911987
+  },
+  "mode": null
+ },
+ "Mi-26": {
+  "name": "mi-26",
+  "kind": "helicopter",
+  "size": {
+   "y": 8.749658346176147,
+   "x": 33.78710746765137,
+   "z": 6.054181098937988
+  },
+  "mode": null
+ },
+ "Mi-28N": {
+  "name": "Mi-28N",
+  "kind": "helicopter",
+  "size": null,
+  "mode": null
+ },
+ "Mi-8MT": {
+  "name": "Mi-8MTV2 Hip",
+  "kind": "helicopter",
+  "size": {
+   "y": 7.505460977554321,
+   "x": 25.256936073303223,
+   "z": 22.15926170349121
+  },
+  "mode": "helicopter"
+ },
+ "MiG-15bis": {
+  "name": "MiG-15bis Fagot",
+  "kind": "plane",
+  "size": {
+   "y": 4.824296712875366,
+   "x": 10.555376529693604,
+   "z": 10.631739139556885
+  },
+  "mode": "plane"
+ },
+ "MiG-15bis_FC": {
+  "name": "MiG-15bis · Flaming Cliffs",
+  "kind": "plane",
+  "size": {
+   "y": 4.824296712875366,
+   "x": 10.555376529693604,
+   "z": 10.631739139556885
+  },
+  "mode": "plane"
+ },
+ "MiG-19P": {
+  "name": "MiG-19P Farmer",
+  "kind": "plane",
+  "size": {
+   "y": 4.068886876106262,
+   "x": 13.22519826889038,
+   "z": 9.12523365020752
+  },
+  "mode": "plane"
+ },
+ "MiG-21Bis": {
+  "name": "MiG-21bis Fishbed",
+  "kind": "plane",
+  "size": {
+   "y": 5.482961058616638,
+   "x": 16.148158073425293,
+   "z": 8.622312545776367
+  },
+  "mode": "plane"
+ },
+ "MiG-23MLD": {
+  "name": "mig-23ml",
+  "kind": "plane",
+  "size": {
+   "y": 5.085430145263672,
+   "x": 21,
+   "z": 18
+  },
+  "mode": null
+ },
+ "MiG-25PD": {
+  "name": "mig-25p",
+  "kind": "plane",
+  "size": {
+   "y": 6.279150009155273,
+   "x": 26.85949993133545,
+   "z": 15.045330047607422
+  },
+  "mode": null
+ },
+ "MiG-25RBT": {
+  "name": "mig-25rbv",
+  "kind": "plane",
+  "size": {
+   "y": 6.279150009155273,
+   "x": 26.85949993133545,
+   "z": 15.045330047607422
+  },
+  "mode": null
+ },
+ "MiG-27K": {
+  "name": "mig-27",
+  "kind": "plane",
+  "size": {
+   "y": 5.085430145263672,
+   "x": 18,
+   "z": 16
+  },
+  "mode": null
+ },
+ "MiG-29 Fulcrum": {
+  "name": "MiG-29 Fulcrum · Full fidelity",
+  "kind": "plane",
+  "size": {
+   "y": 4.257733702659607,
+   "x": 16.35489797592163,
+   "z": 12.241325855255127
+  },
+  "mode": "plane"
+ },
+ "MiG-29A": {
+  "name": "MiG-29A Fulcrum · Flaming Cliffs",
+  "kind": "plane",
+  "size": {
+   "y": 4.842658281326294,
+   "x": 16.866106510162354,
+   "z": 11.520493507385254
+  },
+  "mode": "plane"
+ },
+ "MiG-29G": {
+  "name": "MiG-29G Fulcrum · Flaming Cliffs",
+  "kind": "plane",
+  "size": {
+   "y": 4.842658281326294,
+   "x": 16.866106510162354,
+   "z": 11.520493507385254
+  },
+  "mode": "plane"
+ },
+ "MiG-29S": {
+  "name": "MiG-29S Fulcrum · Flaming Cliffs",
+  "kind": "plane",
+  "size": {
+   "y": 4.842658281326294,
+   "x": 16.866106510162354,
+   "z": 11.520493507385254
+  },
+  "mode": "plane"
+ },
+ "MiG-31": {
+  "name": "mig-31",
+  "kind": "plane",
+  "size": {
+   "y": 5.16021203994751,
+   "x": 32.84443473815918,
+   "z": 14.415039539337158
+  },
+  "mode": null
+ },
+ "Mirage 2000-5": {
+  "name": "mirage 2000c",
+  "kind": "plane",
+  "size": {
+   "y": 5.0932899713516235,
+   "x": 14.834080219268799,
+   "z": 9.921809673309326
+  },
+  "mode": null
+ },
+ "Mirage-F1AD": {
+  "name": "Mirage-F1AD",
+  "kind": "plane",
+  "size": {
+   "y": 4.915670871734619,
+   "x": 15.48974609375,
+   "z": 8.693976402282715
+  },
+  "mode": null
+ },
+ "Mirage-F1AZ": {
+  "name": "Mirage-F1AZ",
+  "kind": "plane",
+  "size": {
+   "y": 4.915670871734619,
+   "x": 15.48974609375,
+   "z": 8.693976402282715
+  },
+  "mode": null
+ },
+ "Mirage-F1B": {
+  "name": "Mirage-F1B",
+  "kind": "plane",
+  "size": {
+   "y": 4.915672779083252,
+   "x": 15.489716529846191,
+   "z": 8.693925857543945
+  },
+  "mode": null
+ },
+ "Mirage-F1BD": {
+  "name": "Mirage-F1BD",
+  "kind": "plane",
+  "size": {
+   "y": 4.915672779083252,
+   "x": 15.489716529846191,
+   "z": 8.693925857543945
+  },
+  "mode": null
+ },
+ "Mirage-F1BE": {
+  "name": "Mirage F1BE",
+  "kind": "plane",
+  "size": {
+   "y": 4.915672779083252,
+   "x": 15.489716529846191,
+   "z": 8.693925857543945
+  },
+  "mode": "plane"
+ },
+ "Mirage-F1BQ": {
+  "name": "Mirage-F1BQ",
+  "kind": "plane",
+  "size": {
+   "y": 4.915672779083252,
+   "x": 15.489716529846191,
+   "z": 8.693925857543945
+  },
+  "mode": null
+ },
+ "Mirage-F1C": {
+  "name": "Mirage-F1C",
+  "kind": "plane",
+  "size": {
+   "y": 4.915670871734619,
+   "x": 15.48974609375,
+   "z": 8.693976402282715
+  },
+  "mode": null
+ },
+ "Mirage-F1C-200": {
+  "name": "Mirage-F1C-200",
+  "kind": "plane",
+  "size": {
+   "y": 4.915670871734619,
+   "x": 15.48974609375,
+   "z": 8.693976402282715
+  },
+  "mode": null
+ },
+ "Mirage-F1CE": {
+  "name": "Mirage F1CE",
+  "kind": "plane",
+  "size": {
+   "y": 4.915670871734619,
+   "x": 15.48974609375,
+   "z": 8.693976402282715
+  },
+  "mode": "plane"
+ },
+ "Mirage-F1CG": {
+  "name": "Mirage-F1CG",
+  "kind": "plane",
+  "size": {
+   "y": 4.915670871734619,
+   "x": 15.48974609375,
+   "z": 8.693976402282715
+  },
+  "mode": null
+ },
+ "Mirage-F1CH": {
+  "name": "Mirage-F1CH",
+  "kind": "plane",
+  "size": {
+   "y": 4.915670871734619,
+   "x": 15.48974609375,
+   "z": 8.693976402282715
+  },
+  "mode": null
+ },
+ "Mirage-F1CJ": {
+  "name": "Mirage-F1CJ",
+  "kind": "plane",
+  "size": {
+   "y": 4.915670871734619,
+   "x": 15.48974609375,
+   "z": 8.693976402282715
+  },
+  "mode": null
+ },
+ "Mirage-F1CK": {
+  "name": "Mirage-F1CK",
+  "kind": "plane",
+  "size": {
+   "y": 4.915670871734619,
+   "x": 15.48974609375,
+   "z": 8.693976402282715
+  },
+  "mode": null
+ },
+ "Mirage-F1CR": {
+  "name": "Mirage-F1CR",
+  "kind": "plane",
+  "size": {
+   "y": 4.915670871734619,
+   "x": 15.48974609375,
+   "z": 8.693976402282715
+  },
+  "mode": null
+ },
+ "Mirage-F1CT": {
+  "name": "Mirage-F1CT",
+  "kind": "plane",
+  "size": {
+   "y": 4.915670871734619,
+   "x": 15.48974609375,
+   "z": 8.693976402282715
+  },
+  "mode": null
+ },
+ "Mirage-F1CZ": {
+  "name": "Mirage-F1CZ",
+  "kind": "plane",
+  "size": {
+   "y": 4.915670871734619,
+   "x": 15.48974609375,
+   "z": 8.693976402282715
+  },
+  "mode": null
+ },
+ "Mirage-F1DDA": {
+  "name": "Mirage-F1DDA",
+  "kind": "plane",
+  "size": {
+   "y": 4.915672779083252,
+   "x": 15.489716529846191,
+   "z": 8.693925857543945
+  },
+  "mode": null
+ },
+ "Mirage-F1ED": {
+  "name": "Mirage-F1ED",
+  "kind": "plane",
+  "size": {
+   "y": 4.915670871734619,
+   "x": 15.48974609375,
+   "z": 8.693976402282715
+  },
+  "mode": null
+ },
+ "Mirage-F1EDA": {
+  "name": "Mirage-F1EDA",
+  "kind": "plane",
+  "size": {
+   "y": 4.915670871734619,
+   "x": 15.48974609375,
+   "z": 8.693976402282715
+  },
+  "mode": null
+ },
+ "Mirage-F1EE": {
+  "name": "Mirage F1EE",
+  "kind": "plane",
+  "size": {
+   "y": 4.915670871734619,
+   "x": 15.48974609375,
+   "z": 8.693976402282715
+  },
+  "mode": "plane"
+ },
+ "Mirage-F1EH": {
+  "name": "Mirage-F1EH",
+  "kind": "plane",
+  "size": {
+   "y": 4.915670871734619,
+   "x": 15.48974609375,
+   "z": 8.693976402282715
+  },
+  "mode": null
+ },
+ "Mirage-F1EQ": {
+  "name": "Mirage-F1EQ",
+  "kind": "plane",
+  "size": {
+   "y": 4.915670871734619,
+   "x": 15.48974609375,
+   "z": 8.693976402282715
+  },
+  "mode": null
+ },
+ "Mirage-F1JA": {
+  "name": "Mirage-F1JA",
+  "kind": "plane",
+  "size": {
+   "y": 4.915670871734619,
+   "x": 15.48974609375,
+   "z": 8.693976402282715
+  },
+  "mode": null
+ },
+ "Mirage-F1M-CE": {
+  "name": "Mirage F1M · CE variant",
+  "kind": "plane",
+  "size": {
+   "y": 4.915670871734619,
+   "x": 15.48974609375,
+   "z": 8.693976402282715
+  },
+  "mode": "plane"
+ },
+ "Mirage-F1M-EE": {
+  "name": "Mirage F1M · EE variant",
+  "kind": "plane",
+  "size": {
+   "y": 4.915670871734619,
+   "x": 15.48974609375,
+   "z": 8.693976402282715
+  },
+  "mode": "plane"
+ },
+ "MosquitoFBMkVI": {
+  "name": "Mosquito FB Mk VI",
+  "kind": "plane",
+  "size": {
+   "y": 5.530730962753296,
+   "x": 12.598582744598389,
+   "z": 16.775224685668945
+  },
+  "mode": "plane"
+ },
+ "OH-58D": {
+  "name": "OH-58D",
+  "kind": "helicopter",
+  "size": {
+   "y": 2.7172940969467163,
+   "x": 9.376610040664673,
+   "z": 1.4309396147727966
+  },
+  "mode": null
+ },
+ "OH58D": {
+  "name": "OH-58D Kiowa Warrior",
+  "kind": "helicopter",
+  "size": {
+   "y": 4.319733262062073,
+   "x": 12.902327537536621,
+   "z": 10.725480079650879
+  },
+  "mode": "helicopter"
+ },
+ "P-47D-30": {
+  "name": "P-47D Thunderbolt · Block 30",
+  "kind": "plane",
+  "size": {
+   "y": 4.563847780227661,
+   "x": 11.014118909835815,
+   "z": 12.489451885223389
+  },
+  "mode": "plane"
+ },
+ "P-47D-30bl1": {
+  "name": "P-47D Thunderbolt · 30 early",
+  "kind": "plane",
+  "size": {
+   "y": 4.563847780227661,
+   "x": 11.014118909835815,
+   "z": 12.489451885223389
+  },
+  "mode": "plane"
+ },
+ "P-47D-40": {
+  "name": "P-47D Thunderbolt · Block 40",
+  "kind": "plane",
+  "size": null,
+  "mode": "plane"
+ },
+ "P-51D": {
+  "name": "P-51D Mustang",
+  "kind": "plane",
+  "size": {
+   "y": 3.0003867149353027,
+   "x": 9.847465753555298,
+   "z": 11.113875389099121
+  },
+  "mode": "plane"
+ },
+ "P-51D-30-NA": {
+  "name": "P-51D Mustang · Block 30",
+  "kind": "plane",
+  "size": {
+   "y": 3.0003867149353027,
+   "x": 9.847465753555298,
+   "z": 11.113875389099121
+  },
+  "mode": "plane"
+ },
+ "QF-4E": {
+  "name": "QF-4E",
+  "kind": "plane",
+  "size": null,
+  "mode": null
+ },
+ "RQ-1A Predator": {
+  "name": "RQ-1A Predator",
+  "kind": "plane",
+  "size": {
+   "y": 2.876361846923828,
+   "x": 9.290734767913818,
+   "z": 14.929411888122559
+  },
+  "mode": null
+ },
+ "S-3B": {
+  "name": "S-3B",
+  "kind": "plane",
+  "size": {
+   "y": 10.050012826919556,
+   "x": 21.81519651412964,
+   "z": 21.03456974029541
+  },
+  "mode": null
+ },
+ "S-3B Tanker": {
+  "name": "S-3B Tanker",
+  "kind": "plane",
+  "size": {
+   "y": 11.30548882484436,
+   "x": 22.8261137008667,
+   "z": 21.160776138305664
+  },
+  "mode": null
+ },
+ "SA342L": {
+  "name": "SA 342L Gazelle",
+  "kind": "helicopter",
+  "size": {
+   "y": 3.3323134183883667,
+   "x": 12.308019161224365,
+   "z": 11.004060745239258
+  },
+  "mode": "helicopter"
+ },
+ "SA342M": {
+  "name": "SA 342M Gazelle",
+  "kind": "helicopter",
+  "size": {
+   "y": 3.3323134183883667,
+   "x": 12.308019161224365,
+   "z": 11.004060745239258
+  },
+  "mode": "helicopter"
+ },
+ "SA342Minigun": {
+  "name": "SA 342 Gazelle · Minigun",
+  "kind": "helicopter",
+  "size": {
+   "y": 3.3323134183883667,
+   "x": 12.308019161224365,
+   "z": 11.004060745239258
+  },
+  "mode": "helicopter"
+ },
+ "SA342Mistral": {
+  "name": "SA 342 Gazelle · Mistral",
+  "kind": "helicopter",
+  "size": {
+   "y": 3.3323134183883667,
+   "x": 12.308019161224365,
+   "z": 11.004060745239258
+  },
+  "mode": "helicopter"
+ },
+ "SH-3W": {
+  "name": "sh-3h  sea king",
+  "kind": "helicopter",
+  "size": {
+   "y": 7.610179901123047,
+   "x": 30.187600135803223,
+   "z": 25.727999687194824
+  },
+  "mode": null
+ },
+ "SH-60B": {
+  "name": "sh-60b sea hawk",
+  "kind": "helicopter",
+  "size": {
+   "y": 5.068269968032837,
+   "x": 18.601799488067627,
+   "z": 14.834639549255371
+  },
+  "mode": null
+ },
+ "SpitfireLFMkIX": {
+  "name": "Spitfire LF Mk IX",
+  "kind": "plane",
+  "size": {
+   "y": 3.5932626724243164,
+   "x": 9.890021085739136,
+   "z": 11.17603874206543
+  },
+  "mode": "plane"
+ },
+ "SpitfireLFMkIXCW": {
+  "name": "Spitfire LF Mk IX · Clipped wing",
+  "kind": "plane",
+  "size": {
+   "y": 3.5932626724243164,
+   "x": 9.890021085739136,
+   "z": 11.17603874206543
+  },
+  "mode": "plane"
+ },
+ "Su-17M4": {
+  "name": "su-17m4",
+  "kind": "plane",
+  "size": {
+   "y": 5.4012099504470825,
+   "x": 20.073100090026855,
+   "z": 14
+  },
+  "mode": null
+ },
+ "Su-24M": {
+  "name": "su-24m",
+  "kind": "plane",
+  "size": {
+   "y": 5.561731457710266,
+   "x": 22.99301052093506,
+   "z": 10.689905643463135
+  },
+  "mode": null
+ },
+ "Su-24MR": {
+  "name": "su-24mr",
+  "kind": "plane",
+  "size": {
+   "y": 5.561731457710266,
+   "x": 22.99301052093506,
+   "z": 10.689905643463135
+  },
+  "mode": null
+ },
+ "Su-25": {
+  "name": "Su-25 Frogfoot",
+  "kind": "plane",
+  "size": {
+   "y": 6.0881428718566895,
+   "x": 14.962377071380615,
+   "z": 14.446435928344727
+  },
+  "mode": "plane"
+ },
+ "Su-25T": {
+  "name": "Su-25T Frogfoot",
+  "kind": "plane",
+  "size": {
+   "y": 6.088142395019531,
+   "x": 14.962377071380615,
+   "z": 14.446434020996094
+  },
+  "mode": "plane"
+ },
+ "Su-25TM": {
+  "name": "su-39",
+  "kind": "plane",
+  "size": {
+   "y": 6.088142395019531,
+   "x": 14.962377071380615,
+   "z": 14.446434020996094
+  },
+  "mode": null
+ },
+ "Su-27": {
+  "name": "Su-27 Flanker",
+  "kind": "plane",
+  "size": {
+   "y": 4.785841464996338,
+   "x": 21.28606128692627,
+   "z": 14.768970489501953
+  },
+  "mode": "plane"
+ },
+ "Su-30": {
+  "name": "su-30",
+  "kind": "plane",
+  "size": {
+   "y": 5.94107985496521,
+   "x": 22.926799774169922,
+   "z": 14.696479797363281
+  },
+  "mode": null
+ },
+ "Su-33": {
+  "name": "Su-33 Flanker-D",
+  "kind": "plane",
+  "size": {
+   "y": 5.46726131439209,
+   "x": 20.087438106536865,
+   "z": 14.832206726074219
+  },
+  "mode": "plane"
+ },
+ "Su-34": {
+  "name": "Su-34",
+  "kind": "plane",
+  "size": {
+   "y": 5.053683280944824,
+   "x": 24.24441909790039,
+   "z": 15.25019359588623
+  },
+  "mode": null
+ },
+ "TF-51D": {
+  "name": "TF-51D Mustang",
+  "kind": "plane",
+  "size": {
+   "y": 3.0003867149353027,
+   "x": 9.847465753555298,
+   "z": 11.113875389099121
+  },
+  "mode": "plane"
+ },
+ "Tornado GR3": {
+  "name": "Tornado GR4",
+  "kind": "plane",
+  "size": {
+   "y": 6.0851216316223145,
+   "x": 17.38874053955078,
+   "z": 13.987435340881348
+  },
+  "mode": null
+ },
+ "Tornado GR4": {
+  "name": "Tornado GR4",
+  "kind": "plane",
+  "size": {
+   "y": 6.0851216316223145,
+   "x": 17.38874053955078,
+   "z": 13.987435340881348
+  },
+  "mode": null
+ },
+ "Tornado IDS": {
+  "name": "Tornado IDS",
+  "kind": "plane",
+  "size": {
+   "y": 6.0851216316223145,
+   "x": 17.38874053955078,
+   "z": 13.987435340881348
+  },
+  "mode": null
+ },
+ "Tu-142": {
+  "name": "tu-142",
+  "kind": "plane",
+  "size": {
+   "y": 14.268120288848877,
+   "x": 56.451499938964844,
+   "z": 49.972999572753906
+  },
+  "mode": null
+ },
+ "Tu-160": {
+  "name": "tu-160",
+  "kind": "plane",
+  "size": {
+   "y": 12.598059892654419,
+   "x": 53.9379997253418,
+   "z": 55.466299057006836
+  },
+  "mode": null
+ },
+ "Tu-22M3": {
+  "name": "tu-22m3",
+  "kind": "plane",
+  "size": {
+   "y": 15.089017391204834,
+   "x": 53.855682373046875,
+   "z": 37.51365280151367
+  },
+  "mode": null
+ },
+ "Tu-95MS": {
+  "name": "Tu-95MS",
+  "kind": "plane",
+  "size": null,
+  "mode": null
+ },
+ "UH-1H": {
+  "name": "UH-1H Huey",
+  "kind": "helicopter",
+  "size": {
+   "y": 3.2153728008270264,
+   "x": 12.811442136764526,
+   "z": 3.1430232524871826
+  },
+  "mode": "helicopter"
+ },
+ "UH-60A": {
+  "name": "uh-60a night hawk",
+  "kind": "helicopter",
+  "size": {
+   "y": 5.823136329650879,
+   "x": 20.040528297424316,
+   "z": 16.06670570373535
+  },
+  "mode": null
+ },
+ "WingLoong-I": {
+  "name": "WingLoong-I",
+  "kind": "plane",
+  "size": {
+   "y": 2.4512388706207275,
+   "x": 9.55593729019165,
+   "z": 14.591766834259033
+  },
+  "mode": null
+ },
+ "Yak-40": {
+  "name": "yak-40",
+  "kind": "plane",
+  "size": {
+   "y": 7.362861752510071,
+   "x": 20.840872764587402,
+   "z": 25.944561004638672
+  },
+  "mode": null
+ },
+ "Yak-52": {
+  "name": "Yak-52",
+  "kind": "plane",
+  "size": {
+   "y": 3.7954397201538086,
+   "x": 9.317882061004639,
+   "z": 9.317882537841797
+  },
+  "mode": "plane"
+ },
+ "weapons.droptanks.1100L Tank": {
+  "name": "weapons.droptanks.1100L Tank",
+  "kind": "aircraft",
+  "size": null,
+  "mode": null
+ },
+ "weapons.droptanks.1100L Tank Empty": {
+  "name": "weapons.droptanks.1100L Tank Empty",
+  "kind": "aircraft",
+  "size": null,
+  "mode": null
+ },
+ "weapons.droptanks.800L Tank": {
+  "name": "weapons.droptanks.800L Tank",
+  "kind": "aircraft",
+  "size": null,
+  "mode": null
+ },
+ "weapons.droptanks.800L Tank Empty": {
+  "name": "weapons.droptanks.800L Tank Empty",
+  "kind": "aircraft",
+  "size": null,
+  "mode": null
+ },
+ "weapons.droptanks.AV8BNA_AERO1D": {
+  "name": "weapons.droptanks.AV8BNA_AERO1D",
+  "kind": "aircraft",
+  "size": null,
+  "mode": null
+ },
+ "weapons.droptanks.AV8BNA_AERO1D_EMPTY": {
+  "name": "weapons.droptanks.AV8BNA_AERO1D_EMPTY",
+  "kind": "aircraft",
+  "size": null,
+  "mode": null
+ },
+ "weapons.droptanks.C130J_Ext_Tank_L": {
+  "name": "weapons.droptanks.C130J_Ext_Tank_L",
+  "kind": "aircraft",
+  "size": null,
+  "mode": null
+ },
+ "weapons.droptanks.C130J_Ext_Tank_R": {
+  "name": "weapons.droptanks.C130J_Ext_Tank_R",
+  "kind": "aircraft",
+  "size": null,
+  "mode": null
+ },
+ "weapons.droptanks.CHAP_TigerUHT_fueltank": {
+  "name": "weapons.droptanks.CHAP_TigerUHT_fueltank",
+  "kind": "aircraft",
+  "size": null,
+  "mode": null
+ },
+ "weapons.droptanks.Drop tank 75gal": {
+  "name": "weapons.droptanks.Drop tank 75gal",
+  "kind": "aircraft",
+  "size": null,
+  "mode": null
+ },
+ "weapons.droptanks.Drop_Tank_300_Liter": {
+  "name": "weapons.droptanks.Drop_Tank_300_Liter",
+  "kind": "aircraft",
+  "size": null,
+  "mode": null
+ },
+ "weapons.droptanks.F-15E_Drop_Tank": {
+  "name": "weapons.droptanks.F-15E_Drop_Tank",
+  "kind": "aircraft",
+  "size": null,
+  "mode": null
+ },
+ "weapons.droptanks.F-15E_Drop_Tank_Empty": {
+  "name": "weapons.droptanks.F-15E_Drop_Tank_Empty",
+  "kind": "aircraft",
+  "size": null,
+  "mode": null
+ },
+ "weapons.droptanks.F-16-PTB-N2": {
+  "name": "weapons.droptanks.F-16-PTB-N2",
+  "kind": "aircraft",
+  "size": null,
+  "mode": null
+ },
+ "weapons.droptanks.F15-PTB": {
+  "name": "weapons.droptanks.F15-PTB",
+  "kind": "aircraft",
+  "size": null,
+  "mode": null
+ },
+ "weapons.droptanks.F4-BAK-C": {
+  "name": "weapons.droptanks.F4-BAK-C",
+  "kind": "aircraft",
+  "size": null,
+  "mode": null
+ },
+ "weapons.droptanks.F4-BAK-L": {
+  "name": "weapons.droptanks.F4-BAK-L",
+  "kind": "aircraft",
+  "size": null,
+  "mode": null
+ },
+ "weapons.droptanks.F4U-1D_Drop_Tank_Aux": {
+  "name": "weapons.droptanks.F4U-1D_Drop_Tank_Aux",
+  "kind": "aircraft",
+  "size": null,
+  "mode": null
+ },
+ "weapons.droptanks.F4U-1D_Drop_Tank_Mk5": {
+  "name": "weapons.droptanks.F4U-1D_Drop_Tank_Mk5",
+  "kind": "aircraft",
+  "size": null,
+  "mode": null
+ },
+ "weapons.droptanks.F4U-1D_Drop_Tank_Mk6": {
+  "name": "weapons.droptanks.F4U-1D_Drop_Tank_Mk6",
+  "kind": "aircraft",
+  "size": null,
+  "mode": null
+ },
+ "weapons.droptanks.FPU_8A": {
+  "name": "weapons.droptanks.FPU_8A",
+  "kind": "aircraft",
+  "size": null,
+  "mode": null
+ },
+ "weapons.droptanks.FT600": {
+  "name": "weapons.droptanks.FT600",
+  "kind": "aircraft",
+  "size": null,
+  "mode": null
+ },
+ "weapons.droptanks.FW-190_Fuel-Tank": {
+  "name": "weapons.droptanks.FW-190_Fuel-Tank",
+  "kind": "aircraft",
+  "size": null,
+  "mode": null
+ },
+ "weapons.droptanks.FuelTank_150L": {
+  "name": "weapons.droptanks.FuelTank_150L",
+  "kind": "aircraft",
+  "size": null,
+  "mode": null
+ },
+ "weapons.droptanks.FuelTank_350L": {
+  "name": "weapons.droptanks.FuelTank_350L",
+  "kind": "aircraft",
+  "size": null,
+  "mode": null
+ },
+ "weapons.droptanks.GD_F100_TANK_200": {
+  "name": "weapons.droptanks.GD_F100_TANK_200",
+  "kind": "aircraft",
+  "size": null,
+  "mode": null
+ },
+ "weapons.droptanks.GD_F100_TANK_275_L": {
+  "name": "weapons.droptanks.GD_F100_TANK_275_L",
+  "kind": "aircraft",
+  "size": null,
+  "mode": null
+ },
+ "weapons.droptanks.GD_F100_TANK_275_R": {
+  "name": "weapons.droptanks.GD_F100_TANK_275_R",
+  "kind": "aircraft",
+  "size": null,
+  "mode": null
+ },
+ "weapons.droptanks.GD_F100_TANK_335_L": {
+  "name": "weapons.droptanks.GD_F100_TANK_335_L",
+  "kind": "aircraft",
+  "size": null,
+  "mode": null
+ },
+ "weapons.droptanks.GD_F100_TANK_335_R": {
+  "name": "weapons.droptanks.GD_F100_TANK_335_R",
+  "kind": "aircraft",
+  "size": null,
+  "mode": null
+ },
+ "weapons.droptanks.GD_F100_TANK_450": {
+  "name": "weapons.droptanks.GD_F100_TANK_450",
+  "kind": "aircraft",
+  "size": null,
+  "mode": null
+ },
+ "weapons.droptanks.HB_A6E_AERO1D": {
+  "name": "weapons.droptanks.HB_A6E_AERO1D",
+  "kind": "aircraft",
+  "size": null,
+  "mode": null
+ },
+ "weapons.droptanks.HB_A6E_AERO1D_EMPTY": {
+  "name": "weapons.droptanks.HB_A6E_AERO1D_EMPTY",
+  "kind": "aircraft",
+  "size": null,
+  "mode": null
+ },
+ "weapons.droptanks.HB_A6E_D704": {
+  "name": "weapons.droptanks.HB_A6E_D704",
+  "kind": "aircraft",
+  "size": null,
+  "mode": null
+ },
+ "weapons.droptanks.HB_F-4E_EXT_Center_Fuel_Tank": {
+  "name": "weapons.droptanks.HB_F-4E_EXT_Center_Fuel_Tank",
+  "kind": "aircraft",
+  "size": null,
+  "mode": null
+ },
+ "weapons.droptanks.HB_F-4E_EXT_Center_Fuel_Tank_EMPTY": {
+  "name": "weapons.droptanks.HB_F-4E_EXT_Center_Fuel_Tank_EMPTY",
+  "kind": "aircraft",
+  "size": null,
+  "mode": null
+ },
+ "weapons.droptanks.HB_F-4E_EXT_WingTank": {
+  "name": "weapons.droptanks.HB_F-4E_EXT_WingTank",
+  "kind": "aircraft",
+  "size": null,
+  "mode": null
+ },
+ "weapons.droptanks.HB_F-4E_EXT_WingTank_EMPTY": {
+  "name": "weapons.droptanks.HB_F-4E_EXT_WingTank_EMPTY",
+  "kind": "aircraft",
+  "size": null,
+  "mode": null
+ },
+ "weapons.droptanks.HB_F-4E_EXT_WingTank_R": {
+  "name": "weapons.droptanks.HB_F-4E_EXT_WingTank_R",
+  "kind": "aircraft",
+  "size": null,
+  "mode": null
+ },
+ "weapons.droptanks.HB_F-4E_EXT_WingTank_R_EMPTY": {
+  "name": "weapons.droptanks.HB_F-4E_EXT_WingTank_R_EMPTY",
+  "kind": "aircraft",
+  "size": null,
+  "mode": null
+ },
+ "weapons.droptanks.HB_F14_EXT_DROPTANK": {
+  "name": "weapons.droptanks.HB_F14_EXT_DROPTANK",
+  "kind": "aircraft",
+  "size": null,
+  "mode": null
+ },
+ "weapons.droptanks.HB_F14_EXT_DROPTANK_EMPTY": {
+  "name": "weapons.droptanks.HB_F14_EXT_DROPTANK_EMPTY",
+  "kind": "aircraft",
+  "size": null,
+  "mode": null
+ },
+ "weapons.droptanks.HB_HIGH_PERFORMANCE_CENTERLINE_600_GAL": {
+  "name": "weapons.droptanks.HB_HIGH_PERFORMANCE_CENTERLINE_600_GAL",
+  "kind": "aircraft",
+  "size": null,
+  "mode": null
+ },
+ "weapons.droptanks.LNS_VIG_XTANK": {
+  "name": "weapons.droptanks.LNS_VIG_XTANK",
+  "kind": "aircraft",
+  "size": null,
+  "mode": null
+ },
+ "weapons.droptanks.M2000-PTB": {
+  "name": "weapons.droptanks.M2000-PTB",
+  "kind": "aircraft",
+  "size": null,
+  "mode": null
+ },
+ "weapons.droptanks.M2KC_02_RPL541": {
+  "name": "weapons.droptanks.M2KC_02_RPL541",
+  "kind": "aircraft",
+  "size": null,
+  "mode": null
+ },
+ "weapons.droptanks.M2KC_02_RPL541_EMPTY": {
+  "name": "weapons.droptanks.M2KC_02_RPL541_EMPTY",
+  "kind": "aircraft",
+  "size": null,
+  "mode": null
+ },
+ "weapons.droptanks.M2KC_08_RPL541": {
+  "name": "weapons.droptanks.M2KC_08_RPL541",
+  "kind": "aircraft",
+  "size": null,
+  "mode": null
+ },
+ "weapons.droptanks.M2KC_08_RPL541_EMPTY": {
+  "name": "weapons.droptanks.M2KC_08_RPL541_EMPTY",
+  "kind": "aircraft",
+  "size": null,
+  "mode": null
+ },
+ "weapons.droptanks.M2KC_RPL_522": {
+  "name": "weapons.droptanks.M2KC_RPL_522",
+  "kind": "aircraft",
+  "size": null,
+  "mode": null
+ },
+ "weapons.droptanks.M2KC_RPL_522_EMPTY": {
+  "name": "weapons.droptanks.M2KC_RPL_522_EMPTY",
+  "kind": "aircraft",
+  "size": null,
+  "mode": null
+ },
+ "weapons.droptanks.MB339_FT330": {
+  "name": "weapons.droptanks.MB339_FT330",
+  "kind": "aircraft",
+  "size": null,
+  "mode": null
+ },
+ "weapons.droptanks.MB339_TT320_L": {
+  "name": "weapons.droptanks.MB339_TT320_L",
+  "kind": "aircraft",
+  "size": null,
+  "mode": null
+ },
+ "weapons.droptanks.MB339_TT320_R": {
+  "name": "weapons.droptanks.MB339_TT320_R",
+  "kind": "aircraft",
+  "size": null,
+  "mode": null
+ },
+ "weapons.droptanks.MB339_TT500_L": {
+  "name": "weapons.droptanks.MB339_TT500_L",
+  "kind": "aircraft",
+  "size": null,
+  "mode": null
+ },
+ "weapons.droptanks.MB339_TT500_R": {
+  "name": "weapons.droptanks.MB339_TT500_R",
+  "kind": "aircraft",
+  "size": null,
+  "mode": null
+ },
+ "weapons.droptanks.MIG-23-PTB": {
+  "name": "weapons.droptanks.MIG-23-PTB",
+  "kind": "aircraft",
+  "size": null,
+  "mode": null
+ },
+ "weapons.droptanks.MIG-25-PTB": {
+  "name": "weapons.droptanks.MIG-25-PTB",
+  "kind": "aircraft",
+  "size": null,
+  "mode": null
+ },
+ "weapons.droptanks.Mosquito_Drop_Tank_100gal": {
+  "name": "weapons.droptanks.Mosquito_Drop_Tank_100gal",
+  "kind": "aircraft",
+  "size": null,
+  "mode": null
+ },
+ "weapons.droptanks.Mosquito_Drop_Tank_50gal": {
+  "name": "weapons.droptanks.Mosquito_Drop_Tank_50gal",
+  "kind": "aircraft",
+  "size": null,
+  "mode": null
+ },
+ "weapons.droptanks.PTB-1150": {
+  "name": "weapons.droptanks.PTB-1150",
+  "kind": "aircraft",
+  "size": null,
+  "mode": null
+ },
+ "weapons.droptanks.PTB-1150-29": {
+  "name": "weapons.droptanks.PTB-1150-29",
+  "kind": "aircraft",
+  "size": null,
+  "mode": null
+ },
+ "weapons.droptanks.PTB-150": {
+  "name": "weapons.droptanks.PTB-150",
+  "kind": "aircraft",
+  "size": null,
+  "mode": null
+ },
+ "weapons.droptanks.PTB-1500": {
+  "name": "weapons.droptanks.PTB-1500",
+  "kind": "aircraft",
+  "size": null,
+  "mode": null
+ },
+ "weapons.droptanks.PTB-2000": {
+  "name": "weapons.droptanks.PTB-2000",
+  "kind": "aircraft",
+  "size": null,
+  "mode": null
+ },
+ "weapons.droptanks.PTB-275": {
+  "name": "weapons.droptanks.PTB-275",
+  "kind": "aircraft",
+  "size": null,
+  "mode": null
+ },
+ "weapons.droptanks.PTB-3000": {
+  "name": "weapons.droptanks.PTB-3000",
+  "kind": "aircraft",
+  "size": null,
+  "mode": null
+ },
+ "weapons.droptanks.PTB-450": {
+  "name": "weapons.droptanks.PTB-450",
+  "kind": "aircraft",
+  "size": null,
+  "mode": null
+ },
+ "weapons.droptanks.PTB-490-MIG21": {
+  "name": "weapons.droptanks.PTB-490-MIG21",
+  "kind": "aircraft",
+  "size": null,
+  "mode": null
+ },
+ "weapons.droptanks.PTB-490C-MIG21": {
+  "name": "weapons.droptanks.PTB-490C-MIG21",
+  "kind": "aircraft",
+  "size": null,
+  "mode": null
+ },
+ "weapons.droptanks.PTB-800": {
+  "name": "weapons.droptanks.PTB-800",
+  "kind": "aircraft",
+  "size": null,
+  "mode": null
+ },
+ "weapons.droptanks.PTB-800-MIG21": {
+  "name": "weapons.droptanks.PTB-800-MIG21",
+  "kind": "aircraft",
+  "size": null,
+  "mode": null
+ },
+ "weapons.droptanks.PTB300_MIG15": {
+  "name": "weapons.droptanks.PTB300_MIG15",
+  "kind": "aircraft",
+  "size": null,
+  "mode": null
+ },
+ "weapons.droptanks.PTB400_MIG15": {
+  "name": "weapons.droptanks.PTB400_MIG15",
+  "kind": "aircraft",
+  "size": null,
+  "mode": null
+ },
+ "weapons.droptanks.PTB400_MIG19": {
+  "name": "weapons.droptanks.PTB400_MIG19",
+  "kind": "aircraft",
+  "size": null,
+  "mode": null
+ },
+ "weapons.droptanks.PTB600_MIG15": {
+  "name": "weapons.droptanks.PTB600_MIG15",
+  "kind": "aircraft",
+  "size": null,
+  "mode": null
+ },
+ "weapons.droptanks.PTB760_MIG19": {
+  "name": "weapons.droptanks.PTB760_MIG19",
+  "kind": "aircraft",
+  "size": null,
+  "mode": null
+ },
+ "weapons.droptanks.PTB_1200_F1": {
+  "name": "weapons.droptanks.PTB_1200_F1",
+  "kind": "aircraft",
+  "size": null,
+  "mode": null
+ },
+ "weapons.droptanks.PTB_120_F86F35": {
+  "name": "weapons.droptanks.PTB_120_F86F35",
+  "kind": "aircraft",
+  "size": null,
+  "mode": null
+ },
+ "weapons.droptanks.PTB_1500_MIG29A": {
+  "name": "weapons.droptanks.PTB_1500_MIG29A",
+  "kind": "aircraft",
+  "size": null,
+  "mode": null
+ },
+ "weapons.droptanks.PTB_200_F86F35": {
+  "name": "weapons.droptanks.PTB_200_F86F35",
+  "kind": "aircraft",
+  "size": null,
+  "mode": null
+ },
+ "weapons.droptanks.PTB_580G_F1": {
+  "name": "weapons.droptanks.PTB_580G_F1",
+  "kind": "aircraft",
+  "size": null,
+  "mode": null
+ },
+ "weapons.droptanks.S-3-PTB": {
+  "name": "weapons.droptanks.S-3-PTB",
+  "kind": "aircraft",
+  "size": null,
+  "mode": null
+ },
+ "weapons.droptanks.Spitfire_slipper_tank": {
+  "name": "weapons.droptanks.Spitfire_slipper_tank",
+  "kind": "aircraft",
+  "size": null,
+  "mode": null
+ },
+ "weapons.droptanks.Spitfire_tank_1": {
+  "name": "weapons.droptanks.Spitfire_tank_1",
+  "kind": "aircraft",
+  "size": null,
+  "mode": null
+ },
+ "weapons.droptanks.T-PTB": {
+  "name": "weapons.droptanks.T-PTB",
+  "kind": "aircraft",
+  "size": null,
+  "mode": null
+ },
+ "weapons.droptanks.TIP_TANK_LEFT_F104": {
+  "name": "weapons.droptanks.TIP_TANK_LEFT_F104",
+  "kind": "aircraft",
+  "size": null,
+  "mode": null
+ },
+ "weapons.droptanks.TIP_TANK_RIGHT_F104": {
+  "name": "weapons.droptanks.TIP_TANK_RIGHT_F104",
+  "kind": "aircraft",
+  "size": null,
+  "mode": null
+ },
+ "weapons.droptanks.WING_TANK_F104": {
+  "name": "weapons.droptanks.WING_TANK_F104",
+  "kind": "aircraft",
+  "size": null,
+  "mode": null
+ },
+ "weapons.droptanks.droptank_108_gal": {
+  "name": "weapons.droptanks.droptank_108_gal",
+  "kind": "aircraft",
+  "size": null,
+  "mode": null
+ },
+ "weapons.droptanks.droptank_110_gal": {
+  "name": "weapons.droptanks.droptank_110_gal",
+  "kind": "aircraft",
+  "size": null,
+  "mode": null
+ },
+ "weapons.droptanks.droptank_150_gal": {
+  "name": "weapons.droptanks.droptank_150_gal",
+  "kind": "aircraft",
+  "size": null,
+  "mode": null
+ },
+ "weapons.droptanks.f-18c-ptb": {
+  "name": "weapons.droptanks.f-18c-ptb",
+  "kind": "aircraft",
+  "size": null,
+  "mode": null
+ },
+ "weapons.droptanks.fuel_tank_230": {
+  "name": "weapons.droptanks.fuel_tank_230",
+  "kind": "aircraft",
+  "size": null,
+  "mode": null
+ },
+ "weapons.droptanks.fuel_tank_300gal": {
+  "name": "weapons.droptanks.fuel_tank_300gal",
+  "kind": "aircraft",
+  "size": null,
+  "mode": null
+ },
+ "weapons.droptanks.fuel_tank_370gal": {
+  "name": "weapons.droptanks.fuel_tank_370gal",
+  "kind": "aircraft",
+  "size": null,
+  "mode": null
+ },
+ "weapons.droptanks.i16_eft": {
+  "name": "weapons.droptanks.i16_eft",
+  "kind": "aircraft",
+  "size": null,
+  "mode": null
+ },
+ "weapons.droptanks.oiltank": {
+  "name": "weapons.droptanks.oiltank",
+  "kind": "aircraft",
+  "size": null,
+  "mode": null
+ },
+ "weapons.droptanks.{IAFS_ComboPak_100}": {
+  "name": "weapons.droptanks.{IAFS_ComboPak_100}",
+  "kind": "aircraft",
+  "size": null,
+  "mode": null
+ }
+}

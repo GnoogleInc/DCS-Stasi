@@ -1,0 +1,28 @@
+ANTISTASI 0.31v — TARGETED CODE AUDIT AND BUGFIX
+Base: 0.31u No Outposts. No gameplay redesign.
+
+FINDINGS AND FIXES
+1. High: utils.getUnitsInZoneObj and utils.getStaticsInZoneObj did not return true from their search callback. Explicit continuation prevents incomplete results on an engine that follows the documented boolean callback contract. Zone occupancy, coalition filtering and static exclusion are covered by strict mocks.
+2. High: ZoneHandler:isPointClearOfUnits accepted a vec2 without converting it to a native vec3. Normalize using terrain height, reject malformed points/radii, continue past invalid objects, and stop on first live blocker.
+3. Medium: checkIfEmptyAndCapture used a sparse exclusion list when a depot name was nil but a comms tower name existed. Construct a dense list instead. CAS/SEAD scheduled callbacks now return nil rather than boolean false on cancellation paths.
+4. High: dormant group activation could adopt an unrelated existing group with the same name and treat it as its own. Defer activation on live group OR unit name collisions. DCS addGroup can replace existing same-name units. Never overwrite them in the streaming path. A persistent collision can leave a virtual defender dormant and require investigation.
+5. High: streamed-group destruction errors could leave a record in retiring state and cause recreation when the group disappeared. Pin the uncertain group; never recreate it after an ambiguous error. Check native unit existence before name lookup in pristine checks. Handle each event participant independently. Stream start is idempotent. These checks do not eliminate native engine faults.
+6. High: Commander silently deleted unacknowledged requests after 30 wall-clock seconds, even while paused or disconnected. Keep current-session requests until acknowledgement; archive mismatched session/server requests only after a live session is established. Archive location: Saved Games/DCS/AntistasiCommander031i/Orders/PreviousSessions. No automatic replay of old sessions. Pending orders may execute on unpause; no cancellation UI was added. Acknowledged files are still removed as before.
+7. Medium: direct file reads previously allocated the whole file before checking its length. Use a bounded read. The order wire parser now rejects incomplete, duplicate, unknown, odd-hex and oversized fields/requests, retains idempotence, and caps freight quantity.
+8. Medium: legacy single-weapon deliveries unconditionally marked their entire requested quantity as received. Reuse the existing per-line warehouse count and proportional refund path. Partial delivery accounting and repeat invocation covered by tests. Native side effects that occur before a failed count read remain ambiguous and need a separate transaction/reconciliation design.
+9. Low: the Commander projection exposed groundStreaming counts, but the Python API dropped them. Pass them through to the host API. No new UI panel.
+
+SCOPE AND CONSTRAINTS
+Reviewed mission startup, warehouse distribution, native save and recovery paths, ground streaming, occupancy helpers, supplier dispatch and delivery, order bridge, Python server and Windows launcher. The inherited monolithic Lua is roughly 27,000 lines; this is a targeted audit, not proof of correctness of every path. No Windows or live DCS execution available. Lua syntax/tests use Lua 5.4 and mocked APIs, not the DCS embedded runtime. Keep the larger pagefile and graphics settings unchanged. Automatic flight tests remain disabled; manual diagnostics retained. All aircraft and BLUE assets remain exempt from streaming, and both removed outposts remain absent. No change to mission geometry, warehouses, triggers or MIST. Only crossfire_script.lua changes within the MIZ. Existing session protocol and save key remain unchanged.
+
+REMAINING RISKS / NEXT AUDIT
+- Native access violation remains unresolved: trace completion and mocks cannot rule out asynchronous engine crashes.
+- Inherited delayed native object references (e.g. MOAB effect code) and controller accesses need further review, especially during object destruction and native ID reuse.
+- Streamed groups may be absent when long-range weapons reach them, and exact ammo / AI state preservation is not yet demonstrated. Budget truncation and restoring depleted SAM batteries need policy decisions.
+- Existing supplier landing detection relies on the landing event; native saved parked suppliers may require an explicit restore-state reconciliation. Engine side effects followed by errors are not fully transactional.
+- Actual DCS load, streaming behaviour, persistence, test flights, Windows launcher/guard and performance must be checked on the host. Browser automation skipped; catalogue data checks performed.
+- For crash isolation, start a fresh 0.31v mission, leave diagnostics unrequested, and run for 10 simulation minutes before purchasing anything. If still crashing, compare controlled subsystem variants rather than stacking further untested changes.
+
+REFERENCE API DOCUMENTATION
+https://www.digitalcombatsimulator.com/en/support/faq/1257/ (coalition.addGroup name collision behaviour)
+https://wiki.hoggitworld.com/view/DCS_func_searchObjects (search callback continuation)

@@ -1,0 +1,83 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'"><title>Antistasi Syria · Recover campaign</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#10181a;color:#ecf4f1;font:16px/1.55 system-ui}main{max-width:650px;padding:5vh 24px;margin:auto}header{display:flex;justify-content:space-between;color:#9dd8c1;font:600 12px monospace;letter-spacing:.12em;border-bottom:1px solid #405054;padding-bottom:16px}h1{font-size:clamp(29px,6vw,42px);letter-spacing:-.05em;margin:25px 0 4px}p{color:#bbcac9;margin:4px 0 22px}label{display:block;margin:19px 0;font-weight:600}input,select,button{font:inherit;font-weight:400;display:block;margin-top:7px;width:100%;padding:12px;background:#1c2a2c;color:inherit;border:1px solid #425456;border-radius:7px}button,input::file-selector-button{cursor:pointer;background:#a8e7c9;color:#0b2924;border:0;font-weight:650}input::file-selector-button{padding:7px 12px;margin-right:12px;border-radius:4px}button:disabled,select:disabled{opacity:.5;cursor:default}output{display:block;color:#f0d09b;margin:14px 0}footer{border-top:1px solid #405054;padding-top:16px;font-size:14px;color:#b3c6c4;margin-top:24px}code{color:#b2e7cf}</style>
+<main><header><span>ANTISTASI / SYRIA</span><span>0.30 &nbsp; • &nbsp; OFFLINE</span></header>
+<h1>Recover campaign</h1><p>Copy the host’s <code>Saved Games\DCS\Logs\dcs.log</code> before reopening DCS. If DCS has restarted, check rotated logs in the same folder. Files stay on this computer.</p>
+<label>1 &nbsp; Original 0.30 mission<input id="base" type="file" accept=".miz"></label>
+<label>2 &nbsp; Host log from the interrupted game<input id="log" type="file"></label>
+<label>3 &nbsp; Complete checkpoint<select disabled id="pick"><option>Choose a log first</option></select></label>
+<button disabled id="go">Download recovered mission</button><output aria-live="polite" id="note"></output>
+<footer>Host the downloaded .miz to resume. Use the original release as the base. Interrupted aircraft return to their last base. Live flights and world objects may differ. Keep the original mission and your manual saves.</footer></main>
+<script>
+const $=id=>document.getElementById(id),base=$('base'),log=$('log'),pick=$('pick'),go=$('go'),note=$('note'),enc=new TextEncoder()
+let entries=[],epoch=0
+function check(ok,msg='Select the original Antistasi Syria 0.30 Data .miz.'){if(!ok)throw Error(msg)}
+function parse(text){
+ let pending=null,found=[]
+ for(const m of text.matchAll(/AS25\|(\d+-\d+-\d+)\|(DONE|\d+)\|(\d+)\|([^\r\n]*)/g)){
+  const [,token,seq,total,part]=m,n=Number(total)
+  if(seq==='1')pending={token,n,lines:[]}
+  if(!pending||pending.token!==token||pending.n!==n||n>12000)continue
+  if(seq!=='DONE'){
+    if(+seq!==pending.lines.length+1||!part.endsWith('|END')){pending=null;continue}
+    pending.lines.push(part.slice(0,-4));continue
+  }
+  const lines=pending.lines;pending=null
+  if(lines.length!==n||part.trim()!=='END')continue
+  const raw=lines.join('');let a=1,b=0
+  for(let i=0;i<raw.length;i++){a=(a+raw.charCodeAt(i))%65521;b=(b+a)%65521}
+  try{
+   const obj=JSON.parse(decodeURIComponent(raw))
+   if(token!==[obj.elapsed,a,b].join('-')||obj.crashVersion!==25||obj.nativeVersion!==1||obj.scenario?.theater!=='Syria'||!obj.zones?.[obj.antistasi?.hq]||!obj.antistasi?.fleet||!obj.warehouses||!obj.settings)continue
+   found.push({label:Math.floor(obj.elapsed/60)+' min · '+obj.antistasi.hq+' · $'+obj.antistasi.cash+' · '+Object.keys(obj.zones).length+' sites',data:obj})
+  }catch{}
+ }
+ return found.reverse()
+}
+function crc(bytes){let c=-1;for(const x of bytes){c^=x;for(let i=0;i<8;i++)c=(c>>>1)^((c&1)?0xedb88320:0)}return (~c)>>>0}
+function recover(bytes,obj){
+ const v=new DataView(bytes.buffer),u16=i=>v.getUint16(i,true),u32=i=>v.getUint32(i,true),end=bytes.length-22
+ check(end>0&&u32(end)===0x06054b50)
+ const count=u16(end+10),off=u32(end+16),names=[]
+ let p=off
+ for(let i=0;i<count;i++){
+  check(u32(p)===0x02014b50)
+  const n=u16(p+28)
+  names.push(new TextDecoder().decode(bytes.slice(p+46,p+46+n)))
+  p+=46+n+u16(p+30)+u16(p+32)
+ }
+ check(p===end&&names.includes('Recover.html')&&names.includes('l10n/DEFAULT/crossfire_script.lua')&&!names.some(x=>x.startsWith('persistence/')))
+ const name=enc.encode('persistence/AntistasiSyria23.json'),data=enc.encode(JSON.stringify(obj)),sum=crc(data)
+ function header(central){
+  const n=central?46:30,h=new Uint8Array(n+name.length),w=new DataView(h.buffer),put=(i,x)=>w.setUint32(i,x,true),short=(i,x)=>w.setUint16(i,x,true),s=central?2:0
+  put(0,central?0x02014b50:0x04034b50);short(4,20);short(4+s,20);short(12+s,33)
+  put(14+s,sum);put(18+s,data.length);put(22+s,data.length);short(26+s,name.length)
+  if(central)put(42,off)
+  h.set(name,n);return h
+ }
+ const l=header(false),c=header(true),e=bytes.slice(end),w=new DataView(e.buffer)
+ w.setUint16(8,count+1,true);w.setUint16(10,count+1,true);w.setUint32(12,end-off+c.length,true);w.setUint32(16,off+l.length+data.length,true)
+ return new Blob([bytes.slice(0,off),l,data,bytes.slice(off,end),c,e],{type:'application/zip'})
+}
+function ready(){go.disabled=!(base.files[0]&&entries.length)}
+base.onchange=ready
+log.onchange=async()=>{
+ const turn=++epoch
+ entries=[];ready();pick.disabled=true;pick.replaceChildren();note.textContent='Checking the log…'
+ try{
+  const raw=await log.files[0].text()
+  if(turn!==epoch)return
+  entries=parse(raw)
+  check(entries.length,'No complete checkpoint found. Try the log from the previous session or use your manual save.')
+  entries.forEach((e,i)=>pick.add(new Option((i===0?'Latest · ':'')+e.label,i)))
+  pick.disabled=false;note.textContent=entries.length+' complete checkpoint(s) found.';ready()
+ }catch(e){note.textContent=e.message}
+}
+go.onclick=async()=>{
+ try{
+  const obj=entries[+pick.value].data,blob=recover(new Uint8Array(await base.files[0].arrayBuffer()),obj)
+  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='Antistasi_Recovered_'+obj.elapsed+'s.miz';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000)
+  note.textContent='Recovery file built. Host the downloaded mission to continue.'
+ }catch(e){note.textContent=e.message}
+}
+</script></html>

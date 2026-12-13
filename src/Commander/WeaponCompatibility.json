@@ -1,0 +1,1555 @@
+{
+  "source": "pydcs/dcs generated simulator pylon tables; matched against supplied DCS 2.9.33.31054 warehouse snapshot. Partial, conservative name/identifier mapping; not a complete payload database.",
+  "reference": "https://github.com/pydcs/dcs",
+  "sourceBlobs": [
+    "f5bdf1675a3b38dc103810d45d3c6506f8606876",
+    "94845c1ad30d50e5ec89742f93f7a6f92b413bad",
+    "ada917f81c60108749a5629617c6c372d9a8ae85"
+  ],
+  "aircraft": {
+    "Su-25T": [
+      "weapons.bombs.BetAB_500",
+      "weapons.bombs.BetAB_500ShP",
+      "weapons.bombs.FAB-250-M62",
+      "weapons.bombs.KAB_500Kr",
+      "weapons.bombs.RBK_250",
+      "weapons.bombs.RBK_250_275_AO_1SCH",
+      "weapons.bombs.RBK_500U",
+      "weapons.missiles.P_73",
+      "weapons.missiles.R-60",
+      "weapons.missiles.S_25L",
+      "weapons.missiles.X_25ML",
+      "weapons.missiles.X_25MP",
+      "weapons.missiles.X_29L",
+      "weapons.missiles.X_29T"
+    ],
+    "F-16C_50": [
+      "weapons.bombs.BDU_50HD",
+      "weapons.bombs.BDU_50LD",
+      "weapons.bombs.BDU_50LGB",
+      "weapons.bombs.CBU_103",
+      "weapons.bombs.CBU_105",
+      "weapons.bombs.CBU_87",
+      "weapons.bombs.CBU_97",
+      "weapons.bombs.GBU_10",
+      "weapons.bombs.GBU_12",
+      "weapons.bombs.GBU_31",
+      "weapons.bombs.GBU_31_V_3B",
+      "weapons.bombs.GBU_38",
+      "weapons.bombs.MK_82AIR",
+      "weapons.bombs.MK_82SNAKEYE",
+      "weapons.bombs.Mk_82",
+      "weapons.bombs.Mk_84",
+      "weapons.bombs.Mk_84AIR_GP",
+      "weapons.bombs.Mk_84AIR_TP",
+      "weapons.missiles.AGM_154A",
+      "weapons.missiles.AIM-9L",
+      "weapons.missiles.AIM-9P",
+      "weapons.missiles.AIM-9P3",
+      "weapons.missiles.AIM-9P5",
+      "weapons.missiles.AIM_120",
+      "weapons.missiles.AIM_120C",
+      "weapons.missiles.AIM_9",
+      "weapons.missiles.AIM_9X",
+      "weapons.missiles.CATM_9M"
+    ],
+    "FA-18C_hornet": [
+      "weapons.bombs.AGM_62",
+      "weapons.bombs.BDU_45",
+      "weapons.bombs.BDU_45B",
+      "weapons.bombs.CBU_99",
+      "weapons.bombs.GBU_10",
+      "weapons.bombs.GBU_12",
+      "weapons.bombs.GBU_16",
+      "weapons.bombs.GBU_24",
+      "weapons.bombs.GBU_31",
+      "weapons.bombs.GBU_31_V_2B",
+      "weapons.bombs.GBU_31_V_3B",
+      "weapons.bombs.GBU_31_V_4B",
+      "weapons.bombs.GBU_32_V_2B",
+      "weapons.bombs.GBU_38",
+      "weapons.bombs.MK_82SNAKEYE",
+      "weapons.bombs.Mk_82",
+      "weapons.bombs.Mk_82Y",
+      "weapons.bombs.Mk_83",
+      "weapons.bombs.Mk_83AIR",
+      "weapons.bombs.Mk_84",
+      "weapons.missiles.AGM_154A",
+      "weapons.missiles.AGM_84D",
+      "weapons.missiles.AGM_84E",
+      "weapons.missiles.AGM_84H",
+      "weapons.missiles.AIM-7F",
+      "weapons.missiles.AIM-7MH",
+      "weapons.missiles.AIM-7P",
+      "weapons.missiles.AIM-9L",
+      "weapons.missiles.AIM_120",
+      "weapons.missiles.AIM_120C",
+      "weapons.missiles.AIM_7",
+      "weapons.missiles.AIM_9",
+      "weapons.missiles.AIM_9X",
+      "weapons.missiles.CATM_9M"
+    ],
+    "C-130J-30": [],
+    "AH-64D_BLK_II": [
+      "weapons.missiles.AGM_114K",
+      "weapons.nurs.HYDRA_70_M151",
+      "weapons.nurs.HYDRA_70_M151_M433",
+      "weapons.nurs.HYDRA_70_M229",
+      "weapons.nurs.HYDRA_70_M257",
+      "weapons.nurs.HYDRA_70_M274"
+    ],
+    "A-10A": [
+      "weapons.bombs.BDU_50HD",
+      "weapons.bombs.BDU_50LD",
+      "weapons.bombs.CBU_87",
+      "weapons.bombs.CBU_97",
+      "weapons.bombs.MK_82AIR",
+      "weapons.bombs.Mk_82",
+      "weapons.bombs.Mk_84"
+    ],
+    "A-10C": [
+      "weapons.bombs.BDU_50HD",
+      "weapons.bombs.BDU_50LD",
+      "weapons.bombs.BDU_50LGB",
+      "weapons.bombs.CBU_103",
+      "weapons.bombs.CBU_105",
+      "weapons.bombs.CBU_87",
+      "weapons.bombs.CBU_97",
+      "weapons.bombs.GBU_10",
+      "weapons.bombs.GBU_12",
+      "weapons.bombs.GBU_31",
+      "weapons.bombs.GBU_31_V_3B",
+      "weapons.bombs.GBU_38",
+      "weapons.bombs.MK_82AIR",
+      "weapons.bombs.Mk_82",
+      "weapons.bombs.Mk_84"
+    ],
+    "A-10C_2": [
+      "weapons.bombs.BDU_50HD",
+      "weapons.bombs.BDU_50LD",
+      "weapons.bombs.BDU_50LGB",
+      "weapons.bombs.CBU_103",
+      "weapons.bombs.CBU_105",
+      "weapons.bombs.CBU_87",
+      "weapons.bombs.CBU_97",
+      "weapons.bombs.GBU_10",
+      "weapons.bombs.GBU_12",
+      "weapons.bombs.GBU_31",
+      "weapons.bombs.GBU_31_V_3B",
+      "weapons.bombs.GBU_38",
+      "weapons.bombs.GBU_54_V_1B",
+      "weapons.bombs.MK_82AIR",
+      "weapons.bombs.Mk_82",
+      "weapons.bombs.Mk_84"
+    ],
+    "AJS37": [
+      "weapons.missiles.BK90_MJ1",
+      "weapons.missiles.BK90_MJ1_MJ2",
+      "weapons.missiles.BK90_MJ2",
+      "weapons.missiles.RB75",
+      "weapons.missiles.RB75B",
+      "weapons.missiles.RB75T",
+      "weapons.missiles.Rb 04E",
+      "weapons.missiles.Rb 05A",
+      "weapons.missiles.Rb 15F",
+      "weapons.missiles.Rb 24",
+      "weapons.missiles.Rb 24J",
+      "weapons.missiles.Rb 74",
+      "weapons.nurs.ARAKM70BAP",
+      "weapons.nurs.ARAKM70BAPPX",
+      "weapons.nurs.ARAKM70BHE"
+    ],
+    "AV8BNA": [
+      "weapons.bombs.BDU_33",
+      "weapons.bombs.CBU_99",
+      "weapons.bombs.GBU_12",
+      "weapons.bombs.GBU_16",
+      "weapons.bombs.GBU_32_V_2B",
+      "weapons.bombs.GBU_38",
+      "weapons.bombs.GBU_54_V_1B",
+      "weapons.bombs.MK_82AIR",
+      "weapons.bombs.MK_82SNAKEYE",
+      "weapons.bombs.Mk_81",
+      "weapons.bombs.Mk_82",
+      "weapons.bombs.Mk_83",
+      "weapons.missiles.AIM-9L",
+      "weapons.missiles.AIM_9",
+      "weapons.missiles.CATM_9M"
+    ],
+    "Bf-109K-4": [
+      "weapons.bombs.SC_500_J"
+    ],
+    "C-101CC": [
+      "weapons.bombs.BR_250",
+      "weapons.bombs.BR_500",
+      "weapons.bombs.Mk_82",
+      "weapons.missiles.AIM-9P",
+      "weapons.missiles.AIM_9"
+    ],
+    "C-101EB": [],
+    "CH-47Fbl1": [],
+    "Christen Eagle II": [],
+    "F-100D": [
+      "weapons.bombs.AN_M65",
+      "weapons.bombs.BDU_50HD",
+      "weapons.bombs.BDU_50LD",
+      "weapons.bombs.BOLT-117",
+      "weapons.bombs.CBU_52B",
+      "weapons.bombs.MK_82SNAKEYE",
+      "weapons.bombs.M_117",
+      "weapons.bombs.Mk_81",
+      "weapons.bombs.Mk_82",
+      "weapons.bombs.Mk_83",
+      "weapons.missiles.AGM_45A",
+      "weapons.missiles.AGM_45B"
+    ],
+    "F-14A-135-GR": [
+      "weapons.bombs.BDU_45",
+      "weapons.bombs.BDU_45B",
+      "weapons.bombs.CBU_99",
+      "weapons.bombs.GBU_10",
+      "weapons.bombs.GBU_12",
+      "weapons.bombs.GBU_16",
+      "weapons.bombs.GBU_24",
+      "weapons.bombs.MK_82AIR",
+      "weapons.bombs.Mk_82",
+      "weapons.bombs.Mk_83",
+      "weapons.bombs.Mk_83AIR",
+      "weapons.bombs.Mk_84",
+      "weapons.missiles.ADM_141A",
+      "weapons.missiles.AIM-7E",
+      "weapons.missiles.AIM-7F",
+      "weapons.missiles.AIM-7MH",
+      "weapons.missiles.AIM-7P",
+      "weapons.missiles.AIM_7"
+    ],
+    "F-14A-135-GR-Early": [
+      "weapons.bombs.BDU_45",
+      "weapons.bombs.BDU_45B",
+      "weapons.bombs.CBU_99",
+      "weapons.bombs.GBU_10",
+      "weapons.bombs.GBU_12",
+      "weapons.bombs.GBU_16",
+      "weapons.bombs.GBU_24",
+      "weapons.bombs.MK_82AIR",
+      "weapons.bombs.Mk_82",
+      "weapons.bombs.Mk_83",
+      "weapons.bombs.Mk_83AIR",
+      "weapons.bombs.Mk_84",
+      "weapons.missiles.ADM_141A",
+      "weapons.missiles.AIM-7E",
+      "weapons.missiles.AIM-7F",
+      "weapons.missiles.AIM-7MH",
+      "weapons.missiles.AIM-7P",
+      "weapons.missiles.AIM_7"
+    ],
+    "F-14A-95-GR": [
+      "weapons.bombs.BDU_45",
+      "weapons.bombs.BDU_45B",
+      "weapons.bombs.CBU_99",
+      "weapons.bombs.MK_82AIR",
+      "weapons.bombs.Mk_82",
+      "weapons.bombs.Mk_83",
+      "weapons.bombs.Mk_83AIR",
+      "weapons.bombs.Mk_84",
+      "weapons.missiles.AIM-7E"
+    ],
+    "F-14B": [
+      "weapons.bombs.BDU_45",
+      "weapons.bombs.BDU_45B",
+      "weapons.bombs.CBU_99",
+      "weapons.bombs.GBU_10",
+      "weapons.bombs.GBU_12",
+      "weapons.bombs.GBU_16",
+      "weapons.bombs.GBU_24",
+      "weapons.bombs.MK_82AIR",
+      "weapons.bombs.Mk_82",
+      "weapons.bombs.Mk_83",
+      "weapons.bombs.Mk_83AIR",
+      "weapons.bombs.Mk_84",
+      "weapons.missiles.ADM_141A",
+      "weapons.missiles.AIM-7E",
+      "weapons.missiles.AIM-7F",
+      "weapons.missiles.AIM-7MH",
+      "weapons.missiles.AIM-7P",
+      "weapons.missiles.AIM-9L",
+      "weapons.missiles.AIM_54A_Mk47",
+      "weapons.missiles.AIM_54A_Mk60",
+      "weapons.missiles.AIM_54C_Mk47",
+      "weapons.missiles.AIM_54C_Mk60",
+      "weapons.missiles.AIM_7",
+      "weapons.missiles.AIM_9"
+    ],
+    "F-14BU": [
+      "weapons.bombs.BDU_45",
+      "weapons.bombs.BDU_45B",
+      "weapons.bombs.CBU_99",
+      "weapons.bombs.GBU_10",
+      "weapons.bombs.GBU_12",
+      "weapons.bombs.GBU_16",
+      "weapons.bombs.GBU_24",
+      "weapons.bombs.GBU_31_V_2B",
+      "weapons.bombs.GBU_31_V_4B",
+      "weapons.bombs.MK_82AIR",
+      "weapons.bombs.Mk_82",
+      "weapons.bombs.Mk_83",
+      "weapons.bombs.Mk_83AIR",
+      "weapons.bombs.Mk_84",
+      "weapons.missiles.ADM_141A",
+      "weapons.missiles.AIM-7E",
+      "weapons.missiles.AIM-7F",
+      "weapons.missiles.AIM-7MH",
+      "weapons.missiles.AIM-7P",
+      "weapons.missiles.AIM_7"
+    ],
+    "F-15C": [
+      "weapons.missiles.AIM-7E",
+      "weapons.missiles.AIM-7F",
+      "weapons.missiles.AIM-7MH",
+      "weapons.missiles.AIM-9L",
+      "weapons.missiles.AIM-9P",
+      "weapons.missiles.AIM-9P3",
+      "weapons.missiles.AIM-9P5",
+      "weapons.missiles.AIM_120",
+      "weapons.missiles.AIM_120C",
+      "weapons.missiles.AIM_7",
+      "weapons.missiles.AIM_9"
+    ],
+    "F-15ESE": [
+      "weapons.bombs.BDU_50HD",
+      "weapons.bombs.BDU_50LD",
+      "weapons.bombs.BDU_50LGB",
+      "weapons.bombs.CBU_87",
+      "weapons.bombs.CBU_97",
+      "weapons.bombs.GBU_10",
+      "weapons.bombs.GBU_12",
+      "weapons.bombs.GBU_31",
+      "weapons.bombs.GBU_31_V_3B",
+      "weapons.bombs.GBU_38",
+      "weapons.bombs.GBU_54_V_1B",
+      "weapons.bombs.MK_82AIR",
+      "weapons.bombs.MK_82SNAKEYE",
+      "weapons.bombs.Mk_82",
+      "weapons.bombs.Mk_84",
+      "weapons.bombs.Mk_84AIR_GP",
+      "weapons.bombs.Mk_84AIR_TP",
+      "weapons.missiles.AGM_154A",
+      "weapons.missiles.AIM-7F",
+      "weapons.missiles.AIM-7MH",
+      "weapons.missiles.AIM-9J",
+      "weapons.missiles.AIM-9L",
+      "weapons.missiles.AIM-9P",
+      "weapons.missiles.AIM_120",
+      "weapons.missiles.AIM_120C",
+      "weapons.missiles.AIM_7",
+      "weapons.missiles.AIM_9",
+      "weapons.missiles.CATM_9M"
+    ],
+    "F-4E-45MC": [
+      "weapons.bombs.AGM_62",
+      "weapons.bombs.CBU_52B",
+      "weapons.bombs.CBU_87",
+      "weapons.bombs.GBU_10",
+      "weapons.bombs.GBU_12",
+      "weapons.bombs.GBU_8_B",
+      "weapons.bombs.Mk_84",
+      "weapons.bombs.Mk_84AIR_GP",
+      "weapons.missiles.AGM_12A",
+      "weapons.missiles.AGM_12B",
+      "weapons.missiles.AGM_45A",
+      "weapons.missiles.AGM_45B",
+      "weapons.missiles.AGM_65A",
+      "weapons.missiles.AGM_65B",
+      "weapons.missiles.AGM_65D",
+      "weapons.missiles.AGM_65G",
+      "weapons.missiles.AIM-7E",
+      "weapons.missiles.AIM-7E-2",
+      "weapons.missiles.AIM-7F",
+      "weapons.missiles.AIM-9E",
+      "weapons.missiles.AIM-9J",
+      "weapons.missiles.AIM-9JULI",
+      "weapons.missiles.AIM-9L",
+      "weapons.missiles.AIM-9P",
+      "weapons.missiles.AIM-9P3",
+      "weapons.missiles.AIM-9P5",
+      "weapons.missiles.AIM_7",
+      "weapons.missiles.AIM_9",
+      "weapons.missiles.CATM_9M"
+    ],
+    "F-5E-3": [
+      "weapons.bombs.BDU_33",
+      "weapons.bombs.BDU_50HD",
+      "weapons.bombs.BDU_50LD",
+      "weapons.bombs.BDU_50LGB",
+      "weapons.bombs.CBU_52B",
+      "weapons.bombs.GBU_10",
+      "weapons.bombs.GBU_12",
+      "weapons.bombs.GBU_16",
+      "weapons.bombs.MK_82SNAKEYE",
+      "weapons.bombs.M_117",
+      "weapons.bombs.Mk_82",
+      "weapons.bombs.Mk_83",
+      "weapons.bombs.Mk_84",
+      "weapons.missiles.AIM-9J",
+      "weapons.missiles.AIM-9P",
+      "weapons.missiles.AIM-9P3",
+      "weapons.missiles.AIM-9P5",
+      "weapons.missiles.CATM_9M"
+    ],
+    "F-5E-3_FC": [
+      "weapons.bombs.CBU_52B",
+      "weapons.bombs.MK_82SNAKEYE",
+      "weapons.bombs.M_117",
+      "weapons.bombs.Mk_82",
+      "weapons.bombs.Mk_83",
+      "weapons.bombs.Mk_84",
+      "weapons.missiles.AIM-9P",
+      "weapons.missiles.AIM-9P3",
+      "weapons.missiles.AIM-9P5"
+    ],
+    "F-86F Sabre": [
+      "weapons.bombs.AN_M64",
+      "weapons.bombs.M_117",
+      "weapons.missiles.GAR-8"
+    ],
+    "F-86F_FC": [
+      "weapons.bombs.AN_M64",
+      "weapons.bombs.M_117",
+      "weapons.missiles.GAR-8"
+    ],
+    "F4U-1D": [
+      "weapons.bombs.AN_M30A1",
+      "weapons.bombs.AN_M57",
+      "weapons.bombs.AN_M64",
+      "weapons.bombs.AN_M65"
+    ],
+    "F4U-1D_CW": [
+      "weapons.bombs.AN_M30A1",
+      "weapons.bombs.AN_M57",
+      "weapons.bombs.AN_M64",
+      "weapons.bombs.AN_M65"
+    ],
+    "FW-190A8": [
+      "weapons.bombs.AB_250_2_SD_10A",
+      "weapons.bombs.AB_250_2_SD_2",
+      "weapons.bombs.AB_500_1_SD_10A",
+      "weapons.bombs.SC_250_T1_L2",
+      "weapons.bombs.SC_500_J",
+      "weapons.bombs.SC_500_L2",
+      "weapons.bombs.SD_250_Stg",
+      "weapons.bombs.SD_500_A"
+    ],
+    "FW-190D9": [
+      "weapons.bombs.SC_500_J"
+    ],
+    "Hawk": [
+      "weapons.bombs.CBU_87"
+    ],
+    "I-16": [
+      "weapons.bombs.FAB_100SV"
+    ],
+    "J-11A": [
+      "weapons.bombs.BetAB_500",
+      "weapons.bombs.BetAB_500ShP",
+      "weapons.bombs.RBK_250",
+      "weapons.bombs.RBK_250_275_AO_1SCH",
+      "weapons.bombs.RBK_500U",
+      "weapons.missiles.P_27P",
+      "weapons.missiles.P_27PE",
+      "weapons.missiles.P_27T",
+      "weapons.missiles.P_27TE",
+      "weapons.missiles.P_73",
+      "weapons.missiles.P_77"
+    ],
+    "JF-17": [
+      "weapons.bombs.GBU_10",
+      "weapons.bombs.GBU_12",
+      "weapons.bombs.GBU_16",
+      "weapons.bombs.MK_82SNAKEYE",
+      "weapons.bombs.Mk_82",
+      "weapons.bombs.Mk_83",
+      "weapons.bombs.Mk_84",
+      "weapons.bombs.Type_200A",
+      "weapons.missiles.C_701IR",
+      "weapons.missiles.C_701T",
+      "weapons.missiles.C_802AK",
+      "weapons.missiles.GB-6",
+      "weapons.missiles.GB-6-HE",
+      "weapons.missiles.GB-6-SFW",
+      "weapons.missiles.LD-10",
+      "weapons.missiles.LS_6_500",
+      "weapons.missiles.PL-5EII"
+    ],
+    "Ka-50": [
+      "weapons.bombs.FAB-250-M62",
+      "weapons.missiles.Vikhr_M",
+      "weapons.missiles.X_25ML",
+      "weapons.nurs.C_8OFP2",
+      "weapons.nurs.C_8OM"
+    ],
+    "Ka-50_3": [
+      "weapons.bombs.FAB-250-M62",
+      "weapons.missiles.X_25ML"
+    ],
+    "L-39C": [
+      "weapons.bombs.P-50T",
+      "weapons.missiles.R-3S"
+    ],
+    "L-39ZA": [
+      "weapons.bombs.FAB-250-M62",
+      "weapons.bombs.P-50T",
+      "weapons.missiles.R-3S"
+    ],
+    "La-7": [
+      "weapons.bombs.FAB_100SV"
+    ],
+    "M-2000C": [
+      "weapons.bombs.GBU_12",
+      "weapons.bombs.GBU_16",
+      "weapons.bombs.MK_82AIR",
+      "weapons.bombs.MK_82SNAKEYE",
+      "weapons.bombs.Mk_82",
+      "weapons.bombs.SAMP250HD",
+      "weapons.bombs.SAMP250LD",
+      "weapons.missiles.MMagicII"
+    ],
+    "MB-339A": [
+      "weapons.bombs.MK_82SNAKEYE",
+      "weapons.bombs.Mk_81",
+      "weapons.bombs.Mk_82",
+      "weapons.bombs.Mk_83"
+    ],
+    "MB-339APAN": [],
+    "Mi-24P": [
+      "weapons.bombs.FAB-250-M62",
+      "weapons.bombs.RBK_250",
+      "weapons.bombs.RBK_250_275_AO_1SCH",
+      "weapons.bombs.RBK_500U",
+      "weapons.missiles.AT_6",
+      "weapons.missiles.Ataka_9M120",
+      "weapons.missiles.Ataka_9M120F",
+      "weapons.missiles.Ataka_9M220",
+      "weapons.nurs.C_8OFP2",
+      "weapons.nurs.C_8OM",
+      "weapons.nurs.S-24B",
+      "weapons.nurs.S_5KP"
+    ],
+    "Mi-8MT": [
+      "weapons.bombs.FAB-250-M62"
+    ],
+    "MiG-15bis": [
+      "weapons.bombs.FAB_100M",
+      "weapons.bombs.FAB_50"
+    ],
+    "MiG-15bis_FC": [
+      "weapons.bombs.FAB_100M",
+      "weapons.bombs.FAB_50"
+    ],
+    "MiG-19P": [
+      "weapons.bombs.FAB_100M",
+      "weapons.bombs.FAB_50"
+    ],
+    "MiG-21Bis": [
+      "weapons.bombs.BetAB_500",
+      "weapons.bombs.BetAB_500ShP",
+      "weapons.bombs.FAB-250M54TU",
+      "weapons.bombs.OFAB-100-120TU",
+      "weapons.bombs.RBK_250",
+      "weapons.missiles.R-13M",
+      "weapons.missiles.R-13M1",
+      "weapons.missiles.R-3R",
+      "weapons.missiles.R-3S",
+      "weapons.missiles.R-55",
+      "weapons.missiles.R-60",
+      "weapons.missiles.RS2US"
+    ],
+    "MiG-29 Fulcrum": [
+      "weapons.bombs.BetAB_500",
+      "weapons.bombs.BetAB_500ShP",
+      "weapons.bombs.FAB-250-M62",
+      "weapons.bombs.RBK_250",
+      "weapons.missiles.P_27P",
+      "weapons.missiles.P_27PE",
+      "weapons.missiles.P_27T",
+      "weapons.missiles.P_27TE",
+      "weapons.missiles.P_73",
+      "weapons.missiles.R-60"
+    ],
+    "MiG-29A": [
+      "weapons.bombs.BetAB_500",
+      "weapons.bombs.BetAB_500ShP",
+      "weapons.bombs.FAB-250-M62",
+      "weapons.bombs.RBK_250",
+      "weapons.bombs.RBK_250_275_AO_1SCH",
+      "weapons.missiles.P_27P",
+      "weapons.missiles.P_27PE",
+      "weapons.missiles.P_27T",
+      "weapons.missiles.P_27TE",
+      "weapons.missiles.P_73",
+      "weapons.missiles.R-60"
+    ],
+    "MiG-29G": [
+      "weapons.bombs.BetAB_500",
+      "weapons.bombs.BetAB_500ShP",
+      "weapons.bombs.FAB-250-M62",
+      "weapons.bombs.RBK_250",
+      "weapons.bombs.RBK_250_275_AO_1SCH",
+      "weapons.missiles.P_27P",
+      "weapons.missiles.P_27PE",
+      "weapons.missiles.P_27T",
+      "weapons.missiles.P_27TE",
+      "weapons.missiles.P_73",
+      "weapons.missiles.R-60"
+    ],
+    "MiG-29S": [
+      "weapons.bombs.BetAB_500",
+      "weapons.bombs.BetAB_500ShP",
+      "weapons.bombs.FAB-250-M62",
+      "weapons.bombs.RBK_250",
+      "weapons.bombs.RBK_250_275_AO_1SCH",
+      "weapons.missiles.P_27P",
+      "weapons.missiles.P_27PE",
+      "weapons.missiles.P_27T",
+      "weapons.missiles.P_27TE",
+      "weapons.missiles.P_73",
+      "weapons.missiles.P_77",
+      "weapons.missiles.R-60"
+    ],
+    "Mirage-F1BE": [
+      "weapons.bombs.BR_250",
+      "weapons.bombs.BR_500",
+      "weapons.bombs.GBU_10",
+      "weapons.bombs.GBU_12",
+      "weapons.bombs.GBU_16",
+      "weapons.bombs.Mk_82",
+      "weapons.bombs.Mk_83",
+      "weapons.bombs.SAMP125LD",
+      "weapons.bombs.SAMP250HD",
+      "weapons.bombs.SAMP250LD",
+      "weapons.bombs.SAMP400HD",
+      "weapons.bombs.SAMP400LD",
+      "weapons.missiles.AIM-9J",
+      "weapons.missiles.AIM-9JULI",
+      "weapons.missiles.AIM-9P",
+      "weapons.missiles.AIM-9P3",
+      "weapons.missiles.R_530F_EM",
+      "weapons.missiles.R_530F_IR"
+    ],
+    "Mirage-F1CE": [
+      "weapons.bombs.BR_250",
+      "weapons.bombs.BR_500",
+      "weapons.bombs.GBU_10",
+      "weapons.bombs.GBU_12",
+      "weapons.bombs.GBU_16",
+      "weapons.bombs.Mk_82",
+      "weapons.bombs.Mk_83",
+      "weapons.bombs.SAMP125LD",
+      "weapons.bombs.SAMP250HD",
+      "weapons.bombs.SAMP250LD",
+      "weapons.bombs.SAMP400HD",
+      "weapons.bombs.SAMP400LD",
+      "weapons.missiles.AIM-9J",
+      "weapons.missiles.AIM-9JULI",
+      "weapons.missiles.AIM-9P",
+      "weapons.missiles.AIM-9P3",
+      "weapons.missiles.R_530F_EM",
+      "weapons.missiles.R_530F_IR"
+    ],
+    "Mirage-F1EE": [
+      "weapons.bombs.BR_250",
+      "weapons.bombs.BR_500",
+      "weapons.bombs.GBU_10",
+      "weapons.bombs.GBU_12",
+      "weapons.bombs.GBU_16",
+      "weapons.bombs.Mk_82",
+      "weapons.bombs.Mk_83",
+      "weapons.bombs.SAMP125LD",
+      "weapons.bombs.SAMP250HD",
+      "weapons.bombs.SAMP250LD",
+      "weapons.bombs.SAMP400HD",
+      "weapons.bombs.SAMP400LD",
+      "weapons.missiles.AIM-9J",
+      "weapons.missiles.AIM-9JULI",
+      "weapons.missiles.AIM-9P",
+      "weapons.missiles.AIM-9P3",
+      "weapons.missiles.R_530F_EM",
+      "weapons.missiles.R_530F_IR"
+    ],
+    "Mirage-F1M-CE": [
+      "weapons.bombs.BR_250",
+      "weapons.bombs.BR_500",
+      "weapons.bombs.GBU_10",
+      "weapons.bombs.GBU_12",
+      "weapons.bombs.GBU_16",
+      "weapons.bombs.Mk_82",
+      "weapons.bombs.Mk_83",
+      "weapons.bombs.SAMP125LD",
+      "weapons.bombs.SAMP250HD",
+      "weapons.bombs.SAMP250LD",
+      "weapons.bombs.SAMP400HD",
+      "weapons.bombs.SAMP400LD",
+      "weapons.missiles.AIM-9J",
+      "weapons.missiles.AIM-9JULI",
+      "weapons.missiles.AIM-9P",
+      "weapons.missiles.AIM-9P3",
+      "weapons.missiles.R_530F_EM",
+      "weapons.missiles.R_530F_IR"
+    ],
+    "Mirage-F1M-EE": [
+      "weapons.bombs.BR_250",
+      "weapons.bombs.BR_500",
+      "weapons.bombs.GBU_10",
+      "weapons.bombs.GBU_12",
+      "weapons.bombs.GBU_16",
+      "weapons.bombs.Mk_82",
+      "weapons.bombs.Mk_83",
+      "weapons.bombs.SAMP125LD",
+      "weapons.bombs.SAMP250HD",
+      "weapons.bombs.SAMP250LD",
+      "weapons.bombs.SAMP400HD",
+      "weapons.bombs.SAMP400LD",
+      "weapons.missiles.AIM-9J",
+      "weapons.missiles.AIM-9JULI",
+      "weapons.missiles.AIM-9P",
+      "weapons.missiles.AIM-9P3",
+      "weapons.missiles.R_530F_EM",
+      "weapons.missiles.R_530F_IR"
+    ],
+    "MosquitoFBMkVI": [],
+    "OH58D": [
+      "weapons.missiles.AGM_114K",
+      "weapons.missiles.OH58D_FIM_92",
+      "weapons.nurs.HYDRA_70_M151",
+      "weapons.nurs.HYDRA_70_M156",
+      "weapons.nurs.HYDRA_70_M229",
+      "weapons.nurs.HYDRA_70_M257",
+      "weapons.nurs.HYDRA_70_M259",
+      "weapons.nurs.HYDRA_70_M274"
+    ],
+    "P-47D-30": [
+      "weapons.bombs.AN_M30A1",
+      "weapons.bombs.AN_M57",
+      "weapons.bombs.AN_M64",
+      "weapons.bombs.AN_M65"
+    ],
+    "P-47D-30bl1": [
+      "weapons.bombs.AN_M30A1",
+      "weapons.bombs.AN_M57",
+      "weapons.bombs.AN_M64"
+    ],
+    "P-47D-40": [
+      "weapons.bombs.AN_M30A1",
+      "weapons.bombs.AN_M57",
+      "weapons.bombs.AN_M64",
+      "weapons.bombs.AN_M65"
+    ],
+    "P-51D": [
+      "weapons.bombs.AN_M64"
+    ],
+    "P-51D-30-NA": [
+      "weapons.bombs.AN_M64"
+    ],
+    "SA342L": [
+      "weapons.missiles.HOT3_MBDA",
+      "weapons.missiles.Mistral",
+      "weapons.nurs.SNEB_TYPE250_F1B",
+      "weapons.nurs.SNEB_TYPE251_H1",
+      "weapons.nurs.SNEB_TYPE252_H1",
+      "weapons.nurs.SNEB_TYPE253_H1",
+      "weapons.nurs.SNEB_TYPE254_H1_GREEN",
+      "weapons.nurs.SNEB_TYPE254_H1_RED",
+      "weapons.nurs.SNEB_TYPE254_H1_YELLOW",
+      "weapons.nurs.SNEB_TYPE256_H1",
+      "weapons.nurs.SNEB_TYPE257_H1",
+      "weapons.nurs.SNEB_TYPE259E_H1"
+    ],
+    "SA342M": [
+      "weapons.missiles.HOT3_MBDA"
+    ],
+    "SA342Minigun": [],
+    "SA342Mistral": [],
+    "SpitfireLFMkIX": [],
+    "SpitfireLFMkIXCW": [],
+    "Su-25": [
+      "weapons.bombs.BetAB_500",
+      "weapons.bombs.BetAB_500ShP",
+      "weapons.bombs.FAB-250-M62",
+      "weapons.bombs.RBK_250",
+      "weapons.bombs.RBK_250_275_AO_1SCH",
+      "weapons.bombs.RBK_500U",
+      "weapons.missiles.R-60",
+      "weapons.missiles.S_25L",
+      "weapons.missiles.X_25ML",
+      "weapons.missiles.X_29L"
+    ],
+    "Su-27": [
+      "weapons.bombs.BetAB_500",
+      "weapons.bombs.BetAB_500ShP",
+      "weapons.bombs.FAB-250-M62",
+      "weapons.bombs.RBK_250",
+      "weapons.bombs.RBK_250_275_AO_1SCH",
+      "weapons.bombs.RBK_500U",
+      "weapons.missiles.P_27P",
+      "weapons.missiles.P_27PE",
+      "weapons.missiles.P_27T",
+      "weapons.missiles.P_27TE",
+      "weapons.missiles.P_73"
+    ],
+    "Su-33": [
+      "weapons.bombs.BetAB_500",
+      "weapons.bombs.FAB-250-M62",
+      "weapons.bombs.RBK_250",
+      "weapons.bombs.RBK_250_275_AO_1SCH",
+      "weapons.bombs.RBK_500U",
+      "weapons.missiles.P_27P",
+      "weapons.missiles.P_27PE",
+      "weapons.missiles.P_27T",
+      "weapons.missiles.P_27TE",
+      "weapons.missiles.P_73"
+    ],
+    "TF-51D": [],
+    "UH-1H": [
+      "weapons.nurs.HYDRA_70_M151",
+      "weapons.nurs.HYDRA_70_M156",
+      "weapons.nurs.HYDRA_70_M257",
+      "weapons.nurs.HYDRA_70_M274",
+      "weapons.nurs.HYDRA_70_MK1",
+      "weapons.nurs.HYDRA_70_MK5"
+    ],
+    "Yak-52": []
+  },
+  "items": {
+    "weapons.bombs.BetAB_500": {
+      "label": "BetAB-500",
+      "family": "BetAB-500"
+    },
+    "weapons.bombs.BetAB_500ShP": {
+      "label": "BetAB-500ShP",
+      "family": "BetAB-500ShP"
+    },
+    "weapons.bombs.FAB-250-M62": {
+      "label": "FAB-250-M62",
+      "family": "FAB-250"
+    },
+    "weapons.bombs.KAB_500Kr": {
+      "label": "KAB-500Kr",
+      "family": "KAB-500"
+    },
+    "weapons.bombs.RBK_250": {
+      "label": "RBK-250",
+      "family": "RBK-250"
+    },
+    "weapons.bombs.RBK_250_275_AO_1SCH": {
+      "label": "RBK-250-275-AO-1SCH",
+      "family": "RBK-250"
+    },
+    "weapons.bombs.RBK_500U": {
+      "label": "RBK-500U",
+      "family": "RBK-500"
+    },
+    "weapons.missiles.P_73": {
+      "label": "R-73",
+      "family": "R-73"
+    },
+    "weapons.missiles.R-60": {
+      "label": "R-60",
+      "family": "R-60"
+    },
+    "weapons.missiles.S_25L": {
+      "label": "S-25L",
+      "family": "S-25L"
+    },
+    "weapons.missiles.X_25ML": {
+      "label": "Kh-25ML",
+      "family": "Kh-25"
+    },
+    "weapons.missiles.X_25MP": {
+      "label": "Kh-25MP",
+      "family": "Kh-25"
+    },
+    "weapons.missiles.X_29L": {
+      "label": "Kh-29L",
+      "family": "Kh-29"
+    },
+    "weapons.missiles.X_29T": {
+      "label": "Kh-29T",
+      "family": "Kh-29"
+    },
+    "weapons.bombs.BDU_50HD": {
+      "label": "BDU-50HD",
+      "family": "BDU-50"
+    },
+    "weapons.bombs.BDU_50LD": {
+      "label": "BDU-50LD",
+      "family": "BDU-50"
+    },
+    "weapons.bombs.BDU_50LGB": {
+      "label": "BDU-50LGB",
+      "family": "BDU-50"
+    },
+    "weapons.bombs.CBU_103": {
+      "label": "CBU-103",
+      "family": "CBU-103"
+    },
+    "weapons.bombs.CBU_105": {
+      "label": "CBU-105",
+      "family": "CBU-105"
+    },
+    "weapons.bombs.CBU_87": {
+      "label": "CBU-87",
+      "family": "CBU-87"
+    },
+    "weapons.bombs.CBU_97": {
+      "label": "CBU-97",
+      "family": "CBU-97"
+    },
+    "weapons.bombs.GBU_10": {
+      "label": "GBU-10",
+      "family": "GBU-10"
+    },
+    "weapons.bombs.GBU_12": {
+      "label": "GBU-12",
+      "family": "GBU-12"
+    },
+    "weapons.bombs.GBU_31": {
+      "label": "GBU-31(V)1/B",
+      "family": "GBU-31"
+    },
+    "weapons.bombs.GBU_31_V_3B": {
+      "label": "GBU-31(V)3/B",
+      "family": "GBU-31"
+    },
+    "weapons.bombs.GBU_38": {
+      "label": "GBU-38",
+      "family": "GBU-38"
+    },
+    "weapons.bombs.MK_82AIR": {
+      "label": "Mk-82 AIR",
+      "family": "Mk-82"
+    },
+    "weapons.bombs.MK_82SNAKEYE": {
+      "label": "Mk-82 Snakeye",
+      "family": "Mk-82"
+    },
+    "weapons.bombs.Mk_82": {
+      "label": "Mk-82",
+      "family": "Mk-82"
+    },
+    "weapons.bombs.Mk_84": {
+      "label": "Mk-84",
+      "family": "Mk-84"
+    },
+    "weapons.bombs.Mk_84AIR_GP": {
+      "label": "Mk-84AIR-GP",
+      "family": "Mk-84"
+    },
+    "weapons.bombs.Mk_84AIR_TP": {
+      "label": "Mk-84AIR-TP",
+      "family": "Mk-84"
+    },
+    "weapons.missiles.AGM_154A": {
+      "label": "AGM-154A",
+      "family": "AGM-154"
+    },
+    "weapons.missiles.AIM-9L": {
+      "label": "AIM-9L",
+      "family": "AIM-9"
+    },
+    "weapons.missiles.AIM-9P": {
+      "label": "AIM-9P",
+      "family": "AIM-9"
+    },
+    "weapons.missiles.AIM-9P3": {
+      "label": "AIM-9P3",
+      "family": "AIM-9"
+    },
+    "weapons.missiles.AIM-9P5": {
+      "label": "AIM-9P5",
+      "family": "AIM-9"
+    },
+    "weapons.missiles.AIM_120": {
+      "label": "AIM-120B",
+      "family": "AIM-120"
+    },
+    "weapons.missiles.AIM_120C": {
+      "label": "AIM-120C",
+      "family": "AIM-120"
+    },
+    "weapons.missiles.AIM_9": {
+      "label": "AIM-9M",
+      "family": "AIM-9"
+    },
+    "weapons.missiles.AIM_9X": {
+      "label": "AIM-9X",
+      "family": "AIM-9"
+    },
+    "weapons.missiles.CATM_9M": {
+      "label": "CATM-9M",
+      "family": "CATM-9M"
+    },
+    "weapons.bombs.AGM_62": {
+      "label": "AGM-62",
+      "family": "AGM-62"
+    },
+    "weapons.bombs.BDU_45": {
+      "label": "BDU-45",
+      "family": "BDU-45"
+    },
+    "weapons.bombs.BDU_45B": {
+      "label": "BDU-45B",
+      "family": "BDU-45"
+    },
+    "weapons.bombs.CBU_99": {
+      "label": "CBU-99",
+      "family": "CBU-99"
+    },
+    "weapons.bombs.GBU_16": {
+      "label": "GBU-16",
+      "family": "GBU-16"
+    },
+    "weapons.bombs.GBU_24": {
+      "label": "GBU-24",
+      "family": "GBU-24"
+    },
+    "weapons.bombs.GBU_31_V_2B": {
+      "label": "GBU-31(V)2/B",
+      "family": "GBU-31"
+    },
+    "weapons.bombs.GBU_31_V_4B": {
+      "label": "GBU-31(V)4/B",
+      "family": "GBU-31"
+    },
+    "weapons.bombs.GBU_32_V_2B": {
+      "label": "GBU-32-V-2B",
+      "family": "GBU-32"
+    },
+    "weapons.bombs.Mk_82Y": {
+      "label": "Mk-82Y",
+      "family": "Mk-82"
+    },
+    "weapons.bombs.Mk_83": {
+      "label": "Mk-83",
+      "family": "Mk-83"
+    },
+    "weapons.bombs.Mk_83AIR": {
+      "label": "Mk-83AIR",
+      "family": "Mk-83"
+    },
+    "weapons.missiles.AGM_84D": {
+      "label": "AGM-84D",
+      "family": "AGM-84"
+    },
+    "weapons.missiles.AGM_84E": {
+      "label": "AGM-84E",
+      "family": "AGM-84"
+    },
+    "weapons.missiles.AGM_84H": {
+      "label": "AGM-84H",
+      "family": "AGM-84"
+    },
+    "weapons.missiles.AIM-7F": {
+      "label": "AIM-7F",
+      "family": "AIM-7"
+    },
+    "weapons.missiles.AIM-7MH": {
+      "label": "AIM-7MH",
+      "family": "AIM-7"
+    },
+    "weapons.missiles.AIM-7P": {
+      "label": "AIM-7P",
+      "family": "AIM-7"
+    },
+    "weapons.missiles.AIM_7": {
+      "label": "AIM-7M",
+      "family": "AIM-7"
+    },
+    "weapons.missiles.AGM_114K": {
+      "label": "AGM-114K",
+      "family": "AGM-114"
+    },
+    "weapons.nurs.HYDRA_70_M151": {
+      "label": "Hydra 70 M151",
+      "family": "Hydra 70"
+    },
+    "weapons.nurs.HYDRA_70_M151_M433": {
+      "label": "Hydra 70 M151-M433",
+      "family": "Hydra 70"
+    },
+    "weapons.nurs.HYDRA_70_M229": {
+      "label": "Hydra 70 M229",
+      "family": "Hydra 70"
+    },
+    "weapons.nurs.HYDRA_70_M257": {
+      "label": "Hydra 70 M257",
+      "family": "Hydra 70"
+    },
+    "weapons.nurs.HYDRA_70_M274": {
+      "label": "Hydra 70 M274",
+      "family": "Hydra 70"
+    },
+    "weapons.bombs.GBU_54_V_1B": {
+      "label": "GBU-54-V-1B",
+      "family": "GBU-54"
+    },
+    "weapons.missiles.BK90_MJ1": {
+      "label": "BK90-MJ1",
+      "family": "BK90-MJ1"
+    },
+    "weapons.missiles.BK90_MJ1_MJ2": {
+      "label": "BK90-MJ1-MJ2",
+      "family": "BK90-MJ1-MJ2"
+    },
+    "weapons.missiles.BK90_MJ2": {
+      "label": "BK90-MJ2",
+      "family": "BK90-MJ2"
+    },
+    "weapons.missiles.RB75": {
+      "label": "RB75",
+      "family": "RB75"
+    },
+    "weapons.missiles.RB75B": {
+      "label": "RB75B",
+      "family": "RB75B"
+    },
+    "weapons.missiles.RB75T": {
+      "label": "RB75T",
+      "family": "RB75T"
+    },
+    "weapons.missiles.Rb 04E": {
+      "label": "Rb 04E",
+      "family": "Rb 04E"
+    },
+    "weapons.missiles.Rb 05A": {
+      "label": "Rb 05A",
+      "family": "Rb 05A"
+    },
+    "weapons.missiles.Rb 15F": {
+      "label": "Rb 15F",
+      "family": "Rb 15F"
+    },
+    "weapons.missiles.Rb 24": {
+      "label": "Rb 24",
+      "family": "Rb 24"
+    },
+    "weapons.missiles.Rb 24J": {
+      "label": "Rb 24J",
+      "family": "Rb 24J"
+    },
+    "weapons.missiles.Rb 74": {
+      "label": "Rb 74",
+      "family": "Rb 74"
+    },
+    "weapons.nurs.ARAKM70BAP": {
+      "label": "ARAKM70BAP",
+      "family": "ARAKM70BAP"
+    },
+    "weapons.nurs.ARAKM70BAPPX": {
+      "label": "ARAKM70BAPPX",
+      "family": "ARAKM70BAPPX"
+    },
+    "weapons.nurs.ARAKM70BHE": {
+      "label": "ARAKM70BHE",
+      "family": "ARAKM70BHE"
+    },
+    "weapons.bombs.BDU_33": {
+      "label": "BDU-33",
+      "family": "BDU-33"
+    },
+    "weapons.bombs.Mk_81": {
+      "label": "Mk-81",
+      "family": "Mk-81"
+    },
+    "weapons.bombs.SC_500_J": {
+      "label": "SC-500-J",
+      "family": "SC-500-J"
+    },
+    "weapons.bombs.BR_250": {
+      "label": "BR-250",
+      "family": "BR-250"
+    },
+    "weapons.bombs.BR_500": {
+      "label": "BR-500",
+      "family": "BR-500"
+    },
+    "weapons.bombs.AN_M65": {
+      "label": "AN-M65",
+      "family": "AN-M65"
+    },
+    "weapons.bombs.BOLT-117": {
+      "label": "BOLT-117",
+      "family": "BOLT-117"
+    },
+    "weapons.bombs.CBU_52B": {
+      "label": "CBU-52B",
+      "family": "CBU-52"
+    },
+    "weapons.bombs.M_117": {
+      "label": "M-117",
+      "family": "M-117"
+    },
+    "weapons.missiles.AGM_45A": {
+      "label": "AGM-45A",
+      "family": "AGM-45"
+    },
+    "weapons.missiles.AGM_45B": {
+      "label": "AGM-45B",
+      "family": "AGM-45"
+    },
+    "weapons.missiles.ADM_141A": {
+      "label": "ADM-141A",
+      "family": "ADM-141"
+    },
+    "weapons.missiles.AIM-7E": {
+      "label": "AIM-7E",
+      "family": "AIM-7"
+    },
+    "weapons.missiles.AIM_54A_Mk47": {
+      "label": "AIM-54A-Mk47",
+      "family": "AIM-54"
+    },
+    "weapons.missiles.AIM_54A_Mk60": {
+      "label": "AIM-54A-Mk60",
+      "family": "AIM-54"
+    },
+    "weapons.missiles.AIM_54C_Mk47": {
+      "label": "AIM-54C-Mk47",
+      "family": "AIM-54"
+    },
+    "weapons.missiles.AIM_54C_Mk60": {
+      "label": "AIM-54C-Mk60",
+      "family": "AIM-54"
+    },
+    "weapons.missiles.AIM-9J": {
+      "label": "AIM-9J",
+      "family": "AIM-9"
+    },
+    "weapons.bombs.GBU_8_B": {
+      "label": "GBU-8-B",
+      "family": "GBU-8"
+    },
+    "weapons.missiles.AGM_12A": {
+      "label": "AGM-12A",
+      "family": "AGM-12"
+    },
+    "weapons.missiles.AGM_12B": {
+      "label": "AGM-12B",
+      "family": "AGM-12"
+    },
+    "weapons.missiles.AGM_65A": {
+      "label": "AGM-65A",
+      "family": "AGM-65"
+    },
+    "weapons.missiles.AGM_65B": {
+      "label": "AGM-65B",
+      "family": "AGM-65"
+    },
+    "weapons.missiles.AGM_65D": {
+      "label": "AGM-65D",
+      "family": "AGM-65"
+    },
+    "weapons.missiles.AGM_65G": {
+      "label": "AGM-65G",
+      "family": "AGM-65"
+    },
+    "weapons.missiles.AIM-7E-2": {
+      "label": "AIM-7E-2",
+      "family": "AIM-7"
+    },
+    "weapons.missiles.AIM-9E": {
+      "label": "AIM-9E",
+      "family": "AIM-9"
+    },
+    "weapons.missiles.AIM-9JULI": {
+      "label": "AIM-9JULI",
+      "family": "AIM-9"
+    },
+    "weapons.bombs.AN_M64": {
+      "label": "AN-M64",
+      "family": "AN-M64"
+    },
+    "weapons.missiles.GAR-8": {
+      "label": "GAR-8",
+      "family": "GAR-8"
+    },
+    "weapons.bombs.AN_M30A1": {
+      "label": "AN-M30A1",
+      "family": "AN-M30A1"
+    },
+    "weapons.bombs.AN_M57": {
+      "label": "AN-M57",
+      "family": "AN-M57"
+    },
+    "weapons.bombs.AB_250_2_SD_10A": {
+      "label": "AB-250-2-SD-10A",
+      "family": "AB-250-2-SD-10A"
+    },
+    "weapons.bombs.AB_250_2_SD_2": {
+      "label": "AB-250-2-SD-2",
+      "family": "AB-250-2-SD-2"
+    },
+    "weapons.bombs.AB_500_1_SD_10A": {
+      "label": "AB-500-1-SD-10A",
+      "family": "AB-500-1-SD-10A"
+    },
+    "weapons.bombs.SC_250_T1_L2": {
+      "label": "SC-250-T1-L2",
+      "family": "SC-250-T1-L2"
+    },
+    "weapons.bombs.SC_500_L2": {
+      "label": "SC-500-L2",
+      "family": "SC-500-L2"
+    },
+    "weapons.bombs.SD_250_Stg": {
+      "label": "SD-250-Stg",
+      "family": "SD-250-Stg"
+    },
+    "weapons.bombs.SD_500_A": {
+      "label": "SD-500-A",
+      "family": "SD-500-A"
+    },
+    "weapons.bombs.FAB_100SV": {
+      "label": "FAB-100SV",
+      "family": "FAB-100"
+    },
+    "weapons.missiles.P_27P": {
+      "label": "R-27R",
+      "family": "R-27"
+    },
+    "weapons.missiles.P_27PE": {
+      "label": "R-27ER",
+      "family": "R-27"
+    },
+    "weapons.missiles.P_27T": {
+      "label": "R-27T",
+      "family": "R-27"
+    },
+    "weapons.missiles.P_27TE": {
+      "label": "R-27ET",
+      "family": "R-27"
+    },
+    "weapons.missiles.P_77": {
+      "label": "R-77",
+      "family": "R-77"
+    },
+    "weapons.bombs.Type_200A": {
+      "label": "Type-200A",
+      "family": "Type-200A"
+    },
+    "weapons.missiles.C_701IR": {
+      "label": "C-701IR",
+      "family": "C-701IR"
+    },
+    "weapons.missiles.C_701T": {
+      "label": "C-701T",
+      "family": "C-701T"
+    },
+    "weapons.missiles.C_802AK": {
+      "label": "C-802AK",
+      "family": "C-802AK"
+    },
+    "weapons.missiles.GB-6": {
+      "label": "GB-6",
+      "family": "GB-6"
+    },
+    "weapons.missiles.GB-6-HE": {
+      "label": "GB-6-HE",
+      "family": "GB-6-HE"
+    },
+    "weapons.missiles.GB-6-SFW": {
+      "label": "GB-6-SFW",
+      "family": "GB-6-SFW"
+    },
+    "weapons.missiles.LD-10": {
+      "label": "LD-10",
+      "family": "LD-10"
+    },
+    "weapons.missiles.LS_6_500": {
+      "label": "LS-6-500",
+      "family": "LS-6-500"
+    },
+    "weapons.missiles.PL-5EII": {
+      "label": "PL-5EII",
+      "family": "PL-5"
+    },
+    "weapons.missiles.Vikhr_M": {
+      "label": "Vikhr",
+      "family": "Vikhr"
+    },
+    "weapons.nurs.C_8OFP2": {
+      "label": "C-8OFP2",
+      "family": "C-8OFP2"
+    },
+    "weapons.nurs.C_8OM": {
+      "label": "C-8OM",
+      "family": "C-8OM"
+    },
+    "weapons.bombs.P-50T": {
+      "label": "P-50T",
+      "family": "P-50T"
+    },
+    "weapons.missiles.R-3S": {
+      "label": "R-3S",
+      "family": "R-3"
+    },
+    "weapons.bombs.SAMP250HD": {
+      "label": "SAMP250HD",
+      "family": "SAMP250HD"
+    },
+    "weapons.bombs.SAMP250LD": {
+      "label": "SAMP250LD",
+      "family": "SAMP250LD"
+    },
+    "weapons.missiles.MMagicII": {
+      "label": "MMagicII",
+      "family": "MMagicII"
+    },
+    "weapons.missiles.AT_6": {
+      "label": "AT-6",
+      "family": "AT-6"
+    },
+    "weapons.missiles.Ataka_9M120": {
+      "label": "Ataka-9M120",
+      "family": "Ataka"
+    },
+    "weapons.missiles.Ataka_9M120F": {
+      "label": "Ataka-9M120F",
+      "family": "Ataka"
+    },
+    "weapons.missiles.Ataka_9M220": {
+      "label": "Ataka-9M220",
+      "family": "Ataka"
+    },
+    "weapons.nurs.S-24B": {
+      "label": "S-24B",
+      "family": "S-24B"
+    },
+    "weapons.nurs.S_5KP": {
+      "label": "S-5KP",
+      "family": "S-5KP"
+    },
+    "weapons.bombs.FAB_100M": {
+      "label": "FAB-100M",
+      "family": "FAB-100"
+    },
+    "weapons.bombs.FAB_50": {
+      "label": "FAB-50",
+      "family": "FAB-50"
+    },
+    "weapons.bombs.FAB-250M54TU": {
+      "label": "FAB-250M54TU",
+      "family": "FAB-250"
+    },
+    "weapons.bombs.OFAB-100-120TU": {
+      "label": "OFAB-100-120TU",
+      "family": "OFAB-100-120TU"
+    },
+    "weapons.missiles.R-13M": {
+      "label": "R-13M",
+      "family": "R-13"
+    },
+    "weapons.missiles.R-13M1": {
+      "label": "R-13M1",
+      "family": "R-13"
+    },
+    "weapons.missiles.R-3R": {
+      "label": "R-3R",
+      "family": "R-3"
+    },
+    "weapons.missiles.R-55": {
+      "label": "R-55",
+      "family": "R-55"
+    },
+    "weapons.missiles.RS2US": {
+      "label": "RS2US",
+      "family": "RS2US"
+    },
+    "weapons.bombs.SAMP125LD": {
+      "label": "SAMP125LD",
+      "family": "SAMP125LD"
+    },
+    "weapons.bombs.SAMP400HD": {
+      "label": "SAMP400HD",
+      "family": "SAMP400HD"
+    },
+    "weapons.bombs.SAMP400LD": {
+      "label": "SAMP400LD",
+      "family": "SAMP400LD"
+    },
+    "weapons.missiles.R_530F_EM": {
+      "label": "R-530F-EM",
+      "family": "R-530"
+    },
+    "weapons.missiles.R_530F_IR": {
+      "label": "R-530F-IR",
+      "family": "R-530"
+    },
+    "weapons.missiles.OH58D_FIM_92": {
+      "label": "FIM-92 (OH-58D)",
+      "family": "FIM-92 (OH-58D)"
+    },
+    "weapons.nurs.HYDRA_70_M156": {
+      "label": "Hydra 70 M156",
+      "family": "Hydra 70"
+    },
+    "weapons.nurs.HYDRA_70_M259": {
+      "label": "Hydra 70 M259",
+      "family": "Hydra 70"
+    },
+    "weapons.missiles.HOT3_MBDA": {
+      "label": "HOT-3",
+      "family": "HOT-3"
+    },
+    "weapons.missiles.Mistral": {
+      "label": "Mistral",
+      "family": "Mistral"
+    },
+    "weapons.nurs.SNEB_TYPE250_F1B": {
+      "label": "SNEB-TYPE250-F1B",
+      "family": "SNEB-TYPE250-F1B"
+    },
+    "weapons.nurs.SNEB_TYPE251_H1": {
+      "label": "SNEB-TYPE251-H1",
+      "family": "SNEB-TYPE251-H1"
+    },
+    "weapons.nurs.SNEB_TYPE252_H1": {
+      "label": "SNEB-TYPE252-H1",
+      "family": "SNEB-TYPE252-H1"
+    },
+    "weapons.nurs.SNEB_TYPE253_H1": {
+      "label": "SNEB-TYPE253-H1",
+      "family": "SNEB-TYPE253-H1"
+    },
+    "weapons.nurs.SNEB_TYPE254_H1_GREEN": {
+      "label": "SNEB-TYPE254-H1-GREEN",
+      "family": "SNEB-TYPE254-H1-GREEN"
+    },
+    "weapons.nurs.SNEB_TYPE254_H1_RED": {
+      "label": "SNEB-TYPE254-H1-RED",
+      "family": "SNEB-TYPE254-H1-RED"
+    },
+    "weapons.nurs.SNEB_TYPE254_H1_YELLOW": {
+      "label": "SNEB-TYPE254-H1-YELLOW",
+      "family": "SNEB-TYPE254-H1-YELLOW"
+    },
+    "weapons.nurs.SNEB_TYPE256_H1": {
+      "label": "SNEB-TYPE256-H1",
+      "family": "SNEB-TYPE256-H1"
+    },
+    "weapons.nurs.SNEB_TYPE257_H1": {
+      "label": "SNEB-TYPE257-H1",
+      "family": "SNEB-TYPE257-H1"
+    },
+    "weapons.nurs.SNEB_TYPE259E_H1": {
+      "label": "SNEB-TYPE259E-H1",
+      "family": "SNEB-TYPE259E-H1"
+    },
+    "weapons.nurs.HYDRA_70_MK1": {
+      "label": "Hydra 70 MK1",
+      "family": "Hydra 70"
+    },
+    "weapons.nurs.HYDRA_70_MK5": {
+      "label": "Hydra 70 MK5",
+      "family": "Hydra 70"
+    }
+  }
+}
