@@ -1,0 +1,17 @@
+--- a/crossfire_script.lua
++++ b/crossfire_script.lua
+@@ -45,4 +45,7 @@
+     end
+     local function emit(kind,label,detail)
++        if kind=='BEGIN' or kind=='END' then
++            if label~='TheatreCommander.tick_15s' and label~='TheatreCommander.tick_1m' then return end
++        end
+         if failed then return end
+         local ok,err=pcall(function()
+@@ -26191,5 +26194,5 @@
+         end
+     end
+-    refreshRamp(now,dirty or now-lastSync>=15)
++    refreshRamp(now,lastSync==-30) -- isolation B: only initial placement, keep model checks
+     for _,r in pairs(records) do
+         local available=r.status=='parked' and friendly(r.base)~=nil

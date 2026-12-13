@@ -1,0 +1,9 @@
+--- a/crossfire_script.lua
++++ b/crossfire_script.lua
+@@ -26191,5 +26191,5 @@
+         end
+     end
+-    refreshRamp(now,dirty or now-lastSync>=15)
++    refreshRamp(now,lastSync==-30) -- isolation B: only initial placement, keep model checks
+     for _,r in pairs(records) do
+         local available=r.status=='parked' and friendly(r.base)~=nil

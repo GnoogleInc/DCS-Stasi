@@ -1,0 +1,88 @@
+--- a/crossfire_script.lua
++++ b/crossfire_script.lua
+@@ -13479,4 +13479,5 @@
+         MissionLogger:info("Attempting save")
+ 
++        env.info('[AS-CHECK] eras')
+         PersistenceManager.data.eras = mist.utils.deepCopy(Config.era_system.eras_selected)
+         PersistenceManager.data.scenario = scenario
+@@ -13484,4 +13485,5 @@
+         PersistenceManager.data.stats = stats
+ 
++        env.info('[AS-CHECK] zones')
+         PersistenceManager.data.zones = {}
+         for _, z in ipairs(zones) do
+@@ -13529,4 +13531,5 @@
+         end
+ 
++        env.info('[AS-CHECK] warehouses')
+         PersistenceManager.data.warehouses = {}
+         for _, z in ipairs(zones) do
+@@ -13580,4 +13583,5 @@
+ 
+         -- Save constructed FARP warehouses and FARP registry
++        env.info('[AS-CHECK] FARP registry')
+         PersistenceManager.data.ctld_farps = {}
+         if ctld.FARPs then
+@@ -13603,4 +13607,5 @@
+         end
+ 
++        env.info('[AS-CHECK] placed assets')
+         PersistenceManager.data.placed_assets = {}
+         if Config.persistence.enable_ctld_persistence then
+@@ -17431,8 +17436,4 @@
+     function TheatreCommander:tick_15s(loop)
+         if loop then
+-            AS_TRACE.schedule("crossfire:17419",function ()
+-                AS_TRACE.call("TheatreCommander.tick_15s",self.tick_15s,self,true)
+-            end, {}, timer.getTime() + 15)
+-
+             -- update every minute
+             if ticks % 60 == 0 then
+@@ -17646,6 +17647,9 @@
+           
+     
+-        AS_TRACE.schedule("crossfire:17624",function ()
+-            AS_TRACE.call("TheatreCommander.tick_15s",self.tick_15s,self,true)
++        AS_TRACE.schedule("crossfire:17624",function (_,now)
++            if MISSION_ENDED then return end
++            local ok,err=AS_TRACE.pcall("TheatreCommander.tick_15s",self.tick_15s,self,true)
++            if not ok then env.error("TheatreCommander tick failed: "..tostring(err)) end
++            if not MISSION_ENDED then return now+15 end
+         end, {}, timer.getTime() + 15)
+     end
+@@ -26191,5 +26195,5 @@
+         end
+     end
+-    refreshRamp(now,dirty or now-lastSync>=15)
++    refreshRamp(now,lastSync==-30) -- isolation B: only initial placement, keep model checks
+     for _,r in pairs(records) do
+         local available=r.status=='parked' and friendly(r.base)~=nil
+@@ -26369,5 +26373,7 @@
+     local previous,enabled=pm.data,pm.enabled
+     pm.enabled=true
++    env.info('[AS-CHECK] fetch state')
+     local ok,err=pcall(pm.fetchState,pm)
++    env.info('[AS-CHECK] state fetched')
+     local d=pm.data
+     pm.data,pm.enabled=previous,enabled
+@@ -26382,4 +26388,5 @@
+     d.xp=ExperienceManager and ExperienceManager.user_data
+     d.settings=A.config
++    env.info('[AS-CHECK] copy')
+     local out=copy(d,{})
+     assert(out.antistasi and out.antistasi.fleet and out.zones[out.antistasi.hq],'Incomplete campaign')
+@@ -26510,4 +26517,5 @@
+ local function journal(now)
+     local d=capture()
++    env.info('[AS-CHECK] compact')
+     d.crashVersion=25
+     d.xp=nil
+@@ -26526,5 +26534,7 @@
+         end
+     end
++    env.info('[AS-CHECK] encode')
+     local data=encode(d):gsub('[%%\128-\255]',function(c) return string.format('%%%02X',c:byte()) end)
++    env.info('[AS-CHECK] checksum')
+     assert(#data<8000000,'Checkpoint too large')
+     local a,b=1,0

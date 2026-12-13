@@ -1,0 +1,274 @@
+[
+  {
+    "log_sha256": "4a1b27ac52a3d63cfd2a106b6d4b0d1e6b0c2f4f6edff398fe9c3b9687db0818",
+    "sessions": [
+      {
+        "mission": "Antistasi_Syria_031g.miz",
+        "started": true,
+        "ended": null,
+        "idle": false,
+        "exception": "C0000005",
+        "verified_checkpoints": [
+          {
+            "elapsed": 64,
+            "parts": 827,
+            "encoded_bytes": 595140,
+            "checksum": [
+              49408,
+              34250
+            ],
+            "sites": 201,
+            "warehouses": 49,
+            "aircraft": 11,
+            "orders": 0,
+            "balance": 250000
+          }
+        ],
+        "normal_end_observed": false
+      }
+    ]
+  },
+  {
+    "log_sha256": "ad859dd66edf5c877b6988af7986f5e142b2c6f6ef53252345b59720e531fca9",
+    "sessions": [
+      {
+        "mission": "Antistasi_Syria_031i.miz",
+        "started": true,
+        "ended": null,
+        "idle": false,
+        "exception": null,
+        "verified_checkpoints": [
+          {
+            "elapsed": 64,
+            "parts": 827,
+            "encoded_bytes": 595136,
+            "checksum": [
+              49289,
+              30104
+            ],
+            "sites": 201,
+            "warehouses": 49,
+            "aircraft": 11,
+            "orders": 0,
+            "balance": 250000
+          }
+        ],
+        "normal_end_observed": false
+      }
+    ]
+  },
+  {
+    "log_sha256": "a57e9a8292f4492095535a777557d7c9e50b33bfec5b14b0f7759cb512ff89d5",
+    "sessions": [
+      {
+        "mission": "Antistasi_Syria_031i.miz",
+        "started": true,
+        "ended": null,
+        "idle": false,
+        "exception": null,
+        "verified_checkpoints": [
+          {
+            "elapsed": 64,
+            "parts": 827,
+            "encoded_bytes": 595143,
+            "checksum": [
+              49321,
+              16610
+            ],
+            "sites": 201,
+            "warehouses": 49,
+            "aircraft": 11,
+            "orders": 0,
+            "balance": 250000
+          }
+        ],
+        "normal_end_observed": false
+      }
+    ]
+  },
+  {
+    "log_sha256": "8464d14a03a5f3b44284fe331dcec4427f2af4e9f2393d8a14f769a900bf58ab",
+    "sessions": [
+      {
+        "mission": "Antistasi_Syria_031i.miz",
+        "started": true,
+        "ended": null,
+        "idle": false,
+        "exception": null,
+        "verified_checkpoints": [
+          {
+            "elapsed": 64,
+            "parts": 827,
+            "encoded_bytes": 595120,
+            "checksum": [
+              47063,
+              9397
+            ],
+            "sites": 201,
+            "warehouses": 49,
+            "aircraft": 11,
+            "orders": 0,
+            "balance": 250000
+          }
+        ],
+        "normal_end_observed": false
+      }
+    ]
+  },
+  {
+    "log_sha256": "4ee9b73f41519784c324830ce3d3cebe18bc2c9abf3502e275c1b509491d2909",
+    "sessions": [
+      {
+        "mission": "C_Recurring_Timer.miz",
+        "started": true,
+        "ended": null,
+        "idle": false,
+        "exception": "C0000005",
+        "verified_checkpoints": [],
+        "normal_end_observed": false
+      }
+    ]
+  },
+  {
+    "log_sha256": "9e89ab558cabc97e97ca48f96406d942928a3683de96dd4d4b8c76959485c0f4",
+    "sessions": [
+      {
+        "mission": "Antistasi_Syria_031x.miz",
+        "started": true,
+        "ended": null,
+        "idle": false,
+        "exception": null,
+        "verified_checkpoints": [],
+        "normal_end_observed": false
+      }
+    ]
+  },
+  {
+    "log_sha256": "4757a984edca80f8c358aa1565fc83343cde82b6241ec30688e8f5a266bfda86",
+    "sessions": [
+      {
+        "mission": "B_Initial_Ramp_Only_031x.miz",
+        "started": true,
+        "ended": null,
+        "idle": false,
+        "exception": null,
+        "verified_checkpoints": [],
+        "normal_end_observed": false
+      }
+    ]
+  },
+  {
+    "log_sha256": "59292e4bcfcdbc0419c6186fc7aafdf374ca173590bcb9f743fd854dbe3f76e2",
+    "sessions": [
+      {
+        "mission": "B_Initial_Ramp_Only_031x.miz",
+        "started": true,
+        "ended": null,
+        "idle": false,
+        "exception": null,
+        "verified_checkpoints": [],
+        "normal_end_observed": false
+      }
+    ]
+  },
+  {
+    "log_sha256": "4eaf1b24f01888fc12fe64ef13417e2e48dfc797adc43a5566bcf15e37e05d7e",
+    "sessions": [
+      {
+        "mission": "E_No_Auto_Checkpoint.miz",
+        "started": true,
+        "ended": null,
+        "idle": false,
+        "exception": null,
+        "verified_checkpoints": [],
+        "normal_end_observed": false
+      }
+    ]
+  },
+  {
+    "log_sha256": "3317a485bd5548a83e39265881479613837bafcb0a96815364692bbdbc14f89f",
+    "sessions": [
+      {
+        "mission": "Antistasi_Syria_030b.miz",
+        "started": true,
+        "ended": null,
+        "idle": false,
+        "exception": "C0000005",
+        "verified_checkpoints": [
+          {
+            "elapsed": 64,
+            "parts": 827,
+            "encoded_bytes": 595120,
+            "checksum": [
+              47252,
+              47916
+            ],
+            "sites": 201,
+            "warehouses": 49,
+            "aircraft": 11,
+            "orders": 0,
+            "balance": 250000
+          }
+        ],
+        "normal_end_observed": false
+      }
+    ]
+  },
+  {
+    "log_sha256": "23dd1a8f4c9e5b6d29f255e69e547c0e6eb08873e318d3a374883f65eace51d8",
+    "sessions": [
+      {
+        "mission": "Antistasi_Syria_031k.miz",
+        "started": true,
+        "ended": null,
+        "idle": false,
+        "exception": "C0000005",
+        "verified_checkpoints": [
+          {
+            "elapsed": 64,
+            "parts": 827,
+            "encoded_bytes": 595125,
+            "checksum": [
+              47916,
+              61649
+            ],
+            "sites": 201,
+            "warehouses": 49,
+            "aircraft": 11,
+            "orders": 0,
+            "balance": 250000
+          }
+        ],
+        "normal_end_observed": false
+      }
+    ]
+  },
+  {
+    "log_sha256": "c4964bb9f903e8429ad6a5a54a3c262f6e47cb56da8e6192618ae41b417d985a",
+    "sessions": [
+      {
+        "mission": "Antistasi_Syria_031k.miz",
+        "started": true,
+        "ended": null,
+        "idle": false,
+        "exception": "C0000005",
+        "verified_checkpoints": [],
+        "normal_end_observed": false
+      }
+    ]
+  },
+  {
+    "log_sha256": "7b11d833286fceb70eec2321c18d407bfacff0616a7bf400763872949f99c558",
+    "sessions": [
+      {
+        "mission": "Antistasi_Syria_031k.miz",
+        "started": true,
+        "ended": null,
+        "idle": false,
+        "exception": "C0000005",
+        "verified_checkpoints": [],
+        "normal_end_observed": false
+      }
+    ]
+  }
+]

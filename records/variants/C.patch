@@ -1,0 +1,30 @@
+--- a/crossfire_script.lua
++++ b/crossfire_script.lua
+@@ -17431,8 +17431,4 @@
+     function TheatreCommander:tick_15s(loop)
+         if loop then
+-            AS_TRACE.schedule("crossfire:17419",function ()
+-                AS_TRACE.call("TheatreCommander.tick_15s",self.tick_15s,self,true)
+-            end, {}, timer.getTime() + 15)
+-
+             -- update every minute
+             if ticks % 60 == 0 then
+@@ -17646,6 +17642,9 @@
+           
+     
+-        AS_TRACE.schedule("crossfire:17624",function ()
+-            AS_TRACE.call("TheatreCommander.tick_15s",self.tick_15s,self,true)
++        AS_TRACE.schedule("crossfire:17624",function (_,now)
++            if MISSION_ENDED then return end
++            local ok,err=AS_TRACE.pcall("TheatreCommander.tick_15s",self.tick_15s,self,true)
++            if not ok then env.error("TheatreCommander tick failed: "..tostring(err)) end
++            if not MISSION_ENDED then return now+15 end
+         end, {}, timer.getTime() + 15)
+     end
+@@ -26191,5 +26190,5 @@
+         end
+     end
+-    refreshRamp(now,dirty or now-lastSync>=15)
++    refreshRamp(now,lastSync==-30) -- isolation B: only initial placement, keep model checks
+     for _,r in pairs(records) do
+         local available=r.status=='parked' and friendly(r.base)~=nil

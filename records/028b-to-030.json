@@ -1,0 +1,38 @@
+{
+  "log_sha256": "cb6e4f9386141c5a4ea2ed4ad3a1543d01cc2b7dc5158b0ece8c9337ef1b6bbe",
+  "sessions": [
+    {
+      "mission": "Antistasi_Syria_028b_Auto.miz",
+      "started": true,
+      "ended": 143.551,
+      "idle": true,
+      "exception": null,
+      "verified_checkpoints": [
+        {
+          "elapsed": 64,
+          "parts": 825,
+          "encoded_bytes": 593512,
+          "checksum": [
+            30761,
+            23088
+          ],
+          "sites": 201,
+          "warehouses": 49,
+          "aircraft": 11,
+          "orders": 0,
+          "balance": 250000
+        }
+      ],
+      "normal_end_observed": true
+    },
+    {
+      "mission": "Antistasi_Syria_030.miz",
+      "started": true,
+      "ended": null,
+      "idle": false,
+      "exception": "C0000005",
+      "verified_checkpoints": [],
+      "normal_end_observed": false
+    }
+  ]
+}
