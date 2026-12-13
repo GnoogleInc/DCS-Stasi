@@ -16,12 +16,16 @@ import threading
 import webbrowser
 from http.server import ThreadingHTTPServer
 
+import release
 from commander03 import Reader, default_log, handler, CONFIG
 from debug_bridge import DebugBridge
 
 ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_DCS = Path(r"D:\DCS World\bin-mt\DCS.exe")
-MISSION = ROOT / "releases" / "DCS_Stasi_Foundation_05e.miz"
+MISSION = release.MISSION
+
+HOOK_MARKER = b'-- Stasi local debug bridge.'
+
 
 def processes():
     # Reuse the legacy launcher process guard, not its sandbox modifications.
@@ -85,9 +89,12 @@ def installed_debug_hook(bridge):
     if not owned:
         existing = target.read_bytes()
         if existing.replace(b'\r\n', b'\n') != source.replace(b'\r\n', b'\n'):
-            # Only migrate known stock 03f hooks after an unclean exit.
-            digest = hashlib.sha256(existing.replace(b'\r\n', b'\n')).hexdigest()
-            if digest not in {
+            # Migrate our own earlier hook after an unclean exit: a known digest, or
+            # the header line every Stasi hook carries. Anything else is someone
+            # else's file and is never touched.
+            normal = existing.replace(b'\r\n', b'\n')
+            digest = hashlib.sha256(normal).hexdigest()
+            if not normal.startswith(HOOK_MARKER) and digest not in {
                 'd800a835338b16855042645909c9d273d1ee753f96cc7c79766110a15db70ac5',
                 'fa9831a1bba72328b2568f4bc938dfad1285037ec1fe1a28476d6bae3b9eb8e1',
                 '872ef3a5ed40256cbae68d6825acad7f9ac05799b2bbdaf5eb4b5051ce04ad12',
@@ -99,7 +106,7 @@ def installed_debug_hook(bridge):
                 raise RuntimeError(f'Conflicting StasiDebugHook.lua. Inspect {target}')
             with tempfile.NamedTemporaryFile(dir=bridge.root, suffix='.lua.bak', delete=False) as backup:
                 backup.write(existing)
-            report(f"Backed up previous 03f hook to {backup.name}")
+            report(f"Backed up previous Stasi hook to {backup.name}")
             if target.read_bytes() != existing:
                 raise RuntimeError("Hook changed during startup")
             target.unlink()
@@ -132,7 +139,6 @@ def main():
         raise FileNotFoundError(str(MISSION))
     if processes():
         raise RuntimeError("Close DCS and its updater before launching Stasi.")
-    mission = MISSION
     # Bind before starting DCS; never attach to or kill an unrelated server.
     reader=Reader(args.log)
     with ThreadingHTTPServer(("127.0.0.1", args.port), handler(reader)) as server:

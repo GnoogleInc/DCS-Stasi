@@ -21,3 +21,7 @@ Before implementing or changing a feature, inspect the equivalent implementation
 ## Mission filesystem access
 
 The owner permits selective MissionScripting.lua changes across the project when they materially simplify a feature. See [the host access decision](docs/plan/decisions.md#host-file-access--13-december-2026). Keep os restricted, preserve the original file and restore it after DCS exits. Compare against the unchanged host path before making direct access the default.
+
+## Runtime source and release tag
+
+Edit the mission script as plain text in `rebuild/lua/foundation.lua`, never inside a MIZ. Name the current release only in `rebuild/release.py`. Build with `python tools/pack_release.py <old> <new>`, then run `python tools/check_release.py`. See the [system map](docs/system-map.md).

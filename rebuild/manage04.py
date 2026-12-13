@@ -7,6 +7,7 @@ import threading
 import time
 from pathlib import Path
 from market03 import LIMITS
+import release
 
 CONFIG=json.loads((Path(__file__).resolve().parents[1]/'src/Commander/CampaignDefaults.json').read_text(encoding='utf8'))
 MAX=8*1024*1024
@@ -37,8 +38,11 @@ def verify_orders(data):
             if mass>LIMITS[o['kind']]:
                 raise ValueError('Excess cargo')
         else:
-            if o['basket'] or o['status'] not in ('collected','rejected','review'):
+            allowed=('restart','complete','lost','rejected','review') if o['action']=='aircraft' else ('collected','rejected','review')
+            if o['basket'] or o['status'] not in allowed:
                 raise ValueError('Invalid collection')
+            if o['action']=='aircraft' and CONFIG['aircraft_parking'].get(o['kind']) not in ('plane','large'):
+                raise ValueError('Unsupported delivery model')
             mass,cost=0,CONFIG['aircraft_prices'][o['kind']]
         if (cost,mass)!=(o['cost'],o['mass']):
             raise ValueError('Incorrect order total')
@@ -191,4 +195,4 @@ class Management:
                 if read(dest)!=data:
                     raise RuntimeError('Could not verify staged save')
             self.select(self.selection['active'],dict(slot=slot,reason=reason))
-            return dict(message='Selection saved. Host the prepared 05e file to apply it. Current saves remain available.')
+            return dict(message='Selection saved. Host the prepared '+release.CURRENT+' file to apply it. Current saves remain available.')

@@ -1,0 +1,43 @@
+"""Single source of truth for the mission release the host tooling targets.
+
+Bumping a release means editing CURRENT (and adding the old tag to COMPATIBLE).
+Nothing else in rebuild/ should spell a release tag.  tools/check_release.py
+fails if one does.
+"""
+import re
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+CURRENT = '05g'
+# Releases that share the log and restore protocol with CURRENT. Older ones
+# stay readable (a rollback, or the tail of an old dcs.log).
+COMPATIBLE = ('05e', '05f', CURRENT)
+# Earlier releases the read-only Commander display still understands.
+LEGACY_DISPLAY = ('03d', '03e', '03f', '03g', '03h', '04a', '04b', '04c')
+DISPLAY = LEGACY_DISPLAY + COMPATIBLE
+# Oldest native heartbeats (03b has no MiG-21Bis, 03c adds it); display only.
+NATIVE = ('03b', '03c')
+# Releases with the Market and the typed debug bridge, and the wider set that
+# at least reports a heartbeat and debug acknowledgements.
+MARKET = ('03h', '04a', '04b', '04c') + COMPATIBLE
+LIVE = ('03f', '03g') + MARKET
+
+MISSION_NAME = 'DCS_Stasi_Foundation_%s.miz' % CURRENT
+MISSION = ROOT / 'releases' / MISSION_NAME
+RUNTIME = ROOT / 'rebuild' / 'lua' / 'foundation.lua'
+SCRIPT = 'l10n/DEFAULT/foundation.lua'
+
+
+def alt(tags):
+    """Regex alternation for a tuple of tags."""
+    return '|'.join(re.escape(t) for t in tags)
+
+
+def prefix(tag=None):
+    """Log marker for one release, as bytes."""
+    return ('[STASI-%s] ' % (tag or CURRENT)).encode()
+
+
+def host_name(slot):
+    """File name of a prepared campaign copy (slot is 'A' or 'B')."""
+    return 'Stasi_%s_%s.miz' % (CURRENT, slot)

@@ -2,6 +2,7 @@
 import hashlib
 import world04
 import inventory05
+import release
 from manage04 import Management,verify_orders,MAX
 import json
 import logging
@@ -44,12 +45,12 @@ def validate(data):
     seen=set()
     pending=0
     for o in data['orders']:
-        if not ID.fullmatch(o['id']) or o['id'] in seen or o['action'] not in ('supplier','receipt'):
+        if not ID.fullmatch(o['id']) or o['id'] in seen or o['action'] not in ('supplier','receipt','aircraft'):
             raise ValueError('Invalid order')
         seen.add(o['id'])
         if o['status']=='restart':
             pending+=1
-            if o['action']!='supplier' or o['kind'] not in ('C-130','IL-76MD') or pending>3:
+            if pending>3 or (o['action']=='supplier' and o['kind'] not in ('C-130','IL-76MD')) or o['action'] not in ('supplier','aircraft'):
                 raise ValueError('Invalid interrupted delivery')
         elif o['status'] not in FINAL:
             raise ValueError('Invalid order state')
@@ -91,7 +92,7 @@ class Campaign(Management,world04.HostWorld):
         self.packet=bridge.root/'restore.txt'
         self.packet.unlink(missing_ok=True)
         self.boot=self.session=None
-        self.message='Damaged selection. Choose a backup or start fresh.' if self.blocked else 'Waiting for Foundation 05e'
+        self.message='Damaged selection. Choose a backup or start fresh.' if self.blocked else 'Waiting for Foundation '+release.CURRENT
         self.pos=0
         self.identity=None
         self.partial=b''
@@ -113,14 +114,13 @@ class Campaign(Management,world04.HostWorld):
             raise RuntimeError('No valid campaign snapshot. Restore a backup before hosting.')
         return dict(seconds=0,fleet='new',orders=[])
 
-    def begin(self,boot,legacy=False):
+    def begin(self,boot):
         self.activate()
         data=self.load()
         session=secrets.token_hex(16)
         flight='|'.join(o['id']+':'+o['kind'] for o in data['orders'] if o['status']=='restart') or 'none'
         wire=';'.join([boot,session,str(data['seconds']),data['fleet'],flight])
-        if not legacy:
-            wire+=';'+ ';'.join(world04.wire(data)+inventory05.restore(data))
+        wire+=';'+';'.join(world04.wire(data)+inventory05.restore(data))
         with self.b.lock:
             atomic(self.b.root/('market-'+session+'.json'),encode(dict(session=session,orders=data['orders'])))
             atomic(self.packet,(wire+';'+checksum(wire)).encode('ascii'))
@@ -176,7 +176,7 @@ class Campaign(Management,world04.HostWorld):
         # Keep verified paid receipts available to the current Commander session.
         with self.b.lock:
             self.b.saved_receipts=(self.session,{o['id']:o['kind'] for o in orders
-                                  if o['action']=='supplier' and o['status']=='complete'})
+                                  if o['action'] in ('supplier','aircraft') and o['status']=='complete'})
         for old in files[4:]:
             old.unlink(missing_ok=True)
         self.saved_seconds=seconds
@@ -185,8 +185,8 @@ class Campaign(Management,world04.HostWorld):
         logging.info('%s %s',self.message,dest)
 
     def line(self,line):
-        marker=b'[STASI-05e] '
-        if marker not in line:
+        marker=next((m for m in map(release.prefix,release.COMPATIBLE) if m in line),None)
+        if marker is None:
             return
         prefix=line.split(marker,1)[0]
         if prefix and b'SCRIPTING' not in prefix:
@@ -194,10 +194,9 @@ class Campaign(Management,world04.HostWorld):
         text=line.split(marker,1)[1].rstrip(b'\r').decode('ascii','replace')
         if text.startswith('resume '):
             boot,_,tag=text[7:].partition(' ')
-            legacy=marker!=b'[STASI-05e] '
             if ID.fullmatch(boot) and (boot!=self.boot or not self.packet.exists()):
                 if self.accept_world(tag):
-                    self.begin(boot,legacy)
+                    self.begin(boot)
             return
         if not self.session:
             return
@@ -228,7 +227,7 @@ class Campaign(Management,world04.HostWorld):
         if checksum(raw)!=digest:
             raise ValueError('Incomplete mission checkpoint')
         if raw.count(';')!=5:
-            raise ValueError('Missing 05e warehouse snapshot')
+            raise ValueError('Missing '+release.CURRENT+' warehouse snapshot')
         self.commit(int(seconds),raw)
         self.latest=seq
         if self.waiting and request==self.waiting:

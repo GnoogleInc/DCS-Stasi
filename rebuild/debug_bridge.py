@@ -1,22 +1,22 @@
 """Local host-only typed debug bridge. No arbitrary commands or mission file access."""
 import logging
 import market03
+import release
 import inventory05
-import json
 import os
-from pathlib import Path
 import re
 import secrets
 import threading
 import time
 
-READY=re.compile(rb'\[STASI-(?:03[fgh]|04[abc]|05e)\] debug ready session=([a-f0-9]{32})\r?$')
-ACK=re.compile(rb'\[STASI-(?:03[fgh]|04[abc]|05e)\] debug ack session=([a-f0-9]{32}) id=([a-f0-9]{32}) result=(queued|applied|rejected|review) detail=([^\r\n]{0,180})\r?$')
-FLIGHT=re.compile(rb'\[STASI-(?:03[fgh]|04[abc]|05e)\] debug flight session=([a-f0-9]{32}) id=([a-f0-9]{32}) type=([A-Za-z0-9_ /.\-]+) state=([a-z_]+)\r?$')
-TRANSPORT=re.compile(rb'\[STASI-05e\] transport ([a-f0-9]{32}) ([a-f0-9]{32}) ([\w-]+) ([a-z_]+)\r?$')
+_LIVE=release.alt(release.LIVE).encode()
+READY=re.compile(rb'\[STASI-(?:'+_LIVE+rb')\] debug ready session=([a-f0-9]{32})\r?$')
+ACK=re.compile(rb'\[STASI-(?:'+_LIVE+rb')\] debug ack session=([a-f0-9]{32}) id=([a-f0-9]{32}) result=(queued|applied|rejected|review) detail=([^\r\n]{0,180})\r?$')
+FLIGHT=re.compile(rb'\[STASI-(?:'+_LIVE+rb')\] debug flight session=([a-f0-9]{32}) id=([a-f0-9]{32}) type=([A-Za-z0-9_ /.\-]+) state=([a-z_]+)\r?$')
+TRANSPORT=re.compile(rb'\[STASI-(?:'+release.alt(release.COMPATIBLE).encode()+rb')\] transport ([a-f0-9]{32}) ([a-f0-9]{32}) ([A-Za-z0-9_ /.\-]+) ([a-z_]+)\r?$')
 KIND=re.compile(r'[A-Za-z0-9_ /.\-]{1,80}',re.ASCII)
 SUPPLIERS=('C-130','C-130J-30','C-17A','IL-78M','IL-76MD')
-ACTIONS=('add','remove','receipt','supplier')
+ACTIONS=('add','remove','receipt','supplier','aircraft')
 
 class DebugBridge:
     def __init__(self, reader, models, clock=time.monotonic):
@@ -102,23 +102,24 @@ class DebugBridge:
             for key,kind in receipts.items():
                 self.flights[key]={'id':key,'type':kind,'state':'complete'}
                 if self.pending and self.pending['id']==key:
-                    self.last={**self.pending,'result':'applied','detail':'Paid cargo saved.'}
+                    self.last={**self.pending,'result':'applied','detail':'Delivery saved.'}
                     self.pending=None
                     self.path.unlink(missing_ok=True)
         self.depot=None
         if session:
-            prefix=b'[STASI-05e] depot '+session.encode()+b' '
+            prefixes=[release.prefix(t)+b'depot '+session.encode()+b' ' for t in release.COMPATIBLE]
             for line in reversed(lines):
-                if prefix in line:
+                prefix=next((p for p in prefixes if p in line),None)
+                if prefix:
                     raw=line.split(prefix,1)[1]
                     try:
                         self.depot=inventory05.parse(raw.decode('ascii'))
                     except ValueError:
                         self.depot='blocked'
                     break
-        if snapshot.get("release") in ('03h','04a','04b','04c','05e'):
+        if snapshot.get("release") in release.MARKET:
             market03.refresh(self)
-        live=bool(session and snapshot.get('release') in ('03f','03g','03h','04a','04b','04c','05e') and snapshot.get('status')=='recent')
+        live=bool(session and snapshot.get('release') in release.LIVE and snapshot.get('status')=='recent')
         overdue=bool(self.pending and self.clock()-self.pending['sent']>90)
         last=self.last
         if self.pending and last['result']!='review':
@@ -137,8 +138,8 @@ class DebugBridge:
                 'suppliers':list(SUPPLIERS),
                 'message':('Outcome uncertain. Inspect logs before restarting the mission.' if self.pending and last['result']=='review' else
                     'Awaiting mission acknowledgement' if self.pending else
-                    'Mission reporting. Hook delivery is confirmed by the queued acknowledgement. 05e fleet edits are saved.' if live else
-                    'Host 05e and unpause; waiting for a recent mission heartbeat.')}
+                    'Mission reporting. Hook delivery is confirmed by the queued acknowledgement. '+release.CURRENT+' fleet edits are saved.' if live else
+                    'Host '+release.CURRENT+' and unpause; waiting for a recent mission heartbeat.')}
 
     def status(self):
         with self.lock:
@@ -153,6 +154,8 @@ class DebugBridge:
         if action=='supplier':
             if kind not in SUPPLIERS or qty!=1:
                 raise ValueError('Choose one supported supplier')
+        elif action=='aircraft' and qty!=1:
+            raise ValueError('One aircraft delivery per request')
         elif kind not in self.models:
             raise ValueError('Aircraft is not in the reference catalogue')
         return self._send(expected_session,action,kind,qty)
@@ -169,8 +172,8 @@ class DebugBridge:
                 raise RuntimeError(state['message'])
             request_id=secrets.token_hex(16)
             if config is not None:
-                if self.reader.snapshot().get('release') not in ('03h','04a','04b','04c','05e'):
-                    raise RuntimeError('Host Foundation 05e for Market orders.')
+                if self.reader.snapshot().get('release') != release.CURRENT:
+                    raise RuntimeError('Host Foundation '+release.CURRENT+' for Market orders.')
                 action,kind=market03.prepare(self,config,order,request_id)
             tail=''
             if config is not None and action=='supplier':

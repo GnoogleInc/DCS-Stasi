@@ -32,5 +32,5 @@ def parse(raw):
 
 
 def restore(data):
-    pending='|'.join(counts(o['basket']) for o in data['orders'] if o['status']=='restart')
+    pending='|'.join('aircraft' if o['action']=='aircraft' else counts(o['basket']) for o in data['orders'] if o['status']=='restart')
     return [counts(stock_for(data)),pending or counts({})]

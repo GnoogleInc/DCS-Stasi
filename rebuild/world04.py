@@ -1,11 +1,11 @@
 """Build a hostable Syria copy from the trusted release and validated numeric state."""
 from datetime import datetime,timedelta
-from pathlib import Path
 import hashlib,io,json,re,zipfile
+import release
 
-TEMPLATE=Path(__file__).resolve().parents[1]/'releases/DCS_Stasi_Foundation_05e.miz'
+TEMPLATE=release.MISSION
 EPOCH=datetime(2020,6,4,11,10)
-SCRIPT='l10n/DEFAULT/foundation.lua'
+SCRIPT=release.SCRIPT
 # Temperature, QNH, visibility, turbulence, three wind layers, cloud base/thickness/density.
 DEFAULT=[29,760,80000,0,2.0616,190,7.2156,221,9,265,2500,200,0]
 BOUNDS=[(-80,80),(600,900),(0,200000),(0,200)]+[(0,150),(0,360)]*3+[(0,20000),(0,20000),(0,10)]
@@ -161,7 +161,7 @@ class HostWorld:
         try:
             data=self.next_state()
             key=stamp(data)
-            path=self.host_folder/('Stasi_05e_B.miz' if self.running_path and self.running_path.name=='Stasi_05e_A.miz' else 'Stasi_05e_A.miz')
+            path=self.host_folder/(release.host_name('B') if self.running_path and self.running_path.name==release.host_name('A') else release.host_name('A'))
             if key!=self.ready_stamp or path!=self.ready_path or not path.is_file():
                 prepare(path,data)
             self.ready_path=path
@@ -181,6 +181,6 @@ class HostWorld:
         if self.world_error or key!=self.ready_stamp or slot not in ('A','B'):
             self.message=self.world_error or 'Wrong mission copy. Rehost '+str(self.ready_path)
             return False
-        self.running_path=self.host_folder/('Stasi_05e_'+slot+'.miz')
+        self.running_path=self.host_folder/release.host_name(slot)
         self.world_dirty=True
         return True

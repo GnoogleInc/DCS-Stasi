@@ -67,11 +67,11 @@ def prepare(bridge,config,q,key):
     if not isinstance(kind,str) or not isinstance(items,dict):
         raise ValueError('Invalid model or cargo')
     mass=0
+    if sum(o['action'] in ('supplier','aircraft') and o['status'] not in FINAL for o in totals['orders'])>=3:
+        raise RuntimeError('Three deliveries are already outstanding.')
     if items:
         if kind not in LIMITS:
             raise ValueError('Invalid carrier')
-        if sum(o['action']=='supplier' and o['status'] not in FINAL for o in totals['orders'])>=3:
-            raise RuntimeError('Three deliveries are already outstanding.')
         action='supplier'
         cost=0
         for sku,n in items.items():
@@ -83,10 +83,10 @@ def prepare(bridge,config,q,key):
         if mass>LIMITS[kind]:
             raise ValueError('Over capacity')
     else:
-        action='receipt'
+        action='aircraft'
         cost=config['aircraft_prices'].get(kind)
-        if not cost:
-            raise ValueError('Invalid collection model')
+        if not cost or config['aircraft_parking'].get(kind) not in ('plane','large'):
+            raise ValueError('Physical delivery currently supports fixed-wing catalogue models only')
     if cost>totals['availableCash']:
         raise RuntimeError('Insufficient session funds.')
     record=dict(id=key,action=action,status='submitted',kind=kind,basket=items,cost=cost,mass=mass)

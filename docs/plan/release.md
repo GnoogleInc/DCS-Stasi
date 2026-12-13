@@ -22,6 +22,7 @@ python -B tests/foundation.py
 python -B tests/session.py
 python -B tests/evidence.py
 python -B tools/plan_check.py
+python -B tools/check_release.py
 ```
 
 The session builder also regenerates 01a in dist. Check both outputs against releases/SHA256SUMS. For legacy packaging changes separately run the parity and regression command in the [root README](../../README.md). Never make a DCS host run these to pull a published mission. A skipped dependency must be stated. The plan checker validates documentation references only.

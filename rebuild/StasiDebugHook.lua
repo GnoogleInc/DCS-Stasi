@@ -45,8 +45,8 @@ function callbacks.onSimulationFrame()
     local session,id,action,kind,qty=line:match("^([a-f0-9]+)|([a-f0-9]+)|([a-z_]+)|([%w _/%-%.]+)|(%d+)\n$")
     qty=tonumber(qty)
     if not session or #session~=32 or #id~=32 or #kind>80 or not qty or qty<1 or qty>10 or
-        (action~="add" and action~="remove" and action~="receipt" and action~="supplier") then return end
-    if action=="supplier" and qty~=1 then return end
+        (action~="add" and action~="remove" and action~="receipt" and action~="supplier" and action~="aircraft") then return end
+    if (action=="supplier" or action=="aircraft") and qty~=1 then return end
     if id==lastId then return end
     if retryId~=id then retryId=id;attempts=0 end
     attempts=attempts+1

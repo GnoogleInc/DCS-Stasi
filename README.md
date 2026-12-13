@@ -8,11 +8,11 @@ Private development repository for DCS Antistasi Syria. No build here is certifi
 
 Start with the [master roadmap](docs/plan/README.md), [agreed direction and open questions](docs/plan/decisions.md), [live test cards](docs/plan/live.md) or [regression catalogue](docs/plan/tests.md). The host runs local multiplayer and shuts down between sessions. Current builds are diagnostics. Emergency lending and viewer access are planned.
 
-## Current test · Foundation 05e
+## Current test · Foundation 05g
 
-Close DCS and its updater, then run `Start Stasi.cmd`. Host the file shown under **Next host** in Commander, inside `Saved Games/DCS/Missions/Stasi`. The launcher prepares the mission from the [05e template](releases/DCS_Stasi_Foundation_05e.miz) automatically. Unpause and wait for campaign readiness and a current heartbeat before joining. Use the newly displayed path after changing campaigns or rehosting.
+Close DCS and its updater, then run `Start Stasi.cmd`. Host the file shown under **Next host** in Commander, inside `Saved Games/DCS/Missions/Stasi`. The launcher prepares the mission from the [05g template](releases/DCS_Stasi_Foundation_05g.miz) automatically. 05g adds physical fixed-wing aircraft deliveries; see the release notes for limitations. Unpause and wait for campaign readiness and a current heartbeat before joining. Use the newly displayed path after changing campaigns or rehosting.
 
-[Three suppliers](docs/native05e.md) · [Guaranteed cargo](docs/native05d.md) · [Parking fallback](docs/native05c.md) · [Rayak parking fix](docs/native05b.md) · [Compact arrivals and stock](docs/native05a.md) · [World restoration and hosting](docs/native04c.md) · [Campaign controls](docs/native04b.md) · [Delivery route and Market](docs/native03h.md) · [Supplier tracking](docs/native03g.md) · [Host bridge](docs/native03f.md)
+[Aircraft deliveries](docs/native05g.md) · [Hardening](docs/native05f.md) · [System map](docs/system-map.md) · [Three suppliers](docs/native05e.md) · [Guaranteed cargo](docs/native05d.md) · [Parking fallback](docs/native05c.md) · [Rayak parking fix](docs/native05b.md) · [Compact arrivals and stock](docs/native05a.md) · [World restoration and hosting](docs/native04c.md) · [Campaign controls](docs/native04b.md) · [Delivery route and Market](docs/native03h.md) · [Supplier tracking](docs/native03g.md) · [Host bridge](docs/native03f.md)
 
 ## Earlier control · Foundation 02
 
@@ -50,6 +50,7 @@ python -B tests/session.py
 python -B tests/foundation.py
 python -B tests/evidence.py
 python tools/compare.py
+python tools/check_release.py
 ```
 
 Packaging requires Python 3.9+ with the standard library. Full offline tests target Linux with liblua5.4.so.0 and Node.js. A working Chromium installation enables an additional browser test. Neither the offline Lua runtime nor simulated DOM covers DCS native calls. Outputs go under dist. Copy to releases only after checking the build. Parity checks all extracted mission members against the imported bugfix, so omit --parity for intentional source changes and review baseline changes separately. Keep tests/parity.json immutable for historical comparisons.

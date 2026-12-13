@@ -21,6 +21,6 @@ for page in sorted(plan.glob('*.md')):
         elif '://' not in path:
             assert (page.parent/path).is_file(), (page,path)
     for case in re.findall(r'\b[A-Z]+-\d{2}\b', text):
-        if case != 'STASI-02':
+        if case not in ('STASI-02', 'C-17', 'IL-78'):  # a log tag and an aircraft, not case IDs
             assert case in ids, (page,case)
 print(f'Plan references OK. {len(ids)} specified cases in {len(areas)} areas. No gameplay executed.')

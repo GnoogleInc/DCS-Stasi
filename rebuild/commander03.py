@@ -5,14 +5,15 @@ import logging
 import market03
 import world04
 from manage04 import MAX
+import release
 import argparse, json, re, time, threading, os, hmac
 
 ROOT=Path(__file__).resolve().parents[1]
 CONFIG=json.loads((ROOT/'src/Commander/CampaignDefaults.json').read_text(encoding='utf-8'))
 # Adapted from the legacy Commander's profile selection and bounded frame reader.
 FRAME=re.compile(rb'\[STASI-02\] elapsed=(\d+(?:\.\d+)?) (ready|heartbeat|checkout AS-004 unit=\d+|return AS-004 unit=\d+) HQ Rayak \| \$(\d+) \| fleet (\d+)/(\d+) available \| revision (\d+)\s*$')
-NATIVE=re.compile(rb'\[STASI-(03b|03c)\] elapsed=(\d+(?:\.\d+)?) (heartbeat|status) Rayak \| A-10A=(\d+) AH-64D_BLK_II=(\d+) C-130J-30=(\d+)(?: MiG-21Bis=(\d+))? Su-25T=(\d+) \| occupied=(\d+)\s*$')
-FLEET=re.compile(rb'\[STASI-(03[defgh]|04[abc]|05e)\] elapsed=(\d+(?:\.\d+)?) (heartbeat|status) Rayak \| stock=([A-Za-z0-9_ /.,:\-]+) \| occupied=(\d+) \| parked=(\d+) \| held=(\d+) \| lost=(\d+)\s*$')
+NATIVE=re.compile(rb'\[STASI-('+release.alt(release.NATIVE).encode()+rb')\] elapsed=(\d+(?:\.\d+)?) (heartbeat|status) Rayak \| A-10A=(\d+) AH-64D_BLK_II=(\d+) C-130J-30=(\d+)(?: MiG-21Bis=(\d+))? Su-25T=(\d+) \| occupied=(\d+)\s*$')
+FLEET=re.compile(rb'\[STASI-('+release.alt(release.DISPLAY).encode()+rb')\] elapsed=(\d+(?:\.\d+)?) (heartbeat|status) Rayak \| stock=([A-Za-z0-9_ /.,:\-]+) \| occupied=(\d+) \| parked=(\d+) \| held=(\d+) \| lost=(\d+)\s*$')
 LIMIT=256*1024
 STALE=35
 
@@ -23,7 +24,7 @@ def parse_tail(raw):
     for m in reversed(list(re.finditer(rb'[^\n]*\n',raw[:end+1]))):
         fleet=FLEET.search(m.group())
         if fleet:
-            release,elapsed,event,rawstock,occupied,parked,held,lost=fleet.groups()
+            tag,elapsed,event,rawstock,occupied,parked,held,lost=fleet.groups()
             elapsed=float(elapsed)
             stock={}
             try:
@@ -35,11 +36,11 @@ def parse_tail(raw):
                 continue
             occupied,parked,held,lost=map(int,(occupied,parked,held,lost))
             if not 0<=elapsed<1e9 or any(n>10000 for n in (*stock.values(),occupied,parked,held,lost)) or parked>sum(stock.values()): continue
-            return m.start(),dict(release=release.decode(),elapsed=elapsed,event=event.decode(),hq='Rayak',native=True,stock=stock,available=sum(stock.values()),occupied=occupied,parked=parked,held=held,lost=lost)
+            return m.start(),dict(release=tag.decode(),elapsed=elapsed,event=event.decode(),hq='Rayak',native=True,stock=stock,available=sum(stock.values()),occupied=occupied,parked=parked,held=held,lost=lost)
         native=NATIVE.search(m.group())
         if native:
             version,elapsed,event,a,apache,c,mig,su,occupied=native.groups()
-            if (version==b'03c') != (mig is not None): continue
+            if (version==release.NATIVE[1].encode()) != (mig is not None): continue
             elapsed=float(elapsed)
             stock={'A-10A':int(a),'AH-64D_BLK_II':int(apache),'C-130J-30':int(c),'Su-25T':int(su)}
             if mig is not None: stock['MiG-21Bis']=int(mig)
@@ -142,7 +143,7 @@ def connection(reader, debug):
             if 'elapsed' in data:
                 data['worldTime']=world04.clock(int(data['elapsed'])).isoformat(' ')
         data['autosave']=('Recovered backup · ' if c.fallback else '')+c.message
-        if (data.get('release')=='05e' and data.get('status')=='recent'
+        if (data.get('release') in release.COMPATIBLE and data.get('status')=='recent'
             and c.saved_seconds is not None and data['elapsed']>c.saved_seconds+75):
             data['autosave']='Autosave overdue · '+data['autosave']
     data['ack'] = 'none'
@@ -157,7 +158,7 @@ def connection(reader, debug):
             status = debug._status()
             last = status['last']
             data['depot']=debug.depot
-            if data.get('release') in ('03h','04a','04b','04c','05e') and status['session']:
+            if data.get('release') in release.MARKET and status['session']:
                 data['market']={**market03.summary(debug,CONFIG),'session':status['session'],'transports':dict(debug.transports),
                                 'enabled':status['enabled'] and data['hook']=='active'}
                 data['cash']=data['market']['availableCash']
