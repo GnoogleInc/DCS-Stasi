@@ -1,0 +1,109 @@
+"""Local host-only typed debug bridge. No arbitrary commands or mission file access."""
+import json
+import os
+from pathlib import Path
+import re
+import secrets
+import threading
+import time
+
+READY=re.compile(rb'\[STASI-03f\] debug ready session=([a-f0-9]{32})\r?$')
+ACK=re.compile(rb'\[STASI-03f\] debug ack session=([a-f0-9]{32}) id=([a-f0-9]{32}) result=(queued|applied|rejected|review) detail=([^\r\n]{0,180})\r?$')
+FLIGHT=re.compile(rb'\[STASI-03f\] debug flight session=([a-f0-9]{32}) id=([a-f0-9]{32}) type=([A-Za-z0-9_ /.\-]+) state=([a-z_]+)\r?$')
+KIND=re.compile(r'[A-Za-z0-9_ /.\-]{1,80}',re.ASCII)
+SUPPLIERS=('C-130','C-130J-30','C-17A','IL-78M','IL-76MD')
+ACTIONS=('add','remove','receipt','supplier')
+
+class DebugBridge:
+    def __init__(self, reader, models, clock=time.monotonic):
+        self.reader=reader
+        self.models=set(models)
+        self.clock=clock
+        self.token=secrets.token_hex(32)
+        self.profile=reader.path.parent.parent
+        self.root=self.profile/'StasiDebug'
+        self.path=self.root/'request.txt'
+        self.lock=threading.Lock()
+        self.session=None
+        self.pending=None
+        self.last=None
+        self.flights={}
+        self.root.mkdir(parents=True,exist_ok=True)
+        self.path.unlink(missing_ok=True)
+
+    def _read(self):
+        try:
+            with self.reader.path.open('rb') as f:
+                f.seek(max(0,os.fstat(f.fileno()).st_size-512*1024))
+                raw=f.read(512*1024)
+        except OSError:
+            return []
+        end=raw.rfind(b'\n')
+        return raw[:end+1].splitlines() if end>=0 else []
+
+    def _status(self):
+        snapshot=self.reader.snapshot()
+        lines=self._read()
+        session=None
+        for line in reversed(lines):
+            m=READY.search(line)
+            if m:
+                session=m[1].decode()
+                break
+        if session!=self.session:
+            if self.pending:
+                self.last={**self.pending,'result':'review','detail':'Mission session changed; previous command outcome is not known.'}
+            self.pending=None
+            self.flights={}
+            self.session=session
+            self.path.unlink(missing_ok=True)
+        for line in lines:
+            a=ACK.search(line)
+            if a and session and a[1].decode()==session and self.pending and a[2].decode()==self.pending['id']:
+                result=a[3].decode()
+                self.last={**self.pending,'result':result,'detail':a[4].decode('utf-8','replace')}
+                if result!='queued':
+                    self.pending=None
+                    self.path.unlink(missing_ok=True)
+            f=FLIGHT.search(line)
+            if f and session and f[1].decode()==session:
+                self.flights[f[2].decode()]={'id':f[2].decode(),'type':f[3].decode(),'state':f[4].decode()}
+        live=bool(session and snapshot.get('release')=='03f' and snapshot.get('status')=='recent')
+        overdue=bool(self.pending and self.clock()-self.pending['sent']>90)
+        last=self.last
+        if overdue:
+            last={**self.pending,'result':'review','detail':'No final mission acknowledgement. Do not repeat the command; restart or inspect logs.'}
+        return {'enabled':live and self.pending is None,'live':live,'pending':self.pending is not None,
+                'last':last,'flights':list(self.flights.values())[-10:],
+                'suppliers':list(SUPPLIERS),
+                'message':('Awaiting mission acknowledgement' if self.pending else
+                    'Debug bridge ready; actions change the session, not a saved campaign.' if live else
+                    'Host 03f and unpause; waiting for a recent mission heartbeat.')}
+
+    def status(self):
+        with self.lock:
+            return self._status()
+
+    def submit(self, q):
+        if not isinstance(q,dict) or set(q)!={'action','kind','quantity'}:
+            raise ValueError('Invalid debug request')
+        action,kind,qty=q['action'],q['kind'],q['quantity']
+        if action not in ACTIONS or not isinstance(kind,str) or not KIND.fullmatch(kind) or type(qty) is not int or not 1<=qty<=10:
+            raise ValueError('Invalid action, aircraft or quantity (1–10)')
+        if action=='supplier':
+            if kind not in SUPPLIERS or qty!=1:
+                raise ValueError('Choose one supported supplier')
+        elif kind not in self.models:
+            raise ValueError('Aircraft is not in the reference catalogue')
+        with self.lock:
+            state=self._status()
+            if not state['enabled']:
+                raise RuntimeError(state['message'])
+            request_id=secrets.token_hex(16)
+            wire=f'{self.session}|{request_id}|{action}|{kind}|{qty}\n'
+            tmp=self.path.with_suffix('.tmp')
+            tmp.write_bytes(wire.encode('ascii'))
+            os.replace(tmp,self.path)
+            self.pending={'id':request_id,'action':action,'kind':kind,'quantity':qty,'sent':self.clock()}
+            self.last={**self.pending,'result':'submitted','detail':'Awaiting DCS mission acknowledgement'}
+            return self.last
