@@ -1,4 +1,4 @@
-"""Exercise actual packaged 04b code, real hook, log stream and disk snapshots."""
+"""Exercise actual packaged 04c code, real hook, log stream and disk snapshots."""
 import hashlib
 from unittest.mock import patch
 import json,subprocess,sys,tempfile,unittest,zipfile
@@ -99,7 +99,7 @@ for n=1,7 do checkpoint(60*n) end
             with self.assertRaises(OSError):
                 self.c.commit(120,'l:Su-25T;')
         self.assertEqual(self.c.load()['seconds'],60)
-        data=dict(self.c.load(),version=2)
+        data=dict(self.c.load(),version=3)
         atomic(self.c.root/'save-000000000002.json',encode(dict(data=data,sha256=hashlib.sha256(encode(data)).hexdigest())))
         with self.assertRaises(RuntimeError):
             self.c.load()
@@ -116,9 +116,9 @@ checkpoint(60);assert(sequenceNo==2)
 
     def test_invalid(self):
         self.c.begin('a'*32)
-        self.c.line(('[STASI-04b] save '+self.c.session+' 1 1 a:A-10A;!').encode())
+        self.c.line(('[STASI-04c] save '+self.c.session+' 1 1 a:A-10A;!').encode())
         with self.assertRaises(ValueError):
-            self.c.line(('[STASI-04b] save '+self.c.session+' 1 end 1 60 deadbeef').encode())
+            self.c.line(('[STASI-04c] save '+self.c.session+' 1 end 1 60 deadbeef').encode())
         self.assertFalse(list(self.c.root.glob('save-*.json')))
         (self.c.root/'save-000000000001.json').write_text('{}')
         with self.assertRaises(RuntimeError):self.c.load()

@@ -21,7 +21,7 @@ from debug_bridge import DebugBridge
 
 ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_DCS = Path(r"D:\DCS World\bin-mt\DCS.exe")
-MISSION = ROOT / "releases" / "DCS_Stasi_Foundation_04b.miz"
+MISSION = ROOT / "releases" / "DCS_Stasi_Foundation_04c.miz"
 
 def processes():
     # Reuse the legacy launcher process guard, not its sandbox modifications.
@@ -136,7 +136,7 @@ def main():
         debug=DebugBridge(reader,CONFIG['aircraft_prices'])
         server.RequestHandlerClass=handler(reader,debug)
         with installed_debug_hook(debug), autosave(debug):
-            return run_server(server,args,mission,reader)
+            return run_server(server,args,debug.campaign.ready_path or "Check Commander for recovery",reader)
 
 def run_server(server,args,mission,reader):
     thread = threading.Thread(target=server.serve_forever, daemon=True)

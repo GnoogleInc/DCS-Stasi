@@ -15,7 +15,7 @@ NAME=re.compile(r'save-[0-9]{12}\.json')
 
 
 def verify_orders(data):
-    if set(data)!={'version','theatre','seconds','fleet','orders'} or type(data['version']) is not int or not isinstance(data['orders'],list):
+    if set(data)!=({'version','theatre','seconds','fleet','orders'} | ({'world'} if data['version']==2 else set())) or type(data['version']) is not int or not isinstance(data['orders'],list):
         raise ValueError('Invalid campaign structure')
     funds=CONFIG['starting_cash']-CONFIG['cash_reserve']
     for row in data['fleet'].split('|'):
@@ -94,6 +94,7 @@ class Management:
         atomic(self.selector,encode(new))
         self.blocked=False
         self.selection=new
+        self.world_dirty=True
         self.revision=secrets.token_hex(12)
 
     def activate(self):
@@ -132,7 +133,7 @@ class Management:
                     row=dict(id=slot+'/'+p.name,time=st.st_mtime,valid=False)
                     try:
                         d=read(p)
-                        row.update(valid=True,seconds=d['seconds'],available=sum(r.startswith('a:') for r in d['fleet'].split('|')),orders=len(d['orders']))
+                        row.update(valid=True,stands=len(d.get('world',{}).get('stands',{})),airborne=bool(d.get('world',{}).get('flight')),seconds=d['seconds'],available=sum(r.startswith('a:') for r in d['fleet'].split('|')),orders=len(d['orders']))
                     except (KeyError,ValueError,TypeError,AttributeError,RuntimeError,OSError,RecursionError):
                         pass
                     self.history_cache[key]=row
@@ -190,4 +191,4 @@ class Management:
                 if read(dest)!=data:
                     raise RuntimeError('Could not verify staged save')
             self.select(self.selection['active'],dict(slot=slot,reason=reason))
-            return dict(message='Selection saved. Rehost 04b to apply it. Current saves remain available.')
+            return dict(message='Selection saved. Host the prepared 04c file to apply it. Current saves remain available.')

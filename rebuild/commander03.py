@@ -3,6 +3,7 @@ from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from pathlib import Path
 import logging
 import market03
+import world04
 from manage04 import MAX
 import argparse, json, re, time, threading, os, hmac
 
@@ -11,7 +12,7 @@ CONFIG=json.loads((ROOT/'src/Commander/CampaignDefaults.json').read_text(encodin
 # Adapted from the legacy Commander's profile selection and bounded frame reader.
 FRAME=re.compile(rb'\[STASI-02\] elapsed=(\d+(?:\.\d+)?) (ready|heartbeat|checkout AS-004 unit=\d+|return AS-004 unit=\d+) HQ Rayak \| \$(\d+) \| fleet (\d+)/(\d+) available \| revision (\d+)\s*$')
 NATIVE=re.compile(rb'\[STASI-(03b|03c)\] elapsed=(\d+(?:\.\d+)?) (heartbeat|status) Rayak \| A-10A=(\d+) AH-64D_BLK_II=(\d+) C-130J-30=(\d+)(?: MiG-21Bis=(\d+))? Su-25T=(\d+) \| occupied=(\d+)\s*$')
-FLEET=re.compile(rb'\[STASI-(03[defgh]|04[ab])\] elapsed=(\d+(?:\.\d+)?) (heartbeat|status) Rayak \| stock=([A-Za-z0-9_ /.,:\-]+) \| occupied=(\d+) \| parked=(\d+) \| held=(\d+) \| lost=(\d+)\s*$')
+FLEET=re.compile(rb'\[STASI-(03[defgh]|04[abc])\] elapsed=(\d+(?:\.\d+)?) (heartbeat|status) Rayak \| stock=([A-Za-z0-9_ /.,:\-]+) \| occupied=(\d+) \| parked=(\d+) \| held=(\d+) \| lost=(\d+)\s*$')
 LIMIT=256*1024
 STALE=35
 
@@ -134,8 +135,14 @@ def connection(reader, debug):
     data['hook'] = 'unavailable'
     if debug and hasattr(debug,'campaign'):
         c=debug.campaign
+        if hasattr(c,'host_folder'):
+            data['nextMission']=c.world_error or ('Preparing mission…' if c.world_dirty else str(c.ready_path))
+            data['nextTime']=world04.clock(c.world_seconds).isoformat(' ')
+            data['weather']=c.world_weather
+            if 'elapsed' in data:
+                data['worldTime']=world04.clock(int(data['elapsed'])).isoformat(' ')
         data['autosave']=('Recovered backup · ' if c.fallback else '')+c.message
-        if (data.get('release')=='04b' and data.get('status')=='recent'
+        if (data.get('release')=='04c' and data.get('status')=='recent'
             and c.saved_seconds is not None and data['elapsed']>c.saved_seconds+75):
             data['autosave']='Autosave overdue · '+data['autosave']
     data['ack'] = 'none'
@@ -149,7 +156,7 @@ def connection(reader, debug):
         with debug.lock:
             status = debug._status()
             last = status['last']
-            if data.get('release') in ('03h','04a','04b') and status['session']:
+            if data.get('release') in ('03h','04a','04b','04c') and status['session']:
                 data['market']={**market03.summary(debug,CONFIG),'session':status['session'],
                                 'enabled':status['enabled'] and data['hook']=='active'}
                 data['cash']=data['market']['availableCash']

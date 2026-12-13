@@ -13,7 +13,7 @@ const context={document:doc,assert,confirm:()=>true,fetch:async(url,req)=>{
 }};
 vm.runInNewContext(script+`
 (async()=>{
- tab='Campaign';state={status:'recent',release:'04b',elapsed:90,hook:'active'};
+ tab='Campaign';state={status:'recent',release:'04c',elapsed:90,hook:'active'};
  await refreshCampaign();
  const el=$('campaignDetail');
  for(const text of ['00:01:30','Save now','New campaign','Import save','Load','Export','Verified','Unreadable'])assert(el.innerHTML.includes(text),text);

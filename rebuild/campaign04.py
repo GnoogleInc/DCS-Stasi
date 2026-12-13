@@ -1,5 +1,6 @@
 """Syria campaign checkpoints. No browser or mission filesystem access required."""
 import hashlib
+import world04
 from manage04 import Management,verify_orders,MAX
 import json
 import logging
@@ -32,7 +33,7 @@ def atomic(path, data):
 
 
 def validate(data):
-    if data['version']!=1:
+    if data['version'] not in (1,2):
         raise RuntimeError('Unsupported campaign version. Existing saves preserved.')
     if data['theatre']!='Syria' or type(data['seconds']) is not int or not 0<=data['seconds']<10**9:
         raise ValueError('Invalid campaign header')
@@ -54,6 +55,8 @@ def validate(data):
         if type(o['cost']) is not int or o['cost']<=0 or not isinstance(o['basket'],dict):
             raise ValueError('Invalid manifest')
     verify_orders(data)
+    if data["version"]==2:
+        world04.valid_world(data)
     return data
 
 
@@ -76,7 +79,7 @@ def unpack(envelope):
     return validate(data)
 
 
-class Campaign(Management):
+class Campaign(Management,world04.HostWorld):
     def __init__(self,bridge):
         self.b=bridge
         self.root=bridge.profile/'StasiCampaign'/'Syria'
@@ -85,7 +88,7 @@ class Campaign(Management):
         self.packet=bridge.root/'restore.txt'
         self.packet.unlink(missing_ok=True)
         self.boot=self.session=None
-        self.message='Damaged selection. Choose a backup or start fresh.' if self.blocked else 'Waiting for Foundation 04b'
+        self.message='Damaged selection. Choose a backup or start fresh.' if self.blocked else 'Waiting for Foundation 04c'
         self.pos=0
         self.identity=None
         self.partial=b''
@@ -107,12 +110,14 @@ class Campaign(Management):
             raise RuntimeError('No valid campaign snapshot. Restore a backup before hosting.')
         return dict(seconds=0,fleet='new',orders=[])
 
-    def begin(self,boot):
+    def begin(self,boot,legacy=False):
         self.activate()
         data=self.load()
         session=secrets.token_hex(16)
         flight=next((o['id']+':'+o['kind'] for o in data['orders'] if o['status']=='restart'),'none')
         wire=';'.join([boot,session,str(data['seconds']),data['fleet'],flight])
+        if not legacy:
+            wire+=';'+ ';'.join(world04.wire(data))
         with self.b.lock:
             atomic(self.b.root/('market-'+session+'.json'),encode(dict(session=session,orders=data['orders'])))
             atomic(self.packet,(wire+';'+checksum(wire)).encode('ascii'))
@@ -125,7 +130,7 @@ class Campaign(Management):
         logging.info(self.message)
 
     def commit(self,seconds,raw):
-        rows,results=raw.split(';')
+        rows,results,*extra=raw.split(';')
         outcomes={}
         for pair in results.split('|') if results else []:
             key,state=pair.split(':')
@@ -152,7 +157,8 @@ class Campaign(Management):
                         continue
                 state=('collected' if o['action']=='receipt' else 'restart') if result=='applied' else result
             orders.append(dict(o,status=state))
-        data=validate(dict(version=1,theatre='Syria',seconds=seconds,fleet=rows,orders=orders))
+        data=validate(dict(version=2,theatre='Syria',seconds=seconds,fleet=rows,orders=orders,
+                           world=world04.snapshot(extra,orders)))
         files=self.files(self.root)
         index=int(files[0].stem[5:])+1 if files else 1
         dest=self.root/('save-%012d.json'%index)
@@ -165,20 +171,24 @@ class Campaign(Management):
         for old in files[4:]:
             old.unlink(missing_ok=True)
         self.saved_seconds=seconds
+        self.world_dirty=True
         self.message='Saved at %ds · %s'%(seconds,time.strftime('%H:%M:%S'))
         logging.info('%s %s',self.message,dest)
 
     def line(self,line):
-        marker=b'[STASI-04b] ' if b'[STASI-04b] ' in line else b'[STASI-04a] '
+        marker=b'[STASI-04c] ' if b'[STASI-04c] ' in line else b'[STASI-04b] ' if b'[STASI-04b] ' in line else b'[STASI-04a] '
         if marker not in line:
             return
         prefix=line.split(marker,1)[0]
         if prefix and b'SCRIPTING' not in prefix:
             return
         text=line.split(marker,1)[1].rstrip(b'\r').decode('ascii','replace')
-        if text.startswith('resume ') and ID.fullmatch(text[7:]):
-            if text[7:]!=self.boot or not self.packet.exists():
-                self.begin(text[7:])
+        if text.startswith('resume '):
+            boot,_,tag=text[7:].partition(' ')
+            legacy=marker!=b'[STASI-04c] '
+            if ID.fullmatch(boot) and (boot!=self.boot or not self.packet.exists()):
+                if self.accept_world(tag):
+                    self.begin(boot,legacy)
             return
         if not self.session:
             return
@@ -244,6 +254,7 @@ class Campaign(Management):
             try:
                 self.poll()
                 with self.guard:
+                    self.refresh_world()
                     if self.waiting and time.monotonic()-self.issued>45:
                         self.waiting=None
                         self.request.unlink(missing_ok=True)
@@ -258,6 +269,8 @@ class Campaign(Management):
 @contextmanager
 def autosave(bridge):
     campaign=bridge.campaign=Campaign(bridge)
+    campaign.setup_world()
+    campaign.refresh_world()
     # Ignore the previous run's log. DCS rotates or truncates at startup.
     try:
         st=bridge.reader.path.stat()
