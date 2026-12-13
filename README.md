@@ -4,10 +4,17 @@ Private development repository for DCS Antistasi Syria. No build here is certifi
 
 [Crash investigation](docs/investigation.md) · [Rebuild plan](docs/architecture.md) · [Run history](records/runs.csv) · [Original design](docs/DCS_Antistasi_Master_Development_Plan.txt)
 
+## Current test · Foundation 01a
+
+Finish any active run before pulling. Open releases/DCS_Stasi_Foundation_01a.miz directly from the checkout in DCS. No launcher or Commander required. The previous 01 remains available for comparison.
+
+Stay in spectators, unpause and check the version in the opening message. Check the offshore location on F10. Run for ten unpaused minutes at normal speed. On the first run keep DCS in focus. For the second and third runs switch out for 20 seconds around minute 3, then return and unpause if necessary. End each mission normally and wait for the menu. Keep the log for each run before starting another. Record any missing startup message, map clutter, pause or abrupt exit. See [01a changes](records/01a.txt).
+
 ## Choose a build
 
 | File | Purpose | Current limits |
 |---|---|---|
+| [Foundation 01a](releases/DCS_Stasi_Foundation_01a.miz) | Current clean observer test | No placed groups, dynamic slots, purchases or Commander. |
 | [Foundation 01](releases/DCS_Stasi_Foundation_01.miz) | New observer baseline. Host the MIZ directly on Syria. Unpause and use F10 Other for foundation status. | No Commander, MIST, airframe spawning, slot enforcement, AI campaign, persistence or purchases. The displayed fleet is an in-memory ledger. |
 | [031x source build](releases/DCS_031x_Source_Build.zip) | Full legacy campaign, launcher and Commander with the offline bugfix changes. | Known crash family. Original 031x behaviour is separate from diagnostic branches. No claim that this build fixes the crashes. |
 | [0.28b Auto](archive/DCS_Antistasi_Syria_028b_Auto.zip) | Last observed normal mission end. Keep for comparison. | Only 143.551 s observed. Historical hook installer and protocol. No proven purchase or restore in this session. |

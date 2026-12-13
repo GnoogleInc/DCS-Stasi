@@ -1,0 +1,22 @@
+Foundation 01a | 13 December 2026 | Clean Syria observer mission
+
+The original Foundation 01 ran for approximately four minutes without a reported
+crash at the time of the update. Its final outcome is pending.
+
+Two UH-1H cargo objects (939 and 942) were about four metres apart.
+An E-2C, two deck crew and an AS32-31A were within 200 metres.
+These were inherited static objects. No evidence ties them to the crash.
+
+Removed 81 groups containing 144 units and statics, including late activation
+templates. Cleared trigger zones, obsolete sound and restart triggers, old
+briefing images, MIST placeholder and seven object warehouse entries.
+Retained the terrain, weather, airport data and observer ledger. Disabled
+dynamic spawning and dynamic cargo. The full legacy campaign is unchanged.
+
+The new package passed ZIP validation, repeat build comparison, Lua startup
+simulation and 240 simulated callbacks. Live DCS validation is pending.
+The changes are bundled for cleanup. A successful run cannot isolate any
+individual item as the cause of the legacy crash.
+
+Run the observer test in README.md. Look for STASI-01a in dcs.log every
+15 simulation seconds. Spectators may have no radio menu. No slot is needed.
