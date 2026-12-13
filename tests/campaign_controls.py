@@ -103,7 +103,7 @@ class Controls(unittest.TestCase):
         # runlua starts a new Lua VM. Ignore its simulated startup banner here.
         src=self.src
         self.src=src.replace('log("resume "..boot.." "..worldStamp)','').replace('local ready=false','local ready=true')
-        self.src+='\ndebugSession="'+packet+'"\n'
+        self.src+='\ndepot.desired={16,16,12,24}\ndebugSession="'+packet+'"\n'
         self.runlua('assert(checkpointRequested);checkpoint(6);assert(sequenceNo==1)')
         self.assertEqual(self.call()['confirmed'],request)
         self.assertIsNone(self.call()['waiting'])

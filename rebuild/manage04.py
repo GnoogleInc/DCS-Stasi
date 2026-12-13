@@ -15,7 +15,7 @@ NAME=re.compile(r'save-[0-9]{12}\.json')
 
 
 def verify_orders(data):
-    if set(data)!=({'version','theatre','seconds','fleet','orders'} | ({'world'} if data['version']==2 else set())) or type(data['version']) is not int or not isinstance(data['orders'],list):
+    if set(data)!=({'version','theatre','seconds','fleet','orders'} | ({'world'} if data['version']>=2 else set()) | ({'inventory'} if data['version']==3 else set())) or type(data['version']) is not int or not isinstance(data['orders'],list):
         raise ValueError('Invalid campaign structure')
     funds=CONFIG['starting_cash']-CONFIG['cash_reserve']
     for row in data['fleet'].split('|'):
@@ -191,4 +191,4 @@ class Management:
                 if read(dest)!=data:
                     raise RuntimeError('Could not verify staged save')
             self.select(self.selection['active'],dict(slot=slot,reason=reason))
-            return dict(message='Selection saved. Host the prepared 04c file to apply it. Current saves remain available.')
+            return dict(message='Selection saved. Host the prepared 05a file to apply it. Current saves remain available.')

@@ -1,6 +1,7 @@
 """Local host-only typed debug bridge. No arbitrary commands or mission file access."""
 import logging
 import market03
+import inventory05
 import json
 import os
 from pathlib import Path
@@ -9,9 +10,9 @@ import secrets
 import threading
 import time
 
-READY=re.compile(rb'\[STASI-(?:03[fgh]|04[abc])\] debug ready session=([a-f0-9]{32})\r?$')
-ACK=re.compile(rb'\[STASI-(?:03[fgh]|04[abc])\] debug ack session=([a-f0-9]{32}) id=([a-f0-9]{32}) result=(queued|applied|rejected|review) detail=([^\r\n]{0,180})\r?$')
-FLIGHT=re.compile(rb'\[STASI-(?:03[fgh]|04[abc])\] debug flight session=([a-f0-9]{32}) id=([a-f0-9]{32}) type=([A-Za-z0-9_ /.\-]+) state=([a-z_]+)\r?$')
+READY=re.compile(rb'\[STASI-(?:03[fgh]|04[abc]|05a)\] debug ready session=([a-f0-9]{32})\r?$')
+ACK=re.compile(rb'\[STASI-(?:03[fgh]|04[abc]|05a)\] debug ack session=([a-f0-9]{32}) id=([a-f0-9]{32}) result=(queued|applied|rejected|review) detail=([^\r\n]{0,180})\r?$')
+FLIGHT=re.compile(rb'\[STASI-(?:03[fgh]|04[abc]|05a)\] debug flight session=([a-f0-9]{32}) id=([a-f0-9]{32}) type=([A-Za-z0-9_ /.\-]+) state=([a-z_]+)\r?$')
 KIND=re.compile(r'[A-Za-z0-9_ /.\-]{1,80}',re.ASCII)
 SUPPLIERS=('C-130','C-130J-30','C-17A','IL-78M','IL-76MD')
 ACTIONS=('add','remove','receipt','supplier')
@@ -90,9 +91,20 @@ class DebugBridge:
             f=FLIGHT.search(line)
             if f and session and f[1].decode()==session:
                 self.flights[f[2].decode()]={'id':f[2].decode(),'type':f[3].decode(),'state':f[4].decode()}
-        if snapshot.get("release") in ('03h','04a','04b','04c'):
+        self.depot=None
+        if session:
+            prefix=b'[STASI-05a] depot '+session.encode()+b' '
+            for line in reversed(lines):
+                if prefix in line:
+                    raw=line.split(prefix,1)[1]
+                    try:
+                        self.depot=inventory05.parse(raw.decode('ascii'))
+                    except ValueError:
+                        self.depot='blocked'
+                    break
+        if snapshot.get("release") in ('03h','04a','04b','04c','05a'):
             market03.refresh(self)
-        live=bool(session and snapshot.get('release') in ('03f','03g','03h','04a','04b','04c') and snapshot.get('status')=='recent')
+        live=bool(session and snapshot.get('release') in ('03f','03g','03h','04a','04b','04c','05a') and snapshot.get('status')=='recent')
         overdue=bool(self.pending and self.clock()-self.pending['sent']>90)
         last=self.last
         if self.pending and last['result']!='review':
@@ -111,8 +123,8 @@ class DebugBridge:
                 'suppliers':list(SUPPLIERS),
                 'message':('Outcome uncertain. Inspect logs before restarting the mission.' if self.pending and last['result']=='review' else
                     'Awaiting mission acknowledgement' if self.pending else
-                    'Mission reporting. Hook delivery is confirmed by the queued acknowledgement. 04c fleet edits are saved.' if live else
-                    'Host 04c and unpause; waiting for a recent mission heartbeat.')}
+                    'Mission reporting. Hook delivery is confirmed by the queued acknowledgement. 05a fleet edits are saved.' if live else
+                    'Host 05a and unpause; waiting for a recent mission heartbeat.')}
 
     def status(self):
         with self.lock:
@@ -143,10 +155,13 @@ class DebugBridge:
                 raise RuntimeError(state['message'])
             request_id=secrets.token_hex(16)
             if config is not None:
-                if self.reader.snapshot().get('release') not in ('03h','04a','04b','04c'):
-                    raise RuntimeError('Host Foundation 04c for Market orders.')
+                if self.reader.snapshot().get('release') not in ('03h','04a','04b','04c','05a'):
+                    raise RuntimeError('Host Foundation 05a for Market orders.')
                 action,kind=market03.prepare(self,config,order,request_id)
-            wire=f'{self.session}|{request_id}|{action}|{kind}|{qty}\n'
+            tail=''
+            if config is not None and action=='supplier':
+                tail='|'+inventory05.counts(order['basket'])
+            wire=f'{self.session}|{request_id}|{action}|{kind}|{qty}{tail}\n'
             tmp=self.path.with_suffix('.tmp')
             try:
                 tmp.write_bytes(wire.encode('ascii'))

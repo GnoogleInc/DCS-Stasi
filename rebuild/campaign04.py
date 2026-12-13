@@ -1,6 +1,7 @@
 """Syria campaign checkpoints. No browser or mission filesystem access required."""
 import hashlib
 import world04
+import inventory05
 from manage04 import Management,verify_orders,MAX
 import json
 import logging
@@ -33,7 +34,7 @@ def atomic(path, data):
 
 
 def validate(data):
-    if data['version'] not in (1,2):
+    if data['version'] not in (1,2,3):
         raise RuntimeError('Unsupported campaign version. Existing saves preserved.')
     if data['theatre']!='Syria' or type(data['seconds']) is not int or not 0<=data['seconds']<10**9:
         raise ValueError('Invalid campaign header')
@@ -55,7 +56,9 @@ def validate(data):
         if type(o['cost']) is not int or o['cost']<=0 or not isinstance(o['basket'],dict):
             raise ValueError('Invalid manifest')
     verify_orders(data)
-    if data["version"]==2:
+    if data["version"]==3:
+        inventory05.validate_stock(data["inventory"])
+    if data["version"]>=2:
         world04.valid_world(data)
     return data
 
@@ -88,7 +91,7 @@ class Campaign(Management,world04.HostWorld):
         self.packet=bridge.root/'restore.txt'
         self.packet.unlink(missing_ok=True)
         self.boot=self.session=None
-        self.message='Damaged selection. Choose a backup or start fresh.' if self.blocked else 'Waiting for Foundation 04c'
+        self.message='Damaged selection. Choose a backup or start fresh.' if self.blocked else 'Waiting for Foundation 05a'
         self.pos=0
         self.identity=None
         self.partial=b''
@@ -117,7 +120,7 @@ class Campaign(Management,world04.HostWorld):
         flight=next((o['id']+':'+o['kind'] for o in data['orders'] if o['status']=='restart'),'none')
         wire=';'.join([boot,session,str(data['seconds']),data['fleet'],flight])
         if not legacy:
-            wire+=';'+ ';'.join(world04.wire(data))
+            wire+=';'+ ';'.join(world04.wire(data)+inventory05.restore(data))
         with self.b.lock:
             atomic(self.b.root/('market-'+session+'.json'),encode(dict(session=session,orders=data['orders'])))
             atomic(self.packet,(wire+';'+checksum(wire)).encode('ascii'))
@@ -157,7 +160,8 @@ class Campaign(Management,world04.HostWorld):
                         continue
                 state=('collected' if o['action']=='receipt' else 'restart') if result=='applied' else result
             orders.append(dict(o,status=state))
-        data=validate(dict(version=2,theatre='Syria',seconds=seconds,fleet=rows,orders=orders,
+        stock=inventory05.parse(extra.pop()) if len(extra)==4 else inventory05.stock_for(dict(orders=orders))
+        data=validate(dict(version=3,inventory=stock,theatre='Syria',seconds=seconds,fleet=rows,orders=orders,
                            world=world04.snapshot(extra,orders)))
         files=self.files(self.root)
         index=int(files[0].stem[5:])+1 if files else 1
@@ -176,7 +180,7 @@ class Campaign(Management,world04.HostWorld):
         logging.info('%s %s',self.message,dest)
 
     def line(self,line):
-        marker=b'[STASI-04c] ' if b'[STASI-04c] ' in line else b'[STASI-04b] ' if b'[STASI-04b] ' in line else b'[STASI-04a] '
+        marker=b'[STASI-05a] '
         if marker not in line:
             return
         prefix=line.split(marker,1)[0]
@@ -185,7 +189,7 @@ class Campaign(Management,world04.HostWorld):
         text=line.split(marker,1)[1].rstrip(b'\r').decode('ascii','replace')
         if text.startswith('resume '):
             boot,_,tag=text[7:].partition(' ')
-            legacy=marker!=b'[STASI-04c] '
+            legacy=marker!=b'[STASI-05a] '
             if ID.fullmatch(boot) and (boot!=self.boot or not self.packet.exists()):
                 if self.accept_world(tag):
                     self.begin(boot,legacy)
@@ -218,6 +222,8 @@ class Campaign(Management,world04.HostWorld):
         raw=''.join(pieces[seq,i] for i in range(1,int(count)+1))
         if checksum(raw)!=digest:
             raise ValueError('Incomplete mission checkpoint')
+        if raw.count(';')!=5:
+            raise ValueError('Missing 05a warehouse snapshot')
         self.commit(int(seconds),raw)
         self.latest=seq
         if self.waiting and request==self.waiting:

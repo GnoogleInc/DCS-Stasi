@@ -13,7 +13,9 @@ const context={document:doc,assert,confirm:()=>true,fetch:async(url,req)=>{
 }};
 vm.runInNewContext(script+`
 (async()=>{
- tab='Campaign';state={status:'recent',release:'04c',elapsed:90,hook:'active'};
+ tab='Campaign';state={status:'recent',release:'05a',elapsed:90,hook:'active'};
+ state.depot={mk82:19};assert(warehouseView().includes('19'));
+ state.depot='blocked';assert(warehouseView().includes('failed'));
  await refreshCampaign();
  const el=$('campaignDetail');
  for(const text of ['00:01:30','Save now','New campaign','Import save','Load','Export','Verified','Unreadable'])assert(el.innerHTML.includes(text),text);

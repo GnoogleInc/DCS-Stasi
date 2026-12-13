@@ -8,11 +8,11 @@ Private development repository for DCS Antistasi Syria. No build here is certifi
 
 Start with the [master roadmap](docs/plan/README.md), [agreed direction and open questions](docs/plan/decisions.md), [live test cards](docs/plan/live.md) or [regression catalogue](docs/plan/tests.md). The host runs local multiplayer and shuts down between sessions. Current builds are diagnostics. Emergency lending and viewer access are planned.
 
-## Current test · Foundation 04c
+## Current test · Foundation 05a
 
-Close DCS and its updater, then run `Start Stasi.cmd`. Host the file shown under **Next host** in Commander, inside `Saved Games/DCS/Missions/Stasi`. The launcher prepares the mission from the [04c template](releases/DCS_Stasi_Foundation_04c.miz) automatically. Unpause and wait for campaign readiness and a current heartbeat before joining. Use the newly displayed path after changing campaigns or rehosting.
+Close DCS and its updater, then run `Start Stasi.cmd`. Host the file shown under **Next host** in Commander, inside `Saved Games/DCS/Missions/Stasi`. The launcher prepares the mission from the [05a template](releases/DCS_Stasi_Foundation_05a.miz) automatically. Unpause and wait for campaign readiness and a current heartbeat before joining. Use the newly displayed path after changing campaigns or rehosting.
 
-[World restoration and hosting](docs/native04c.md) · [Campaign controls](docs/native04b.md) · [Delivery route and Market](docs/native03h.md) · [Supplier tracking](docs/native03g.md) · [Host bridge](docs/native03f.md)
+[Compact arrivals and stock](docs/native05a.md) · [World restoration and hosting](docs/native04c.md) · [Campaign controls](docs/native04b.md) · [Delivery route and Market](docs/native03h.md) · [Supplier tracking](docs/native03g.md) · [Host bridge](docs/native03f.md)
 
 ## Earlier control · Foundation 02
 

@@ -40,6 +40,8 @@ function callbacks.onSimulationFrame()
     if not f then return end
     local line=f:read(512);f:close()
     if not line then return end
+    local cargo=line:match("|(%d+:%d+:%d+:%d+)\n$") or ""
+    if cargo~="" then line=line:sub(1,-#cargo-3).."\n" end
     local session,id,action,kind,qty=line:match("^([a-f0-9]+)|([a-f0-9]+)|([a-z_]+)|([%w _/%-%.]+)|(%d+)\n$")
     qty=tonumber(qty)
     if not session or #session~=32 or #id~=32 or #kind>80 or not qty or qty<1 or qty>10 or
@@ -48,7 +50,7 @@ function callbacks.onSimulationFrame()
     if id==lastId then return end
     if retryId~=id then retryId=id;attempts=0 end
     attempts=attempts+1
-    local code=string.format("if StasiDebug then return StasiDebug.submit(%q,%q,%q,%q,%d) end return 'unavailable'",session,id,action,kind,qty)
+    local code=string.format("if StasiDebug then return StasiDebug.submit(%q,%q,%q,%q,%d,%q) end return 'unavailable'",session,id,action,kind,qty,cargo)
     -- The trigger environment may be separate from the mission script globals.
     -- Run exactly one path and only return a scalar across the DCS boundary.
     local dispatch="if StasiDebug then "..code.." end "..

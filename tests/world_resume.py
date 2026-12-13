@@ -29,6 +29,7 @@ class World(unittest.TestCase):
         self.src=self.src.replace('log("resume "..boot.." "..worldStamp)','').replace('local ready=false','local ready=true')
         self.runlua('debugSession="'+session+'"\n'+"""
 dofile('mission.lua')
+depot.desired={16,16,12,24}
 env.mission=mission
 mission.weather.wind.atGround.speed=5.5
 mission.weather.season.temperature=23
@@ -70,7 +71,7 @@ local spawns=0
 coalition.addGroup=function(_,_,g)
     spawns=spawns+1
     assert(g.units[1].y==-27800 and g.units[1].speed==144)
-    assert(#g.route.points==2 and g.route.points[2].airdromeId==32)
+    assert(#g.route.points==3 and g.route.points[3].airdromeId==32 and g.route.points[2].speed==125)
     return {}
 end
 debugPoll(base,20,true,false)
