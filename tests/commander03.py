@@ -20,6 +20,16 @@ class CommanderTests(unittest.TestCase):
         self.assertIsNone(parse_tail(a.replace(b'STASI-02',b'STASI-01a')))
         self.assertIsNone(parse_tail(line(free=12)))
         self.assertNotIn('unit',json.dumps(parse_tail(b)[1]))
+    def test_native_frames(self):
+        b=b'[STASI-03b] elapsed=2.0 heartbeat Rayak | A-10A=4 AH-64D_BLK_II=2 C-130J-30=1 Su-25T=4 | occupied=0\n'
+        c=b'[STASI-03c] elapsed=2.0 heartbeat Rayak | A-10A=4 AH-64D_BLK_II=2 C-130J-30=1 MiG-21Bis=4 Su-25T=4 | occupied=0\n'
+        self.assertEqual(parse_tail(b)[1]['available'],11)
+        self.assertEqual(parse_tail(c)[1]['available'],15)
+        self.assertEqual(parse_tail(c)[1]['stock']['MiG-21Bis'],4)
+        self.assertIsNone(parse_tail(c[:-1]))
+        self.assertIsNone(parse_tail(b.replace(b'03b',b'03c')))
+        self.assertIsNone(parse_tail(c.replace(b'03c',b'03b')))
+        self.assertIsNone(parse_tail(c.replace(b'MiG-21Bis=4',b'MiG-21Bis=10001')))
     def test_liveness(self):
         with tempfile.TemporaryDirectory() as d:
             p=Path(d)/'dcs.log';clock=[0];r=Reader(p,lambda:clock[0])
@@ -38,7 +48,8 @@ class CommanderTests(unittest.TestCase):
         items={x['model']:x for x in catalog()}
         self.assertEqual(len(items),len(CONFIG['aircraft_prices']))
         self.assertEqual(items['Su-25T']['price'],35000)
-        self.assertEqual(sum(x['opening'] for x in items.values()),11)
+        self.assertEqual(sum(x['opening'] for x in items.values()),15)
+        self.assertEqual(items['MiG-21Bis']['opening'],4)
     def test_http(self):
         with tempfile.TemporaryDirectory() as d:
             r=Reader(Path(d)/'dcs.log')
