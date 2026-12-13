@@ -35,6 +35,22 @@ These decisions supersede older proposals where they conflict. They describe the
 
 The owner left aircraft/equipment availability rules, logistics detail, total defeat handling and overall comparison to other games undecided. Previously agreed emergency loan principle (D02) remains on record, but do not treat its terms or the total-HQ-loss policy as resolved. Retain D01–D07 except where explicitly superseded above. Q16 is superseded as to income source, with rates still open.
 
+## Accepted territory and procurement direction — round 2, 13 December 2026
+
+| ID | Owner decision | Implementation consequence |
+|---|---|---|
+| D16 | Opening fleet: 4 Su-25T, 4 A-10A, 2 Apache, 1 C-130. | 11 total. Map Apache and C-130 to the legacy AH-64D_BLK_II and C-130J-30 types provisionally, subject to installed modules. New playable preset only; do not change pinned Foundation 02 defaults or serial bindings. |
+| D17 | Capturable locations: airbases, factories, SAM sites, outposts, oil fields. | Use these five site categories in the playable scenario; audit existing Crossfire zones and map data before conversion. |
+| D18 | Capture requires no enemy in the zone and friendly ground units in the zone. | Use actual qualifying in-game ground presence and verified enemy absence. No capture from an overflight. Exact eligibility, contest timing and neutral ownership details remain open. |
+| D19 | Every owned site pays the same base rate, including the starting airbase; oil fields pay extra, factories can reduce weapon prices, outposts pay base rate. | Refine D11: base income plus type-specific benefits, not arbitrary separate rates for all categories. Rates, payment interval, discount size and stacking rules are undecided. |
+| D20 | Captured airbases retain surviving enemy equipment. | Transfer surviving local stock/airframes without duplicating or restoring destroyed equipment. Verify transfer and ownership against native DCS. |
+| D21 | Supplier C-130/C-17/IL-78 flights are invisible and invincible, physically land and deliver equipment. Purchased fighters fly in similarly and park, or safely despawn after landing if no stand is available and enter airbase stock. | Supersedes supplier collection as the default procurement path and Q28 as to delivered aircraft. Reuse audited supplier protection/arrival and fleet code. A stock-only aircraft is still owned but cannot occupy a nonexistent stand; exact spawn/access policy is open. Existing owned aircraft relocation remains a player task. No credit until confirmed safe arrival/handoff; no midair stock grants. |
+| D22 | All aircraft and weapons are available to buy immediately, using real prices. | No unlock tree or territory gating. Exact pricing basis (real-world acquisition/munition cost versus a scaled game currency), source year and treatment of missing data remain open. Do not present old placeholder prices as real. |
+| D23 | Fuel is unlimited. | No fuel purchasing, freight, scarcity or economic consumption simulation; aircraft still have normal native DCS onboard fuel. Weapon and equipment stocks remain finite. |
+| D24 | Enemy aircraft and weapons are finite. | Track game inventory and actual consumption/loss. Enemy replacement rules and wider economic model remain undecided. |
+
+Round 2 resolves Q28 for new deliveries and the market availability portion of round 1. It does not resolve the emergency recovery details, starting funds, exact opening weapons, price scale or reconnaissance rules. Do not enable any new native operations solely because a design choice is approved.
+
 ## Questions before fleet work is sealed
 
 | ID | Question | Suggested starting point | Why the choice matters |
