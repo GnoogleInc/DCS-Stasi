@@ -1,0 +1,412 @@
+DCS ANTISTASI SYRIA — MASTER DEVELOPMENT PLAN AND AGENT HANDOVER
+Target design for the existing Foundation 0.1 package
+12 December 2026
+
+PURPOSE AND INSTRUCTIONS TO THE NEXT DEVELOPMENT AGENT
+======================================================
+Continue the supplied DCS_Antistasi_Syria_Foundation_0.1.zip. The original
+Crossfire_Syria_Red_Game_Master(1).zip is the upstream reference, not the
+intended final mission. Audit the actual mission and embedded scripts before
+changing them. The aim is a persistent Antistasi-inspired DCS multiplayer
+campaign, not a connection to Arma 3 or an ordinary Crossfire reskin.
+
+The requirements below consolidate the user's latest decisions. Later decisions
+supersede earlier suggestions. Items explicitly labelled proposed/default are
+not fixed user requirements; choose sensible configurable defaults, document
+changes, and do not present untested features as complete. Preserve the source
+mission and existing saves. Return a complete portable updated ZIP, change log,
+validation results, known limitations and launch instructions. Do not merely
+write another design or add buttons that have no functional backend.
+
+1. NON-NEGOTIABLE GAMEPLAY RULES
+===============================
+- Use the full Syria map, retaining useful Crossfire locations, scripting and
+  enemy AI. Keep it performant for a small group of multiplayer pilots.
+- Players share ONE faction, ONE treasury, ONE main headquarters airbase.
+  The HQ may move. Other controlled locations do not become separate HQs.
+- Players start with an available shared fleet of modern playable aircraft,
+  including jets and a C-130. Do not require ownership of older modules or
+  progression through particular aircraft types. The host chooses the initial
+  types and quantities based on the modules the group owns.
+- All player aircraft initially physically parked at their starting HQ. No
+  unlimited aircraft, automatic replacements, or air starts. All combat aircraft
+  in the player fleet are operated by human players only.
+- No friendly AI fighters, strike jets, attack helicopters, bombers, tanker or
+  AWACS combat-support fleet. AI aircraft on the friendly side are logistics
+  aircraft/helicopters only. The enemy retains its own conventional AI air force.
+  Supplier transports, including a scripted cargo-role Il-78 if appropriate,
+  are not a friendly operational tanker fleet.
+- Money is the sole spendable currency. Fuel, weapons, equipment and aircraft
+  are actual inventories, not secondary currencies. All intentional financial
+  actions (buy, sell, budget, spending approval) are commander website only.
+  Automatic mission/kill/territory rewards may be credited by the game.
+- All purchases of cargo are physically delivered to HQ by AI transport aircraft
+  (C-130, Il-76, Il-78 or other appropriate supported cargo airframes). Do NOT
+  require players to collect routine purchases from neutral airports. No instant
+  teleportation of purchased stock. New flyable aircraft need physical delivery
+  and manual player ferrying; see section 4 for the proposed implementation.
+- Player C-130 is primarily for recovering enemy equipment and transporting
+  owned equipment/ground forces. CTLD stays available in DCS to ordinary pilots.
+- No commercial transport business, civilian cargo contracts, commercial routes
+  or passive income from operating a transport business. Military logistics only.
+- Physical active aircraft, ground units, convoys and weapons. In-game cruise
+  and ballistic missiles, where implemented, must be genuine DCS weapons from
+  launch to landing/impact, not simulated explosions or fake strike markers.
+- Everything important persists between restarts. One self-contained campaign
+  folder contains the mission, website/server, configuration, saves and backups.
+
+2. STARTING CAMPAIGN AND MAP
+===========================
+Begin weak in territorial control and equipment quantity, but not forced into
+obsolete aircraft. Provide enough usable aircraft and starting ammunition for
+friends to fly immediately. Starting quantities, cash, HQ, ammunition, ground
+stock and difficulty are host-configurable before a new campaign begins. A free
+starting fleet is a proposed default, not an ongoing replacement entitlement.
+No hard dependency on owning Combined Arms or a particular helicopter module.
+
+Foundation defaults (existing, illustrative, not final balancing):
+  Headquarters: Ramat David
+  Sites: 201 total; 1 Blue HQ, 151 Red, 49 neutral (explicit site list)
+  Starting cash: $250,000
+  Fleet: 2 F-16C_50, 2 FA-18C_hornet, 2 C-130J-30
+  Weapons: 16 AIM-120, 16 AIM-9X, 24 Mk-82, 12 GBU-12
+  CTLD stock: 8 infantry, 2 Humvee, 2 truck, 2 Avenger entries/components
+Do not treat these example module choices as the user's confirmed ownership.
+Verify actual DCS aircraft type names, airport parking compatibility and any
+mod dependencies. Starter aircraft choices should be easy to configure and
+ideally exposed in a new-campaign setup page. Never overwrite a running save
+when changing fresh-campaign settings.
+
+Keep neutral locations and suppliers distinguishable from combat objectives.
+Use the existing two combat coalitions; neutral suppliers can be represented
+by a protected campaign role if DCS coalition limitations require it. There is
+no requirement for an independent third fighting coalition. Preserve the full
+map without spawning every stored asset at once.
+
+3. COMMANDER WEBSITE AND ORDINARY PLAYER EXPERIENCE
+===================================================
+One shared commander website with real server-side permissions. Commander is a
+role, not a dedicated aircraft; commanders may also fly. The host can authorize
+additional commanders if desired. Ordinary pilots must not need the website
+for routine gameplay or CTLD. Optional read-only pages can show friendly fleet,
+orders, mission objectives and known intelligence without financial authority.
+
+Commander pages:
+  Overview: shared cash, HQ, fleet availability, alerts, campaign progress.
+  Market: approved aircraft, weapons, equipment, vehicles, supplies and prices.
+  Orders: queued, in transit, arrived, unloaded, failed; cancellation rules.
+  Fleet: individual aircraft IDs, type, current base, availability, condition.
+  Warehouse: finite stock at each authorized location; incoming and reserved.
+  Ground forces: groups, composition, current location, orders and status.
+  Logistics: deliveries, military redistribution, route status and manifests.
+  Headquarters: defences, relocation, equipment and base facilities.
+  Contracts: military objectives and player mission assignments.
+  Finances: balance, income, expenditure and audited transaction history.
+  Map: friendly sites and units, known enemy information, physical deliveries.
+  Administration: campaign setup, roles, limits, backup/reset controls.
+
+Money-related actions must never be available through F10, CTLD or native cargo
+menus. All price, stock, role and balance validation must be server-side. Two
+commanders cannot overspend by clicking simultaneously. Never trust a browser
+request as proof that an aircraft or cargo arrived. Expose errors, progress and
+pending status instead of optimistic fake completion.
+
+In DCS, players choose available aircraft, fly freely, accept existing missions,
+rearm from stock, refuel, transport troops, load/unload cargo, recover equipment,
+and deploy owned units through CTLD. Existing purchased supplies remain usable
+when the commander is offline. Existing orders continue. No permission from a
+commander is needed for each routine crate or flight. The faction earns rewards
+from legitimate gameplay even when no commander is online.
+
+4. SHARED, PHYSICALLY PARKED AIRCRAFT FLEET
+===========================================
+This is a priority feature, not merely a warehouse display. No aircraft belongs
+to a particular player. Every compatible pilot can choose any available airframe.
+Multicrew occupants must not count as multiple aircraft reservations.
+
+Persist each airframe's unique ID, DCS type, location/base, parking position
+where possible, state and ownership. Track availability separately from total
+surviving fleet. Record damage, remaining fuel, loaded weapons and livery where
+supported; explicitly document any state that DCS cannot restore faithfully.
+Suggested state machine: parked/available -> reserved -> occupied/in flight ->
+landed/parked -> available; damaged/maintenance or destroyed as appropriate.
+A dead airframe is permanently removed. Never regenerate a destroyed aircraft
+at a restart or disconnect. Airborne disconnect, ejection, timeout, landing at
+neutral/enemy sites and abrupt server shutdown need explicit policies; never
+allow them to create a free replacement or teleport the aircraft to HQ.
+
+Visually represent each parked aircraft in the world, vulnerable to destruction
+as appropriate. Investigate static proxies plus dynamic player slots, or other
+supported mechanisms. On successful reservation/spawn, transition atomically
+from the parked representation to the playable instance, with no duplicate
+vehicle or collision. Recreate the parked representation after a confirmed safe
+return. A failed spawn should restore the reservation without duplication.
+Reject spawning where the faction has no available aircraft. Synchronize native
+warehouse counts with the individual airframe registry; do not allow separate
+sources of truth to grant extra slots. Test parking capacities and blocking.
+
+After landing and parking at another permitted airfield, the plane remains
+there. It must be collected from that base, including after server restart.
+Temporary landings are not a change of HQ. All player-owned airframes, including
+player C-130s and helicopters, require manual player relocation when moving HQ.
+Supplier-owned transport planes are separate assets and cannot be selected from
+the player fleet. Any optional owned AI logistics aircraft must be separately
+assigned and never take a reserved human airframe.
+
+New aircraft purchases: commander buys through website. Proposed approach is
+an available aircraft at a designated supplier airfield, which a compatible
+human pilot manually ferries to HQ. It is not magically added to HQ, and normal
+combat aircraft are never AI-ferried. If a better supported physical method is
+chosen, retain human ferrying and disclose how it works. Verify supplier slot
+availability without letting players exploit free supplier stock.
+
+5. HQ RELOCATION AND TERRITORIAL CONTROL
+=======================================
+One designated HQ at a time; other captured airfields can be staging/storage
+sites without being additional headquarters. Relocation is a commander decision
+with a visible pending/active/completed state. Aircraft are transferred manually
+one at a time. Their actual current bases are saved throughout. Supplies and
+compatible ground units can travel by road or cargo transport. No asset is
+teleported just because the HQ flag changed. Old HQ remains usable during a
+transition if still friendly. Define how partially moved stock and orders in
+transit are handled. Do not strand the campaign on a failed relocation.
+
+Aircraft alone cannot capture territory. Capture requires actual eligible
+friendly ground units and a valid game objective/hold condition; distinguish
+hostile, contested, neutral/unoccupied and player-controlled areas. A raid is
+not automatically a territorial capture. Retain territory and surviving
+physical assets on restart. Captured sites can be defended or lost again.
+Capture payments and recurring territory income are proposed balancing tools;
+avoid repeated farming of the same capture event.
+
+6. ECONOMY, PROCUREMENT AND PHYSICAL IMPORTS
+===========================================
+The game owns the shared treasury; web requests are validated commands. Each
+transaction has a unique ID and reason, and is auditable and applied once.
+Money sources: military contracts, confirmed enemy kills, objective completion,
+base defence, reconnaissance/rescue rewards if implemented, territorial control,
+and selling recovered equipment. No commercial transport income. Avoid paying
+for friendly kills, duplicate events, self-destruction or unverified objectives.
+Prices and rewards are game balance, not real-world costs. Initial prototype
+uses a flat $5,000 kill reward; replace with appropriate configurable rules.
+Keep enough meaningful early-game activities for jets and C-130 pilots. Design
+a configurable recovery mechanism for total losses/bankruptcy (e.g. limited
+military loaner/rescue contracts); the exact mechanism is not yet agreed. No
+unlimited free aircraft as a normal gameplay loop.
+
+Cargo purchases: validate commander -> reserve funds/stock -> create order ->
+assign physical AI transport -> fly to current/designated HQ -> land and unload
+successfully -> credit only delivered items -> transport departs. Cargo carriers
+may originate off-map or from neutral supplier airfields, as appropriate for
+DCS. C-130/Il-76 and other suitable aircraft are the intended delivery options;
+Il-78 is primarily a tanker and should only be used in a clearly scripted
+supplier role supported by the game. Actual cargo compatibility and airfield
+parking must be verified. Do not rely on a time delay alone to credit delivery.
+
+Supply ships are not required. No automatic player collection flights for
+normal purchases. Supplier aircraft are not purchased as part of the player
+fleet. If a shipment is destroyed before unloading, the undelivered items are
+lost. Handle refunds only for documented technical failures/cancellations, not
+ordinary combat losses. Partial delivery must not credit destroyed cargo. Cap
+simultaneous shipments, queue excess orders, batch compatible cargo and handle
+blocked runways, diversion, abort, and restart without duplication. Proposed
+initial cap is 2 active deliveries (existing config); tune after testing.
+
+Finite weapon quantities must be backed by real DCS warehouse identifiers and
+native rearm consumption. Unlimited aircraft weapons are not acceptable. Fuel
+stock and actual delivery-based replenishment are a target; Foundation currently
+leaves native fuel unlimited. Spare parts, maintenance, facilities and fuel
+consumption details are proposed systems to expand after the core loop works.
+Do not create multiple spendable resource currencies.
+
+7. PLAYER C-130, CTLD AND ENEMY EQUIPMENT RECOVERY
+=================================================
+Retain CTLD and integrate native C-130 cargo functions as supported. The player
+C-130 has meaningful active tasks, especially airbase equipment recovery and
+friendly ground unit transport. Helicopters can transport compatible equipment
+and infantry. Players use existing in-game F10/CTLD controls, not the financial
+website, to load, unload, recover, unpack, assemble or deploy cargo. Show the
+manifest and available stock. The commander need not be present.
+
+Enemy sites have finite, persistent inventories tied to the enemy's actual
+campaign economy. Implement a game-defined raid access state: completion of
+site-security objectives enables access to surviving stock for a limited valid
+period. A player transport must land/stop at the authorized location to collect
+it. Do not give unrestricted access to hostile warehouses through a menu or
+credit loot from merely flying near a location. Captured/raided items must be
+removed from the enemy inventory exactly once and recorded in the transport's
+manifest. Compatible cargo only; enforce size, mass, slot and type constraints
+supported by the DCS aircraft and CTLD. No phantom equipment generation.
+
+Loot types can include compatible and incompatible munitions, vehicles, air
+control/defence equipment and other stored supplies. A raid does not require
+permanent ownership of the site. Return cargo to HQ or another permitted storage
+location, unload and confirm receipt before making it available to the faction.
+If the aircraft or crate is destroyed en route, that equipment is lost. Native
+cargo and CTLD must not be two separate inventories. Track cargo from issue to
+loading, transport, unloading, unpacking and destruction, including disconnects
+and restarts. Failed crate creation must roll back stock reservation.
+
+Selling loot is commander-only. Proposed export flow: reserve surplus stock,
+physical supplier transport collects it from HQ, then credit money once it has
+successfully departed the map with the cargo. No immediate money for merely
+loading a stolen item. Implement cancellation and loss handling. This is an
+export of military inventory, not a commercial transport business.
+
+8. GROUND UNITS AND MILITARY LOGISTICS
+=====================================
+Ground units can be bought by commander, recovered from valid enemy stock or
+captured under explicit game conditions. Purchasing creates delivery orders;
+only received units are available for deployment. Vehicles should enter stored
+inventory or a confirmed staging area, not appear at a distant objective.
+
+Deployment options: units drive from their actual base; players transport cargo
+in C-130 or helicopters and deploy via CTLD/native cargo; authorized AI
+logistics can redistribute supplies. Heavier or incompatible vehicles must use
+a supported transport mode. All deployed units are actual DCS entities.
+Ordinary pilots may deploy available CTLD equipment without commander approval
+for each action. No CTLD purchases. Once deployed, the units appear in the
+commander's ground force registry and can receive orders.
+
+Commander ground orders: move, hold, defend, patrol, escort, capture objective,
+withdraw/return, resupply and regroup. Offensive strategic orders originate
+from players/commander, while local DCS AI engagement and defensive behaviour
+are automatic. No automatic friendly combat aircraft. Allow creation of ground
+groups from actual unassigned inventory, track their members and survivors, and
+prevent a unit belonging to two groups. No requirement for Combined Arms.
+
+Air defences are finite purchased/recovered deployable units, not invisible
+upgrades. Persist surviving components, locations and ammo where supported.
+Military convoys redistribute stock, move equipment during HQ relocation and
+support ground forces. Commander can create one-off or recurring routes between
+permitted locations; automate only approved military logistics, with optional
+stock targets/budget constraints. Actual vehicles/transport aircraft travel the
+map. Ground escorts may be AI; air combat escorts must be players. If cargo
+vehicles are destroyed, their cargo is lost. Show position, manifest, status and
+alerts. No commercial routes, paid civilian cargo or autonomous business.
+
+9. ENEMY CAMPAIGN AND DIFFICULTY
+================================
+Retain Crossfire's independent enemy AI, aircraft missions, ground operations,
+logistics and missile system where useful. Enemy can operate when no players
+are online. It should not overwhelm the only player airbase immediately. Use
+configurable early-game pacing and later aggression based on campaign progress
+and player actions; avoid arbitrary restrictions on player aircraft types.
+Enemy inventory should eventually constrain actual operations and raid loot;
+remove infinite replenishment loopholes where they undermine persistence.
+Enemy behaviour must create engaging game objectives and opportunities without
+relying on friendly AI combat aviation. Offline protection/difficulty is an
+optional balancing policy to agree/test, not a requirement to freeze all AI.
+Real DCS cruise/ballistic weapons only for supported in-game missile systems;
+retain caps on concurrent launches and verify the game entity lifecycle.
+
+10. PERSISTENCE, AUTHORITY AND PERFORMANCE
+==========================================
+Keep a portable campaign folder with mission, web frontend, backend, config,
+Saves, Orders, backups, logs and source/technical notes. Preserve actual state
+of money, transaction IDs, aircraft registry, warehouses, cargo manifests, CTLD
+crates, orders/shipments, ground groups, territory, HQ, route progress, missions
+and enemy inventories/aggression. Save often enough for meaningful recovery,
+using atomic snapshots and a versioned schema. Use transaction journaling or
+another durable method for replay-safe requests and interrupted operations.
+Mission-confirmed events determine physical delivery and loss; browser cannot
+write mission state directly. Keep one authority for each inventory. Reconcile
+spawned entities after restart; no duplicates or unexplained lost assets.
+Document any physical state the DCS API cannot preserve, with a consistent
+fallback. A controlled backup/reset must include order files and save journals.
+Never reuse the original Crossfire save without an explicit tested migration.
+
+Only trusted commander endpoints may mutate the campaign. Foundation binds to
+loopback; if allowing friends to command remotely, implement authentication,
+roles and safe network configuration first. Avoid exposing an unauthenticated
+server or unnecessarily disabling DCS script sandbox protections. Prefer a
+narrow bridge if possible. Do not accept arbitrary Lua or file paths from web
+requests. Keep an audit trail and validate input sizes/ranges.
+
+Performance: keep full map but store idle inventory abstractly. Physical active
+units, shipments, convoys and missiles remain real game entities. Do not use
+fake missile strikes. Use configurable active unit/mission caps, staggered
+updates and bounded scans, and avoid repeatedly respawning garrisons or polling
+every object at high frequency. Keep parked aircraft visible, but avoid running
+AI for them. Use actual measurements in a live multiplayer server before setting
+final limits. No guarantee that illustrative limits fit all machines.
+
+11. CURRENT FOUNDATION — VERIFIED DOCUMENTED STATUS
+==================================================
+Existing files in Foundation 0.1:
+  Antistasi_Syria.miz, Configuration.json, Commander.html, CommanderServer.py,
+  Start Commander.cmd, Back up saves.cmd, README.txt, Development/Design.txt,
+  Development/Antistasi module.lua, Development/Validation.txt, Saves/Orders.
+Reference Lua is not separately loaded; edits must reach embedded mission code.
+
+Existing README reports: retained 201 locations, MIST, CTLD, native warehouses,
+Red AI and Red missile system. Removed carrier/LHA groups, Watcher, Red GM,
+hot starts, old dashboard and some audio. Blocks legacy Blue AI dispatch,
+offensives, free resupply, capture/reinforcement automation, missile auto-dispatch,
+old XP/rank/resource purchasing menus. Legacy dependencies remain in code.
+Basic web purchases/treasury, initial rewards, finite CTLD issue and experimental
+neutral capture implemented. Physical C-130/Il-76 shipment prototype exists.
+Supplier disappears after unloading; no modeled departure yet. Native aircraft
+warehouse quantities are NOT per-airframe persistence and no physical parked
+fleet exists yet. Native fuel currently unlimited.
+
+Known limitations from README: no HQ move, aircraft purchase/ferry system,
+raid/loot/export, commander ground orders/convoys, finite enemy stocks, enemy
+aggression, contracts, bankruptcy recovery, full cargo persistence, or robust
+crash-transactional saving. CTLD stock debit can precede failed crate spawn;
+active deliveries currently treated as lost on restart. Legacy garrisons may
+regenerate; full enemy map information is exposed in current dashboard. Dynamic
+slots and ownership enforcement are unproven. Web only accessible on host by
+default. Save snapshots polled every 5 seconds. Read README before launch.
+
+Previous Validation.txt records ZIP/Lua/Python/JS and isolated web API checks,
+not live DCS validation. This handover does not repeat those tests or certify
+runtime behaviour. Audit the code and verify claims independently.
+
+12. DEVELOPMENT ORDER AND ACCEPTANCE TESTS
+===========================================
+A. Baseline audit: compare upstream and foundation, inspect mission, warehouses,
+   triggers, embedded Lua, CTLD, legacy Blue dispatch and save handling. Remove
+   only unneeded features; do not break Red AI or shared libraries. Establish a
+   runnable baseline and reproducible package build. Confirm new campaign can
+   start/unpause and a human can fly a supported jet without an immediate crash.
+B. Core fleet (highest outstanding gameplay priority): shared slots, actual
+   parked aircraft, identity, reservation, loss, location, manual ferrying and
+   HQ movement. Test two pilots competing for the last airframe; multicrew;
+   failed spawn; landed return; another base; destroyed parked/active aircraft;
+   disconnect and restart. No duplicate, free spawn, or automatic relocation.
+C. Economy and imports: authorized web order, concurrent purchases, insufficient
+   funds, invalid items, one debit, queued delivery, successful arrival/unload,
+   actual stock and transport departure; intercept shipment; restart at each
+   stage; technical failure refund; rearm reduces stock. Ordinary F10 users
+   cannot purchase. Test module compatibility and cargo aircraft routing.
+D. CTLD and raids: inventory-backed crate issue, rollback on failure, actual
+   loading/unloading, deployment and survival after restart. Access permitted
+   enemy stock only after game-defined objective; finite loot; destroyed cargo
+   not credited; two transports competing for same stock; export paid once
+   after confirmed departure. No commander required for owned CTLD stock.
+E. Ground command/logistics: purchase/deliver/deploy a ground unit, select it on
+   website, issue a valid move, track arrival, defend/capture with ground units,
+   preserve groups and surviving cargo; road convoy losses; relocation of
+   physical supplies. Confirm no friendly AI combat planes are spawned.
+F. Enemy/economy balance and performance: independent Red operations, genuine
+   missile entities and caps; early protection, military rewards, finite stock,
+   recovery options and long-run behaviour. Confirm no civilian commerce or
+   hidden player-side auto-combat systems. Measure actual server frame times,
+   active object counts, save/load latency and stability over multiple sessions.
+
+For every phase: run available static checks and isolated state/API tests, then
+live DCS multiplayer tests where possible. Include a test checklist for the host
+when DCS is unavailable. Keep implemented, experimental and pending separate.
+Do not claim runtime success solely from Lua syntax or a mock API test.
+
+FINAL DELIVERABLE
+=================
+A functioning, versioned, portable ZIP based on the current foundation with
+updated mission, source scripts, website, config, saves layout, documentation,
+master plan, change log and honest validation report. Keep the original ZIP
+unchanged. The design succeeds when a group can fly from a finite shared fleet,
+raid and recover equipment using the player C-130/CTLD, buy and receive physical
+military supplies through the commander website, deploy and command ground
+units, move headquarters without teleporting aircraft, and resume the same
+campaign later. No commercial business, no friendly AI combat aviation.
