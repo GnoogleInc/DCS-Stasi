@@ -4,7 +4,7 @@
 
 This is an implementation order, not a calendar. Suffixes and phases after 02 are working names. The next step is chosen from measured results. The parallel design work below never requires putting multiple untested mechanisms into a live build.
 
-Owner gameplay decisions [D08–D46](decisions.md) supersede generated-job proposals. Reuse suitable existing modules, including the legacy territory-income accumulator, but preserve the stable live controls.
+Owner gameplay decisions [D08–D57](decisions.md) supersede generated-job proposals. Reuse suitable existing modules, including the legacy territory-income accumulator, but preserve the stable live controls.
 
 ## Track A · earn a reliable multiplayer baseline
 
@@ -29,9 +29,9 @@ Technical uncertainty to resolve early: can a mission-only approach prevent unsu
 |---|---|---|
 | 04a · state format | Pure Lua state export and import with generated fixtures. Include stable IDs, accepted requests, active time and pending transitions. | SAVE, TIME. Round trip without DCS. Reject a newer schema safely. |
 | 04b · host storage | Compare supported ways to persist to a local campaign folder. Prove one small write and read with independent validation. | Failure to write is visible. No blanket install edits. Packaged observer and session tests remain independent. |
-| 04c · recovery | Rotating verified snapshots, durable receipts, interrupted writes and replay. | Stop and restart DCS, then repeat with a damaged disposable latest file. Previous snapshot plus journal restores valid ownership. |
+| 04c · recovery | Autosave every 60 advancing simulation seconds; rotating verified snapshots, durable receipts, interrupted writes and replay. | Stop and restart DCS, then repeat with a damaged disposable latest file. Previous snapshot plus journal restores valid ownership. |
 | 04d · physical resume | Rebuild one parked serial at its actual base. Then add a different base and an interrupted ferry. | No duplication across repeated loads. Persist world time, date, season and weather; no offline repair, income, delivery or world advancement. Explicit fallback for ambiguous states. |
-| 04e · setup | Host presets, module and field validation, one HQ and fresh campaign creation. | PLAY and SETUP. Existing saves remain isolated. An invalid opening preset fails before any write. |
+| 04e · setup | Fixed scenario, module and field validation, one HQ and automatic fresh campaign creation only if no existing save; no setup screen. | PLAY and SETUP. Existing saves remain isolated. An invalid opening preset fails before any write. |
 
 Build persistence before financial actions. A read-only mock dashboard can be designed earlier using fixtures. It cannot certify a live order.
 
@@ -39,7 +39,7 @@ Build persistence before financial actions. A read-only mock dashboard can be de
 
 | Phase | Change | Demonstration |
 |---|---|---|
-| 05a · projection | Host reads a revisioned snapshot, age, current session and stale status. | Hide private administrative data; expose full current player world knowledge, with dormant units labelled. Never feed this player projection into Red decision-making. Close and reopen the page. |
+| 05a · projection | Host reads a revisioned snapshot, age, current session and stale status. | Hide private administrative data; provide current player information and a simple square-cornered tabbed interface with a zoomable clickable site map; no terrain basemap or statistics dashboard. Never feed this player projection into Red decision-making. Close and reopen the page. |
 | 05b · host actions | Authorised local host, individual receipts, server-side validation and permissions. | Two tabs submit against the last available funds. Exactly one commitment survives a restart. |
 | 05c · viewers | Friends can read the approved view. Separate viewer access from the local authority. | Deny all changes from a viewer including direct requests. Do not require public hosting. |
 | 05d · stock | Link one real base and one supported inventory item to native service. Add more items only after reconciliation. | CREW and STOCK show actual consumption and a physical receipt, with no replenishment on re-entry. |
@@ -55,12 +55,12 @@ Build persistence before financial actions. A read-only mock dashboard can be de
 | Phase | Separate increments | Exit evidence |
 |---|---|---|
 | 06a · site catalogue | Inventory all sites, stable keys, terrain checks, HQ and storage links. Classify airbases, factories, SAM sites, outposts and oil fields. Introduce one region, then all regions as data. | MAP. A full catalogue does not create a unit per record. |
-| 06b · cargo | One owned crate, one physical carrier, CTLD integration, native cargo interoperability and loss. | CARGO. The same item cannot be visible in both systems as available. |
-| 06c · recovery | Objective-gated access, finite source, transport, receipt, optional export. | RAID. A second crew cannot claim goods already in transit. |
-| 06d · group ownership | Deploy from owned stock, maintain member IDs, order status and survivors. | GROUND. Restart through interrupted movement. |
-| 06e · control | One contestable site: friendly ground presence and no enemies; verify surviving airbase and SAM equipment transfer. | MAP. A flight through a zone alone has no ownership effect; no stock duplication. |
-| 06f · redistribution | Host selects cargo, endpoints and ground/air mode; automatic suitable aircraft selection and always-available temporary free trucks; internal carriers vulnerable. Then test recurring routes and interruption. | MOVE. No unsourced stock or passive transport revenue. |
-| 06g · HQ | Preview and execute a move with pending deliveries, separate aircraft ferries and a partial failure. | HQ. One active HQ across all intermediate revisions; move HQ if other owned fields remain, and verified last-airbase loss ends the campaign. |
+| 06b · cargo | One owned crate, one physical carrier, readily available CTLD integration, native cargo interoperability and loss. | CARGO. The same item cannot be visible in both systems as available. |
+| 06c · recovery | Verified access to finite captured equipment, local immediate use, optional transport; no sale/export. | RAID. A second crew cannot claim goods already in transit. |
+| 06d · group ownership | Deploy from owned stock, retain stationary groups controllable through Combined Arms, maintain member IDs and survivors. | GROUND. Restart through interrupted movement. |
+| 06e · control | One contestable site: friendly ground presence and no enemies; verify surviving airbase and SAM equipment transfer and immediate use. | MAP. A flight through a zone alone has no ownership effect; no stock duplication. |
+| 06f · redistribution | Host selects cargo, endpoints and ground/air mode; automatic suitable aircraft selection and always-available temporary free trucks; internal carriers vulnerable. One-off transfers only; test interruption. | MOVE. No unsourced stock or passive transport revenue. |
+| 06g · HQ | Host-initiated voluntary relocation; preview and execute a move with pending deliveries, separate aircraft ferries and a partial failure. | HQ. One active HQ across all intermediate revisions; move HQ if other owned fields remain, and verified last-airbase loss ends the campaign. |
 | 06h · world activity | Reintroduce audited opposition components individually. Add bounded in-game AI activity, finite supply, Red-only fog of war and memory, regional patrols, abstract ground reinforcement and faster reactions with Blue progress. Stream enemy ground units and parked aircraft by type-dependent distance. Blue map has full visibility. No player mission generator. | WAR. No prohibited friendly AI roles, Red knowledge leaks or limitless local replacements. |
 | 06i · endurance | Repeated evenings, updates, shutdowns, restores, content changes, load and balance reviews. | LONG and PERF on matched inputs. Keep first-playable scenarios passing. |
 
