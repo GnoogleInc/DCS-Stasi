@@ -2,6 +2,7 @@
 import argparse
 import csv
 import os
+from contextlib import contextmanager
 from pathlib import Path
 import subprocess
 import sys
@@ -9,11 +10,12 @@ import threading
 import webbrowser
 from http.server import ThreadingHTTPServer
 
-from commander03 import Reader, default_log, handler
+from commander03 import Reader, default_log, handler, CONFIG
+from debug_bridge import DebugBridge
 
 ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_DCS = Path(r"D:\DCS World\bin-mt\DCS.exe")
-MISSION = ROOT / "releases" / "DCS_Stasi_Foundation_03e.miz"
+MISSION = ROOT / "releases" / "DCS_Stasi_Foundation_03f.miz"
 
 def running_dcs():
     # Reuse the legacy launcher process guard, not its sandbox modifications.
@@ -22,6 +24,22 @@ def running_dcs():
         creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
     names = {"dcs.exe", "dcs_server.exe", "dcs_updater.exe"}
     return any(row and row[0].lower() in names for row in csv.reader(out.splitlines()))
+
+@contextmanager
+def installed_debug_hook(bridge):
+    # Only our own hook; never edit or remove another server's hooks.
+    source=(ROOT/'rebuild'/'StasiDebugHook.lua').read_bytes()
+    target=bridge.profile/'Scripts'/'Hooks'/'StasiDebugHook.lua'
+    target.parent.mkdir(parents=True,exist_ok=True)
+    if target.exists() and target.read_bytes()!=source:
+        raise RuntimeError('Conflicting StasiDebugHook.lua; inspect '+str(target))
+    target.write_bytes(source)
+    try:
+        yield
+    finally:
+        bridge.path.unlink(missing_ok=True)
+        if target.exists() and target.read_bytes()==source:
+            target.unlink()
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
@@ -41,7 +59,9 @@ def main():
         raise RuntimeError("Close DCS and its updater before launching Stasi.")
     mission = MISSION
     # Bind before starting DCS; never attach to or kill an unrelated server.
-    with ThreadingHTTPServer(("127.0.0.1", args.port), handler(Reader(args.log))) as server:
+    reader=Reader(args.log)
+    debug=DebugBridge(reader,CONFIG['aircraft_prices'])
+    with installed_debug_hook(debug), ThreadingHTTPServer(("127.0.0.1", args.port), handler(reader,debug)) as server:
         thread = threading.Thread(target=server.serve_forever, daemon=True)
         thread.start()
         try:
