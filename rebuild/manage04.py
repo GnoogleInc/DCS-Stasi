@@ -191,4 +191,4 @@ class Management:
                 if read(dest)!=data:
                     raise RuntimeError('Could not verify staged save')
             self.select(self.selection['active'],dict(slot=slot,reason=reason))
-            return dict(message='Selection saved. Host the prepared 05c file to apply it. Current saves remain available.')
+            return dict(message='Selection saved. Host the prepared 05d file to apply it. Current saves remain available.')

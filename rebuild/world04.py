@@ -3,7 +3,7 @@ from datetime import datetime,timedelta
 from pathlib import Path
 import hashlib,io,json,re,zipfile
 
-TEMPLATE=Path(__file__).resolve().parents[1]/'releases/DCS_Stasi_Foundation_05c.miz'
+TEMPLATE=Path(__file__).resolve().parents[1]/'releases/DCS_Stasi_Foundation_05d.miz'
 EPOCH=datetime(2020,6,4,11,10)
 SCRIPT='l10n/DEFAULT/foundation.lua'
 # Temperature, QNH, visibility, turbulence, three wind layers, cloud base/thickness/density.
@@ -147,7 +147,7 @@ class HostWorld:
         try:
             data=self.next_state()
             key=stamp(data)
-            path=self.host_folder/('Stasi_05c_B.miz' if self.running_path and self.running_path.name=='Stasi_05c_A.miz' else 'Stasi_05c_A.miz')
+            path=self.host_folder/('Stasi_05d_B.miz' if self.running_path and self.running_path.name=='Stasi_05d_A.miz' else 'Stasi_05d_A.miz')
             if key!=self.ready_stamp or path!=self.ready_path or not path.is_file():
                 prepare(path,data)
             self.ready_path=path
@@ -167,6 +167,6 @@ class HostWorld:
         if self.world_error or key!=self.ready_stamp or slot not in ('A','B'):
             self.message=self.world_error or 'Wrong mission copy. Rehost '+str(self.ready_path)
             return False
-        self.running_path=self.host_folder/('Stasi_05c_'+slot+'.miz')
+        self.running_path=self.host_folder/('Stasi_05d_'+slot+'.miz')
         self.world_dirty=True
         return True
