@@ -1,0 +1,58 @@
+[
+  {
+    "package": "DCS_Antistasi_Syria_030b.zip",
+    "package_sha256": "728e8a048e21c6e4221e60b9eae9f1c8a729b6511604daba6c592adf0408c86e",
+    "mission": "Antistasi_030b/Antistasi_Syria_030b.miz",
+    "miz_sha256": "b2affb5f7485e8943fa33cf59d1d5bcae7b05437efd15a1a9c659154ad3d5d0b",
+    "terrain_mission": "77d1379d8212fe421f82c5040d0399eb4f1ff6add3a7e689c30a36e5ae77033b",
+    "warehouses": "d2c20fbeea1da970b734b87c0f1806ee180ee64dcf027d2d8114a8f6e476fb67",
+    "mist": "10d3973a8e496cee30f6711b491688ade82209c6d969e18d1b6285bae7543ca4",
+    "campaign": "0fded6f07e36c384c7575342dae367b136e9d7d899a2444a862f08097a578245",
+    "minute_body": "475b9c826d74ed24917474498043f48fd97b9593c657b858e842f477fbc67370",
+    "trace_references": 0,
+    "parking": "uncontrolled",
+    "checkpoint_s": 60
+  },
+  {
+    "package": "DCS_Antistasi_Syria_031g_Diagnostics.zip",
+    "package_sha256": "8506ed50feac0d3d95942aec43452bf20ccfdcdd165493bb62d441471e1a8192",
+    "mission": "Antistasi_031g/Antistasi_Syria_031g.miz",
+    "miz_sha256": "3aecabd5ad20eeefdb3e7b973fa7605b85800c658d6e93d1b9feffb78e57ceb2",
+    "terrain_mission": "77d1379d8212fe421f82c5040d0399eb4f1ff6add3a7e689c30a36e5ae77033b",
+    "warehouses": "d2c20fbeea1da970b734b87c0f1806ee180ee64dcf027d2d8114a8f6e476fb67",
+    "mist": "10d3973a8e496cee30f6711b491688ade82209c6d969e18d1b6285bae7543ca4",
+    "campaign": "d56234673af23a9fd066a5a7ed142e2226b99b144b3e93aa8e6dd3b085aa8d90",
+    "minute_body": "475b9c826d74ed24917474498043f48fd97b9593c657b858e842f477fbc67370",
+    "trace_references": 0,
+    "parking": "uncontrolled",
+    "checkpoint_s": 60
+  },
+  {
+    "package": "DCS_Antistasi_Syria_031i_Parallel_Tests.zip",
+    "package_sha256": "7d2582cb3be44475e17ced07a46293d0a93fedb19a3055a3276d89eeb0dbc366",
+    "mission": "Antistasi_031i/Antistasi_Syria_031i.miz",
+    "miz_sha256": "925c2343899a61b9f16156955d223e7df56ed7edca772908ee7588c67d306e3d",
+    "terrain_mission": "77d1379d8212fe421f82c5040d0399eb4f1ff6add3a7e689c30a36e5ae77033b",
+    "warehouses": "d2c20fbeea1da970b734b87c0f1806ee180ee64dcf027d2d8114a8f6e476fb67",
+    "mist": "10d3973a8e496cee30f6711b491688ade82209c6d969e18d1b6285bae7543ca4",
+    "campaign": "868ee81f1bb53fced450f5a77b8f3a007f33dc34c83d6a2aa86a982ddfe1d41e",
+    "minute_body": "475b9c826d74ed24917474498043f48fd97b9593c657b858e842f477fbc67370",
+    "trace_references": 0,
+    "parking": "uncontrolled",
+    "checkpoint_s": 60
+  },
+  {
+    "package": "DCS_Antistasi_Syria_031k_Crash_Trace.zip",
+    "package_sha256": "ca19981c2951906c95ac9ffc26f6f0861a42917d2312da22ddcf9990d41cc5d5",
+    "mission": "Antistasi_031k/Antistasi_Syria_031k.miz",
+    "miz_sha256": "092789468b588a4f69eca7ccd98d3eefaa1cd2279106284b103cbabd65d47eb4",
+    "terrain_mission": "77d1379d8212fe421f82c5040d0399eb4f1ff6add3a7e689c30a36e5ae77033b",
+    "warehouses": "d2c20fbeea1da970b734b87c0f1806ee180ee64dcf027d2d8114a8f6e476fb67",
+    "mist": "7b85013fbf4ab28cd4913d6e5df7a30ac490af54fd108de8671d27ba46e991ef",
+    "campaign": "ec0258bb4ea0c9e052ff394276ec86b20dfcfce52b92333f5100ba518df35afe",
+    "minute_body": "38aba9d09dd3f9488494e19db4245b36a1c4b6357b3b0d86c656e04a6fb89c60",
+    "trace_references": 318,
+    "parking": "uncontrolled",
+    "checkpoint_s": 60
+  }
+]

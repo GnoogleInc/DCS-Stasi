@@ -1,0 +1,36 @@
+# DCS-Stasi
+
+Private development repository for DCS Antistasi Syria. No build here is certified stable in live multiplayer.
+
+[Crash investigation](docs/investigation.md) · [Rebuild plan](docs/architecture.md) · [Run history](records/runs.csv) · [Original design](docs/DCS_Antistasi_Master_Development_Plan.txt)
+
+## Choose a build
+
+| File | Purpose | Current limits |
+|---|---|---|
+| [Foundation 01](releases/DCS_Stasi_Foundation_01.miz) | New observer baseline. Host the MIZ directly on Syria. Unpause and use F10 Other for foundation status. | No Commander, MIST, airframe spawning, slot enforcement, AI campaign, persistence or purchases. The displayed fleet is an in-memory ledger. |
+| [031x source build](releases/DCS_031x_Source_Build.zip) | Full legacy campaign, launcher and Commander with the offline bugfix changes. | Known crash family. Original 031x behaviour is separate from diagnostic branches. No claim that this build fixes the crashes. |
+| [0.28b Auto](archive/DCS_Antistasi_Syria_028b_Auto.zip) | Last observed normal mission end. Keep for comparison. | Only 143.551 s observed. Historical hook installer and protocol. No proven purchase or restore in this session. |
+| [G/H](archive/DCS_031x_135s_Test.zip) | Frozen 135-second comparison kit with its own Commander. | Unverified, initial ramp placement only, automatic recovery off. |
+
+For the full legacy build, extract to a writable Windows folder. Close DCS and its updater. Run Start Commander.cmd with Python 3.9+ installed. The launcher defaults to D:\DCS World. It temporarily enables mission file access. Host only trusted missions, keep the launcher open, then close DCS fully and check restoration. Host Antistasi_Syria_031x.miz manually. Use disposable sessions and preserve existing saves. Never combine launchers, hooks or save formats from different builds.
+
+## Source and checks
+
+The archive is evidence. Edit src for full campaign maintenance or rebuild for the new implementation. The 38 legacy Lua files concatenate in src/mission/order.txt order and share local scope. The independent foundation uses only the map package and opening fleet and balance settings. No raw user diagnostics are committed.
+
+From the repository root run
+
+```sh
+python tools/build.py --parity --test
+python tools/foundation.py
+python -B tests/foundation.py
+python -B tests/evidence.py
+python tools/compare.py
+```
+
+Packaging requires Python 3.9+ with the standard library. Full offline tests target Linux with liblua5.4.so.0 and Node.js. A working Chromium installation enables an additional browser test. Neither the offline Lua runtime nor simulated DOM covers DCS native calls. Outputs go under dist. Copy to releases only after checking the build. Parity checks all extracted mission members against the imported bugfix, so omit --parity for intentional source changes and review baseline changes separately. Keep tests/parity.json immutable for historical comparisons.
+
+Use the [run procedure](records/README.md) before changing subsystems. The 0.31x bugfix package is unrelated to the diagnostic letter sequence unless explicitly listed. Historical notes under docs/legacy_* describe earlier revisions.
+
+Crossfire and MIST retain their original credits and notices in the supplied packages and source. Keep this repository private pending review of redistribution permissions for bundled material.
