@@ -6,7 +6,7 @@ The following describes the intended game. Concrete timers, prices, example rout
 
 ## A normal evening
 
-**Owner direction update (13 December):** [D08–D15](decisions.md) are authoritative. Stasi is a player-directed territorial sandbox, not a contract-based campaign.
+**Owner direction update (13 December):** [D08–D24](decisions.md) are authoritative. Stasi is a player-directed territorial sandbox, not a contract-based campaign.
 
 **Joining.** The host picks the campaign once. The first player sees the current HQ, available modules, remaining aircraft by base, urgent deliveries, recent changes and a short list of available activities. The report tells a pilot who owns only one module where they can actually fly it. Hide unsupported pilot slots or explain why they are unavailable. Never infer module ownership from the old sample fleet.
 
@@ -36,11 +36,11 @@ Keep the solo path viable without making every role identical. For example, a pi
 
 1. Select Syria, a supported starting field, eligible storage locations and a scenario revision. Validate the site list, duplicate IDs, ownership and exactly one HQ. Keep the existing 201-site catalogue as import material and reconcile it against the installed terrain.
 2. Ask the host for playable types and quantities, available transport modules, group size, starting funds, supplies and chosen difficulty. Include presets for solo and friends. Preview the effective settings and any excluded modules.
-3. Check the complete opening fleet against compatible parking, slot definitions, initial native stock and required content. An invalid preset explains the problem before creating a save. Never silently delete excess aircraft or park them in water.
+3. Check the complete opening fleet against compatible parking, slot definitions, initial native stock and required content. An invalid preset explains the problem before creating a save. Never silently delete excess aircraft or park them in water. Approved arrivals without free parking may become stock-only after verified landing and safe despawn; physical availability and ownership are separate.
 4. Preview the opening ledger and supplier availability. Confirm there is an affordable route to at least one compatible replacement even if all cash is spent. Validate a fallback collection point before starting.
 5. Create a fresh campaign ID and opening receipt once. Snapshot the effective settings. A later edit to the preset affects future campaigns only. An existing world always offers resume before new game.
 
-Rayak, $250,000 and eleven records are useful comparison values. The old Ramat David example and its aircraft list are separate sample settings. Neither list is a declaration of what the group owns.
+Rayak and $250,000 remain diagnostic comparison values. The approved playable opening fleet is four Su-25T, four A-10A, two Apache and one C-130. Exact opening cash and weapons remain undecided. The old Ramat David example and its aircraft list are separate sample settings. Neither list is a declaration of what the group owns.
 
 ## Shared fleet and base life
 
@@ -70,13 +70,13 @@ While the server is off, nothing advances. Save remaining durations in simulatio
 
 ## Money, debt and recovery
 
-One faction balance, integer game money and one spendable currency. Inventory and debt are separate records. Intentional spending and loan acceptance belong to the host through Commander only. Recurring income is based on the number and type of controlled sites, in simulation time. No generated contracts or kill rewards. No commercial cargo income. Display the reason, actor, time, transaction and resulting available balance for each change.
+One faction balance, integer game money and one spendable currency. Inventory and debt are separate records. Intentional spending and loan acceptance belong to the host through Commander only. Every controlled site, including the starting airbase, earns a common base rate in simulation time. Oil fields add income; factories can discount weapons; outposts pay the base rate. Exact rates, interval and discounts are pending. No generated contracts or kill rewards. No commercial cargo income. Display the reason, actor, time, transaction and resulting available balance for each change.
 
 ### Proposed emergency loan policy
 
 1. Detect no usable airframe for the configured group. Explain separately whether aircraft are temporarily occupied, repairable, awaiting delivery, unreachable or destroyed. A busy cockpit alone must not qualify. Recheck eligibility when the offer is accepted.
 2. Quote the cheapest compatible recoverable replacement, any unavoidable collection cost and the shortfall after unreserved cash. Show the proposed principal, repayment share, existing debt and the supplier location. One active rescue agreement per faction is the starting proposal.
-3. The host accepts once. Link the draw and replacement order so the loan cannot be spent twice or diverted into unrelated purchases. Use the existing money ledger. Do not introduce rescue tokens. A pilot collects the new serial at a supplier using a compatible module.
+3. The host accepts once. Link the draw and replacement order so the loan cannot be spent twice or diverted into unrelated purchases. Use the existing money ledger. Do not introduce rescue tokens. The replacement follows the normal physical aircraft delivery route, subject to supplier and base compatibility.
 4. Repay from eligible future positive earnings. Cap each deduction at the remaining debt and show the gross reward, deduction, net credit and outstanding amount. Exclude refunds, transfers, repeated events and other loans. No interest or wall-clock costs by default.
 5. If an order fails technically before fulfilment, reverse the linked unpaid draw and return the faction contribution exactly once. If the replacement is genuinely lost, retain the debt. Repeated collapse requires a bounded recovery path such as an approved refinance with a recorded reason. Do not lock the group out forever.
 
@@ -109,18 +109,18 @@ Show the last confirmed state when a connection drops, mark it stale and disable
 
 ## Physical economy and equipment recovery
 
-**Ordinary purchases.** Host chooses an item, quantity and quote. Validate availability, transport compatibility, receiving capacity and route eligibility. Group compatible consignments under individual line IDs. Show queue position and assigned supplier. Credit only the lines confirmed unloaded at the intended friendly location. Departure frees the supplier slot. A technical failure, cancelled order and genuine in-game loss have different outcomes.
+**Ordinary purchases.** Host chooses an item, quantity and quote. Validate availability, transport compatibility, receiving capacity and route eligibility. Group compatible consignments under individual line IDs. Show queue position and assigned supplier. Credit only the lines confirmed unloaded at the intended friendly location. C-130, C-17 and IL-78 supplier aircraft are invisible and invincible but physically fly and land. Departure frees the supplier slot. Fuel is unlimited; weapons and equipment remain finite. A technical failure, cancelled order and genuine in-game loss have different outcomes.
 
-**Purchased aircraft.** Create a new serial at the agreed supplier location after confirmed availability. A human pilot collects and ferries it. Someone logging in during the ferry sees it occupied, never available at both fields. An aircraft bought with emergency credit follows the same process.
+**Purchased aircraft.** All aircraft and weapons are purchasable from the start, using real prices (pricing scale pending). Purchased aircraft fly in and park at the receiving airbase; if no compatible stand exists, confirm landing and safely despawn into that airbase's stock. Credit the same serial once. Transfers of existing aircraft between owned bases remain player-operated. An aircraft bought with emergency credit follows the same delivery process.
 
 **Owned cargo.** Use one manifest across CTLD and supported native cargo. Reserve the actual stock first. Confirm creation, loading, movement, unloading and unpacking separately. A destroyed carrier loses only its remaining load. Pilot actions using owned stock need no website. Document module-specific capabilities and make unsupported actions unavailable with a reason.
 
 **Recovery.** Verified in-game recovery conditions can grant temporary access to a specific finite source. A raid changes inventory without automatically changing territorial ownership. Two crews cannot take the same item. A returned incompatible item may be stored or marked for host-approved export. A proposed export pays once after the supplier actually leaves with it. No reward for an empty flight or simply opening a menu.
 
-**Territory.** Use neutral, contested, controlled and temporarily inaccessible states. Require eligible surviving ground presence and a verified hold objective. A flyover, raid, display object or disconnected client does not capture a site. Changes affect storage access, jobs and relocation choices. Keep the same site identity across ownership changes.
+**Territory.** Use neutral, contested, controlled and temporarily inaccessible states. The capture condition is eligible friendly ground units present and no enemy units in the zone. Airbases, factories, SAM sites, outposts and oil fields are the approved site categories. Captured airbases retain surviving enemy equipment without duplication. A flyover, raid, display object or disconnected client does not capture a site. Changes affect storage access, jobs and relocation choices. Keep the same site identity across ownership changes.
 
 **Ground forces.** A group is assembled from available physical inventory. Its members cannot be assigned to another group. The host manages ordering and logistics through Commander and sees acceptance, progress, interruptions and survivors. Fine-grained tactical ground command is not yet agreed. Strategic player-side expansion requires a host decision. Military redistribution can repeat only under a host-approved route with a stock floor and a stop condition.
 
 **Moving HQ.** Preview destination capacity, eligible stock, remaining flights and pending orders. Only one HQ is active. Keep friendly staging fields usable. Aircraft move by player ferry. Other goods arrive through physical transfers. Define the cutover for new orders. An existing delivery keeps its declared destination unless explicitly diverted. Losing the destination interrupts the move with a recoverable state. It never copies the old HQ.
 
-**Opposition and information.** Reintroduce one independently measured simulation component at a time. Restrict activity to actual available game inventory and agreed entity limits. Track observed information separately from hidden world state. Support delayed or unknown reports. Players scout with aircraft; the enemy remembers observations and recent attacks and can conduct in-game patrols, QRF responses and attacks on player bases. The legacy full enemy export must not be used as the normal player intelligence view. Record game entity creation, completion and disposal for any optional native effects. Unsupported features stay disabled. Never award outcomes through placeholder effects.
+**Opposition and information.** Reintroduce one independently measured simulation component at a time. Restrict activity to actual available game inventory and agreed entity limits. Enemy aircraft and weapons are finite; replacement and economy rules remain open. Track observed information separately from hidden world state. Support delayed or unknown reports. Players scout with aircraft; the enemy remembers observations and recent attacks and can conduct in-game patrols, QRF responses and attacks on player bases. The legacy full enemy export must not be used as the normal player intelligence view. Record game entity creation, completion and disposal for any optional native effects. Unsupported features stay disabled. Never award outcomes through placeholder effects.
