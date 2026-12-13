@@ -74,6 +74,7 @@ coalition.addGroup=function(_,_,g)
     assert(#g.route.points==3 and g.route.points[3].airdromeId==32 and g.route.points[2].speed==125)
     return {}
 end
+reserve=function() return {},{},{large={id=6}} end
 debugPoll(base,20,true,false)
 debugPoll(base,22,true,false)
 assert(spawns==1 and outcomes[string.rep('b',32)]=='applied')

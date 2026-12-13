@@ -1,4 +1,4 @@
-"""Offline integration against the shipped 05a Lua. Run with python tests/host_bridge.py."""
+"""Offline integration against the shipped 05b Lua. Run with python tests/host_bridge.py."""
 import json, shutil, subprocess, sys, tempfile, threading, unittest, zipfile
 from pathlib import Path
 from http.client import HTTPConnection
@@ -28,8 +28,8 @@ class Host(unittest.TestCase):
 
     def frame(self,t):
         with self.log.open('a') as f:
-            print('[STASI-05a] debug ready session='+self.session,file=f)
-            print(f'[STASI-05a] elapsed={t} heartbeat Rayak | stock=Su-25T:4 | occupied=0 | parked=0 | held=0 | lost=0',file=f)
+            print('[STASI-05b] debug ready session='+self.session,file=f)
+            print(f'[STASI-05b] elapsed={t} heartbeat Rayak | stock=Su-25T:4 | occupied=0 | parked=0 | held=0 | lost=0',file=f)
 
     def test_uncertain(self):
         b=self.bridge
@@ -43,7 +43,7 @@ class Host(unittest.TestCase):
         self.now=91
         self.assertEqual(b.status()['last']['result'],'review')
         with self.log.open('a') as f:
-            print(f"[STASI-05a] debug ack session={self.session} id={r['id']} result=review detail=uncertain",file=f)
+            print(f"[STASI-05b] debug ack session={self.session} id={r['id']} result=review detail=uncertain",file=f)
         self.assertFalse(b.status()['enabled'])
         self.assertFalse(b.path.exists())
         self.session='b'*32
@@ -102,7 +102,10 @@ class Host(unittest.TestCase):
         lua=src[:src.index('-- Capacity-aware')]+"""
 local fleet=Fleet.new()
 local function spec() return true end
-local function log(s) print('[STASI-05a] '..s) end
+local function reserve() return {},{},{large={id=6}} end
+local retired=0
+local function retire(r,d) retired=retired+1;r.display=nil;return true end
+local function log(s) print('[STASI-05b] '..s) end
 """+src[src.index('-- Host debug controls'):src.index('world.addEventHandler',src.index('local function debugPoll'))]
         lua+="""
 debugSession=string.rep('a',32)
@@ -164,13 +167,24 @@ if split then
     water=true
     debugPoll(base,18,false,false)
     assert(spawned==0)
-    debugPoll(base,20,true,false)
-    debugPoll(base,22,true,false)
+    for i,id in ipairs({6,12,4,11}) do fleet.records[i].display={phase="visible",stand={id=id}} end
+    for i=1,4 do
+        debugPoll(base,18+i*2,true,false)
+        assert(retired==i and spawned==0 and fleet.records[i].state=="available")
+    end
+    debugPoll(base,28,true,false)
+    debugPoll(base,30,true,false);assert(arrivalActive())
     assert(spawned==1)
     compactEnabled=false
     debugFlights={}
     assert(startSupplier(base,{kind='C-130J-30',id=string.rep('f',32),quantity=1},30))
     assert(spawned==2)
+    debugFlights={}
+    reserve=function()return {},{},{} end
+    local blocked=string.rep('e',32)
+    debugQueue[1]={kind='C-130',action='supplier',quantity=1,id=blocked}
+    debugPoll(base,32,true,false)
+    assert(spawned==2 and outcomes[blocked]=='rejected' and #debugQueue==0)
 else
     debugPoll({},20,true,false)
     assert(Fleet.counts(fleet)['Su-25T']==6)

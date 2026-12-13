@@ -41,7 +41,7 @@ progress{accent-color:var(--accent)}#freight select{max-width:100%}#freight labe
 <div id="worldHost" class="subpanel" style="margin-bottom:12px;overflow-wrap:anywhere" hidden></div>
 <div id="notice" class="notice" role="status">Waiting for the current session.</div>
 <section id="body" class="panel" role="tabpanel" tabindex="0"></section>
-<footer>Local host interface · Polls DCS every two seconds · Foundation 05a saves fleet and Market changes, including debug edits.</footer>
+<footer>Local host interface · Polls DCS every two seconds · Foundation 05b saves fleet and Market changes, including debug edits.</footer>
 </main>
 <script>
 'use strict';
@@ -112,8 +112,8 @@ function marketData(){
 }
 function marketView(){
  const s=marketData();
- return '<h3>Delivery to Rayak</h3><div class="notice">Warehouse items replenish Rayak after confirmed parking and retirement. CTLD cargo stays in the campaign ledger. Aircraft enter Rayak stock directly. 05a restores the latest verified campaign save.</div>'+
- '<p role="status">'+esc(marketMessage)+'</p>'+(!s.connected?'<p>Orders paused. Host 05a, unpause and wait for an active hook and a free command queue.</p>':'')+
+ return '<h3>Delivery to Rayak</h3><div class="notice">Parked fleet displays clear temporarily to make room for deliveries. Stock updates after confirmed parking and retirement. CTLD cargo stays in the campaign ledger. Aircraft enter Rayak stock directly. 05b restores the latest verified campaign save.</div>'+
+ '<p role="status">'+esc(marketMessage)+'</p>'+(!s.connected?'<p>Orders paused. Host 05b, unpause and wait for an active hook and a free command queue.</p>':'')+
  (state?.depot==='blocked'?'<p>Warehouse checks failed. Freight dispatch is paused.</p>':'')+
  (s.inbound?'<p>A delivery is outstanding. Follow it in Orders.</p>':'')+
  '<div id="freight"></div><p>Spendable funds <strong>'+money(s.availableCash)+'</strong></p>'+
@@ -150,7 +150,7 @@ function warehouseView(){
  const stock=state?.depot;
  const live=state?.status==='recent'&&!networkError;
  if(stock==='blocked')return '<div class="notice">Warehouse checks failed. Review the DCS log before dispatching another shipment.</div>';
- if(!stock)return '<p>Waiting for a Rayak warehouse report. Host 05a and unpause.</p>';
+ if(!stock)return '<p>Waiting for a Rayak warehouse report. Host 05b and unpause.</p>';
  return '<h3>Rayak · '+(live?'DCS inventory':'Last reported inventory')+'</h3>'+
  '<p>Counts are sampled every 10 simulation seconds and after delivery. Ground crew use can reduce available stock. Delivered totals are historical.</p>'+
  table(['Supply','Available','Delivered to date'],entries(stock).map(([sku,n])=>[reference?.goods?.[sku]?.label||sku,number(n),number(state?.market?.stock?.[sku]||0)]))+
@@ -260,13 +260,13 @@ function debugView(){
  const kinds=[...new Set([...catalog.map(a=>a.model),...Object.keys(state?.stock||{}),debugModel])].sort((a,b)=>airName(a).localeCompare(airName(b)));
  const enabled=Boolean(debugToken&&debugState?.enabled&&!debugBusy);
  const disabled=enabled?'':' disabled';
- return '<p>Host development controls · Rayak only. These bypass the campaign economy and are included in 05a saves. Normal players do not have access.</p>'+
+ return '<p>Host development controls · Rayak only. These bypass the campaign economy and are included in 05b saves. Normal players do not have access.</p>'+
  '<div class="subpanel"><h3>Aircraft stock</h3><div class="toolbar"><label>Aircraft<select id="debugModel">'+kinds.map(k=>option(k,airName(k)+' ('+k+')',debugModel)).join('')+'</select></label>'+
  '<label>Quantity<input id="debugQty" type="number" min="1" max="10" step="1" value="'+esc(debugQty)+'"></label>'+
  '<button data-debug="add"'+disabled+'>Add stock</button><button data-debug="remove"'+disabled+'>Remove stock</button><button data-debug="receipt"'+disabled+'>Simulate completed delivery</button></div>'+
  '<p>Add and receipt credit available fleet records. Remove only unoccupied aircraft; parked models are retired through the fleet system. Available now: <span id="debugAvailable">'+number(state?.stock?.[debugModel])+'</span></p></div>'+
  '<h3>Supplier flight</h3><div class="toolbar"><label>Transport<select id="debugSupplier">'+supplierList.map(k=>option(k,airName(k),debugSupplier)).join('')+'</select></label>'+
- '<button data-debug="supplier"'+disabled+'>Spawn inbound supplier</button></div><p>Real DCS aircraft flies to HQ, lands, parks and is retired after a verified stop. One debug supplier at a time; no cargo or aircraft stock is credited by this exercise.</p>'+
+ '<button data-debug="supplier"'+disabled+'>Spawn inbound supplier</button></div><p>Fleet displays clear before dispatch and return after the flight. Keep large stands free for the arriving transport. One debug supplier at a time; no cargo or aircraft stock is credited by this exercise.</p>'+
  '<h3>Debug bridge</h3><div id="debugReport" role="status"></div>';
 }
 function reportDebug(){
@@ -316,7 +316,7 @@ function drawCampaign(){
  const c=campaign;
  if(!c){$('campaignDetail').textContent=campaignError||'Checking campaign saves…';return}
  const active=c.history.filter(r=>r.active), latest=active.find(r=>r.valid);
- const live=state?.status==='recent'&&state.release==='05a'&&c.loaded&&!networkError;
+ const live=state?.status==='recent'&&state.release==='05b'&&c.loaded&&!networkError;
  const blocked=campaignBusy||!!campaignError;
  const button=(action,label,disabled=false,id='')=>'<button type="button" data-operation="'+action+'" data-key="'+esc(id)+'" '+(blocked||disabled?'disabled':'')+'>'+label+'</button>';
  const history=rows=>marketTable(['Saved locally','Playtime','Available','Stands','Orders','Integrity','Actions'],rows.map(r=>[
@@ -330,7 +330,7 @@ function drawCampaign(){
  '<p role="status">'+esc(campaignError||campaignNote||c.message)+'</p>'+
  (c.pending?'<div class="notice">Next mission · '+esc(c.pending.reason)+' '+button('cancel','Cancel selection')+'</div>':'')+
  '<p>Load, import and new campaign take effect when you host the file shown under Next host. Your current mission continues saving separately.</p>'+
- '<h3>Current campaign</h3>'+(active.length?history(active):'<p>Unpause 05a to generate your first save.</p>')+
+ '<h3>Current campaign</h3>'+(active.length?history(active):'<p>Unpause 05b to generate your first save.</p>')+
  (archive.length?'<details id="olderRuns" '+(expanded?'open':'')+'><summary>Earlier campaigns · '+archive.length+' saves</summary>'+history(archive)+'</details>':'');
  if(el.dataset.previous!==html){el.innerHTML=html;el.dataset.previous=html}
 }
@@ -355,7 +355,7 @@ async function campaignAction(action,id,file){
  const current=campaign;
  if(['new','load','import'].includes(action)){
   const label=action==='new'?'Start a fresh campaign':action==='load'?'Load '+id:'Import '+file.name;
-  if(!confirm(label+' next time you host 05a? This replaces any pending selection. Existing saves stay available.'))return;
+  if(!confirm(label+' next time you host 05b? This replaces any pending selection. Existing saves stay available.'))return;
  }
  campaignBusy=true;campaignNote='Working…';drawCampaign();
  try{

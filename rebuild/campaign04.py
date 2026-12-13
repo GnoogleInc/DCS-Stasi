@@ -91,7 +91,7 @@ class Campaign(Management,world04.HostWorld):
         self.packet=bridge.root/'restore.txt'
         self.packet.unlink(missing_ok=True)
         self.boot=self.session=None
-        self.message='Damaged selection. Choose a backup or start fresh.' if self.blocked else 'Waiting for Foundation 05a'
+        self.message='Damaged selection. Choose a backup or start fresh.' if self.blocked else 'Waiting for Foundation 05b'
         self.pos=0
         self.identity=None
         self.partial=b''
@@ -180,7 +180,7 @@ class Campaign(Management,world04.HostWorld):
         logging.info('%s %s',self.message,dest)
 
     def line(self,line):
-        marker=b'[STASI-05a] '
+        marker=b'[STASI-05b] '
         if marker not in line:
             return
         prefix=line.split(marker,1)[0]
@@ -189,7 +189,7 @@ class Campaign(Management,world04.HostWorld):
         text=line.split(marker,1)[1].rstrip(b'\r').decode('ascii','replace')
         if text.startswith('resume '):
             boot,_,tag=text[7:].partition(' ')
-            legacy=marker!=b'[STASI-05a] '
+            legacy=marker!=b'[STASI-05b] '
             if ID.fullmatch(boot) and (boot!=self.boot or not self.packet.exists()):
                 if self.accept_world(tag):
                     self.begin(boot,legacy)
@@ -223,7 +223,7 @@ class Campaign(Management,world04.HostWorld):
         if checksum(raw)!=digest:
             raise ValueError('Incomplete mission checkpoint')
         if raw.count(';')!=5:
-            raise ValueError('Missing 05a warehouse snapshot')
+            raise ValueError('Missing 05b warehouse snapshot')
         self.commit(int(seconds),raw)
         self.latest=seq
         if self.waiting and request==self.waiting:

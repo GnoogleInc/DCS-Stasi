@@ -21,7 +21,7 @@ from debug_bridge import DebugBridge
 
 ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_DCS = Path(r"D:\DCS World\bin-mt\DCS.exe")
-MISSION = ROOT / "releases" / "DCS_Stasi_Foundation_05a.miz"
+MISSION = ROOT / "releases" / "DCS_Stasi_Foundation_05b.miz"
 
 def processes():
     # Reuse the legacy launcher process guard, not its sandbox modifications.
