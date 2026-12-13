@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Stasi | Campaign Command</title>
+<meta name="stasi-debug-token" content="__STASI_DEBUG_TOKEN__">
 <style>
 :root{color-scheme:dark;--bg:#111719;--panel:#192226;--line:#34434a;--muted:#a4b2b7;--accent:#a6d2ac;--warn:#e3bc79;--text:#e6eded}
 *{box-sizing:border-box;border-radius:0!important}
@@ -36,9 +37,9 @@ footer{color:var(--muted);font-size:12px;border-top:1px solid var(--line);margin
 <main>
 <div class="metrics" id="topMetrics"></div>
 <nav id="tabs" aria-label="Commander sections" role="tablist"></nav>
-<div id="notice" class="notice" role="status">Read only — campaign orders are not connected.</div>
+<div id="notice" class="notice" role="status">Campaign orders are not connected.</div>
 <section id="body" class="panel" role="tabpanel" tabindex="0"></section>
-<footer>Local host interface · Polls DCS every two seconds · No financial or logistics commands are sent by this version.</footer>
+<footer>Local host interface · Polls DCS every two seconds · Normal orders unavailable · Local debug actions change the current session only.</footer>
 </main>
 <script>
 'use strict';
@@ -51,7 +52,7 @@ const number=x=>Number.isFinite(x)?x.toLocaleString('en-GB'):'—';
 const money=x=>Number.isFinite(x)?'$'+number(x):'—';
 const table=(cols,rows)=>rows.length?'<div class="tablewrap"><table><thead><tr>'+cols.map(c=>'<th>'+esc(c)+'</th>').join('')+'</tr></thead><tbody>'+rows.map(r=>'<tr>'+r.map(v=>'<td>'+esc(v)+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>':'<p>No records available.</p>';
 const metrics=items=>'<div class="metrics">'+items.map(([k,v])=>'<div class="metric"><small>'+esc(k)+'</small><strong>'+esc(v)+'</strong></div>').join('')+'</div>';
-const tabs=['Overview','Aircraft','Headquarters','Market','Treasury','Orders','CTLD stock','Ground forces','Logistics','Map'];
+const tabs=['Overview','Aircraft','Headquarters','Market','Treasury','Orders','CTLD stock','Ground forces','Logistics','Map','Debug'];
 let tab='Overview',state=null,catalog=[],reference=null,referenceError=false,market='Aircraft',query='',airFilter='all',weaponAir='all',family='all',page=0,zoom=1,siteSelected=false,networkError=false,lastSignature='';
 function nav(){
   $('tabs').replaceChildren(...tabs.map(n=>{const b=document.createElement('button');b.type='button';b.textContent=n;b.setAttribute('role','tab');b.setAttribute('aria-selected',String(n===tab));b.onclick=()=>{tab=n;nav();render()};return b}));
@@ -61,7 +62,7 @@ function header(){
   const s=state||{},live=!networkError&&s.status==='recent',historical=s.status==='historical',stale=s.status==='stale';
   $('status').className=live?'live':'';
   $('status').textContent=networkError?'Commander connection lost — showing last report':live?'Recent mission heartbeat · '+number(Math.floor(s.age||0))+'s ago':historical?'Historical report — waiting for a new heartbeat':stale?'Stale report · '+number(Math.floor(s.age||0))+'s ago':s.message||'Waiting for DCS';
-  $('notice').textContent=(live?'Recent session data':networkError||stale||historical?'Last reported data — not live':'No current session data')+' · Read only · Orders and campaign saves are not connected.';
+  $('notice').textContent=(live?'Recent session data':networkError||stale||historical?'Last reported data — not live':'No current session data')+' · Normal orders and campaign saves are not connected.';
   $('topMetrics').innerHTML=[['Treasury',s.native?'—':money(s.cash)],['Headquarters',s.hq||'—'],['Available aircraft',number(s.available)],['Aircraft on ramp',number(s.parked)]].map(([k,v])=>'<div class="metric"><small>'+esc(k)+'</small><strong>'+esc(v)+'</strong></div>').join('');
 }
 function fleetRows(){return Object.entries(state?.stock||{}).sort(([a],[b])=>airName(a).localeCompare(airName(b))).map(([k,v])=>[airName(k),k,state.hq,number(v)])}
@@ -151,6 +152,53 @@ function bindMap(){
  }
  if($('openHQ'))$('openHQ').onclick=()=>{tab='Headquarters';nav();render()};
 }
+const debugToken=document.querySelector('meta[name="stasi-debug-token"]').content;
+let debugState=null,debugModel='Su-25T',debugQty=1,debugSupplier='C-130J-30',debugBusy=false,debugError='';
+const supplierList=['C-130','C-130J-30','C-17A','IL-78M','IL-76MD'];
+function debugView(){
+ const kinds=[...new Set([...catalog.map(a=>a.model),...Object.keys(state?.stock||{}),debugModel])].sort((a,b)=>airName(a).localeCompare(airName(b)));
+ const enabled=Boolean(debugToken&&debugState?.enabled&&!debugBusy);
+ const disabled=enabled?'':' disabled';
+ return '<p>Host development controls · Rayak only. These bypass the campaign economy and are not saved. Normal players do not have access.</p>'+
+ '<div class="subpanel"><h3>Aircraft stock</h3><div class="toolbar"><label>Aircraft<select id="debugModel">'+kinds.map(k=>option(k,airName(k)+' ('+k+')',debugModel)).join('')+'</select></label>'+
+ '<label>Quantity<input id="debugQty" type="number" min="1" max="10" step="1" value="'+esc(debugQty)+'"></label>'+
+ '<button data-debug="add"'+disabled+'>Add stock</button><button data-debug="remove"'+disabled+'>Remove stock</button><button data-debug="receipt"'+disabled+'>Simulate completed delivery</button></div>'+
+ '<p>Add and receipt credit available fleet records. Remove only unoccupied aircraft; parked models are retired through the fleet system. Available now: '+number(state?.stock?.[debugModel])+'</p></div>'+
+ '<h3>Supplier flight</h3><div class="toolbar"><label>Transport<select id="debugSupplier">'+supplierList.map(k=>option(k,airName(k),debugSupplier)).join('')+'</select></label>'+
+ '<button data-debug="supplier"'+disabled+'>Spawn inbound supplier</button></div><p>Real DCS aircraft flies to HQ, lands, parks and is retired after a verified stop. One debug supplier at a time; no cargo or aircraft stock is credited by this exercise.</p>'+
+ '<h3>Debug bridge</h3><div id="debugReport" role="status"></div>';
+}
+function reportDebug(){
+ if(tab!=='Debug'||!$('debugReport'))return;
+ const d=debugState||{},last=d.last;
+ $('debugReport').innerHTML='<p>'+esc(debugError||d.message||'Waiting for debug bridge')+'</p>'+
+ (last?table(['Action','Aircraft','Qty','Result','Detail'],[[last.action,last.kind,last.quantity,last.result,last.detail]]):'<p>No command submitted.</p>')+
+ '<h3>Supplier status</h3>'+table(['Transport','State'],(d.flights||[]).map(f=>[f.type,f.state]));
+ const enabled=Boolean(debugToken&&d.enabled&&!debugBusy);
+ document.querySelectorAll('[data-debug]').forEach(b=>b.disabled=!enabled);
+}
+function bindDebug(){
+ $('debugModel').onchange=e=>{debugModel=e.target.value;render()};
+ $('debugQty').oninput=e=>{debugQty=e.target.value};
+ $('debugSupplier').onchange=e=>{debugSupplier=e.target.value};
+ document.querySelectorAll('[data-debug]').forEach(b=>b.onclick=()=>sendDebug(b.dataset.debug));
+ reportDebug();
+}
+async function sendDebug(action){
+ if(debugBusy||!debugToken||!debugState?.enabled)return;
+ const kind=action==='supplier'?debugSupplier:debugModel,quantity=action==='supplier'?1:Number(debugQty);
+ if(!Number.isInteger(quantity)||quantity<1||quantity>10){debugError='Enter a whole quantity from 1 to 10.';reportDebug();return}
+ if(!confirm(action+' · '+quantity+' × '+kind+' at Rayak?'))return;
+ debugBusy=true;debugError='Submitting to local mission queue…';reportDebug();
+ try{
+  const r=await fetch('/api/debug',{method:'POST',headers:{'Content-Type':'application/json','X-Stasi-Debug':debugToken},body:JSON.stringify({action,kind,quantity})});
+  if(!r.ok){let message='Request rejected (HTTP '+r.status+')';try{message=(await r.json()).error||message}catch{}throw Error(message)}
+  const last=await r.json();
+  debugState={...debugState,enabled:false,pending:true,last,message:'Awaiting mission acknowledgement'};
+  debugError='';
+ }catch(e){debugError=e.message+' — check status before retrying.';debugState={...debugState,enabled:false}}
+ finally{debugBusy=false;reportDebug()}
+}
 function render(){
  let body='';
  switch(tab){
@@ -164,6 +212,7 @@ function render(){
  case 'Ground forces':body='<p>Deployed stationary groups and Combined Arms availability will appear here when reported by the mission.</p>'+table(['Group','Site','Units','Status'],[]);break;
  case 'Logistics':body='<p>One-off transfers between owned bases. Air uses an available suitable transport; free trucks are the fallback. No transfers can be dispatched yet.</p><div class="toolbar"><label>Origin<select disabled><option>'+esc(state?.hq||'Awaiting base')+'</option></select></label><label>Destination<select disabled><option>Awaiting owned sites</option></select></label><label>Transport<select disabled><option>Ground</option><option>Air</option></select></label><button disabled>Dispatch transfer</button></div>';break;
  case 'Map':body=mapView();break;
+ case 'Debug':body=debugView();break;
  }
  $('body').innerHTML='<h2>'+esc(tab)+'</h2>'+body;
  if(tab==='Market'){
@@ -171,6 +220,7 @@ function render(){
    marketFilters();drawMarket();
  }
  if(tab==='Map')bindMap();
+ if(tab==='Debug')bindDebug();
 }
 async function get(path){
  const r=await fetch(path,{cache:'no-store',signal:globalThis.AbortSignal?.timeout?.(8000)});
@@ -184,14 +234,17 @@ async function poll(){
    state=next;networkError=false;
    // Ignore changing age when deciding whether to redraw a view; do not reset filters.
    const signature=JSON.stringify([state.status,state.hq,state.stock,state.available,state.parked,state.occupied,state.held,state.lost,state.cash,Math.floor((state.elapsed||0)/60)]);
-   if(signature!==lastSignature){lastSignature=signature;if(tab!=='Market')render()}
+   if(signature!==lastSignature){lastSignature=signature;if(tab!=='Market'&&tab!=='Debug')render()}
  }catch{networkError=true}
- finally{header();setTimeout(poll,2000)}
+ finally{
+  if(tab==='Debug'&&!debugBusy){try{debugState=await get('/api/debug')}catch{debugState={...debugState,enabled:false,message:'Debug status unavailable'}}reportDebug()}
+  header();setTimeout(poll,2000)
+ }
 }
 async function loadReferences(){
  try{catalog=await get('/api/catalog');if(!Array.isArray(catalog))catalog=[]}catch{catalog=[]}
  try{reference=await get('/api/reference')}catch{referenceError=true}
- if(tab==='Market')render();
+ if(tab==='Market'||tab==='Debug')render();
 }
 nav();header();render();loadReferences();poll();
 </script>
