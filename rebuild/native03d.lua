@@ -96,11 +96,10 @@ local function failDisplay(r,why)
     rampDisabled=true
     warn(r.id.." "..why.."; ramp changes suspended")
 end
-local function create(b,r,now)
+local function create(b,r,now,list,keep,reserved)
     local info=spec(r.kind)
     if not info then r.noDisplay=true;warn("no model descriptor "..r.kind);return false end
-    local list,keep,reserved=reserve(b)
-    if not reserved.large or not reserved.plane or not reserved[info.mode] then return false end
+    if not reserved.plane or (info.mode~="plane" and not reserved[info.mode]) then return false end
     local s=Parking.choose(list,keep,info.mode,info.rad,clear)
     if not s then return false end
     local fresh=false
@@ -227,7 +226,7 @@ local function reconcile(b,players)
                 end
             end
         end
-        if r then r.missing=0
+        if r and r.kind==p.kind then r.missing=0
         else
             unknown=true
             warn("unclaimed native aircraft "..p.kind.."; stock writes paused until resolved")
@@ -240,7 +239,8 @@ local function reconcile(b,players)
         elseif not players[id] then
             -- A roster absence is not a loss or permission to duplicate a live unit.
             local name=id:match("^(.*)#%d+$")
-            local u=name and Unit.getByName(name)
+            assert(name,"invalid active identity")
+            local u=Unit.getByName(name)
             if u and u:isExist() and key(u)==id then
                 r.missing=0 -- native AI/disconnected entity still exists
             else
@@ -300,7 +300,7 @@ world.addEventHandler({onEvent=function(_,e)
     elseif e.id==E.S_EVENT_DEAD or e.id==E.S_EVENT_CRASH or e.id==E.S_EVENT_EJECTION or
         (E.S_EVENT_UNIT_LOST and e.id==E.S_EVENT_UNIT_LOST) then
         local ok,id=pcall(key,e.initiator)
-        if ok then losses[id]=true end
+        if ok and (active[id] or id:match("^AS%-PARK%-")) then losses[id]=true end
     end
 end})
 local function tick(_,now)
@@ -312,9 +312,14 @@ local function tick(_,now)
         if safe and now>=pauseSyncUntil then
             local stock=Fleet.counts(fleet);publish(b,stock)
             if not busy and not rampDisabled and now>=nextRamp then
-                nextRamp=now+2
+                nextRamp=now+15
+                local list,keep,reserved=reserve(b)
+                local tried={}
                 for _,r in ipairs(fleet.records) do
-                    if r.state=="available" and not r.display and not r.noDisplay and create(b,r,now) then break end
+                    if r.state=="available" and not r.display and not r.noDisplay and not tried[r.kind] then
+                        tried[r.kind]=true
+                        if create(b,r,now,list,keep,reserved) then nextRamp=now+2;break end
+                    end
                 end
             end
         end
