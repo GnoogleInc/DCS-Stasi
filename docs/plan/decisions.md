@@ -171,3 +171,13 @@ D68: Add four MiG-21s to the opening fleet (native DCS type `MiG-21Bis`, matchin
 ## Recording a future decision
 
 Append the date, question ID, owner answer, rejected alternatives, affected state or save fields, changed test IDs, earliest release and any migration rule. Update linked design pages together. A choice made for a diagnostic build expires with that test unless adopted here.
+
+## Host file access — 13 December 2026
+
+**HOST-IO · Accepted for the project.** The host launcher may temporarily enable mission access to io and lfs when it materially simplifies a feature. Keep os restricted. Leave unrelated DCS settings intact. This permission applies beyond diagnostics. It does not require an installation change on every launch.
+
+**Current baseline.** Foundation 04a continues to use rebuild/campaign04.py, the DCS log and rebuild/StasiDebugHook.lua. Those already support automatic saves without granting mission scripts file access. No save migration or change to existing releases.
+
+**Before adopting direct access.** Compare src/Commander/LaunchCampaign.py and src/Tools/DirectBridge.lua with the current path. The [crash investigation](../investigation.md) records simultaneous changes to the 031x bridge, mission, warehouses, streaming and tracing. It does not isolate the bridge as the cause. Test the same mission with one variable changed. Check startup, slot entry, a delivery, SAVE, TIME, LONG and recovery after interruption.
+
+**Launcher behaviour when used.** Explain that other missions loaded into the same process share the access. Limit use to trusted hosting sessions. Before launch, verify DCS and the updater are closed, preserve the exact original bytes in a verified backup and record the original and temporary digests. Refuse unknown configurations. After DCS exits, restore the original bytes only if the temporary file still matches. Verify restoration. On the next start recover interrupted edits before launching. Preserve unexpected external edits and surface the backup location instead of overwriting them. Test an already customised file, a failed write, launcher interruption and an intervening DCS update.
