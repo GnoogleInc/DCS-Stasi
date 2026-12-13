@@ -9,7 +9,7 @@ CONFIG=json.loads((ROOT/'src/Commander/CampaignDefaults.json').read_text(encodin
 # Adapted from the legacy Commander's profile selection and bounded frame reader.
 FRAME=re.compile(rb'\[STASI-02\] elapsed=(\d+(?:\.\d+)?) (ready|heartbeat|checkout AS-004 unit=\d+|return AS-004 unit=\d+) HQ Rayak \| \$(\d+) \| fleet (\d+)/(\d+) available \| revision (\d+)\s*$')
 NATIVE=re.compile(rb'\[STASI-(03b|03c)\] elapsed=(\d+(?:\.\d+)?) (heartbeat|status) Rayak \| A-10A=(\d+) AH-64D_BLK_II=(\d+) C-130J-30=(\d+)(?: MiG-21Bis=(\d+))? Su-25T=(\d+) \| occupied=(\d+)\s*$')
-FLEET=re.compile(rb'\[STASI-(03[def])\] elapsed=(\d+(?:\.\d+)?) (heartbeat|status) Rayak \| stock=([A-Za-z0-9_ /.,:\-]+) \| occupied=(\d+) \| parked=(\d+) \| held=(\d+) \| lost=(\d+)\s*$')
+FLEET=re.compile(rb'\[STASI-(03[defg])\] elapsed=(\d+(?:\.\d+)?) (heartbeat|status) Rayak \| stock=([A-Za-z0-9_ /.,:\-]+) \| occupied=(\d+) \| parked=(\d+) \| held=(\d+) \| lost=(\d+)\s*$')
 LIMIT=256*1024
 STALE=35
 

@@ -1,0 +1,7 @@
+# Foundation 03g supplier tracking
+
+Host releases/DCS_Stasi_Foundation_03g.miz with Start Stasi.cmd. Keep 03f for rollback. Compare src/mission/campaign/suppliers.lua and 03f l10n/DEFAULT/foundation.lua. Both could classify a missing transport as lost on a single poll. The reported landing has no matching live log here, so the exact trigger remains unknown.
+
+03g distinguishes runway contact from the Rayak landing event. A missing handle resets the parking timer and starts rechecking. After 60 seconds the status changes to unconfirmed, with reacquisition allowed until the original flight deadline. A missing aircraft does not complete the flight or unlock a second dispatch. The tracker records loss for a matching crash or death event or repeated nonpositive life readings spanning six simulation seconds. Retirement still requires confirmed landing and 20 continuous seconds stopped near a parking stand. A debug flight grants no stock.
+
+Run python tests/supplier03g.py, tests/host_bridge.py, tests/debug_bridge.py and tests/launcher03.py individually. The simulation covers transient and extended disappearance, recovery, parking reset, retirement and real loss signals with stubbed DCS objects. In live multiplayer observe a single C-130J-30 at Rayak through touchdown, taxi, parking and retirement. Preserve [STASI-03g] debug flight lines from dcs.log if it stops progressing. Native event ordering and stand availability remain unverified.

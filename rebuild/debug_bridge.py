@@ -8,9 +8,9 @@ import secrets
 import threading
 import time
 
-READY=re.compile(rb'\[STASI-03f\] debug ready session=([a-f0-9]{32})\r?$')
-ACK=re.compile(rb'\[STASI-03f\] debug ack session=([a-f0-9]{32}) id=([a-f0-9]{32}) result=(queued|applied|rejected|review) detail=([^\r\n]{0,180})\r?$')
-FLIGHT=re.compile(rb'\[STASI-03f\] debug flight session=([a-f0-9]{32}) id=([a-f0-9]{32}) type=([A-Za-z0-9_ /.\-]+) state=([a-z_]+)\r?$')
+READY=re.compile(rb'\[STASI-03[fg]\] debug ready session=([a-f0-9]{32})\r?$')
+ACK=re.compile(rb'\[STASI-03[fg]\] debug ack session=([a-f0-9]{32}) id=([a-f0-9]{32}) result=(queued|applied|rejected|review) detail=([^\r\n]{0,180})\r?$')
+FLIGHT=re.compile(rb'\[STASI-03[fg]\] debug flight session=([a-f0-9]{32}) id=([a-f0-9]{32}) type=([A-Za-z0-9_ /.\-]+) state=([a-z_]+)\r?$')
 KIND=re.compile(r'[A-Za-z0-9_ /.\-]{1,80}',re.ASCII)
 SUPPLIERS=('C-130','C-130J-30','C-17A','IL-78M','IL-76MD')
 ACTIONS=('add','remove','receipt','supplier')
@@ -89,7 +89,7 @@ class DebugBridge:
             f=FLIGHT.search(line)
             if f and session and f[1].decode()==session:
                 self.flights[f[2].decode()]={'id':f[2].decode(),'type':f[3].decode(),'state':f[4].decode()}
-        live=bool(session and snapshot.get('release')=='03f' and snapshot.get('status')=='recent')
+        live=bool(session and snapshot.get('release') in ('03f','03g') and snapshot.get('status')=='recent')
         overdue=bool(self.pending and self.clock()-self.pending['sent']>90)
         last=self.last
         if self.pending and last['result']!='review':
@@ -109,7 +109,7 @@ class DebugBridge:
                 'message':('Outcome uncertain. Inspect logs before restarting the mission.' if self.pending and last['result']=='review' else
                     'Awaiting mission acknowledgement' if self.pending else
                     'Mission reporting. Hook delivery is confirmed by the queued acknowledgement. Changes last for this session.' if live else
-                    'Host 03f and unpause; waiting for a recent mission heartbeat.')}
+                    'Host 03g and unpause; waiting for a recent mission heartbeat.')}
 
     def status(self):
         with self.lock:
