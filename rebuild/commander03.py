@@ -2,6 +2,7 @@
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from pathlib import Path
 import logging
+import market03
 import argparse, json, re, time, threading, os, hmac
 
 ROOT=Path(__file__).resolve().parents[1]
@@ -9,7 +10,7 @@ CONFIG=json.loads((ROOT/'src/Commander/CampaignDefaults.json').read_text(encodin
 # Adapted from the legacy Commander's profile selection and bounded frame reader.
 FRAME=re.compile(rb'\[STASI-02\] elapsed=(\d+(?:\.\d+)?) (ready|heartbeat|checkout AS-004 unit=\d+|return AS-004 unit=\d+) HQ Rayak \| \$(\d+) \| fleet (\d+)/(\d+) available \| revision (\d+)\s*$')
 NATIVE=re.compile(rb'\[STASI-(03b|03c)\] elapsed=(\d+(?:\.\d+)?) (heartbeat|status) Rayak \| A-10A=(\d+) AH-64D_BLK_II=(\d+) C-130J-30=(\d+)(?: MiG-21Bis=(\d+))? Su-25T=(\d+) \| occupied=(\d+)\s*$')
-FLEET=re.compile(rb'\[STASI-(03[defg])\] elapsed=(\d+(?:\.\d+)?) (heartbeat|status) Rayak \| stock=([A-Za-z0-9_ /.,:\-]+) \| occupied=(\d+) \| parked=(\d+) \| held=(\d+) \| lost=(\d+)\s*$')
+FLEET=re.compile(rb'\[STASI-(03[defgh])\] elapsed=(\d+(?:\.\d+)?) (heartbeat|status) Rayak \| stock=([A-Za-z0-9_ /.,:\-]+) \| occupied=(\d+) \| parked=(\d+) \| held=(\d+) \| lost=(\d+)\s*$')
 LIMIT=256*1024
 STALE=35
 
@@ -117,7 +118,10 @@ def reference_catalog():
             row.update(price=entry['price'],mass=entry['mass'])
         elif entry['kind']=='part':
             equipment.append({'item':item,'label':entry['label'],'price':entry['price'],'mass':entry['mass']})
-    return {'weapons':sorted(weapons.values(),key=lambda w:w['label'].casefold()),
+    sku={v['item']:k for k,v in CONFIG['catalog'].items() if v['kind']=='weapon'}
+    mapped={'aircraft':{a:[sku[i] for i in ids if i in sku] for a,ids in source['aircraft'].items()},
+            'items':{sku[i]:v for i,v in source['items'].items() if i in sku}}
+    return {'goods':CONFIG['catalog'],'mapped':mapped,'budget':CONFIG['starting_cash']-CONFIG['cash_reserve'],'weapons':sorted(weapons.values(),key=lambda w:w['label'].casefold()),
             'equipment':sorted(equipment,key=lambda w:w['label'].casefold()),
             'compatibility':source['aircraft'],'source':source.get('source','Legacy simulator reference')}
 
@@ -136,7 +140,12 @@ def connection(reader, debug):
             data['hook'] = 'waiting'
         # Collect receipts even when the browser leaves the Debug tab.
         with debug.lock:
-            last = debug._status()['last'] if debug.pending else debug.last
+            status = debug._status()
+            last = status['last']
+            if data.get('release')=='03h' and status['session']:
+                data['market']={**market03.summary(debug,CONFIG),'session':status['session'],
+                                'enabled':status['enabled'] and data['hook']=='active'}
+                data['cash']=data['market']['availableCash']
             if last:
                 data['ack'] = last['result']
     status = (data['status'], data['hook'], data['ack'])
@@ -162,7 +171,7 @@ def handler(reader,debug=None):
             body=json.dumps(data,allow_nan=False).encode()
             self.send_response(code);self.send_header('Content-Type','application/json');self.send_header('Content-Length',str(len(body)));self.send_header('Cache-Control','no-store');self.end_headers();self.wfile.write(body)
         def do_POST(self):
-            if not debug or self.path!='/api/debug':
+            if not debug or self.path not in ('/api/debug','/api/market'):
                 self.send_error(405,'Read only');return
             host=self.headers.get('Host','')
             port=self.server.server_port
@@ -175,9 +184,16 @@ def handler(reader,debug=None):
                 if not 1<=n<=2048: raise ValueError('Invalid request length')
                 self.connection.settimeout(5)
                 q=json.loads(self.rfile.read(n))
-                self.reply_json(202,debug.submit(q,self.headers.get('X-Stasi-Session','')))
+                session=self.headers.get('X-Stasi-Session','')
+                if self.path=='/api/market':
+                    pulse=debug.root/'hook.pulse'
+                    if not pulse.exists() or not 0<=time.time()-pulse.stat().st_mtime<=15:
+                        raise RuntimeError('Wait for an active host hook.')
+                    self.reply_json(202,debug.purchase(q,session,CONFIG))
+                else:
+                    self.reply_json(202,debug.submit(q,session))
             except (ValueError,TypeError,UnicodeError):
-                self.reply_json(400,{'error':'Invalid debug action, model or quantity'})
+                self.reply_json(400,{'error':'Invalid action, model, quantity or manifest'})
             except RuntimeError as exc:
                 self.reply_json(409,{'error':str(exc)})
             except OSError:

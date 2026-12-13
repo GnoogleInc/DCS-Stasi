@@ -1,0 +1,99 @@
+"""Host-only session market. Caller holds the bridge lock throughout."""
+import json
+import os
+
+LIMITS = {'C-130':18000, 'IL-76MD':40000}
+FINAL = {'complete','lost','rejected','collected'}
+
+
+def save(bridge):
+    target = bridge.root / ('market-' + bridge.session + '.json')
+    tmp = target.with_suffix('.tmp')
+    with tmp.open('w',encoding='utf8') as f:
+        json.dump(bridge.book, f, allow_nan=False)
+        f.flush()
+        os.fsync(f.fileno())
+    os.replace(tmp,target)
+
+
+def refresh(bridge):
+    if not bridge.session:
+        return
+    if getattr(bridge,'book',{}).get('session') != bridge.session:
+        path = bridge.root / ('market-' + bridge.session + '.json')
+        bridge.book = json.loads(path.read_text(encoding='utf8')) if path.exists() else {
+            'session':bridge.session,'orders':[]}
+    changed = False
+    for order in bridge.book['orders']:
+        if order['status'] in FINAL:
+            continue
+        key = order['id']
+        stage = order['status']
+        if bridge.last and bridge.last['id']==key:
+            result = bridge.last['result']
+            if result=='applied':
+                stage = 'collected' if order['action']=='receipt' else 'dispatched'
+            else:
+                stage = result
+        if key in bridge.flights:
+            stage = bridge.flights[key]['state']
+        if stage != order['status']:
+            order['status'] = stage
+            changed = True
+    if changed:
+        save(bridge)
+
+
+def summary(bridge,config):
+    orders = bridge.book['orders']
+    stock = {}
+    available = config['starting_cash']-config['cash_reserve']
+    for order in orders:
+        if order['status']!='rejected':
+            available -= order['cost']
+        if order['status']=='complete':
+            for k,n in order['basket'].items():
+                stock[k] = stock.get(k,0)+n
+    return dict(orders=orders,stock=stock,availableCash=available,revision=len(orders))
+
+
+def prepare(bridge,config,q,key):
+    if not isinstance(q,dict) or set(q)!={'revision','kind','basket'}:
+        raise ValueError('Bad manifest')
+    totals=summary(bridge,config)
+    if type(q['revision']) is not int or q['revision']!=totals['revision']:
+        raise RuntimeError('Orders changed. Refresh the Market.')
+    kind,items=q['kind'],q['basket']
+    if not isinstance(kind,str) or not isinstance(items,dict):
+        raise ValueError('Invalid model or cargo')
+    mass=0
+    if items:
+        if kind not in LIMITS:
+            raise ValueError('Invalid carrier')
+        if any(o['action']=='supplier' and o['status'] not in FINAL for o in totals['orders']):
+            raise RuntimeError('A delivery is already outstanding.')
+        action='supplier'
+        cost=0
+        for sku,n in items.items():
+            c=config['catalog'].get(sku)
+            if not c or type(n) is not int or n<1:
+                raise ValueError('Invalid cargo')
+            mass+=c['mass']*n
+            cost+=c['price']*n
+        if mass>LIMITS[kind]:
+            raise ValueError('Over capacity')
+    else:
+        action='receipt'
+        cost=config['aircraft_prices'].get(kind)
+        if not cost:
+            raise ValueError('Invalid collection model')
+    if cost>totals['availableCash']:
+        raise RuntimeError('Insufficient session funds.')
+    record=dict(id=key,action=action,status='submitted',kind=kind,basket=items,cost=cost,mass=mass)
+    bridge.book['orders'].append(record)
+    try:
+        save(bridge)
+    except OSError:
+        bridge.book['orders'].pop()
+        raise
+    return action,kind

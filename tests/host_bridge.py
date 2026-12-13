@@ -1,4 +1,4 @@
-"""Offline integration against the shipped 03g Lua. Run with python tests/host_bridge.py."""
+"""Offline integration against the shipped 03h Lua. Run with python tests/host_bridge.py."""
 import json, shutil, subprocess, sys, tempfile, threading, unittest, zipfile
 from pathlib import Path
 from http.client import HTTPConnection
@@ -28,8 +28,8 @@ class Host(unittest.TestCase):
 
     def frame(self,t):
         with self.log.open('a') as f:
-            print('[STASI-03g] debug ready session='+self.session,file=f)
-            print(f'[STASI-03g] elapsed={t} heartbeat Rayak | stock=Su-25T:4 | occupied=0 | parked=0 | held=0 | lost=0',file=f)
+            print('[STASI-03h] debug ready session='+self.session,file=f)
+            print(f'[STASI-03h] elapsed={t} heartbeat Rayak | stock=Su-25T:4 | occupied=0 | parked=0 | held=0 | lost=0',file=f)
 
     def test_uncertain(self):
         b=self.bridge
@@ -43,7 +43,7 @@ class Host(unittest.TestCase):
         self.now=91
         self.assertEqual(b.status()['last']['result'],'review')
         with self.log.open('a') as f:
-            print(f"[STASI-03g] debug ack session={self.session} id={r['id']} result=review detail=uncertain",file=f)
+            print(f"[STASI-03h] debug ack session={self.session} id={r['id']} result=review detail=uncertain",file=f)
         self.assertFalse(b.status()['enabled'])
         self.assertFalse(b.path.exists())
         self.session='b'*32
@@ -102,7 +102,7 @@ class Host(unittest.TestCase):
         lua=src[:src.index('-- Capacity-aware')]+"""
 local fleet=Fleet.new()
 local function spec() return true end
-local function log(s) print('[STASI-03g] '..s) end
+local function log(s) print('[STASI-03h] '..s) end
 """+src[src.index('-- Host debug controls'):src.index('world.addEventHandler',src.index('local function debugPoll'))]
         lua+="""
 debugSession=string.rep('a',32)
@@ -130,16 +130,35 @@ dofile('Scripts/Hooks/StasiDebugHook.lua')
 for i=1,6 do callbacks.onSimulationFrame() end
 assert(calls==3 and #debugQueue==1)
 if split then
+    math.atan2=math.atan2 or math.atan
     country={id={CJTF_BLUE=1}}
     Group={Category={AIRPLANE=0}}
-    land={getHeight=function() return 0 end}
+    local water=false
+    coord={LLtoLO=function(lat,lon,alt)
+        assert(lat==33.90 and lon==35.30 and alt==3800)
+        return {x=5500,z=-64000,y=alt}
+    end}
+    land={getHeight=function() return 1600 end,getSurfaceType=function(p)
+        assert(p.x==5500 and p.y==-64000)
+        return water and 3 or 1
+    end}
     local spawned=0
     coalition={addGroup=function(_,_,g)
         assert(g.units[1].type=='C-130J-30')
+        local points=g.route.points
+        assert(points[1].x==5500 and points[1].y==-64000 and points[1].alt==3800)
+        assert(g.units[1].x==points[1].x and g.units[1].y==points[1].y and g.units[1].heading>0)
+        assert(#points==3 and points[3].airdromeId==1 and points[3].type=="Land")
+        for n,id in ipairs({"SetImmortal","SetInvisible","SetUnlimitedFuel"}) do
+            local task=points[1].task.params.tasks[n]
+            assert(task.enabled and task.params.action.id==id and task.params.action.params.value)
+        end
         spawned=spawned+1
         return {}
     end}
     local base={getPoint=function()return {x=0,y=0,z=0}end,getID=function()return 1 end}
+    assert(not startSupplier(base,debugQueue[1],16))
+    water=true
     debugPoll(base,18,false,false)
     assert(spawned==0)
     debugPoll(base,20,true,false)

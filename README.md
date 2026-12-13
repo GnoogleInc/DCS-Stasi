@@ -8,9 +8,9 @@ Private development repository for DCS Antistasi Syria. No build here is certifi
 
 Start with the [master roadmap](docs/plan/README.md), [agreed direction and open questions](docs/plan/decisions.md), [live test cards](docs/plan/live.md) or [regression catalogue](docs/plan/tests.md). The host runs local multiplayer and shuts down between sessions. Current builds are diagnostics. Persistent campaign saves, emergency lending and viewer access are planned.
 
-## Current test · Foundation 03g
+## Current test · Foundation 03h
 
-Close DCS and its updater, run `Start Stasi.cmd`, then host [Foundation 03g](releases/DCS_Stasi_Foundation_03g.miz) in local multiplayer and unpause. Use the newly opened Commander tab. See [supplier tracking](docs/native03g.md) and [host bridge checks](docs/native03f.md). The temporary hook is installed in Saved Games. If an earlier crash left a conflicting hook, inspect and back it up outside Scripts/Hooks before restarting.
+Close DCS and its updater, run `Start Stasi.cmd`, then host [Foundation 03h](releases/DCS_Stasi_Foundation_03h.miz) in local multiplayer and unpause. Use the newly opened Commander tab. See [delivery route and Market](docs/native03h.md), [supplier tracking](docs/native03g.md) and [host bridge checks](docs/native03f.md). The temporary hook is installed in Saved Games. If an earlier crash left a conflicting hook, inspect and back it up outside Scripts/Hooks before restarting.
 
 ## Earlier control · Foundation 02
 

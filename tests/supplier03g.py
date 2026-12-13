@@ -2,7 +2,7 @@
 from pathlib import Path
 import subprocess, tempfile, zipfile
 
-mission=Path(__file__).resolve().parents[1]/'releases/DCS_Stasi_Foundation_03g.miz'
+mission=Path(__file__).resolve().parents[1]/'releases/DCS_Stasi_Foundation_03h.miz'
 with zipfile.ZipFile(mission) as z:
     src=z.read('l10n/DEFAULT/foundation.lua').decode()
 lua="""
