@@ -18,6 +18,23 @@ A decision is accepted only when the project owner chooses it. A suggested start
 
 Q01, Q02 and Q19 are resolved by D04. A session lasts until the host stops it. Changing seats or viewing Commander needs no presence vote.
 
+## Accepted gameplay direction — owner questionnaire, 13 December 2026
+
+These decisions supersede older proposals where they conflict. They describe the intended game, not features verified in Foundation 02/03.
+
+| ID | Owner decision | Implementation consequence |
+|---|---|---|
+| D08 | Start at one airbase with poor equipment, some weapons and enough money for initial purchases. | One starting HQ, limited fleet and stock. Exact aircraft, counts and balance are not approved yet; diagnostic defaults are not balance commitments. |
+| D09 | Losing an aircraft is simply losing that aircraft. | Remove the destroyed serial from usable stock; no additional financial fine or artificial punishment. Do not confuse disconnect with destruction. |
+| D10 | Progress as fast as players destroy enemy positions and capture them. | No artificial progression timetable, compulsory unlock pacing or forced session quotas. Capture mechanics still need agreement. |
+| D11 | Earn money according to the number and type of captured locations. | Recurring territory income in simulation time, weighted by site type. Replace the legacy uniform per-site rate; rates, intervals and HQ eligibility are undecided. No automatic kill or contract rewards. |
+| D12 | Antistasi-like enemy with memory, fog of war, QRFs responding to recent attacks, patrols and the ability to attack player bases. | Use existing game AI and knowledge systems as import candidates, not omniscient global state. Keep native integration isolated and performance bounded. |
+| D13 | Players send aircraft to scout. | Reconnaissance supplies the shared player intelligence picture; observation mechanism, spotting detail and expiry are open. Do not expose the old omniscient enemy map export as normal Commander intelligence. |
+| D14 | No generated missions; players decide what they need to do to progress. | Remove contract/job generator, objective offers and mission payouts from the playable scope; logistical order tracking and capture conditions remain. Supersedes Q18 and prior generated-job proposals. |
+| D15 | Host controls ground logistics through Commander, principally ordering equipment; previous implementation direction was correct. | Reuse audited existing procurement, depots, suppliers, route management, and CTLD integration. Do not assume fine-grained tactical ground control is required. |
+
+The owner left aircraft/equipment availability rules, logistics detail, total defeat handling and overall comparison to other games undecided. Previously agreed emergency loan principle (D02) remains on record, but do not treat its terms or the total-HQ-loss policy as resolved. Retain D01–D07 except where explicitly superseded above. Q16 is superseded as to income source, with rates still open.
+
 ## Questions before fleet work is sealed
 
 | ID | Question | Suggested starting point | Why the choice matters |
