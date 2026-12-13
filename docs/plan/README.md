@@ -18,9 +18,9 @@ Build a continuous cooperative war across Syria. A small group shares one finite
 ## Decisions that shape the whole project
 
 1. Small-group co-op comes first. A single player can host, fly and use Commander without a second account or simultaneous action from another player.
-2. There is no final victory screen. Changes in territory, supply and readiness create the next set of problems. Neither side should run out of meaningful decisions permanently.
+2. There is no fixed victory ending; losing the last airbase is defeat. Changes in territory, supply and readiness create the next set of problems. Neither side should run out of meaningful decisions permanently.
 3. The host runs multiplayer locally and shuts the server down between sessions. A restart must never turn a night away into hours of simulated war.
-4. A faction that loses its last usable aircraft can take an emergency loan with repayment. It must still obtain a replacement through physical delivery. No routine free respawns.
+4. A faction that still holds an airbase but loses its last usable aircraft can take an emergency loan with repayment. It must still obtain a replacement through physical delivery. No routine free respawns.
 5. Only the host commands. Friends have read-only views. Pilots use native ground crew for repair and rearm, or park, release and re-enter the aircraft.
 6. Keep the [original campaign requirements](../DCS_Antistasi_Master_Development_Plan.txt) unless a later decision supersedes them. These choices supersede earlier open alternatives. Host updates now arrive by Git pull into the Missions folder. A ZIP is optional for distribution.
 
@@ -28,7 +28,7 @@ The original brief describes an older foundation. Its implementation notes are h
 
 ## Latest owner direction
 
-See [D08–D24](decisions.md). Begin poorly equipped at one airbase; losing an aircraft removes that aircraft without an extra penalty. Expansion is entirely player-paced, with recurring base income for every captured site plus type-specific benefits. No generated missions. Aircraft scouting, enemy memory and fog of war, and Commander-led logistics are central. Opening fleet: 4 Su-25T, 4 A-10A, 2 Apache, 1 C-130. All five site types earn base income, oil fields pay extra and factories can discount weapons. Fuel is unlimited; enemy aircraft and weapons are finite. All equipment is purchasable immediately. Protected cargo suppliers and arriving purchased aircraft must physically land. Exact prices/scale, opening funds, stock access when parking is full and total defeat remain undecided.
+See [D08–D36](decisions.md). Begin poorly equipped at one airbase; losing an aircraft removes that aircraft without an extra penalty. Expansion is entirely player-paced, with recurring base income for every captured site plus type-specific benefits. No generated missions. Aircraft scouting, enemy memory and fog of war, and Commander-led logistics are central. Opening fleet: 4 Su-25T, 4 A-10A, 2 Apache, 1 C-130. All five site types earn base income, oil fields pay extra and factories can discount weapons. Fuel is unlimited; enemy aircraft and weapons are finite. All equipment is purchasable immediately. Protected cargo suppliers and arriving purchased aircraft must physically land. Use sourced real-world prices before gameplay balancing; start with enough funds for ammunition and about two medium-quality aircraft. Income pays every ten simulation minutes. Show parked aircraft where capacity permits and reserve delivery stands; stock-only dynamic slots require a safe representation swap. HQ-only external procurement, three supplier flights per side, automatic internal air/ground transfers with truck fallback, finite but replenishable enemy stock, retained SAM equipment and defeat on last-airbase loss are agreed. Exact rates, price data, parking feasibility, and truck provisioning remain open.
 
 ## What exists today
 
@@ -44,7 +44,7 @@ See [D08–D24](decisions.md). Begin poorly equipped at one airbase; losing an a
 
 ## Definition of the first playable campaign
 
-A host starts a fresh campaign with modules the group owns. A pilot borrows an aircraft, returns it to a different friendly field and finds it there after a restart. Another player uses the same aircraft without duplication. The host authorises an order, watches physical delivery and checks the receipt against stock. A solo pilot can earn money without purchasing anything first. Everyone leaves and the war stops. On rejoining, the remaining delivery time, funds and location are intact. Loss of the last aircraft has a tested route back to play.
+A host starts a fresh campaign with modules the group owns. A pilot borrows an aircraft, returns it to a different friendly field and finds it there after a restart. Another player uses the same aircraft without duplication. The host authorises an order, watches physical delivery and checks the receipt against stock. A solo pilot can earn money without purchasing anything first. Everyone leaves and the war stops. On rejoining, the remaining delivery time, funds and location are intact. Loss of the last aircraft has a tested route back to play while an airbase remains; loss of the last airbase is terminal defeat.
 
 This is the first end-to-end target. Full-map opposition, transport recovery, ground command and relocation then expand it. A clickable interface on its own satisfies none of these outcomes.
 
