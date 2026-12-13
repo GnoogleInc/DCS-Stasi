@@ -4,6 +4,8 @@
 
 This is an implementation order, not a calendar. Suffixes and phases after 02 are working names. The next step is chosen from measured results. The parallel design work below never requires putting multiple untested mechanisms into a live build.
 
+Owner gameplay decisions [D08–D15](decisions.md) supersede generated-job proposals. Reuse suitable existing modules, including the legacy territory-income accumulator, but preserve the stable live controls.
+
 ## Track A · earn a reliable multiplayer baseline
 
 | Candidate | Change and files likely to move | Proof needed before relying on it | If it fails |
@@ -42,7 +44,7 @@ Build persistence before financial actions. A read-only mock dashboard can be de
 | 05d · stock | Link one real base and one supported inventory item to native service. Add more items only after reconciliation. | CREW and STOCK show actual consumption and a physical receipt, with no replenishment on re-entry. |
 | 05e · imports | One order line, one physical supplier, verified arrival, unload and departure. Add batching and diversion separately. | ORDER and SHIP, including a restart before and after each handoff. |
 | 05f · ferry | One purchased airframe at a collection point. One pilot manually relocates it. | Registry location follows the actual aircraft. No free duplicate at HQ. |
-| 05g · earnings | One solo-compatible job and a shared job, each with a single verified payout. | Repeat, abandon, restart and complete with two participants. No double reward. |
+| 05g · earnings | Weighted recurring income from controlled site types; no generated jobs or kill rewards. | Verify different site types, capture and loss during a payout period, pause and restart. No duplicated or offline income. |
 | 05h · emergency credit | Quote, accept, fund one linked acquisition and repay from future earnings. | LOAN including zero cash, simultaneous submissions, failed delivery and repeat collapse. |
 
 **First playable milestone.** Run PLAY-01 through PLAY-05, TIME, SAVE and LONG-01 on the same candidate. A solo host and a small group must both be able to leave and return to a meaningful campaign. Publish any limits on which aircraft and airports are supported.
@@ -58,7 +60,7 @@ Build persistence before financial actions. A read-only mock dashboard can be de
 | 06e · control | One contestable site, hold progress, interrupted control, access and reward policy. | MAP. A flight through a zone alone has no ownership effect. |
 | 06f · redistribution | One physical route, then recurring host-approved routes and interruption. | MOVE. No unsourced stock or passive transport revenue. |
 | 06g · HQ | Preview and execute a move with pending deliveries, separate aircraft ferries and a partial failure. | HQ. One active HQ across all intermediate revisions. |
-| 06h · world activity | Reintroduce audited opposition components individually. Add bounded tasks, finite supply, current knowledge and difficulty. | WAR. No prohibited friendly AI roles, hidden state leaks or limitless local replacements. |
+| 06h · world activity | Reintroduce audited opposition components individually. Add bounded in-game AI activity, finite supply, fog of war, memory, scout reports, patrols and reactive responses. No player mission generator. | WAR. No prohibited friendly AI roles, hidden state leaks or limitless local replacements. |
 | 06i · endurance | Repeated evenings, updates, shutdowns, restores, content changes, load and balance reviews. | LONG and PERF on matched inputs. Keep first-playable scenarios passing. |
 
 ## How to choose work after a failure
