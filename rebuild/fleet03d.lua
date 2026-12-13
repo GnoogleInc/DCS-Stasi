@@ -28,7 +28,10 @@ function Fleet.credit(s,receipt,kind)
 end
 function Fleet.claim(s,kind,key)
     for _,r in ipairs(s.records) do
-        if r.key==key and r.state=="occupied" then return r,"existing" end
+        if r.key==key and r.state=="occupied" then
+            if r.kind~=kind then return nil,"identity conflict" end
+            return r,"existing"
+        end
     end
     for _,r in ipairs(s.records) do
         if r.kind==kind and r.state=="available" then
@@ -54,7 +57,7 @@ function Fleet.counts(s)
         summary[r.state]=summary[r.state]+1
         if r.state=="available" then
             stock[r.kind]=stock[r.kind]+1
-            if r.display then summary.parked=summary.parked+1 end
+            if r.display and r.display.phase=="visible" then summary.parked=summary.parked+1 end
         end
     end
     return stock,summary
