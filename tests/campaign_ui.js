@@ -13,7 +13,7 @@ const context={document:doc,assert,confirm:()=>true,fetch:async(url,req)=>{
 }};
 vm.runInNewContext(script+`
 (async()=>{
- tab='Campaign';state={status:'recent',release:'05b',elapsed:90,hook:'active'};
+ tab='Campaign';state={status:'recent',release:'05c',elapsed:90,hook:'active'};
  state.depot={mk82:19};assert(warehouseView().includes('19'));
  state.depot='blocked';assert(warehouseView().includes('failed'));
  await refreshCampaign();

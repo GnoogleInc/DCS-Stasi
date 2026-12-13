@@ -21,7 +21,7 @@ from debug_bridge import DebugBridge
 
 ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_DCS = Path(r"D:\DCS World\bin-mt\DCS.exe")
-MISSION = ROOT / "releases" / "DCS_Stasi_Foundation_05b.miz"
+MISSION = ROOT / "releases" / "DCS_Stasi_Foundation_05c.miz"
 
 def processes():
     # Reuse the legacy launcher process guard, not its sandbox modifications.
@@ -88,6 +88,7 @@ def installed_debug_hook(bridge):
             # Only migrate known stock 03f hooks after an unclean exit.
             digest = hashlib.sha256(existing.replace(b'\r\n', b'\n')).hexdigest()
             if digest not in {
+                'fa9831a1bba72328b2568f4bc938dfad1285037ec1fe1a28476d6bae3b9eb8e1',
                 '872ef3a5ed40256cbae68d6825acad7f9ac05799b2bbdaf5eb4b5051ce04ad12',
                 '485eab64afeab804671a77c347d43a27faa0eae8032d55a3e7ea28766b949a48',
                 '3ec88530a39fa5f3a90e947041756a5cb9cd4f667b7fada17d4030bf96cbf0c3',

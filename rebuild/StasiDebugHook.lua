@@ -2,6 +2,7 @@
 -- No arbitrary Lua, no sockets, no MissionScripting.lua changes.
 local lfs=require("lfs")
 local path=lfs.writedir().."StasiDebug/request.txt"
+local lastParking=nil
 local lastId=nil
 local retryId,attempts=nil,0
 local lastPoll,lastPulse=-10,-10
@@ -25,6 +26,17 @@ function callbacks.onSimulationFrame()
             pcall(net.dostring_in,"mission",dispatch)
         end
         return
+    end
+    local parking=io.open(lfs.writedir().."StasiDebug/parking.txt","rb")
+    if parking then
+        local line=parking:read(80);parking:close()
+        local session,id,attempt=(line or ""):match("^(%x+)|(%x+)|(%d+)$")
+        if session and #session==32 and #id==32 and #attempt<=6 and lastParking~=line then
+            local call=string.format("if StasiDebug and StasiDebug.noParking then return StasiDebug.noParking(%q,%q,%d) end return 'unavailable'",session,id,tonumber(attempt))
+            local dispatch="if StasiDebug then "..call.." end if a_do_script then return a_do_script("..string.format("%q",call)..") end return 'unavailable'"
+            local ok,result=pcall(net.dostring_in,"mission",dispatch)
+            if ok and (result=="confirmed" or result=="stale") then lastParking=line end
+        end
     end
     local save=io.open(lfs.writedir().."StasiDebug/save-now.txt","rb")
     if save then

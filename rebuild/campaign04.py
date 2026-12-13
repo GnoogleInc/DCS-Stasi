@@ -82,6 +82,11 @@ def unpack(envelope):
     return validate(data)
 
 
+# DCS may append invalid UTF-8 after the quoted model. Never decode that suffix.
+REFUSAL=re.compile(rb"^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d\.\d+\s+WARNING\s+APP \(Main\): Rayak: No parking place for '(C-130|IL-76MD)'")
+ARRIVAL=re.compile(r'parking ([0-9a-f]{32}) ([0-9a-f]{32}) ([1-9][0-9]{0,5}) (C-130|IL-76MD) (land|missing)')
+
+
 class Campaign(Management,world04.HostWorld):
     def __init__(self,bridge):
         self.b=bridge
@@ -90,8 +95,11 @@ class Campaign(Management,world04.HostWorld):
         self.setup()
         self.packet=bridge.root/'restore.txt'
         self.packet.unlink(missing_ok=True)
+        self.parking=bridge.root/'parking.txt'
+        self.parking.unlink(missing_ok=True)
+        self.arrival=None
         self.boot=self.session=None
-        self.message='Damaged selection. Choose a backup or start fresh.' if self.blocked else 'Waiting for Foundation 05b'
+        self.message='Damaged selection. Choose a backup or start fresh.' if self.blocked else 'Waiting for Foundation 05c'
         self.pos=0
         self.identity=None
         self.partial=b''
@@ -124,6 +132,7 @@ class Campaign(Management,world04.HostWorld):
         with self.b.lock:
             atomic(self.b.root/('market-'+session+'.json'),encode(dict(session=session,orders=data['orders'])))
             atomic(self.packet,(wire+';'+checksum(wire)).encode('ascii'))
+        self.arrival=None
         self.session,self.boot=session,boot
         self.baseline={o["id"]:o["status"] for o in data["orders"]}
         self.parts={}
@@ -180,8 +189,12 @@ class Campaign(Management,world04.HostWorld):
         logging.info('%s %s',self.message,dest)
 
     def line(self,line):
-        marker=b'[STASI-05b] '
+        marker=b'[STASI-05c] '
         if marker not in line:
+            if self.arrival and b"No parking place" in line:
+                m=REFUSAL.match(line)
+                if m and m[1].decode()==self.arrival[0][3]:
+                    self.arrival=(self.arrival[0],True)
             return
         prefix=line.split(marker,1)[0]
         if prefix and b'SCRIPTING' not in prefix:
@@ -189,12 +202,24 @@ class Campaign(Management,world04.HostWorld):
         text=line.split(marker,1)[1].rstrip(b'\r').decode('ascii','replace')
         if text.startswith('resume '):
             boot,_,tag=text[7:].partition(' ')
-            legacy=marker!=b'[STASI-05b] '
+            legacy=marker!=b'[STASI-05c] '
             if ID.fullmatch(boot) and (boot!=self.boot or not self.packet.exists()):
                 if self.accept_world(tag):
                     self.begin(boot,legacy)
             return
         if not self.session:
+            return
+        event=ARRIVAL.fullmatch(text)
+        if event and event[1]==self.session:
+            key=event.groups()[:4]
+            if event[5]=='land':
+                self.arrival=(key,False)
+            elif self.arrival and self.arrival[0]==key:
+                _,refused=self.arrival
+                self.arrival=None
+                if refused:
+                    atomic(self.parking,'|'.join(key[:3]).encode('ascii'))
+                    logging.info('Rayak parking refusal matched order %s',key[1])
             return
         if text.startswith('restored '+self.session+' '):
             self.packet.unlink(missing_ok=True)
@@ -223,7 +248,7 @@ class Campaign(Management,world04.HostWorld):
         if checksum(raw)!=digest:
             raise ValueError('Incomplete mission checkpoint')
         if raw.count(';')!=5:
-            raise ValueError('Missing 05b warehouse snapshot')
+            raise ValueError('Missing 05c warehouse snapshot')
         self.commit(int(seconds),raw)
         self.latest=seq
         if self.waiting and request==self.waiting:
@@ -237,6 +262,7 @@ class Campaign(Management,world04.HostWorld):
                 stat=os.fstat(f.fileno())
                 identity=(stat.st_dev,stat.st_ino)
                 if identity!=self.identity or stat.st_size<self.pos:
+                    self.arrival=None
                     self.identity=identity
                     self.pos=0
                     self.partial=b''
@@ -292,5 +318,6 @@ def autosave(bridge):
     finally:
         stop.set()
         thread.join()
+        campaign.parking.unlink(missing_ok=True)
         campaign.packet.unlink(missing_ok=True)
         campaign.request.unlink(missing_ok=True)
