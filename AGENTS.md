@@ -9,3 +9,7 @@
 - Existing historical branches are not development targets. Use `main` for all future work unless the owner explicitly changes this rule.
 
 Keep the existing project acceptance gates in `docs/plan/roadmap.md`. Distinguish offline checks from live DCS verification.
+
+## Release workflow (owner requirement)
+
+Every new playable increment is a normal mission release. Commit its built `.miz` under `releases/` with SHA256, retain older versions as fallbacks, and point `Start Stasi.cmd` at the latest release. Do not require a separate launcher testing mode or manual build on the user's PC. Internal offline checks and live verification remain necessary; label limitations honestly.

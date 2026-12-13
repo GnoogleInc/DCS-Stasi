@@ -1,4 +1,4 @@
--- Opt-in inert display experiment, separate from 02c and the player slot.
+-- One inert display on normal mission startup, separate from the player slot.
 -- Legacy parking policy: terminal compatibility, reservation, pre/post clearance.
 local attempted=false
 local displayName="STASI-03a-INERT"
@@ -76,5 +76,5 @@ local function test()
     end)
     if not ok then report("FAIL "..tostring(err)) end
 end
-missionCommands.addCommand("Stasi 03a | Test one inert parked display",nil,test)
-report("ready; manual F10 test; no automatic spawning")
+timer.scheduleFunction(function() test() end,{},timer.getTime()+10)
+report("ready; one automatic parking attempt in 10 simulation seconds")

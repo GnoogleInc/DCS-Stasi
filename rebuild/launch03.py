@@ -13,7 +13,7 @@ from commander03 import Reader, default_log, handler
 
 ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_DCS = Path(r"D:\DCS World\bin-mt\DCS.exe")
-MISSION = ROOT / "releases" / "DCS_Stasi_Foundation_02.miz"
+MISSION = ROOT / "releases" / "DCS_Stasi_Foundation_03a.miz"
 
 def running_dcs():
     # Reuse the legacy launcher process guard, not its sandbox modifications.
@@ -28,9 +28,6 @@ def main():
     parser.add_argument("--dcs", type=Path, default=DEFAULT_DCS)
     parser.add_argument("--log", type=Path, default=default_log())
     parser.add_argument("--port", type=int, default=8765)
-    mode = parser.add_mutually_exclusive_group()
-    mode.add_argument("--lifecycle-test", action="store_true", help="Build and launch Foundation 02c diagnostic")
-    mode.add_argument("--parking-test", action="store_true", help="Build and launch Foundation 03a diagnostic")
     args = parser.parse_args()
     if os.name != "nt":
         raise RuntimeError("This launcher is intended for Windows.")
@@ -43,16 +40,6 @@ def main():
     if running_dcs():
         raise RuntimeError("Close DCS and its updater before launching Stasi.")
     mission = MISSION
-    if args.lifecycle_test:
-        sys.path.insert(0, str(ROOT / "tools"))
-        from lifecycle import build
-        mission = build()
-        print("Lifecycle diagnostic: use the in-game status menu; Commander only reads 02.")
-    elif args.parking_test:
-        sys.path.insert(0, str(ROOT / "tools"))
-        from parking import build
-        mission = build()
-        print("Parking diagnostic: F10 manual inert display test.")
     # Bind before starting DCS; never attach to or kill an unrelated server.
     with ThreadingHTTPServer(("127.0.0.1", args.port), handler(Reader(args.log))) as server:
         thread = threading.Thread(target=server.serve_forever, daemon=True)
