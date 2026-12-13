@@ -2,7 +2,7 @@
 from zipfile import ZipFile
 import hashlib
 from lifecycle import ROOT,BASE,HASH,LOC
-TARGET=ROOT/'dist'/'DCS_Stasi_Foundation_03a.miz'
+TARGET=ROOT/'releases'/'DCS_Stasi_Foundation_03a.miz'
 
 def build():
     if hashlib.sha256(BASE.read_bytes()).hexdigest()!=HASH:
@@ -18,7 +18,7 @@ def build():
                 if item.filename==LOC+'foundation.lua':
                     data+=suffix.encode('utf-8')
                 elif item.filename==LOC+'dictionary':
-                    data=data.replace(b'Foundation 02',b'Foundation 03a')
+                    data=data.replace(b'Foundation 02',b'Foundation 03a').replace(b'Host in multiplayer. Join Blue Su-25T at Rayak. Stay parked, return to spectators, then rejoin. No Commander.',b'Host in multiplayer. One parked Su-25T display is attempted automatically after startup.')
                 dst.writestr(item,data)
         with ZipFile(BASE) as src,ZipFile(tmp) as dst:
             assert dst.testzip() is None and dst.namelist()==src.namelist()
