@@ -4,7 +4,7 @@
 
 This is an implementation order, not a calendar. Suffixes and phases after 02 are working names. The next step is chosen from measured results. The parallel design work below never requires putting multiple untested mechanisms into a live build.
 
-Owner gameplay decisions [D08–D24](decisions.md) supersede generated-job proposals. Reuse suitable existing modules, including the legacy territory-income accumulator, but preserve the stable live controls.
+Owner gameplay decisions [D08–D36](decisions.md) supersede generated-job proposals. Reuse suitable existing modules, including the legacy territory-income accumulator, but preserve the stable live controls.
 
 ## Track A · earn a reliable multiplayer baseline
 
@@ -18,7 +18,8 @@ Owner gameplay decisions [D08–D24](decisions.md) supersede generated-job propo
 | 03a | One inert display on a separate compatible stand. No timer-based replacement. | RAMP with no player and then with the original player slot | Remove only the display and repeat |
 | 03b | Bind one display to one serial and perform a verified handoff | Demonstrate one representation through checkout, failed entry, return and destruction | Keep the inert control. Never hide a duplicate with the UI. |
 | 03c | Add a second compatible slot, then another module in separate builds | Exercise contention, multicrew where supported, stand capacity and late joining | Exclude only the unproven module or stand |
-| 03d optional experiment | Compare a native parked group only if the inert approach cannot meet a required behaviour | Same site, timing, pilot activity and roster as the static control | Retain the safer proven option. No reason to ship both mechanisms. |
+| 03d · stock-only dynamic slot swap | Reserve a stand and two serials; unload an empty representation, check clearance, spawn selected airframe and check again. Keep reserved delivery stands free. | Test incompatible stands, occupied aircraft, simultaneous entry, collision rejection and rollback. | Retain stock safely and block unsafe entry. |
+| 03e optional experiment | Compare a native parked group only if the inert approach cannot meet a required behaviour | Same site, timing, pilot activity and roster as the static control | Retain the safer proven option. No reason to ship both mechanisms. |
 
 Technical uncertainty to resolve early: can a mission-only approach prevent unsupported slot entry before the player appears? Compare fixed client templates, a limited set of active slots and a narrowly scoped host integration only if essential. If pre-entry control is unavailable, label the gap. Never debit stock merely because the role screen offered a slot. Keep a direct-run diagnostic MIZ even if later campaign features need a companion.
 
@@ -42,10 +43,10 @@ Build persistence before financial actions. A read-only mock dashboard can be de
 | 05b · host actions | Authorised local host, individual receipts, server-side validation and permissions. | Two tabs submit against the last available funds. Exactly one commitment survives a restart. |
 | 05c · viewers | Friends can read the approved view. Separate viewer access from the local authority. | Deny all changes from a viewer including direct requests. Do not require public hosting. |
 | 05d · stock | Link one real base and one supported inventory item to native service. Add more items only after reconciliation. | CREW and STOCK show actual consumption and a physical receipt, with no replenishment on re-entry. |
-| 05e · imports | One protected invisible cargo supplier, verified physical landing, unload and departure. Add other approved cargo types, batching and diversion separately. | ORDER and SHIP, including a restart before and after each handoff. |
+| 05e · imports | One protected invisible cargo supplier, verified physical landing at HQ, unload and departure. Add other approved cargo types and enforce three external supplier flights per side. | ORDER and SHIP, including a restart before and after each handoff. |
 | 05f · aircraft deliveries | One purchased aircraft flies to receiving base; verify arrival and park or safely despawn into stock when full. Then test manual relocation of owned aircraft. | No double credit, no airframe in two places; stock-only aircraft remain owned. |
-| 05g · earnings | Common recurring income per controlled site (including HQ), oil bonus and factory weapon discount; no generated jobs or kill rewards. | Verify different site types, capture and loss during a payout period, pause and restart. No duplicated or offline income. |
-| 05h · emergency credit | Quote, accept, fund one linked acquisition and repay from future earnings. | LOAN including zero cash, simultaneous submissions, failed delivery and repeat collapse. |
+| 05g · earnings | Common recurring income per controlled site (including HQ) every 600 simulation seconds, oil bonus and factory weapon discount (no production); no generated jobs or kill rewards. | Verify different site types, capture and loss during a payout period, pause and restart. No duplicated or offline income. |
+| 05h · emergency credit | While at least one airbase remains, quote, accept, fund one linked acquisition and repay from future earnings. | LOAN including zero cash, simultaneous submissions, failed delivery and repeat collapse. |
 
 **First playable milestone.** Run PLAY-01 through PLAY-05, TIME, SAVE and LONG-01 on the same candidate. A solo host and a small group must both be able to leave and return to a meaningful campaign. Publish any limits on which aircraft and airports are supported.
 
@@ -57,9 +58,9 @@ Build persistence before financial actions. A read-only mock dashboard can be de
 | 06b · cargo | One owned crate, one physical carrier, CTLD integration, native cargo interoperability and loss. | CARGO. The same item cannot be visible in both systems as available. |
 | 06c · recovery | Objective-gated access, finite source, transport, receipt, optional export. | RAID. A second crew cannot claim goods already in transit. |
 | 06d · group ownership | Deploy from owned stock, maintain member IDs, order status and survivors. | GROUND. Restart through interrupted movement. |
-| 06e · control | One contestable site: friendly ground presence and no enemies; verify surviving airbase stock transfer. | MAP. A flight through a zone alone has no ownership effect; no stock duplication. |
-| 06f · redistribution | One physical route, then recurring host-approved routes and interruption. | MOVE. No unsourced stock or passive transport revenue. |
-| 06g · HQ | Preview and execute a move with pending deliveries, separate aircraft ferries and a partial failure. | HQ. One active HQ across all intermediate revisions. |
+| 06e · control | One contestable site: friendly ground presence and no enemies; verify surviving airbase and SAM equipment transfer. | MAP. A flight through a zone alone has no ownership effect; no stock duplication. |
+| 06f · redistribution | Host selects cargo, endpoints and ground/air mode; automatic suitable aircraft selection and free truck fallback. Then test recurring routes and interruption. | MOVE. No unsourced stock or passive transport revenue. |
+| 06g · HQ | Preview and execute a move with pending deliveries, separate aircraft ferries and a partial failure. | HQ. One active HQ across all intermediate revisions; verified last-airbase loss ends the campaign. |
 | 06h · world activity | Reintroduce audited opposition components individually. Add bounded in-game AI activity, finite supply, fog of war, memory, scout reports, patrols and reactive responses. No player mission generator. | WAR. No prohibited friendly AI roles, hidden state leaks or limitless local replacements. |
 | 06i · endurance | Repeated evenings, updates, shutdowns, restores, content changes, load and balance reviews. | LONG and PERF on matched inputs. Keep first-playable scenarios passing. |
 
