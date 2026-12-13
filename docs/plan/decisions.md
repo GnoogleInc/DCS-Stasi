@@ -72,6 +72,23 @@ These decisions supersede conflicting earlier choices and proposals. They are ga
 
 Open details: baseline income and discounts, actual opening budget and ammunition, exact delivery-stand reservation policy, stock-swap feasibility, HQ loss when other airbases remain, free-truck semantics, internal transport protection, and enemy replacement economy. No change to the pinned Foundation 02 build.
 
+## Accepted opposition and world simulation — round 4, 13 December 2026
+
+| ID | Owner decision | Implementation consequence |
+|---|---|---|
+| D37 | Sparse enemy ownership, all airbases. | Interpret as Red owns every airbase except the single Blue starting HQ; non-airbase sites have sparse Red ownership, with the rest neutral. Exact distribution is not specified. |
+| D38 | Enemy parked aircraft and ground units spawn according to range; reuse the previous version's approach. | Preserve finite dormant records and stream physical representations by unit-dependent distances. Audit legacy streaming and fleet code; separate active and dormant counts, retain losses, and prevent streaming from changing capture eligibility. Thresholds and native safety need testing. |
+| D39 | Enemy patrols occur near the player region without being too intrusive. | Bounded regional game patrol activity, not constant map-wide air traffic. Frequency and active limits remain open. |
+| D40 | Enemy reacts and acts faster as players capture more territory. | Scale in-game response delays with territorial progress; exact curve and limits are undecided. No implied free equipment or stat increases. |
+| D41 | Enemy ground reinforcements are abstract. | Reinforcement changes finite virtual inventory rather than requiring physical convoys. Preserve the distinction between streamed groups and reinforcement accounting. |
+| D42 | Players can see everything for simplicity. | Supersedes D13's requirement that reconnaissance unlock visibility: Blue gets full world information, including dormant records labelled as such. Red retains its separate fog of war and memory (D12). Do not require scout missions. Historic report retention remains undecided and is not needed for the current-state map. |
+| D43 | Internal friendly aircraft and truck logistics are vulnerable. | Physical internal carriers and their remaining cargo can be lost; external supplier protection is unchanged. |
+| D44 | Free delivery trucks are always available, not a stored asset. | Trucks for internal transfers are temporary service vehicles, not deducted from owned inventory and not purchased. Cargo remains finite. Bound concurrent jobs for performance; no automatic duplication or refund on combat loss. |
+| D45 | If HQ is captured and other friendly airbases remain, move HQ. | Transfer HQ designation to an eligible surviving airbase; never teleport its old inventory. Selection policy and handling of inbound orders remain open. Last-airbase defeat D36 still applies. |
+| D46 | Weather, time of day and seasons persist and advance between playing sessions. | In conjunction with D04, interpret as persisting the world clock/weather state across saves and advancing only while the hosted campaign runs, never simulating offline. Native weather/date restoration limits need verification. |
+
+Round 4 resolves free-truck provisioning, internal carrier vulnerability, player visibility and the need to relocate HQ. Exact ownership density, streaming thresholds, patrol limits, HQ selection and world-clock/weather implementation are open. The current diagnostic mission and old archives remain unchanged.
+
 ## Questions before fleet work is sealed
 
 | ID | Question | Suggested starting point | Why the choice matters |
