@@ -20,7 +20,7 @@ Build a continuous cooperative war across Syria. A small group shares one finite
 1. Small-group co-op comes first. A single player can host, fly and use Commander without a second account or simultaneous action from another player.
 2. There is no final victory screen. Changes in territory, supply and readiness create the next set of problems. Neither side should run out of meaningful decisions permanently.
 3. The host runs multiplayer locally and shuts the server down between sessions. A restart must never turn a night away into hours of simulated war.
-4. A faction that loses its last usable aircraft can take an emergency loan with repayment. It must still obtain and physically collect a replacement. No routine free respawns.
+4. A faction that loses its last usable aircraft can take an emergency loan with repayment. It must still obtain a replacement through physical delivery. No routine free respawns.
 5. Only the host commands. Friends have read-only views. Pilots use native ground crew for repair and rearm, or park, release and re-enter the aircraft.
 6. Keep the [original campaign requirements](../DCS_Antistasi_Master_Development_Plan.txt) unless a later decision supersedes them. These choices supersede earlier open alternatives. Host updates now arrive by Git pull into the Missions folder. A ZIP is optional for distribution.
 
@@ -28,7 +28,7 @@ The original brief describes an older foundation. Its implementation notes are h
 
 ## Latest owner direction
 
-See [D08–D15](decisions.md). Begin poorly equipped at one airbase; losing an aircraft removes that aircraft without an extra penalty. Expansion is entirely player-paced, with recurring income weighted by captured site type. No generated missions. Aircraft scouting, enemy memory and fog of war, and Commander-led logistics are central. Exact balance, logistics detail, market access and total defeat remain undecided.
+See [D08–D24](decisions.md). Begin poorly equipped at one airbase; losing an aircraft removes that aircraft without an extra penalty. Expansion is entirely player-paced, with recurring base income for every captured site plus type-specific benefits. No generated missions. Aircraft scouting, enemy memory and fog of war, and Commander-led logistics are central. Opening fleet: 4 Su-25T, 4 A-10A, 2 Apache, 1 C-130. All five site types earn base income, oil fields pay extra and factories can discount weapons. Fuel is unlimited; enemy aircraft and weapons are finite. All equipment is purchasable immediately. Protected cargo suppliers and arriving purchased aircraft must physically land. Exact prices/scale, opening funds, stock access when parking is full and total defeat remain undecided.
 
 ## What exists today
 
