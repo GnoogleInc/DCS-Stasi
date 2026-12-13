@@ -1,0 +1,59 @@
+"""Regression tests for read-only Commander 03; no DCS installation required."""
+import json, tempfile, threading, unittest
+from pathlib import Path
+from urllib.request import urlopen, Request
+from urllib.error import HTTPError
+from http.server import ThreadingHTTPServer
+import sys
+sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'rebuild'))
+from commander03 import Reader, parse_tail, catalog, handler, CONFIG
+
+def line(t=0,event='heartbeat',free=11,revision=0):
+    return (f'2026-12-13 00:00:00 INFO SCRIPTING: [STASI-02] elapsed={t:.1f} {event} HQ Rayak | $250000 | fleet {free}/11 available | revision {revision}\n').encode()
+
+class CommanderTests(unittest.TestCase):
+    def test_frames(self):
+        a=line();b=line(2,'checkout AS-004 unit=42',10,1)
+        self.assertEqual(parse_tail(a+b)[1]['available'],10)
+        self.assertEqual(parse_tail(a+b[:-1])[1]['available'],11)
+        self.assertIsNone(parse_tail(b[:-1]))
+        self.assertIsNone(parse_tail(a.replace(b'STASI-02',b'STASI-01a')))
+        self.assertIsNone(parse_tail(line(free=12)))
+        self.assertNotIn('unit',json.dumps(parse_tail(b)[1]))
+    def test_liveness(self):
+        with tempfile.TemporaryDirectory() as d:
+            p=Path(d)/'dcs.log';clock=[0];r=Reader(p,lambda:clock[0])
+            self.assertEqual(r.snapshot()['status'],'waiting')
+            p.write_bytes(line())
+            self.assertEqual(r.snapshot()['status'],'historical')
+            with p.open('ab') as f:f.write(line(15))
+            clock[0]=15;self.assertEqual(r.snapshot()['status'],'recent')
+            with p.open('ab') as f:f.write(b'unrelated logs\n')
+            clock[0]=51;self.assertEqual(r.snapshot()['status'],'stale')
+            p.write_bytes(b'new log\n')
+            self.assertEqual(r.snapshot()['status'],'waiting')
+            p.write_bytes(line(0,'ready'))
+            self.assertEqual(r.snapshot()['status'],'historical')
+    def test_catalogue(self):
+        items={x['model']:x for x in catalog()}
+        self.assertEqual(len(items),len(CONFIG['aircraft_prices']))
+        self.assertEqual(items['Su-25T']['price'],35000)
+        self.assertEqual(sum(x['opening'] for x in items.values()),11)
+    def test_http(self):
+        with tempfile.TemporaryDirectory() as d:
+            r=Reader(Path(d)/'dcs.log')
+            with ThreadingHTTPServer(('127.0.0.1',0),handler(r)) as s:
+                t=threading.Thread(target=s.serve_forever,daemon=True);t.start()
+                base='http://127.0.0.1:'+str(s.server_port)
+                try:
+                    with urlopen(base+'/api/state') as response:
+                        self.assertEqual(json.load(response)['status'],'waiting')
+                    with urlopen(base+'/api/catalog') as response:
+                        self.assertEqual(len(json.load(response)),len(CONFIG['aircraft_prices']))
+                    with self.assertRaises(HTTPError) as e:urlopen(Request(base+'/api/state',data=b'{}'))
+                    self.assertEqual(e.exception.code,405)
+                    with self.assertRaises(HTTPError) as e:urlopen(Request(base+'/',headers={'Host':'evil.example'}))
+                    self.assertEqual(e.exception.code,403)
+                finally:s.shutdown();t.join()
+
+if __name__=='__main__':unittest.main()
