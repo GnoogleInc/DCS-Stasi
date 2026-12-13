@@ -6,7 +6,7 @@ The following describes the intended game. Concrete timers, prices, example rout
 
 ## A normal evening
 
-**Owner direction update (13 December):** [D08–D46](decisions.md) are authoritative. Stasi is a player-directed territorial sandbox, not a contract-based campaign.
+**Owner direction update (13 December):** [D08–D57](decisions.md) are authoritative. Stasi is a player-directed territorial sandbox, not a contract-based campaign.
 
 **Joining.** The host picks the campaign once. The first player sees the current HQ, available modules, remaining aircraft by base, urgent deliveries, recent changes and a short list of available activities. The report tells a pilot who owns only one module where they can actually fly it. Hide unsupported pilot slots or explain why they are unavailable. Never infer module ownership from the old sample fleet.
 
@@ -32,7 +32,7 @@ The following describes the intended game. Concrete timers, prices, example rout
 
 Keep the solo path viable without making every role identical. For example, a pilot can scout or support territorial expansion without cargo capacity. A player who lacks a transport module can still receive ordinary purchases at HQ. Do not make Combined Arms a prerequisite.
 
-## New campaign setup
+## Fixed opening scenario (no setup screen)
 
 1. Select Syria, a supported starting field, eligible storage locations and a scenario revision. Validate the site list, duplicate IDs, ownership and exactly one HQ. Keep the existing 201-site catalogue as import material and reconcile it against the installed terrain.
 2. Ask the host for playable types and quantities, available transport modules, group size, starting funds, supplies and chosen difficulty. Include presets for solo and friends. Preview the effective settings and any excluded modules.
@@ -66,7 +66,7 @@ Track time from return to first useful task, how often all compatible aircraft a
 
 The host launches multiplayer from the local checkout, plays with friends or alone and shuts down the server afterwards. Run the campaign only while the hosted mission is active and advancing. A manual DCS pause stops campaign time. Changing seat, entering spectators, using the browser or losing the last guest does not close a session. There is no need for an always-on service, a player-count pause controller or a dedicated server.
 
-While the server is off, nothing advances. Save remaining durations in simulation seconds. Do not calculate elapsed campaign time from file dates, Windows time or the next login. A browser left open cannot keep the game alive. Resume from the newest verified state, identify pending actions and prevent stale sessions from writing. Make the last verified save visible before exit where possible. An unexpected exit uses the last valid checkpoint and journal even if no shutdown callback fired.
+Autosave every 60 advancing simulation seconds using verified recoverable checkpoints. While the server is off, nothing advances. Save remaining durations in simulation seconds. Do not calculate elapsed campaign time from file dates, Windows time or the next login. A browser left open cannot keep the game alive. Resume from the newest verified state, identify pending actions and prevent stale sessions from writing. Make the last verified save visible before exit where possible. An unexpected exit uses the last valid checkpoint and journal even if no shutdown callback fired.
 
 ## Money, debt and recovery
 
@@ -90,7 +90,7 @@ A seat change cannot manufacture a fully stocked aircraft. Capture a safe parked
 
 ## Commander and pilot information
 
-Only the host can approve a financial action, change settings, issue strategic orders or restore a campaign. Friends may have a read-only view of the shared situation. They cannot become commander by editing a browser request. A pilot can still use in-game menus for available resources, native servicing and CTLD.
+Use a simple square-cornered tabbed interface adapted from the legacy Commander. The Map tab is a zoomable schematic of site locations with clickable site actions; no terrain basemap or individual-unit overlay is required. Only the host can approve a financial action, issue logistics orders or relocate HQ. Friends may have a read-only view of the shared situation. They cannot become commander by editing a browser request. A pilot can still use in-game menus for available resources, native servicing and CTLD.
 
 | View | What the host needs | What friends can see |
 |---|---|---|
@@ -100,10 +100,10 @@ Only the host can approve a financial action, change settings, issue strategic o
 | Warehouse | On hand, committed, incoming, discrepancy and receipt history | Available stock at permitted locations |
 | Ground and logistics | Eligible groups, orders, surviving members, route status | Friendly movement and assigned work |
 | HQ | Move preview, stranded items, active change and confirmation | Current HQ and announced relocation |
-| Intelligence | Full current world picture, including dormant records clearly labelled | Same shared current world picture |
-| Money | All receipts, loan terms, adjustments and audit record | Agreed summary only, no private administration history |
-| Map | Confirmed friendly assets, known sites, intelligence age | Same permitted knowledge without hidden enemy state |
-| Administration | Setup, limits, backups, restore preview, access management | No administration data or endpoints |
+| Situation | Current relevant campaign information; no reconnaissance gating | Same shared current information |
+| Money | Current balance, income, loan terms and pending commitments | Agreed current summary |
+| Map | Zoomable site locations, ownership, click for details and valid actions | Same site locations and read-only details |
+| Status | Connection, save freshness, warnings | Shared status only |
 
 Show the last confirmed state when a connection drops, mark it stale and disable writes. A pending order has its own status even if the host closes the tab. Never show a green receipt until the authoritative state includes it. Keep host controls local first. A remotely accessible viewer requires an explicit access design, limited response fields and server-enforced read-only permissions.
 
@@ -115,14 +115,16 @@ Show the last confirmed state when a connection drops, mark it stale and disable
 
 **Owned cargo.** Use one manifest across CTLD and supported native cargo. Reserve the actual stock first. Confirm creation, loading, movement, unloading and unpacking separately. A destroyed carrier loses only its remaining load. Pilot actions using owned stock need no website. Document module-specific capabilities and make unsupported actions unavailable with a reason.
 
-**Recovery.** Verified in-game recovery conditions can grant temporary access to a specific finite source. A raid changes inventory without automatically changing territorial ownership. Two crews cannot take the same item. A returned incompatible item may be stored or marked for host-approved export. A proposed export pays once after the supplier actually leaves with it. No reward for an empty flight or simply opening a menu.
+**Recovery.** Verified in-game recovery conditions can grant temporary access to a specific finite source. A raid changes inventory without automatically changing territorial ownership. Two crews cannot take the same item. Captured equipment is immediately usable at its captured location where compatible. Store unwanted equipment; no sale or export. No reward for an empty flight or simply opening a menu.
 
 **Territory.** Use neutral, contested, controlled and temporarily inaccessible states. The capture condition is eligible friendly ground units present and no enemy units in the zone. Airbases, factories, SAM sites, outposts and oil fields are the approved site categories. Captured airbases and SAM sites retain surviving enemy equipment without duplication. A flyover, raid, display object or disconnected client does not capture a site. Changes affect storage access, jobs and relocation choices. Keep the same site identity across ownership changes. Opening ownership is sparse outside airbases; interpret all airbases except Blue HQ as Red initially, with the exact non-airbase distribution pending.
 
-**Ground forces.** A group is assembled from available physical inventory. Its members cannot be assigned to another group. The host manages ordering and logistics through Commander and sees acceptance, progress, interruptions and survivors. Fine-grained tactical ground command is not yet agreed. Strategic player-side expansion requires a host decision. The host selects origin, destination, cargo and ground or air transport via Commander. Air transfer uses a suitable available aircraft at origin; if none is available, fall back to a free truck delivery. Reserve inventory and transport before dispatch. Free trucks are temporary logistics service vehicles, always available as an option without owned stock or a purchase charge. Both internal air and road carriers are vulnerable, and cargo can be lost. Repeated routes require host approval, a stock floor and a stop condition.
+**Ground forces.** A group is assembled from available physical inventory. Its members cannot be assigned to another group. The host manages ordering and logistics through Commander and sees acceptance, progress, interruptions and survivors. Deployed Blue groups remain stationary and must be controllable through Combined Arms; CTLD is readily available to pilots for deployment of owned stock. Strategic player-side expansion requires a host decision. The host selects origin, destination, cargo and ground or air transport via Commander. Air transfer uses a suitable available aircraft at origin; if none is available, fall back to a free truck delivery. Reserve inventory and transport before dispatch. Free trucks are temporary logistics service vehicles, always available as an option without owned stock or a purchase charge. Both internal air and road carriers are vulnerable, and cargo can be lost. All transfers are one-off. No recurring routes.
 
-**Moving HQ.** Preview destination capacity, eligible stock, remaining flights and pending orders. Only one HQ is active. Keep friendly staging fields usable. Aircraft move by player ferry. Other goods arrive through physical transfers. Define the cutover for new orders. An existing delivery keeps its declared destination unless explicitly diverted. Losing the destination interrupts the move with a recoverable state. It never copies the old HQ.
+**Moving HQ.** Host can voluntarily move HQ to any eligible owned airbase. Preview destination capacity, eligible stock, remaining flights and pending orders. Only one HQ is active. Keep friendly staging fields usable. Aircraft move by player ferry. Other goods arrive through physical transfers. Define the cutover for new orders. An existing delivery keeps its declared destination unless explicitly diverted. Losing the destination interrupts the move with a recoverable state. It never copies the old HQ.
 
-**Opposition and information.** Reintroduce one independently measured simulation component at a time. Restrict activity to actual available game inventory and agreed entity limits. Enemy aircraft and weapons are finite, and the enemy may purchase replacements; exact economy rules remain open. Track observed information separately from hidden world state. Support delayed or unknown reports. Blue players have full current world visibility without reconnaissance prerequisites. Red retains fog of war, memory and reactive in-game behaviour. Enemy patrols are regional and limited; reaction delays decrease with Blue territorial progress. Red ground reinforcement is abstract but finite. Enemy parked aircraft and ground units use unit-dependent distance streaming, with dormant records preserved and exposed as such on the player map. Reuse audited legacy streaming and fleet logic. Record game entity creation, completion and disposal for any optional native effects. Unsupported features stay disabled. Never award outcomes through placeholder effects.
+**Opposition and information.** Reintroduce one independently measured simulation component at a time. Restrict activity to actual available game inventory and agreed entity limits. Enemy aircraft and weapons are finite, and the enemy may purchase replacements; exact economy rules remain open. Track observed information separately from hidden world state. Support delayed or unknown reports. Blue players have full current world visibility without reconnaissance prerequisites. Red retains fog of war, memory and reactive in-game behaviour. Enemy patrols are regional and limited; reaction delays decrease with Blue territorial progress. Red ground reinforcement is abstract but finite. Enemy parked aircraft and ground units use unit-dependent distance streaming, with dormant records preserved in state; full player visibility does not require unit-level Commander map markers. Reuse audited legacy streaming and fleet logic. Record game entity creation, completion and disposal for any optional native effects. Unsupported features stay disabled. Never award outcomes through placeholder effects.
 
 World time, date, season and weather persist across saves; they progress only during advancing hosted simulation under D04. Native restoration support must be verified.
+
+No historical statistics dashboard. Keep only internal records needed for correct transactions, save recovery and diagnostics. Start or resume automatically using the fixed scenario and verified save; do not silently reset a corrupt save.
