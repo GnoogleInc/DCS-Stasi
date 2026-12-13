@@ -10,6 +10,7 @@ CONFIG=json.loads((ROOT/'src/Commander/CampaignDefaults.json').read_text(encodin
 # Adapted from the legacy Commander's profile selection and bounded frame reader.
 FRAME=re.compile(rb'\[STASI-02\] elapsed=(\d+(?:\.\d+)?) (ready|heartbeat|checkout AS-004 unit=\d+|return AS-004 unit=\d+) HQ Rayak \| \$(\d+) \| fleet (\d+)/(\d+) available \| revision (\d+)\s*$')
 NATIVE=re.compile(rb'\[STASI-(03b|03c)\] elapsed=(\d+(?:\.\d+)?) (heartbeat|status) Rayak \| A-10A=(\d+) AH-64D_BLK_II=(\d+) C-130J-30=(\d+)(?: MiG-21Bis=(\d+))? Su-25T=(\d+) \| occupied=(\d+)\s*$')
+FLEET=re.compile(rb'\[STASI-03d\] elapsed=(\d+(?:\.\d+)?) (heartbeat|status) Rayak \| stock=([A-Za-z0-9_ /.,:\-]+) \| occupied=(\d+) \| parked=(\d+) \| held=(\d+) \| lost=(\d+)\s*$')
 LIMIT=256*1024
 STALE=35
 
@@ -18,6 +19,21 @@ def parse_tail(raw):
     end=raw.rfind(b'\n')
     if end<0: return None
     for m in reversed(list(re.finditer(rb'[^\n]*\n',raw[:end+1]))):
+        fleet=FLEET.search(m.group())
+        if fleet:
+            elapsed,event,rawstock,occupied,parked,held,lost=fleet.groups()
+            elapsed=float(elapsed)
+            stock={}
+            try:
+                for pair in rawstock.decode('ascii').split(','):
+                    kind,value=pair.split(':')
+                    if not kind or kind in stock or not value.isdigit(): raise ValueError()
+                    stock[kind]=int(value)
+            except ValueError:
+                continue
+            occupied,parked,held,lost=map(int,(occupied,parked,held,lost))
+            if not 0<=elapsed<1e9 or any(n>10000 for n in (*stock.values(),occupied,parked,held,lost)) or parked>sum(stock.values()): continue
+            return m.start(),dict(elapsed=elapsed,event=event.decode(),hq='Rayak',native=True,stock=stock,available=sum(stock.values()),occupied=occupied,parked=parked,held=held,lost=lost)
         native=NATIVE.search(m.group())
         if native:
             version,elapsed,event,a,apache,c,mig,su,occupied=native.groups()
@@ -93,7 +109,7 @@ input{padding:8px;background:#101720;color:white;border:1px solid #657585}
 small{color:#a9bbc9}h1,h2{margin:0 0 12px}</style>
 <h1>STASI / COMMANDER 03</h1><small>Native slots / 02 companion · read only · no orders</small>
 <section><h2>Campaign</h2><p id="status">Waiting</p><p id="summary"></p>
-<small>Native warehouse counts are observations, not persistent campaign ownership.</small></section>
+<small>03d displays session fleet ownership and ramp status. Older versions display native warehouse observations. No purchases or persistence yet.</small></section>
 <section><h2>Aircraft catalogue</h2><small>Historical campaign prices; not a live market or purchase facility.</small>
 <p><input id="filter" placeholder="Filter aircraft" aria-label="Filter aircraft"></p>
 <table><thead><tr><th>Aircraft</th><th>Price</th><th>Opening stock</th></tr></thead><tbody id="rows"></tbody></table></section>
@@ -101,7 +117,7 @@ small{color:#a9bbc9}h1,h2{margin:0 0 12px}</style>
 const el=id=>document.getElementById(id),money=n=>'$'+n.toLocaleString('en-GB');let items=[];
 function draw(){el('rows').replaceChildren();for(const x of items.filter(x=>x.model.toLowerCase().includes(el('filter').value.toLowerCase()))){let tr=document.createElement('tr');for(const v of [x.model,money(x.price),x.opening]){let td=document.createElement('td');td.textContent=v;tr.append(td)}el('rows').append(tr)}}
 el('filter').addEventListener('input',draw);
-async function poll(){try{const r=await fetch('/api/state',{cache:'no-store'});if(!r.ok)throw Error();const s=await r.json();el('status').textContent=s.status==='recent'?'Recent heartbeat (not order authority)':s.status+' — '+(s.message||'awaiting a new heartbeat');el('summary').textContent=s.native?s.hq+' | '+Object.entries(s.stock).map(([k,v])=>k+': '+v).join(' | ')+' | occupied: '+s.occupied:s.hq?s.hq+' | '+money(s.cash)+' | '+s.available+'/'+s.total+' available | revision '+s.revision:''}catch{el('status').textContent='Commander unavailable';el('summary').textContent=''}finally{setTimeout(poll,2000)}}
+async function poll(){try{const r=await fetch('/api/state',{cache:'no-store'});if(!r.ok)throw Error();const s=await r.json();el('status').textContent=s.status==='recent'?'Recent heartbeat (not order authority)':s.status+' — '+(s.message||'awaiting a new heartbeat');el('summary').textContent=s.native?s.hq+' | '+Object.entries(s.stock).map(([k,v])=>k+': '+v).join(' | ') +' | occupied: '+s.occupied+(s.parked===undefined?'':' | parked: '+s.parked+' | held: '+s.held+' | lost: '+s.lost):s.hq?s.hq+' | '+money(s.cash)+' | '+s.available+'/'+s.total+' available | revision '+s.revision:''}catch{el('status').textContent='Commander unavailable';el('summary').textContent=''}finally{setTimeout(poll,2000)}}
 fetch('/api/catalog').then(r=>r.json()).then(x=>{items=x;draw()});poll();
 </script>"""
 
