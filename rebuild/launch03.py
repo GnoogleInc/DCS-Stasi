@@ -28,6 +28,7 @@ def main():
     parser.add_argument("--dcs", type=Path, default=DEFAULT_DCS)
     parser.add_argument("--log", type=Path, default=default_log())
     parser.add_argument("--port", type=int, default=8765)
+    parser.add_argument("--lifecycle-test", action="store_true", help="Build and launch Foundation 02c diagnostic")
     args = parser.parse_args()
     if os.name != "nt":
         raise RuntimeError("This launcher is intended for Windows.")
@@ -39,6 +40,12 @@ def main():
         raise FileNotFoundError(str(MISSION))
     if running_dcs():
         raise RuntimeError("Close DCS and its updater before launching Stasi.")
+    mission = MISSION
+    if args.lifecycle_test:
+        sys.path.insert(0, str(ROOT / "tools"))
+        from lifecycle import build
+        mission = build()
+        print("Lifecycle diagnostic: use the in-game status menu; Commander only reads 02.")
     # Bind before starting DCS; never attach to or kill an unrelated server.
     with ThreadingHTTPServer(("127.0.0.1", args.port), handler(Reader(args.log))) as server:
         thread = threading.Thread(target=server.serve_forever, daemon=True)
@@ -47,7 +54,7 @@ def main():
             url = f"http://127.0.0.1:{server.server_port}"
             print("Commander:", url, flush=True)
             print("Reading:", args.log, flush=True)
-            print("Host this mission in multiplayer:", MISSION, flush=True)
+            print("Host this mission in multiplayer:", mission, flush=True)
             print("Keep this window open. Commander will stop when DCS exits.", flush=True)
             dcs = subprocess.Popen([str(args.dcs.resolve())], cwd=str(args.dcs.resolve().parent))
             try:
