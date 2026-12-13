@@ -51,6 +51,27 @@ The owner left aircraft/equipment availability rules, logistics detail, total de
 
 Round 2 resolves Q28 for new deliveries and the market availability portion of round 1. It does not resolve the emergency recovery details, starting funds, exact opening weapons, price scale or reconnaissance rules. Do not enable any new native operations solely because a design choice is approved.
 
+## Accepted economy, fleet and logistics direction — round 3, 13 December 2026
+
+These decisions supersede conflicting earlier choices and proposals. They are gameplay requirements; DCS native feasibility is not yet established.
+
+| ID | Owner decision | Implementation consequence |
+|---|---|---|
+| D25 | Use actual real-world prices first, then decide gameplay balance. | Store sourced reference prices, currency, year and basis separately from any later game multiplier. No guessed prices presented as facts. No final economy balancing yet. |
+| D26 | Opening cash should buy ammunition and approximately two medium-quality aircraft. | Set opening budget from the future priced catalogue and a representative ammunition basket. Exact aircraft, basket and dollar amount remain open. |
+| D27 | Pay territory income every 10 minutes. | Settle every 600 advancing simulation seconds; preserve partial interval across saves, never advance offline. Supersedes legacy 300-second income. Base rate and oil bonus remain open. |
+| D28 | When a player selects a stock-only aircraft via dynamic slots at a full airbase, unload an empty parked aircraft, check space, spawn the selected aircraft, check collisions again. | Replace only an eligible unoccupied parked representation, never its ownership record. Reserve the stand and both serials, validate clearance before and after spawn, and reconcile any failed swap without duplication or loss. Refuse unsafe entry when no compatible eligible stand exists. Exact pre-entry interception, collision detection and rollback depend on native DCS tests. |
+| D29 | Show all owned aircraft physically wherever parking permits, leaving spaces for delivery aircraft. | Keep display and stock-only states, with reserved delivery capacity excluded from ordinary swaps. Number and types of reserved stands are undecided. |
+| D30 | External equipment orders arrive only at main HQ. | Other owned bases receive stock via internal logistics or capture. No direct external purchase delivery to secondary bases. |
+| D31 | Host uses Commander to select an origin, destination, cargo and ground or air transfer; automatic logistics executes it. Air selects an available aircraft at origin; if none is available, use a free truck delivery. | Reserve real eligible cargo and suitable unoccupied transport; do not assign an occupied or incompatible aircraft. Truck fallback is automatic and has no delivery fee (meaning of free truck availability/provisioning still needs clarification). Reuse audited depots, transfer and CTLD code. Internal logistics is distinct from protected supplier imports. |
+| D32 | Captured SAM sites retain surviving equipment. | Preserve surviving game assets and transfer their ownership where native support permits; do not regenerate destroyed equipment. |
+| D33 | Factories do not manufacture equipment; they reduce weapon prices only. | No passive equipment production from factories. |
+| D34 | Enemy can buy replacement aircraft and weapons. | Finite enemy stock plus replenishment through its own purchase mechanism. Exact income, prices and deliveries remain to be decided. |
+| D35 | Maximum three simultaneous supplier flights per side. | Independent Blue and Red caps, counting live/pending dispatched supplier flights until verified terminal state; queue excess. Scope is external suppliers, not player flights or general internal transfers. |
+| D36 | Losing the last airbase means defeat. | End the playable campaign when no owned airbase remains after verified ownership changes. Do not spawn an emergency HQ or automatically reset. This supersedes prior guaranteed recovery from total HQ loss. Emergency loan principle D02 remains only for a faction that still owns an airbase. |
+
+Open details: baseline income and discounts, actual opening budget and ammunition, exact delivery-stand reservation policy, stock-swap feasibility, HQ loss when other airbases remain, free-truck semantics, internal transport protection, and enemy replacement economy. No change to the pinned Foundation 02 build.
+
 ## Questions before fleet work is sealed
 
 | ID | Question | Suggested starting point | Why the choice matters |
