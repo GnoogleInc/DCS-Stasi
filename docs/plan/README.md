@@ -26,6 +26,10 @@ Build a continuous cooperative war across Syria. A small group shares one finite
 
 The original brief describes an older foundation. Its implementation notes are historical. [Architecture](../architecture.md), [run records](../../records/runs.csv) and the [release hashes](../../releases/SHA256SUMS) describe the current work. A planned feature or a named test has no pass status on its own.
 
+## Latest owner direction
+
+See [D08–D15](decisions.md). Begin poorly equipped at one airbase; losing an aircraft removes that aircraft without an extra penalty. Expansion is entirely player-paced, with recurring income weighted by captured site type. No generated missions. Aircraft scouting, enemy memory and fog of war, and Commander-led logistics are central. Exact balance, logistics detail, market access and total defeat remain undecided.
+
 ## What exists today
 
 | Build | Purpose | What the evidence supports |
