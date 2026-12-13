@@ -1,6 +1,6 @@
 # Foundation 02c — aircraft lifecycle diagnostic
 
-Run from the main checkout: `Start Stasi.cmd --lifecycle-test`. Select dist/DCS_Stasi_Foundation_02c.miz in multiplayer. The launcher builds it locally from the pinned Foundation 02 release without editing that release or the DCS installation. Commander is still a read-only 02 companion and does not parse 02c; use the in-game status menu and [STASI-02c] log records instead.
+For comparison, host `releases/DCS_Stasi_Foundation_02c.miz` after launching DCS normally. It is an older separate diagnostic release, not the launcher default. Commander reads only 02-style heartbeats; use the in-game status menu and log records.
 
 ## Live run card
 
