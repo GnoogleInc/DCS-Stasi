@@ -192,7 +192,7 @@ async function sendDebug(action){
  if(!confirm(action+' · '+quantity+' × '+kind+' at Rayak?'))return;
  debugBusy=true;debugError='Submitting to local mission queue…';reportDebug();
  try{
-  const r=await fetch('/api/debug',{method:'POST',headers:{'Content-Type':'application/json','X-Stasi-Debug':debugToken},body:JSON.stringify({action,kind,quantity})});
+  const r=await fetch('/api/debug',{method:'POST',headers:{'Content-Type':'application/json','X-Stasi-Debug':debugToken,'X-Stasi-Session':debugState.session},body:JSON.stringify({action,kind,quantity})});
   if(!r.ok){let message='Request rejected (HTTP '+r.status+')';try{message=(await r.json()).error||message}catch{}throw Error(message)}
   const last=await r.json();
   debugState={...debugState,enabled:false,pending:true,last,message:'Awaiting mission acknowledgement'};
@@ -238,7 +238,7 @@ async function poll(){
    if(signature!==lastSignature){lastSignature=signature;if(tab!=='Market'&&tab!=='Debug')render()}
  }catch{networkError=true}
  finally{
-  if(tab==='Debug'&&!debugBusy){try{debugState=await get('/api/debug')}catch{debugState={...debugState,enabled:false,message:'Debug status unavailable'}}reportDebug()}
+  if(tab==='Debug'&&!debugBusy){try{const fresh=await get('/api/debug');if(!debugBusy)debugState=fresh}catch{debugState={...debugState,enabled:false,message:'Debug status unavailable'}}reportDebug()}
   header();setTimeout(poll,2000)
  }
 }

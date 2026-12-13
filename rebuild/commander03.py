@@ -142,7 +142,7 @@ def handler(reader,debug=None):
                 self.send_error(405,'Read only');return
             host=self.headers.get('Host','')
             port=self.server.server_port
-            if self.client_address[0]!='127.0.0.1' or host not in (f'127.0.0.1:{port}',f'localhost:{port}') or self.headers.get('Origin')!='http://'+host or not hmac.compare_digest(self.headers.get('X-Stasi-Debug',''),debug.token):
+            if self.client_address[0]!='127.0.0.1' or host not in (f'127.0.0.1:{port}',f'localhost:{port}') or self.headers.get('Origin')!='http://'+host or not hmac.compare_digest(self.headers.get('X-Stasi-Debug','').encode(),debug.token.encode()):
                 self.send_error(403);return
             if self.headers.get('Content-Type','').split(';')[0]!='application/json' or self.headers.get('Transfer-Encoding'):
                 self.send_error(415);return
@@ -151,7 +151,7 @@ def handler(reader,debug=None):
                 if not 1<=n<=2048: raise ValueError('Invalid request length')
                 self.connection.settimeout(5)
                 q=json.loads(self.rfile.read(n))
-                self.reply_json(202,debug.submit(q))
+                self.reply_json(202,debug.submit(q,self.headers.get('X-Stasi-Session','')))
             except (ValueError,TypeError,UnicodeError):
                 self.reply_json(400,{'error':'Invalid debug action, model or quantity'})
             except RuntimeError as exc:

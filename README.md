@@ -8,7 +8,11 @@ Private development repository for DCS Antistasi Syria. No build here is certifi
 
 Start with the [master roadmap](docs/plan/README.md), [agreed direction and open questions](docs/plan/decisions.md), [live test cards](docs/plan/live.md) or [regression catalogue](docs/plan/tests.md). The host runs local multiplayer and shuts down between sessions. Current builds are diagnostics. Persistent campaign saves, emergency lending and viewer access are planned.
 
-## Current test · Foundation 02
+## Current test · Foundation 03f
+
+Close DCS and its updater, run `Start Stasi.cmd`, then host [Foundation 03f](releases/DCS_Stasi_Foundation_03f.miz) in local multiplayer and unpause. Use the newly opened Commander tab. See [host bridge checks](docs/native03f.md). The temporary hook is installed in Saved Games. If an earlier crash left a conflicting hook, inspect and back it up outside Scripts/Hooks before restarting.
+
+## Earlier control · Foundation 02
 
 Pull after ending the previous mission. Host releases/DCS_Stasi_Foundation_02.miz directly in multiplayer without Commander. Unpause and join the Blue Rayak Su-25T. Stay parked. Expect 10/11 available. Return to spectators for ten unpaused seconds, then rejoin. Expect 11/11 followed by 10/11. Try Alt+Tab after five minutes. Return to spectators and end normally at ten minutes. Keep dcs.log before restarting. See [02 changes and test details](records/02.txt).
 

@@ -1,4 +1,4 @@
-"""Start the read-only Commander and DCS together, without modifying DCS."""
+"""Start Commander and DCS with a temporary Saved Games debug hook."""
 import argparse
 import csv
 import os
@@ -31,14 +31,17 @@ def installed_debug_hook(bridge):
     source=(ROOT/'rebuild'/'StasiDebugHook.lua').read_bytes()
     target=bridge.profile/'Scripts'/'Hooks'/'StasiDebugHook.lua'
     target.parent.mkdir(parents=True,exist_ok=True)
-    if target.exists() and target.read_bytes()!=source:
+    owned=not target.exists()
+    if not owned and target.read_bytes()!=source:
         raise RuntimeError('Conflicting StasiDebugHook.lua; inspect '+str(target))
-    target.write_bytes(source)
+    if owned:
+        with target.open("xb") as hook:
+            hook.write(source)
     try:
         yield
     finally:
         bridge.path.unlink(missing_ok=True)
-        if target.exists() and target.read_bytes()==source:
+        if owned and target.exists() and target.read_bytes()==source:
             target.unlink()
 
 def main():
@@ -60,27 +63,32 @@ def main():
     mission = MISSION
     # Bind before starting DCS; never attach to or kill an unrelated server.
     reader=Reader(args.log)
-    debug=DebugBridge(reader,CONFIG['aircraft_prices'])
-    with installed_debug_hook(debug), ThreadingHTTPServer(("127.0.0.1", args.port), handler(reader,debug)) as server:
-        thread = threading.Thread(target=server.serve_forever, daemon=True)
-        thread.start()
+    with ThreadingHTTPServer(("127.0.0.1", args.port), handler(reader)) as server:
+        debug=DebugBridge(reader,CONFIG['aircraft_prices'])
+        server.RequestHandlerClass=handler(reader,debug)
+        with installed_debug_hook(debug):
+            return run_server(server,args,mission)
+
+def run_server(server,args,mission):
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        url = f"http://127.0.0.1:{server.server_port}"
+        print("Commander:", url, flush=True)
+        print("Reading:", args.log, flush=True)
+        print("Host this mission in multiplayer:", mission, flush=True)
+        print("Keep this window open. Commander will stop when DCS exits.", flush=True)
+        dcs = subprocess.Popen([str(args.dcs.resolve())], cwd=str(args.dcs.resolve().parent))
         try:
-            url = f"http://127.0.0.1:{server.server_port}"
-            print("Commander:", url, flush=True)
-            print("Reading:", args.log, flush=True)
-            print("Host this mission in multiplayer:", mission, flush=True)
-            print("Keep this window open. Commander will stop when DCS exits.", flush=True)
-            dcs = subprocess.Popen([str(args.dcs.resolve())], cwd=str(args.dcs.resolve().parent))
-            try:
-                webbrowser.open(url)
-            except Exception as exc:
-                print("Open Commander manually:", url, "(", exc, ")", flush=True)
-            exit_code = dcs.wait()
-            print("DCS exited with code", exit_code, flush=True)
-            return exit_code
-        finally:
-            server.shutdown()
-            thread.join()
+            webbrowser.open(url)
+        except Exception as exc:
+            print("Open Commander manually:", url, "(", exc, ")", flush=True)
+        exit_code = dcs.wait()
+        print("DCS exited with code", exit_code, flush=True)
+        return exit_code
+    finally:
+        server.shutdown()
+        thread.join()
 
 if __name__ == "__main__":
     try:

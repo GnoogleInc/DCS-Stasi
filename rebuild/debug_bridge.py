@@ -50,7 +50,7 @@ class DebugBridge:
             if m:
                 session=m[1].decode()
                 break
-        if session!=self.session:
+        if session is not None and session!=self.session:
             if self.pending:
                 self.last={**self.pending,'result':'review','detail':'Mission session changed; previous command outcome is not known.'}
             self.pending=None
@@ -62,7 +62,10 @@ class DebugBridge:
             if a and session and a[1].decode()==session and self.pending and a[2].decode()==self.pending['id']:
                 result=a[3].decode()
                 self.last={**self.pending,'result':result,'detail':a[4].decode('utf-8','replace')}
-                if result!='queued':
+                if result=='review':
+                    # A mission exception may follow a partial mutation.
+                    self.path.unlink(missing_ok=True)
+                elif result!='queued':
                     self.pending=None
                     self.path.unlink(missing_ok=True)
             f=FLIGHT.search(line)
@@ -71,20 +74,21 @@ class DebugBridge:
         live=bool(session and snapshot.get('release')=='03f' and snapshot.get('status')=='recent')
         overdue=bool(self.pending and self.clock()-self.pending['sent']>90)
         last=self.last
-        if overdue:
+        if overdue and last['result']!='review':
             last={**self.pending,'result':'review','detail':'No final mission acknowledgement. Do not repeat the command; restart or inspect logs.'}
-        return {'enabled':live and self.pending is None,'live':live,'pending':self.pending is not None,
+        return {'session':session,'enabled':live and self.pending is None,'live':live,'pending':self.pending is not None,
                 'last':last,'flights':list(self.flights.values())[-10:],
                 'suppliers':list(SUPPLIERS),
-                'message':('Awaiting mission acknowledgement' if self.pending else
-                    'Debug bridge ready; actions change the session, not a saved campaign.' if live else
+                'message':('Outcome uncertain. Inspect logs before restarting the mission.' if self.pending and last['result']=='review' else
+                    'Awaiting mission acknowledgement' if self.pending else
+                    'Mission reporting. Hook delivery is confirmed by the queued acknowledgement. Changes last for this session.' if live else
                     'Host 03f and unpause; waiting for a recent mission heartbeat.')}
 
     def status(self):
         with self.lock:
             return self._status()
 
-    def submit(self, q):
+    def submit(self, q, expected_session=None):
         if not isinstance(q,dict) or set(q)!={'action','kind','quantity'}:
             raise ValueError('Invalid debug request')
         action,kind,qty=q['action'],q['kind'],q['quantity']
@@ -97,6 +101,8 @@ class DebugBridge:
             raise ValueError('Aircraft is not in the reference catalogue')
         with self.lock:
             state=self._status()
+            if expected_session is not None and expected_session!=state['session']:
+                raise RuntimeError('Mission changed. Refresh the Debug tab before submitting.')
             if not state['enabled']:
                 raise RuntimeError(state['message'])
             request_id=secrets.token_hex(16)
