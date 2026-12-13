@@ -1,16 +1,14 @@
-"""Foundation 03 read-only Commander. Reuses 02 heartbeat and legacy defaults.
-No DCS hooks, sanitisation changes, mission writes or financial transactions.
-"""
+"""Stasi Commander. Read-only campaign data and optional local host debug bridge."""
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from pathlib import Path
-import argparse, json, re, time, threading, os
+import argparse, json, re, time, threading, os, hmac
 
 ROOT=Path(__file__).resolve().parents[1]
 CONFIG=json.loads((ROOT/'src/Commander/CampaignDefaults.json').read_text(encoding='utf-8'))
 # Adapted from the legacy Commander's profile selection and bounded frame reader.
 FRAME=re.compile(rb'\[STASI-02\] elapsed=(\d+(?:\.\d+)?) (ready|heartbeat|checkout AS-004 unit=\d+|return AS-004 unit=\d+) HQ Rayak \| \$(\d+) \| fleet (\d+)/(\d+) available \| revision (\d+)\s*$')
 NATIVE=re.compile(rb'\[STASI-(03b|03c)\] elapsed=(\d+(?:\.\d+)?) (heartbeat|status) Rayak \| A-10A=(\d+) AH-64D_BLK_II=(\d+) C-130J-30=(\d+)(?: MiG-21Bis=(\d+))? Su-25T=(\d+) \| occupied=(\d+)\s*$')
-FLEET=re.compile(rb'\[STASI-03[de]\] elapsed=(\d+(?:\.\d+)?) (heartbeat|status) Rayak \| stock=([A-Za-z0-9_ /.,:\-]+) \| occupied=(\d+) \| parked=(\d+) \| held=(\d+) \| lost=(\d+)\s*$')
+FLEET=re.compile(rb'\[STASI-(03[def])\] elapsed=(\d+(?:\.\d+)?) (heartbeat|status) Rayak \| stock=([A-Za-z0-9_ /.,:\-]+) \| occupied=(\d+) \| parked=(\d+) \| held=(\d+) \| lost=(\d+)\s*$')
 LIMIT=256*1024
 STALE=35
 
@@ -21,7 +19,7 @@ def parse_tail(raw):
     for m in reversed(list(re.finditer(rb'[^\n]*\n',raw[:end+1]))):
         fleet=FLEET.search(m.group())
         if fleet:
-            elapsed,event,rawstock,occupied,parked,held,lost=fleet.groups()
+            release,elapsed,event,rawstock,occupied,parked,held,lost=fleet.groups()
             elapsed=float(elapsed)
             stock={}
             try:
@@ -33,7 +31,7 @@ def parse_tail(raw):
                 continue
             occupied,parked,held,lost=map(int,(occupied,parked,held,lost))
             if not 0<=elapsed<1e9 or any(n>10000 for n in (*stock.values(),occupied,parked,held,lost)) or parked>sum(stock.values()): continue
-            return m.start(),dict(elapsed=elapsed,event=event.decode(),hq='Rayak',native=True,stock=stock,available=sum(stock.values()),occupied=occupied,parked=parked,held=held,lost=lost)
+            return m.start(),dict(release=release.decode(),elapsed=elapsed,event=event.decode(),hq='Rayak',native=True,stock=stock,available=sum(stock.values()),occupied=occupied,parked=parked,held=held,lost=lost)
         native=NATIVE.search(m.group())
         if native:
             version,elapsed,event,a,apache,c,mig,su,occupied=native.groups()
@@ -124,18 +122,42 @@ def reference_catalog():
 
 REFERENCE=reference_catalog()
 
-def handler(reader):
+def handler(reader,debug=None):
     class Handler(BaseHTTPRequestHandler):
         def do_GET(self):
             if self.headers.get('Host','').split(':')[0] not in ('127.0.0.1','localhost'):
                 self.send_error(403);return
-            if self.path=='/': body=HTML.encode();kind='text/html; charset=utf-8'
+            if self.path=='/': body=HTML.replace('__STASI_DEBUG_TOKEN__',debug.token if debug else '').encode();kind='text/html; charset=utf-8'
             elif self.path=='/api/state': body=json.dumps(reader.snapshot(),allow_nan=False).encode();kind='application/json'
             elif self.path=='/api/catalog': body=json.dumps(catalog()).encode();kind='application/json'
             elif self.path=='/api/reference': body=json.dumps(REFERENCE,allow_nan=False).encode();kind='application/json'
+            elif self.path=='/api/debug': body=json.dumps(debug.status() if debug else {'enabled':False,'message':'Launch Commander with Start Stasi.cmd to enable host debug.'},allow_nan=False).encode();kind='application/json'
             else: self.send_error(404);return
             self.send_response(200);self.send_header('Content-Type',kind);self.send_header('Content-Length',str(len(body)));self.send_header('Cache-Control','no-store');self.send_header('X-Content-Type-Options','nosniff');self.end_headers();self.wfile.write(body)
-        def do_POST(self): self.send_error(405,'Read only')
+        def reply_json(self,code,data):
+            body=json.dumps(data,allow_nan=False).encode()
+            self.send_response(code);self.send_header('Content-Type','application/json');self.send_header('Content-Length',str(len(body)));self.send_header('Cache-Control','no-store');self.end_headers();self.wfile.write(body)
+        def do_POST(self):
+            if not debug or self.path!='/api/debug':
+                self.send_error(405,'Read only');return
+            host=self.headers.get('Host','')
+            port=self.server.server_port
+            if self.client_address[0]!='127.0.0.1' or host not in (f'127.0.0.1:{port}',f'localhost:{port}') or self.headers.get('Origin')!='http://'+host or not hmac.compare_digest(self.headers.get('X-Stasi-Debug',''),debug.token):
+                self.send_error(403);return
+            if self.headers.get('Content-Type','').split(';')[0]!='application/json' or self.headers.get('Transfer-Encoding'):
+                self.send_error(415);return
+            try:
+                n=int(self.headers.get('Content-Length','0'))
+                if not 1<=n<=2048: raise ValueError('Invalid request length')
+                self.connection.settimeout(5)
+                q=json.loads(self.rfile.read(n))
+                self.reply_json(202,debug.submit(q))
+            except (ValueError,TypeError,UnicodeError):
+                self.reply_json(400,{'error':'Invalid debug action, model or quantity'})
+            except RuntimeError as exc:
+                self.reply_json(409,{'error':str(exc)})
+            except OSError:
+                self.reply_json(503,{'error':'Local request spool unavailable; inspect launcher logs'})
         def log_message(self,*args): pass
     return Handler
 
