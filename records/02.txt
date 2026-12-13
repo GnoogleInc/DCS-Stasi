@@ -1,0 +1,36 @@
+Foundation 02 | 13 December 2026 | Rayak player session
+
+The latest observer run has no reported crash. Build inferred from the
+conversation. No duration, specific actions or normal exit confirmed.
+Progress to a separate slot test was requested. Keep 01a as control.
+
+Changes from 01a
+One fixed Blue client at Rayak. AS-004 and stand 13 match the 0.28b journal.
+Airfield ID 32 (https://wiki.hoggit.us/view/Category%3ATerrain_Information).
+The placement uses the inherited Rayak zone centre as a reference point
+and DCS parking assignment. The actual position needs a live check.
+Only mission, dictionary and foundation.lua changed inside the MIZ.
+No dynamic groups, ramp display, hooks, orders, new saves or Commander.
+
+The mission polls Blue players at most two simulation seconds apart.
+One matching player claims AS-004. Two successive valid readings without
+that owner return it. Missing or ambiguous data holds ownership. Pilot
+display name and runtime unit ID are session-local, not persistent identity.
+A very fast rejoin can look continuous. No pre-slot enforcement, loss or
+flight accounting yet. The other ten aircraft are ledger entries only.
+
+Live check
+Host in multiplayer. Start unpaused in spectators. Join Blue Rayak Su-25T,
+stay parked and look for 10/11 revision 1. Go to spectators for ten unpaused
+seconds (11/11 revision 2). Rejoin (10/11 revision 3). Remain parked past
+five minutes, try Alt+Tab once, then leave the slot (11/11 revision 4).
+End normally at ten minutes. If possible repeat with a second player taking
+the same seat after the first leaves. Preserve dcs.log before restarting.
+Look for [STASI-02] checkout, return and heartbeat. No pilot names in those
+custom messages. DCS itself can log names.
+
+Offline validation
+Identical repeat package hash and unchanged 01a. Verified archive, single
+client definition, blue airport stock, mocked checkout, dropouts, ambiguous
+roster, rejoin, handover and 240 simulated heartbeats. Observer and evidence
+regression tests passed. Live DCS multiplayer pending.

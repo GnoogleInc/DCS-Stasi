@@ -4,11 +4,11 @@ from io import BytesIO
 from zipfile import ZipFile
 import json,hashlib,re
 
-def runtime():
+def runtime(adapter='dcs.lua'):
     cfg=json.loads((ROOT/'src/Commander/CampaignDefaults.json').read_text())
     fleet=','.join('[%s]=%d'%(json.dumps(k),v) for k,v in sorted(cfg['starting_aircraft'].items()))
     return ('local config={hq="Rayak",cash=%d,fleet={%s}}\n'%(cfg['starting_cash'],fleet)
-        +(ROOT/'rebuild/campaign.lua').read_text()+'\n'+(ROOT/'rebuild/dcs.lua').read_text())
+        +(ROOT/'rebuild/campaign.lua').read_text()+'\n'+(ROOT/'rebuild'/adapter).read_text())
 
 TARGET='DCS_Stasi_Foundation_01a.miz'
 LOC='l10n/DEFAULT/'

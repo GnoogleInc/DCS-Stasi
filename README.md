@@ -4,7 +4,11 @@ Private development repository for DCS Antistasi Syria. No build here is certifi
 
 [Crash investigation](docs/investigation.md) · [Rebuild plan](docs/architecture.md) · [Run history](records/runs.csv) · [Original design](docs/DCS_Antistasi_Master_Development_Plan.txt)
 
-## Current test · Foundation 01a
+## Current test · Foundation 02
+
+Pull after ending the previous mission. Host releases/DCS_Stasi_Foundation_02.miz directly in multiplayer without Commander. Unpause and join the Blue Rayak Su-25T. Stay parked. Expect 10/11 available. Return to spectators for ten unpaused seconds, then rejoin. Expect 11/11 followed by 10/11. Try Alt+Tab after five minutes. Return to spectators and end normally at ten minutes. Keep dcs.log before restarting. See [02 changes and test details](records/02.txt).
+
+## Previous control · Foundation 01a
 
 Finish any active run before pulling. Open releases/DCS_Stasi_Foundation_01a.miz directly from the checkout in DCS. No launcher or Commander required. The previous 01 remains available for comparison.
 
@@ -14,7 +18,8 @@ Stay in spectators, unpause and check the version in the opening message. Check 
 
 | File | Purpose | Current limits |
 |---|---|---|
-| [Foundation 01a](releases/DCS_Stasi_Foundation_01a.miz) | Current clean observer test | No placed groups, dynamic slots, purchases or Commander. |
+| [Foundation 02](releases/DCS_Stasi_Foundation_02.miz) | Single Rayak client session | In-memory checkout and return only |
+| [Foundation 01a](releases/DCS_Stasi_Foundation_01a.miz) | Clean observer control | No placed groups, dynamic slots, purchases or Commander. |
 | [Foundation 01](releases/DCS_Stasi_Foundation_01.miz) | New observer baseline. Host the MIZ directly on Syria. Unpause and use F10 Other for foundation status. | No Commander, MIST, airframe spawning, slot enforcement, AI campaign, persistence or purchases. The displayed fleet is an in-memory ledger. |
 | [031x source build](releases/DCS_031x_Source_Build.zip) | Full legacy campaign, launcher and Commander with the offline bugfix changes. | Known crash family. Original 031x behaviour is separate from diagnostic branches. No claim that this build fixes the crashes. |
 | [0.28b Auto](archive/DCS_Antistasi_Syria_028b_Auto.zip) | Last observed normal mission end. Keep for comparison. | Only 143.551 s observed. Historical hook installer and protocol. No proven purchase or restore in this session. |
@@ -30,7 +35,8 @@ From the repository root run
 
 ```sh
 python tools/build.py --parity --test
-python tools/foundation.py
+python tools/session.py
+python -B tests/session.py
 python -B tests/foundation.py
 python -B tests/evidence.py
 python tools/compare.py

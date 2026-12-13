@@ -15,3 +15,4 @@ id,utc_date,build,last_known_sim_s,outcome,signature,observation
 14,2026-12-13,C,255.100,crash,C0000005 lua.dll +120ba,journal in progress after dispatch
 15,2026-12-13,E,135.100,crash,C0000374,minute entry journal disabled supplier airborne
 16,2026-12-13,Foundation 01,,in progress,,User reported about four minutes without a crash and offshore cargo. Model time and exit unverified.
+17,2026-12-13,Foundation 01a (inferred),,no crash reported,,Latest observer feedback. Build inferred from test sequence. Duration and clean exit and repeat count unconfirmed. Advanced on user request.
