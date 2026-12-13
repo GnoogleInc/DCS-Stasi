@@ -1,0 +1,53 @@
+# DCS-Stasi Syria · campaign development plan
+
+13 December 2026 · Planning revision 1 · Current playable test **Foundation 02** · Live slot result pending
+
+Build a continuous cooperative war across Syria. A small group shares one finite fleet, one treasury and one movable headquarters. A single pilot can continue the same campaign alone. The world remembers what the group did and waits for someone to return.
+
+## Where to start
+
+| Reader | First stop | What to do with it |
+|---|---|---|
+| Host testing tonight | [Live run cards](live.md) | Use only the card matching the installed build. No additional install for 02. |
+| Planning the next update | [Delivery sequence](roadmap.md) | Pick the next isolated change and its exit tests. |
+| Deciding how the game should feel | [Campaign design](campaign.md) and [direction questions](decisions.md) | Check agreed rules before choosing defaults. |
+| Implementing or reviewing code | [State and integration contracts](engineering.md) | Decide which component can commit a change and how it recovers. |
+| Looking for a bug | [Test catalogue](tests.md) and [investigation](../investigation.md) | Choose a test ID and compare against a specific control. |
+| Preparing a release | [Release procedure](release.md) and [run form](run-template.md) | Record evidence, limitations and rollback instructions. |
+
+## Decisions that shape the whole project
+
+1. Small-group co-op comes first. A single player can host, fly and use Commander without a second account or simultaneous action from another player.
+2. There is no final victory screen. Changes in territory, supply and readiness create the next set of problems. Neither side should run out of meaningful decisions permanently.
+3. The host runs multiplayer locally and shuts the server down between sessions. A restart must never turn a night away into hours of simulated war.
+4. A faction that loses its last usable aircraft can take an emergency loan with repayment. It must still obtain and physically collect a replacement. No routine free respawns.
+5. Only the host commands. Friends have read-only views. Pilots use native ground crew for repair and rearm, or park, release and re-enter the aircraft.
+6. Keep the [original campaign requirements](../DCS_Antistasi_Master_Development_Plan.txt) unless a later decision supersedes them. These choices supersede earlier open alternatives. Host updates now arrive by Git pull into the Missions folder. A ZIP is optional for distribution.
+
+The original brief describes an older foundation. Its implementation notes are historical. [Architecture](../architecture.md), [run records](../../records/runs.csv) and the [release hashes](../../releases/SHA256SUMS) describe the current work. A planned feature or a named test has no pass status on its own.
+
+## What exists today
+
+| Build | Purpose | What the evidence supports |
+|---|---|---|
+| 0.28b | Historical reference | One normal mission end at 143.551 model seconds. No purchase in that checkpoint. |
+| 0.31x and diagnostic variants | Archived behaviour and comparison | Multiple crash signatures. Never use this as the stability control for a new feature. |
+| 01 | Small Lua runtime on inherited map | The host reported about four minutes without a crash. Inherited objects remained. |
+| 01a | Clean Syria observer control | Host reported no crash after the cleanup update. Exact build, duration and normal exit have not been independently verified. |
+| 02 | One fixed Blue Su-25T client at Rayak | Offline checks for the packaged slot, roster transitions and timer passed. No observed multiplayer result yet. |
+
+02 counts one session in an in-memory ledger. It has no reliable airborne loss accounting, durable save, physical fleet display, restore flow or connected Commander. It returns a missing owner after two valid samples. **Do not take this behaviour forward as a loss policy.** The 11 records in the ledger do not mean eleven slots are playable.
+
+## Definition of the first playable campaign
+
+A host starts a fresh campaign with modules the group owns. A pilot borrows an aircraft, returns it to a different friendly field and finds it there after a restart. Another player uses the same aircraft without duplication. The host authorises an order, watches physical delivery and checks the receipt against stock. A solo pilot can earn money without purchasing anything first. Everyone leaves and the war stops. On rejoining, the remaining delivery time, funds and location are intact. Loss of the last aircraft has a tested route back to play.
+
+This is the first end-to-end target. Full-map opposition, transport recovery, ground command and relocation then expand it. A clickable interface on its own satisfies none of these outcomes.
+
+## Next three things to learn
+
+- Can the real 02 seat cycle run past both historical failure windows with ordinary slot changes and a focus change?
+- Can the mission distinguish a parked exit, a temporary roster gap and a real loss without keeping a stale DCS object?
+- Can a single inert display be present without changing slot behaviour or duplicating a player aircraft?
+
+Record a negative answer as a useful result. Keep an exact control available while investigating it.

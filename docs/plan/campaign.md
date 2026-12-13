@@ -1,0 +1,124 @@
+# How the campaign should play
+
+[Plan index](README.md) · [Open decisions](decisions.md) · [Test catalogue](tests.md)
+
+The following describes the intended game. Concrete timers, prices, example routes and presentation choices are proposals unless explicitly agreed.
+
+## A normal evening
+
+**Joining.** The host picks the campaign once. The first player sees the current HQ, available modules, remaining aircraft by base, urgent deliveries, recent changes and a short list of available activities. The report tells a pilot who owns only one module where they can actually fly it. Hide unsupported pilot slots or explain why they are unavailable. Never infer module ownership from the old sample fleet.
+
+**Choosing work.** A pilot may fly freely, accept a shared objective, ferry a purchased aircraft or move owned cargo. Optional objectives show who is participating, what counts as success, whether the work can be completed solo, and what happens on disconnect. Nobody needs to wait for a commander to approve an already-owned aircraft or crate.
+
+**Playing together.** A pilot checks out one airframe. Another can take a different one. A second crew member uses the same record. A commander can fly as well as manage purchases. A pilot joining late receives a current briefing and can take over an unassigned job without restarting the world. Allow a job to be abandoned without losing unrelated stock.
+
+**Returning.** On a safe return, show the base, condition, available time and any inventory discrepancy. The pilot can reserve another aircraft only after the previous reservation resolves. Landing elsewhere changes where the airframe is found. The group can leave the aircraft there overnight or ferry it home.
+
+**Closing.** The local host ends the mission and shuts the server down. The next session shows what was saved, any item awaiting reconciliation and whether the campaign is safe to resume. A person returning a week later sees the same outstanding debt, service status and remaining delivery progress.
+
+## Solo and small-group design
+
+| Situation | Required experience | Reject the design if |
+|---|---|---|
+| One host with only a free playable module | A compatible start, one useful short activity, a way to earn and a recoverable loss | The first task needs multicrew, a paid transport or a second person online |
+| Two friends with different modules | Each sees compatible slots and their shared financial impact | One player can reserve the entire pool by changing seats |
+| Crew plus pilot | One vehicle record and one outcome for the group | Crew joining debits another airframe or pays the reward twice |
+| A transport-focused player | Meaningful recovery, redistribution and ferry work | A civilian trading route becomes the only source of money |
+| Friends join mid-session | A short briefing, known map state and available jobs | Joining starts another campaign or duplicates the opening grant |
+| Commander unavailable | Existing orders continue while occupied, pilots can use inventory and earn | A routine sortie needs an open browser |
+| Host is between slots | A clear waiting or running indication | A brief move to spectators shuts down the campaign |
+
+Keep the solo path viable without making every role identical. For example, offer a flight objective that does not need cargo capacity alongside a recovery job. A player who lacks a transport module can still receive ordinary purchases at HQ. Do not make Combined Arms a prerequisite.
+
+## New campaign setup
+
+1. Select Syria, a supported starting field, eligible storage locations and a scenario revision. Validate the site list, duplicate IDs, ownership and exactly one HQ. Keep the existing 201-site catalogue as import material and reconcile it against the installed terrain.
+2. Ask the host for playable types and quantities, available transport modules, group size, starting funds, supplies and chosen difficulty. Include presets for solo and friends. Preview the effective settings and any excluded modules.
+3. Check the complete opening fleet against compatible parking, slot definitions, initial native stock and required content. An invalid preset explains the problem before creating a save. Never silently delete excess aircraft or park them in water.
+4. Preview the opening ledger and supplier availability. Confirm there is an affordable route to at least one compatible replacement even if all cash is spent. Validate a fallback collection point before starting.
+5. Create a fresh campaign ID and opening receipt once. Snapshot the effective settings. A later edit to the preset affects future campaigns only. An existing world always offers resume before new game.
+
+Rayak, $250,000 and eleven records are useful comparison values. The old Ramat David example and its aircraft list are separate sample settings. Neither list is a declaration of what the group owns.
+
+## Shared fleet and base life
+
+Each airframe has a stable serial. Show total, serviceable, occupied, reserved, unavailable and lost separately. Display the reason for unavailability and last confirmed base. Supplier vehicles are outside the player pool. All Blue combat flying is human. Friendly AI aviation is restricted to logistics. No automatic fighter, support or replacement fleet.
+
+A parked aircraft has one physical representation. An occupied aircraft replaces that representation. If the stand is blocked or no compatible slot exists, keep a visible pending state and offer an alternative compatible stand at that same base. If no safe placement exists, queue it. Do not move it to another field silently. Destruction of the display must affect the same serial.
+
+A stop on the runway, a touch-and-go and leaving the cockpit are separate facts. A proposed safe return needs a valid friendly base, ground confirmation, a stationary interval, an eligible parking location and a confirmed release. For uncertain exits hold the serial for review. Make a lost serial permanent and preserve its history. If the game cannot restore exact damage or consumables, use a documented conservative condition and show the compromise to the host.
+
+## A continuous war
+
+Use the whole map. The campaign has local goals and lasting changes without a forced season reset. A newly acquired site might provide storage, a staging location or a shorter delivery route. A depleted region can remain quiet while activity shifts elsewhere. Build objectives from current state, then remove stale offers when conditions change.
+
+- **Early campaign.** One vulnerable HQ, limited but useful modern aircraft, a clear way to replenish, modest opposition and tasks that teach the economy. Give the host visibility into initial pacing.
+- **Growing presence.** Additional friendly fields create ferry and supply decisions. More holdings also require transport capacity. Losing a staging site matters without erasing the entire campaign.
+- **Established faction.** Jobs address shortages, defence, recovery and movement. A change in HQ affects future deliveries and planning. Existing assets remain physically where they were.
+- **Near total control.** With few remaining contested sites, offer recovery, resupply, repairs and optional new activity from valid remaining sources. If an opponent is exhausted, present an explicit host choice about external replenishment. Never silently recolour a friendly base or regenerate a destroyed garrison.
+- **Near collapse.** Preserve access to a recovery menu even with no playable slot. If HQ is lost, present eligible fallback sites or an explicit relocation recovery path. Do not automatically award a second HQ or reset the balance.
+
+Track time from return to first useful task, how often all compatible aircraft are unavailable, time spent waiting on deliveries and the fraction of sessions with meaningful progress. Discuss results by group size before tuning numbers.
+
+## Local hosting and session time
+
+The host launches multiplayer from the local checkout, plays with friends or alone and shuts down the server afterwards. Run the campaign only while the hosted mission is active and advancing. A manual DCS pause stops campaign time. Changing seat, entering spectators, using the browser or losing the last guest does not close a session. There is no need for an always-on service, a player-count pause controller or a dedicated server.
+
+While the server is off, nothing advances. Save remaining durations in simulation seconds. Do not calculate elapsed campaign time from file dates, Windows time or the next login. A browser left open cannot keep the game alive. Resume from the newest verified state, identify pending actions and prevent stale sessions from writing. Make the last verified save visible before exit where possible. An unexpected exit uses the last valid checkpoint and journal even if no shutdown callback fired.
+
+## Money, debt and recovery
+
+One faction balance, integer game money and one spendable currency. Inventory and debt are separate records. Intentional spending and loan acceptance belong to the host through Commander only. Signed-off objectives and verified rewards can credit the faction automatically. No commercial cargo income. Display the reason, actor, time, transaction and resulting available balance for each change.
+
+### Proposed emergency loan policy
+
+1. Detect no usable airframe for the configured group. Explain separately whether aircraft are temporarily occupied, repairable, awaiting delivery, unreachable or destroyed. A busy cockpit alone must not qualify. Recheck eligibility when the offer is accepted.
+2. Quote the cheapest compatible recoverable replacement, any unavoidable collection cost and the shortfall after unreserved cash. Show the proposed principal, repayment share, existing debt and the supplier location. One active rescue agreement per faction is the starting proposal.
+3. The host accepts once. Link the draw and replacement order so the loan cannot be spent twice or diverted into unrelated purchases. Use the existing money ledger. Do not introduce rescue tokens. A pilot collects the new serial at a supplier using a compatible module.
+4. Repay from eligible future positive earnings. Cap each deduction at the remaining debt and show the gross reward, deduction, net credit and outstanding amount. Exclude refunds, transfers, repeated events and other loans. No interest or wall-clock costs by default.
+5. If an order fails technically before fulfilment, reverse the linked unpaid draw and return the faction contribution exactly once. If the replacement is genuinely lost, retain the debt. Repeated collapse requires a bounded recovery path such as an approved refinance with a recorded reason. Do not lock the group out forever.
+
+Example for testing only. A replacement costs 100,000. The faction has 30,000 available. Borrow 70,000 and purchase once. At a proposed 20% rate, a 10,000 reward reduces debt to 68,000 and credits 8,000. Replaying the reward changes nothing. If only 500 debt remains, the same reward credits 9,500 and clears the agreement. Decide rounding, exclusions and refinancing before enabling live loans.
+
+## Ground crew and quick re-entry
+
+The pilot chooses either of two ordinary paths. Stay seated and use the DCS ground crew menu to rearm or repair. Alternatively, park safely, release the seat and later take that aircraft again. No extra maintenance website, crew assignment, repair currency or campaign countdown. Ordinary service does not require the host to open Commander.
+
+A seat change cannot manufacture a fully stocked aircraft. Capture a safe parked record at release. On the same serial, compare condition and inventory before and after re-entry. If native DCS restores a pristine default loadout, flag the mismatch and test a supported conservative alternative before shipping finite stock. A service request is not proof that service completed. Test cancellation, base stock exhaustion, loss of the field and leaving during service. Document any native limitation that prevents exact restoration.
+
+## Commander and pilot information
+
+Only the host can approve a financial action, change settings, issue strategic orders or restore a campaign. Friends may have a read-only view of the shared situation. They cannot become commander by editing a browser request. A pilot can still use in-game menus for available resources, native servicing and CTLD.
+
+| View | What the host needs | What friends can see |
+|---|---|---|
+| Overview | HQ, cash, reserved funds, debt, warnings, connection status | Shared readiness and briefing with a timestamp |
+| Market and orders | Price, compatibility, destination, submit, cancel, reason for rejection | Permitted catalogue and shipment progress without action controls |
+| Fleet | Serial, base, condition, seat status, pending handoffs | Friendly aircraft they can locate and use |
+| Warehouse | On hand, committed, incoming, discrepancy and receipt history | Available stock at permitted locations |
+| Ground and logistics | Eligible groups, orders, surviving members, route status | Friendly movement and assigned work |
+| HQ | Move preview, stranded items, active change and confirmation | Current HQ and announced relocation |
+| Objectives | Offer generation, rewards and review of disputed credit | Available jobs, participants and progress |
+| Money | All receipts, loan terms, adjustments and audit record | Agreed summary only, no private administration history |
+| Map | Confirmed friendly assets, known sites, intelligence age | Same permitted knowledge without hidden enemy state |
+| Administration | Setup, limits, backups, restore preview, access management | No administration data or endpoints |
+
+Show the last confirmed state when a connection drops, mark it stale and disable writes. A pending order has its own status even if the host closes the tab. Never show a green receipt until the authoritative state includes it. Keep host controls local first. A remotely accessible viewer requires an explicit access design, limited response fields and server-enforced read-only permissions.
+
+## Physical economy and recovery jobs
+
+**Ordinary purchases.** Host chooses an item, quantity and quote. Validate availability, transport compatibility, receiving capacity and route eligibility. Group compatible consignments under individual line IDs. Show queue position and assigned supplier. Credit only the lines confirmed unloaded at the intended friendly location. Departure frees the supplier slot. A technical failure, cancelled order and genuine in-game loss have different outcomes.
+
+**Purchased aircraft.** Create a new serial at the agreed supplier location after confirmed availability. A human pilot collects and ferries it. Someone logging in during the ferry sees it occupied, never available at both fields. An aircraft bought with emergency credit follows the same process.
+
+**Owned cargo.** Use one manifest across CTLD and supported native cargo. Reserve the actual stock first. Confirm creation, loading, movement, unloading and unpacking separately. A destroyed carrier loses only its remaining load. Pilot actions using owned stock need no website. Document module-specific capabilities and make unsupported actions unavailable with a reason.
+
+**Recovery.** A completed in-game objective can grant temporary access to a specific finite source. A raid changes inventory without automatically changing territorial ownership. Two crews cannot take the same item. A returned incompatible item may be stored or marked for host-approved export. A proposed export pays once after the supplier actually leaves with it. No reward for an empty flight or simply opening a menu.
+
+**Territory.** Use neutral, contested, controlled and temporarily inaccessible states. Require eligible surviving ground presence and a verified hold objective. A flyover, raid, display object or disconnected client does not capture a site. Changes affect storage access, jobs and relocation choices. Keep the same site identity across ownership changes.
+
+**Ground forces.** A group is assembled from available physical inventory. Its members cannot be assigned to another group. The host selects a valid objective and sees acceptance, progress, interruptions and survivors. Local AI can execute accepted game tasks. Strategic player-side expansion requires a host decision. Military redistribution can repeat only under a host-approved route with a stock floor and a stop condition.
+
+**Moving HQ.** Preview destination capacity, eligible stock, remaining flights and pending orders. Only one HQ is active. Keep friendly staging fields usable. Aircraft move by player ferry. Other goods arrive through physical transfers. Define the cutover for new orders. An existing delivery keeps its declared destination unless explicitly diverted. Losing the destination interrupts the move with a recoverable state. It never copies the old HQ.
+
+**Opposition and information.** Reintroduce one independently measured simulation component at a time. Restrict activity to actual available game inventory and agreed entity limits. Track observed information separately from hidden world state. Support delayed or unknown reports. Record game entity creation, completion and disposal for any optional native effects. Unsupported features stay disabled. Never award outcomes through placeholder effects.

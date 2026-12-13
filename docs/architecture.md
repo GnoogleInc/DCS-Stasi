@@ -1,5 +1,7 @@
 # Rebuild decision | 13 December 2026
 
+See the [expanded roadmap](plan/README.md) and [owner decisions](plan/decisions.md) for the current scope. Local hosting ends at shutdown. The host alone commands and friends have read-only views.
+
 Keep the full campaign available. Build a separate small runtime and bring features across only after each boundary can be exercised and measured. The evidence shows several different faults and no proven long-lived release. Reverting the entire game to 0.28b would also bring back its old hook and different settings.
 
 ## Current boundaries

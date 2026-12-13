@@ -4,6 +4,10 @@ Private development repository for DCS Antistasi Syria. No build here is certifi
 
 [Crash investigation](docs/investigation.md) · [Rebuild plan](docs/architecture.md) · [Run history](records/runs.csv) · [Original design](docs/DCS_Antistasi_Master_Development_Plan.txt)
 
+## Campaign development plan
+
+Start with the [master roadmap](docs/plan/README.md), [agreed direction and open questions](docs/plan/decisions.md), [live test cards](docs/plan/live.md) or [regression catalogue](docs/plan/tests.md). The host runs local multiplayer and shuts down between sessions. Current builds are diagnostics. Persistent campaign saves, emergency lending and viewer access are planned.
+
 ## Current test · Foundation 02
 
 Pull after ending the previous mission. Host releases/DCS_Stasi_Foundation_02.miz directly in multiplayer without Commander. Unpause and join the Blue Rayak Su-25T. Stay parked. Expect 10/11 available. Return to spectators for ten unpaused seconds, then rejoin. Expect 11/11 followed by 10/11. Try Alt+Tab after five minutes. Return to spectators and end normally at ten minutes. Keep dcs.log before restarting. See [02 changes and test details](records/02.txt).
