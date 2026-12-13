@@ -124,6 +124,10 @@ The old recurring transfer, export, setup wizard and historical statistics propo
 
 D61 supersedes the older Q03 disconnect holding proposal; it does not automatically resolve session shutdown while airborne (Q08). D62 resolves Q05 as to damage. D63 resolves the HQ destination rule. Do not change stable Foundation 02 for these documentation decisions. Remaining tuning parameters should be tested rather than treated as additional owner requirements.
 
+## Opening fleet amendment — 13 December 2026
+
+D68: Add four MiG-21s to the opening fleet (native DCS type `MiG-21Bis`, matching the previous version's catalogue). The playable opening fleet is now 15: four Su-25T, four A-10A, four MiG-21Bis, two Apache and one C-130J. Supersedes D16's total; previous release files and diagnostic defaults remain pinned.
+
 ## Questions before fleet work is sealed
 
 | ID | Question | Suggested starting point | Why the choice matters |

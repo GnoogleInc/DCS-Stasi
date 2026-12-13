@@ -66,10 +66,12 @@ class Reader:
             self.key=self.seen=None
             return {'status':'waiting','message':'Cannot read DCS log'}
 
+OPENING={'Su-25T':4,'A-10A':4,'AH-64D_BLK_II':2,'C-130J-30':1,'MiG-21Bis':4}
+
 def catalog():
     # Use the old authoritative price and parking catalogue. No new prices.
     return [{'model':m,'price':v,'parking':CONFIG['aircraft_parking'].get(m),
-             'opening':CONFIG['starting_aircraft'].get(m,0)}
+             'opening':OPENING.get(m,0)}
             for m,v in sorted(CONFIG['aircraft_prices'].items())]
 
 def default_log():

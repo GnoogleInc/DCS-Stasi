@@ -13,7 +13,7 @@ from commander03 import Reader, default_log, handler
 
 ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_DCS = Path(r"D:\DCS World\bin-mt\DCS.exe")
-MISSION = ROOT / "releases" / "DCS_Stasi_Foundation_03b.miz"
+MISSION = ROOT / "releases" / "DCS_Stasi_Foundation_03c.miz"
 
 def running_dcs():
     # Reuse the legacy launcher process guard, not its sandbox modifications.
