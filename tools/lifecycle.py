@@ -4,7 +4,7 @@ from pathlib import Path
 from zipfile import ZipFile
 ROOT=Path(__file__).resolve().parents[1]
 BASE=ROOT/'releases'/'DCS_Stasi_Foundation_02.miz'
-TARGET=ROOT/'dist'/'DCS_Stasi_Foundation_02c.miz'
+TARGET=ROOT/'releases'/'DCS_Stasi_Foundation_02c.miz'
 HASH='ba6f1f77e90807c790c610545608efcbdb110ebd7f80cc81359fdb5d1a2024ce'
 LOC='l10n/DEFAULT/'
 
@@ -22,7 +22,7 @@ def build():
                 if item.filename==LOC+'foundation.lua':
                     data=script
                 elif item.filename==LOC+'dictionary':
-                    data=data.replace(b'Foundation 02',b'Foundation 02c')
+                    data=data.replace(b'Foundation 02',b'Foundation 02c').replace(b'Host in multiplayer. Join Blue Su-25T at Rayak. Stay parked, return to spectators, then rejoin. No Commander.',b'Host in multiplayer. Single Su-25T lifecycle and aircraft recovery.')
                 dst.writestr(item,data)
         with ZipFile(tmp) as z, ZipFile(BASE) as base:
             assert z.testzip() is None and z.namelist()==base.namelist()
