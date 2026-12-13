@@ -107,6 +107,23 @@ Round 4 resolves free-truck provisioning, internal carrier vulnerability, player
 
 The old recurring transfer, export, setup wizard and historical statistics proposals are superseded. No gameplay implementation or stable mission change is implied by this design update.
 
+## Accepted final practical gameplay decisions — round 6, 13 December 2026
+
+| ID | Owner decision | Implementation consequence |
+|---|---|---|
+| D58 | Use the previous version's starting airbase. | Interpret as Rayak, verified in Foundation 02's rebuild/rayak.lua and tools/foundation.py. Older master plan lists Ramat David; this interpretation is provisional until the owner corrects it. |
+| D59 | Starting enemy territory distributed evenly across the map. | Preserve D37 (all airbases except player HQ, sparse non-airbase ownership); distribute initial non-airbase holdings geographically evenly. Exact density remains a balance parameter. |
+| D60 | Hot starts available. | Support hot-start selection as well as cold starts, sharing the same finite fleet and preventing duplicate slot occupancy. Native dynamic-slot implementation must be tested. |
+| D61 | On airborne disconnect, AI flies the aircraft back if possible; otherwise recover it to HQ. | Preserve the same serial, reconcile confirmed destruction first, attempt a supported AI handoff and return; if unavailable recover surviving airframe once at HQ. This is an explicit exception to human-only Blue combat aviation and ordinary manual relocation, not autonomous combat. Do not recover a confirmed destroyed airframe or duplicate an active one. |
+| D62 | Parked and released aircraft do not retain damage. | After confirmed safe parking and release, the same surviving serial may be serviceable on re-entry; no campaign damage persistence or repair penalty. Finite weapons stock still applies, and destruction is permanent. |
+| D63 | If HQ is captured, choose the nearest remaining friendly airbase. | Automatically relocate designation by distance from lost HQ, without moving stock magically. Deterministic tie-break and pending delivery handling require implementation. Last-airbase loss remains defeat. |
+| D64 | Friendly units always loaded except ground units far from both enemies and players. | Blue aircraft and other non-ground friendly representations remain active subject to parking rules; Blue ground groups may sleep only when sufficiently distant from both players and hostile units. Preserve Combined Arms control, occupied groups, cargo and capture eligibility; do not unload active transfers. Thresholds need testing. |
+| D65 | Linearly scale aggression as more sites are captured. | No live difficulty slider. Use a linear aggression parameter tied to Blue territorial count, bounded by configured endpoints; derive game response timing from that parameter. Exact endpoints remain balance parameters. |
+| D66 | Do not display enemy aircraft or weapons inventories in Commander. | Full player map visibility does not expose enemy stock/account internals. |
+| D67 | No purchase speed restrictions. | No purchase cooldown or progression gate. Cash, finite physical inventory/capacity, and three concurrent supplier flights per side still apply; queue excess orders. |
+
+D61 supersedes the older Q03 disconnect holding proposal; it does not automatically resolve session shutdown while airborne (Q08). D62 resolves Q05 as to damage. D63 resolves the HQ destination rule. Do not change stable Foundation 02 for these documentation decisions. Remaining tuning parameters should be tested rather than treated as additional owner requirements.
+
 ## Questions before fleet work is sealed
 
 | ID | Question | Suggested starting point | Why the choice matters |
