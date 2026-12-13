@@ -10,7 +10,7 @@ CONFIG=json.loads((ROOT/'src/Commander/CampaignDefaults.json').read_text(encodin
 # Adapted from the legacy Commander's profile selection and bounded frame reader.
 FRAME=re.compile(rb'\[STASI-02\] elapsed=(\d+(?:\.\d+)?) (ready|heartbeat|checkout AS-004 unit=\d+|return AS-004 unit=\d+) HQ Rayak \| \$(\d+) \| fleet (\d+)/(\d+) available \| revision (\d+)\s*$')
 NATIVE=re.compile(rb'\[STASI-(03b|03c)\] elapsed=(\d+(?:\.\d+)?) (heartbeat|status) Rayak \| A-10A=(\d+) AH-64D_BLK_II=(\d+) C-130J-30=(\d+)(?: MiG-21Bis=(\d+))? Su-25T=(\d+) \| occupied=(\d+)\s*$')
-FLEET=re.compile(rb'\[STASI-(03[defgh])\] elapsed=(\d+(?:\.\d+)?) (heartbeat|status) Rayak \| stock=([A-Za-z0-9_ /.,:\-]+) \| occupied=(\d+) \| parked=(\d+) \| held=(\d+) \| lost=(\d+)\s*$')
+FLEET=re.compile(rb'\[STASI-(03[defgh]|04a)\] elapsed=(\d+(?:\.\d+)?) (heartbeat|status) Rayak \| stock=([A-Za-z0-9_ /.,:\-]+) \| occupied=(\d+) \| parked=(\d+) \| held=(\d+) \| lost=(\d+)\s*$')
 LIMIT=256*1024
 STALE=35
 
@@ -131,6 +131,12 @@ def connection(reader, debug):
     data = reader.snapshot()
     data['process'] = getattr(reader, 'process_status', 'unchecked')
     data['hook'] = 'unavailable'
+    if debug and hasattr(debug,'campaign'):
+        c=debug.campaign
+        data['autosave']=('Recovered backup · ' if c.fallback else '')+c.message
+        if (data.get('release')=='04a' and data.get('status')=='recent'
+            and c.saved_seconds is not None and data['elapsed']>c.saved_seconds+75):
+            data['autosave']='Autosave overdue · '+data['autosave']
     data['ack'] = 'none'
     if debug:
         try:
@@ -142,7 +148,7 @@ def connection(reader, debug):
         with debug.lock:
             status = debug._status()
             last = status['last']
-            if data.get('release')=='03h' and status['session']:
+            if data.get('release') in ('03h','04a') and status['session']:
                 data['market']={**market03.summary(debug,CONFIG),'session':status['session'],
                                 'enabled':status['enabled'] and data['hook']=='active'}
                 data['cash']=data['market']['availableCash']

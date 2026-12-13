@@ -2,7 +2,7 @@
 from pathlib import Path
 import subprocess, tempfile, zipfile
 
-mission=Path(__file__).resolve().parents[1]/'releases/DCS_Stasi_Foundation_03h.miz'
+mission=Path(__file__).resolve().parents[1]/'releases/DCS_Stasi_Foundation_04a.miz'
 with zipfile.ZipFile(mission) as z:
     src=z.read('l10n/DEFAULT/foundation.lua').decode()
 lua="""
@@ -13,7 +13,7 @@ world={addEventHandler=function(c) callback=c end}
 local function log() end
 local function warn(e) error(e) end
 local function distance(p,q) return (p.x-q.x)^2+(p.z-q.z)^2 end
-""" +src[src.index('-- Host debug controls'):src.index('local function tick(_,now)')]+"""
+""" +src[src.index('-- Host debug controls'):src.index('-- Data-only transport.')]+"""
 local absent,life,speed,removed=false,100,40,false
 local u={getName=function()return 'test_1' end,getID=function()return 1 end,
  isExist=function()return true end,getLife=function()return life end,

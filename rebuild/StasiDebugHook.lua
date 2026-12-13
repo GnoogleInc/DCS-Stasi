@@ -16,6 +16,16 @@ function callbacks.onSimulationFrame()
         local pulse=io.open(lfs.writedir().."StasiDebug/hook.pulse","wb")
         if pulse then pulse:write("host");pulse:close() end
     end
+    local resume=io.open(lfs.writedir().."StasiDebug/restore.txt","rb")
+    if resume then
+        local packet=resume:read(24000);resume:close()
+        if packet and #packet<24000 and packet:match("^[%w _/%-%.:;|]+$") then
+            local call=string.format("if StasiDebug and StasiDebug.restore then return StasiDebug.restore(%q) end return 'unavailable'",packet)
+            local dispatch="if StasiDebug then "..call.." end if a_do_script then return a_do_script("..string.format("%q",call)..") end return 'unavailable'"
+            pcall(net.dostring_in,"mission",dispatch)
+        end
+        return
+    end
     local f=io.open(path,"rb")
     if not f then return end
     local line=f:read(512);f:close()

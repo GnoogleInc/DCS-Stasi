@@ -1,0 +1,240 @@
+"""Syria campaign checkpoints. No browser or mission filesystem access required."""
+import hashlib
+import json
+import logging
+import os
+import re
+import secrets
+import threading
+import time
+import zlib
+from contextlib import contextmanager
+
+ID = re.compile(r'[0-9a-f]{32}')
+ROW = re.compile(r'[aohlr]:[A-Za-z0-9_ /.-]{1,80}')
+FINAL = {'collected','complete','lost','rejected','review'}
+
+
+def checksum(text):
+    return '%08x' % zlib.adler32(text.encode('ascii'))
+
+
+def atomic(path, data):
+    tmp = path.with_suffix('.tmp')
+    with tmp.open('wb') as f:
+        f.write(data)
+        f.flush()
+        os.fsync(f.fileno())
+    if tmp.read_bytes()!=data:
+        raise OSError('Checkpoint verification failed')
+    os.replace(tmp,path)
+
+
+def validate(data):
+    if data['version']!=1:
+        raise RuntimeError('Unsupported campaign version. Existing saves preserved.')
+    if data['theatre']!='Syria' or type(data['seconds']) is not int or not 0<=data['seconds']<10**9:
+        raise ValueError('Invalid campaign header')
+    rows=data['fleet'].split('|')
+    if not 1<=len(rows)<=250 or not all(ROW.fullmatch(row) for row in rows):
+        raise ValueError('Invalid fleet')
+    seen=set()
+    pending=0
+    for o in data['orders']:
+        if not ID.fullmatch(o['id']) or o['id'] in seen or o['action'] not in ('supplier','receipt'):
+            raise ValueError('Invalid order')
+        seen.add(o['id'])
+        if o['status']=='restart':
+            pending+=1
+            if o['action']!='supplier' or o['kind'] not in ('C-130','IL-76MD') or pending>1:
+                raise ValueError('Invalid interrupted delivery')
+        elif o['status'] not in FINAL:
+            raise ValueError('Invalid order state')
+        if type(o['cost']) is not int or o['cost']<=0 or not isinstance(o['basket'],dict):
+            raise ValueError('Invalid manifest')
+    return data
+
+
+def encode(data):
+    return json.dumps(data,sort_keys=True,separators=(',',':'),allow_nan=False).encode()
+
+
+def read(path):
+    envelope=json.loads(path.read_bytes())
+    data=envelope['data']
+    if hashlib.sha256(encode(data)).hexdigest()!=envelope['sha256']:
+        raise ValueError('Digest mismatch')
+    return validate(data)
+
+
+class Campaign:
+    def __init__(self,bridge):
+        self.b=bridge
+        self.root=bridge.profile/'StasiCampaign'/'Syria'
+        self.root.mkdir(exist_ok=True,parents=True)
+        self.packet=bridge.root/'restore.txt'
+        self.packet.unlink(missing_ok=True)
+        self.boot=self.session=None
+        self.message='Waiting for Foundation 04a'
+        self.pos=0
+        self.identity=None
+        self.partial=b''
+        self.parts={}
+        self.latest=0
+        self.saved_seconds=None
+        self.fallback=False
+
+    def load(self):
+        self.fallback=False
+        files=sorted(self.root.glob('save-*.json'),reverse=True)
+        for path in files:
+            try:
+                return read(path)
+            except (ValueError,KeyError,TypeError,AttributeError):
+                self.fallback=True
+                logging.warning('Damaged save %s',path)
+        if files:
+            raise RuntimeError('No valid campaign snapshot. Restore a backup before hosting.')
+        return dict(seconds=0,fleet='new',orders=[])
+
+    def begin(self,boot):
+        data=self.load()
+        session=secrets.token_hex(16)
+        flight=next((o['id']+':'+o['kind'] for o in data['orders'] if o['status']=='restart'),'none')
+        wire=';'.join([boot,session,str(data['seconds']),data['fleet'],flight])
+        with self.b.lock:
+            atomic(self.b.root/('market-'+session+'.json'),encode(dict(session=session,orders=data['orders'])))
+            atomic(self.packet,(wire+';'+checksum(wire)).encode('ascii'))
+        self.session,self.boot=session,boot
+        self.baseline={o["id"]:o["status"] for o in data["orders"]}
+        self.parts={}
+        self.latest=0
+        self.saved_seconds=data['seconds']
+        self.message='Loading campaign at %ds'%data['seconds']
+        logging.info(self.message)
+
+    def commit(self,seconds,raw):
+        rows,results=raw.split(';')
+        outcomes=dict(pair.split(':') for pair in results.split('|') if pair)
+        with self.b.lock:
+            book=json.loads((self.b.root/('market-'+self.session+'.json')).read_bytes())
+        orders=[]
+        for o in book['orders']:
+            # The mission snapshot, not a later browser poll, defines this cut.
+            if o['id'] in self.baseline and self.baseline[o['id']]!='restart':
+                state=self.baseline[o['id']]
+            else:
+                result=outcomes.get(o['id'])
+                if result is None:
+                    if o['status']=='rejected':
+                        result='rejected'
+                    else:
+                        continue
+                state=('collected' if o['action']=='receipt' else 'restart') if result=='applied' else result
+            orders.append(dict(o,status=state))
+        data=validate(dict(version=1,theatre='Syria',seconds=seconds,fleet=rows,orders=orders))
+        files=sorted(self.root.glob('save-*.json'),reverse=True)
+        index=int(files[0].stem[5:])+1 if files else 1
+        dest=self.root/('save-%012d.json'%index)
+        atomic(dest,encode(dict(data=data,sha256=hashlib.sha256(encode(data)).hexdigest())))
+        if read(dest)!=data:
+            raise OSError('Checkpoint read-back failed')
+        for old in files[4:]:
+            old.unlink(missing_ok=True)
+        self.saved_seconds=seconds
+        self.message='Saved at %ds · %s'%(seconds,time.strftime('%H:%M:%S'))
+        logging.info('%s %s',self.message,dest)
+
+    def line(self,line):
+        marker=b'[STASI-04a] '
+        if marker not in line:
+            return
+        prefix=line.split(marker,1)[0]
+        if prefix and b'SCRIPTING' not in prefix:
+            return
+        text=line.split(marker,1)[1].rstrip(b'\r').decode('ascii','replace')
+        if text.startswith('resume ') and ID.fullmatch(text[7:]):
+            if text[7:]!=self.boot or not self.packet.exists():
+                self.begin(text[7:])
+            return
+        if not self.session:
+            return
+        if text.startswith('restored '+self.session+' '):
+            self.packet.unlink(missing_ok=True)
+            self.message='Campaign ready · '+text.split('seconds=')[-1]+'s · autosave every 60s'
+            logging.info(self.message)
+        if not text.startswith('save '+self.session+' '):
+            return
+        _,_,seq,part,rest=text.split(' ',4)
+        seq=int(seq)
+        if seq<=self.latest:
+            return
+        if part!='end':
+            if not rest.endswith('!') or len(rest)>701 or not 1<=int(part)<=100:
+                raise ValueError('Bad checkpoint chunk')
+            self.parts[(seq,int(part))]=rest[:-1]
+            return
+        count,seconds,digest=rest.split()
+        if not 1<=int(count)<=100:
+            raise ValueError('Bad checkpoint size')
+        pieces=self.parts
+        self.parts={}
+        raw=''.join(pieces[seq,i] for i in range(1,int(count)+1))
+        if checksum(raw)!=digest:
+            raise ValueError('Incomplete mission checkpoint')
+        self.commit(int(seconds),raw)
+        self.latest=seq
+
+    def poll(self):
+        try:
+            with self.b.reader.path.open('rb') as f:
+                stat=os.fstat(f.fileno())
+                identity=(stat.st_dev,stat.st_ino)
+                if identity!=self.identity or stat.st_size<self.pos:
+                    self.identity=identity
+                    self.pos=0
+                    self.partial=b''
+                f.seek(self.pos)
+                chunk=f.read(1024*1024)
+                self.pos=f.tell()
+        except FileNotFoundError:
+            return
+        lines=(self.partial+chunk).split(b'\n')
+        self.partial=lines.pop()[-4096:]
+        for line in lines:
+            try:
+                self.line(line)
+            except Exception as exc:
+                self.message='Save error · '+str(exc)
+                logging.exception('Campaign persistence failure')
+
+    def watch(self,stop):
+        while True:
+            try:
+                self.poll()
+            except OSError as exc:
+                self.message='Cannot read DCS log · '+str(exc)
+            if stop.wait(1):
+                self.poll()
+                return
+
+
+@contextmanager
+def autosave(bridge):
+    campaign=bridge.campaign=Campaign(bridge)
+    # Ignore the previous run's log. DCS rotates or truncates at startup.
+    try:
+        st=bridge.reader.path.stat()
+        campaign.pos=st.st_size
+        campaign.identity=(st.st_dev,st.st_ino)
+    except FileNotFoundError:
+        pass
+    stop=threading.Event()
+    thread=threading.Thread(target=campaign.watch,args=(stop,),daemon=True)
+    thread.start()
+    try:
+        yield
+    finally:
+        stop.set()
+        thread.join()
+        campaign.packet.unlink(missing_ok=True)
