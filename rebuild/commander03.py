@@ -100,26 +100,29 @@ def default_log():
         except OSError: pass
     return home/'DCS'/'Logs'/'dcs.log'
 
-HTML="""<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width">
-<title>Stasi Commander 03</title><style>
-body{font:16px system-ui;background:#101720;color:#e1e8ef;max-width:1000px;margin:32px auto;padding:0 16px}
-section{background:#1a2531;padding:20px;margin:16px 0;border-radius:0}
-table{border-collapse:collapse;width:100%}td,th{padding:8px;text-align:left;border-bottom:1px solid #354454}
-input{padding:8px;background:#101720;color:white;border:1px solid #657585}
-small{color:#a9bbc9}h1,h2{margin:0 0 12px}</style>
-<h1>STASI / COMMANDER 03</h1><small>Native slots / 02 companion · read only · no orders</small>
-<section><h2>Campaign</h2><p id="status">Waiting</p><p id="summary"></p>
-<small>03d displays session fleet ownership and ramp status. Older versions display native warehouse observations. No purchases or persistence yet.</small></section>
-<section><h2>Aircraft catalogue</h2><small>Historical campaign prices; not a live market or purchase facility.</small>
-<p><input id="filter" placeholder="Filter aircraft" aria-label="Filter aircraft"></p>
-<table><thead><tr><th>Aircraft</th><th>Price</th><th>Opening stock</th></tr></thead><tbody id="rows"></tbody></table></section>
-<script>
-const el=id=>document.getElementById(id),money=n=>'$'+n.toLocaleString('en-GB');let items=[];
-function draw(){el('rows').replaceChildren();for(const x of items.filter(x=>x.model.toLowerCase().includes(el('filter').value.toLowerCase()))){let tr=document.createElement('tr');for(const v of [x.model,money(x.price),x.opening]){let td=document.createElement('td');td.textContent=v;tr.append(td)}el('rows').append(tr)}}
-el('filter').addEventListener('input',draw);
-async function poll(){try{const r=await fetch('/api/state',{cache:'no-store'});if(!r.ok)throw Error();const s=await r.json();el('status').textContent=s.status==='recent'?'Recent heartbeat (not order authority)':s.status+' — '+(s.message||'awaiting a new heartbeat');el('summary').textContent=s.native?s.hq+' | '+Object.entries(s.stock).map(([k,v])=>k+': '+v).join(' | ') +' | occupied: '+s.occupied+(s.parked===undefined?'':' | parked: '+s.parked+' | held: '+s.held+' | lost: '+s.lost):s.hq?s.hq+' | '+money(s.cash)+' | '+s.available+'/'+s.total+' available | revision '+s.revision:''}catch{el('status').textContent='Commander unavailable';el('summary').textContent=''}finally{setTimeout(poll,2000)}}
-fetch('/api/catalog').then(r=>r.json()).then(x=>{items=x;draw()});poll();
-</script>"""
+# The presentation lives in a separate file. It uses the old catalogue and pylon
+# references, but never treats those references as live stock or authoritative prices.
+HTML=(ROOT/'rebuild'/'Commander.html').read_text(encoding='utf-8')
+
+def reference_catalog():
+    source=json.loads((ROOT/'src/Commander/WeaponCompatibility.json').read_text(encoding='utf-8'))
+    weapons={}
+    for item,meta in source['items'].items():
+        weapons[item]={'item':item,'label':meta.get('label',item),
+                       'family':meta.get('family',meta.get('label',item))}
+    equipment=[]
+    for sku,entry in CONFIG['catalog'].items():
+        item=entry['item']
+        if entry['kind']=='weapon':
+            row=weapons.setdefault(item,{'item':item,'label':entry['label'],'family':entry['label']})
+            row.update(price=entry['price'],mass=entry['mass'])
+        elif entry['kind']=='part':
+            equipment.append({'item':item,'label':entry['label'],'price':entry['price'],'mass':entry['mass']})
+    return {'weapons':sorted(weapons.values(),key=lambda w:w['label'].casefold()),
+            'equipment':sorted(equipment,key=lambda w:w['label'].casefold()),
+            'compatibility':source['aircraft'],'source':source.get('source','Legacy simulator reference')}
+
+REFERENCE=reference_catalog()
 
 def handler(reader):
     class Handler(BaseHTTPRequestHandler):
@@ -129,6 +132,7 @@ def handler(reader):
             if self.path=='/': body=HTML.encode();kind='text/html; charset=utf-8'
             elif self.path=='/api/state': body=json.dumps(reader.snapshot(),allow_nan=False).encode();kind='application/json'
             elif self.path=='/api/catalog': body=json.dumps(catalog()).encode();kind='application/json'
+            elif self.path=='/api/reference': body=json.dumps(REFERENCE,allow_nan=False).encode();kind='application/json'
             else: self.send_error(404);return
             self.send_response(200);self.send_header('Content-Type',kind);self.send_header('Content-Length',str(len(body)));self.send_header('Cache-Control','no-store');self.send_header('X-Content-Type-Options','nosniff');self.end_headers();self.wfile.write(body)
         def do_POST(self): self.send_error(405,'Read only')
