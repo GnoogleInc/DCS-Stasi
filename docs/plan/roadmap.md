@@ -4,7 +4,7 @@
 
 This is an implementation order, not a calendar. Suffixes and phases after 02 are working names. The next step is chosen from measured results. The parallel design work below never requires putting multiple untested mechanisms into a live build.
 
-Owner gameplay decisions [D08–D15](decisions.md) supersede generated-job proposals. Reuse suitable existing modules, including the legacy territory-income accumulator, but preserve the stable live controls.
+Owner gameplay decisions [D08–D24](decisions.md) supersede generated-job proposals. Reuse suitable existing modules, including the legacy territory-income accumulator, but preserve the stable live controls.
 
 ## Track A · earn a reliable multiplayer baseline
 
@@ -42,9 +42,9 @@ Build persistence before financial actions. A read-only mock dashboard can be de
 | 05b · host actions | Authorised local host, individual receipts, server-side validation and permissions. | Two tabs submit against the last available funds. Exactly one commitment survives a restart. |
 | 05c · viewers | Friends can read the approved view. Separate viewer access from the local authority. | Deny all changes from a viewer including direct requests. Do not require public hosting. |
 | 05d · stock | Link one real base and one supported inventory item to native service. Add more items only after reconciliation. | CREW and STOCK show actual consumption and a physical receipt, with no replenishment on re-entry. |
-| 05e · imports | One order line, one physical supplier, verified arrival, unload and departure. Add batching and diversion separately. | ORDER and SHIP, including a restart before and after each handoff. |
-| 05f · ferry | One purchased airframe at a collection point. One pilot manually relocates it. | Registry location follows the actual aircraft. No free duplicate at HQ. |
-| 05g · earnings | Weighted recurring income from controlled site types; no generated jobs or kill rewards. | Verify different site types, capture and loss during a payout period, pause and restart. No duplicated or offline income. |
+| 05e · imports | One protected invisible cargo supplier, verified physical landing, unload and departure. Add other approved cargo types, batching and diversion separately. | ORDER and SHIP, including a restart before and after each handoff. |
+| 05f · aircraft deliveries | One purchased aircraft flies to receiving base; verify arrival and park or safely despawn into stock when full. Then test manual relocation of owned aircraft. | No double credit, no airframe in two places; stock-only aircraft remain owned. |
+| 05g · earnings | Common recurring income per controlled site (including HQ), oil bonus and factory weapon discount; no generated jobs or kill rewards. | Verify different site types, capture and loss during a payout period, pause and restart. No duplicated or offline income. |
 | 05h · emergency credit | Quote, accept, fund one linked acquisition and repay from future earnings. | LOAN including zero cash, simultaneous submissions, failed delivery and repeat collapse. |
 
 **First playable milestone.** Run PLAY-01 through PLAY-05, TIME, SAVE and LONG-01 on the same candidate. A solo host and a small group must both be able to leave and return to a meaningful campaign. Publish any limits on which aircraft and airports are supported.
@@ -53,11 +53,11 @@ Build persistence before financial actions. A read-only mock dashboard can be de
 
 | Phase | Separate increments | Exit evidence |
 |---|---|---|
-| 06a · site catalogue | Inventory all sites, stable keys, terrain checks, HQ and storage links. Introduce one region, then all regions as data. | MAP. A full catalogue does not create a unit per record. |
+| 06a · site catalogue | Inventory all sites, stable keys, terrain checks, HQ and storage links. Classify airbases, factories, SAM sites, outposts and oil fields. Introduce one region, then all regions as data. | MAP. A full catalogue does not create a unit per record. |
 | 06b · cargo | One owned crate, one physical carrier, CTLD integration, native cargo interoperability and loss. | CARGO. The same item cannot be visible in both systems as available. |
 | 06c · recovery | Objective-gated access, finite source, transport, receipt, optional export. | RAID. A second crew cannot claim goods already in transit. |
 | 06d · group ownership | Deploy from owned stock, maintain member IDs, order status and survivors. | GROUND. Restart through interrupted movement. |
-| 06e · control | One contestable site, hold progress, interrupted control, access and reward policy. | MAP. A flight through a zone alone has no ownership effect. |
+| 06e · control | One contestable site: friendly ground presence and no enemies; verify surviving airbase stock transfer. | MAP. A flight through a zone alone has no ownership effect; no stock duplication. |
 | 06f · redistribution | One physical route, then recurring host-approved routes and interruption. | MOVE. No unsourced stock or passive transport revenue. |
 | 06g · HQ | Preview and execute a move with pending deliveries, separate aircraft ferries and a partial failure. | HQ. One active HQ across all intermediate revisions. |
 | 06h · world activity | Reintroduce audited opposition components individually. Add bounded in-game AI activity, finite supply, fog of war, memory, scout reports, patrols and reactive responses. No player mission generator. | WAR. No prohibited friendly AI roles, hidden state leaks or limitless local replacements. |
