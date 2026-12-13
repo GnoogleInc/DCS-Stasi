@@ -1,6 +1,11 @@
 """Start Commander and DCS with a temporary Saved Games debug hook."""
 import argparse
 import csv
+import hashlib
+import tempfile
+import logging
+import time
+from logging.handlers import RotatingFileHandler
 import os
 from contextlib import contextmanager
 from pathlib import Path
@@ -17,13 +22,57 @@ ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_DCS = Path(r"D:\DCS World\bin-mt\DCS.exe")
 MISSION = ROOT / "releases" / "DCS_Stasi_Foundation_03f.miz"
 
-def running_dcs():
+def processes():
     # Reuse the legacy launcher process guard, not its sandbox modifications.
     out = subprocess.check_output(
-        ["tasklist", "/FO", "CSV", "/NH"], text=True, errors="replace",
+        ["tasklist", "/FO", "CSV", "/NH"], text=True, errors="replace", timeout=8,
         creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
     names = {"dcs.exe", "dcs_server.exe", "dcs_updater.exe"}
-    return any(row and row[0].lower() in names for row in csv.reader(out.splitlines()))
+    rows = list(csv.reader(out.splitlines()))
+    if not any(len(row) >= 2 and row[1].isdigit() for row in rows):
+        raise ValueError("No process list returned")
+    return sorted((row[0].lower(), row[1]) for row in rows
+                  if len(row) >= 2 and row[0].lower() in names)
+
+
+def report(message):
+    logging.info(message)
+    print(message, flush=True)
+
+
+def monitor(child, reader, server_thread):
+    missing = None
+    previous = None
+    seen = child is not None
+    while server_thread.is_alive():
+        try:
+            current = processes()
+        except (OSError, ValueError, subprocess.SubprocessError) as exc:
+            # An unavailable process list is not evidence of a shutdown.
+            current = None
+            if previous != ("unknown", None):
+                report(f"Cannot check DCS processes: {exc}")
+        if current and any(name != "dcs_updater.exe" for name, _ in current):
+            seen = True
+        if not seen or (child is not None and child.poll() is None):
+            missing = None
+        elif current == []:
+            if missing is None:
+                missing = time.monotonic()
+            if time.monotonic() - missing >= 30:
+                report("No DCS process for 30 seconds. Stopping Commander.")
+                return 0
+        else:
+            missing = None
+        label = ("unknown" if current is None else
+                 "running" if any(name != "dcs_updater.exe" for name, _ in current) else
+                 "updating" if current else "waiting for DCS")
+        reader.process_status = label
+        if (label, current) != previous:
+            report(f"DCS {label} {current or ''}")
+            previous = (label, current)
+        time.sleep(2)
+    raise RuntimeError("Commander HTTP server stopped unexpectedly")
 
 @contextmanager
 def installed_debug_hook(bridge):
@@ -31,13 +80,27 @@ def installed_debug_hook(bridge):
     source=(ROOT/'rebuild'/'StasiDebugHook.lua').read_bytes()
     target=bridge.profile/'Scripts'/'Hooks'/'StasiDebugHook.lua'
     target.parent.mkdir(parents=True,exist_ok=True)
-    owned=not target.exists()
-    if not owned and target.read_bytes()!=source:
-        raise RuntimeError('Conflicting StasiDebugHook.lua; inspect '+str(target))
+    owned = not target.exists()
+    if not owned:
+        existing = target.read_bytes()
+        if existing.replace(b'\r\n', b'\n') != source.replace(b'\r\n', b'\n'):
+            # Only migrate the stock pre-pulse 03f hook after an unclean exit.
+            digest = hashlib.sha256(existing.replace(b'\r\n', b'\n')).hexdigest()
+            if digest != '8f973c2380442856442f0771b0b2555a749a70a7e31fc274c057b3851901e900':
+                raise RuntimeError(f'Conflicting StasiDebugHook.lua. Inspect {target}')
+            with tempfile.NamedTemporaryFile(dir=bridge.root, suffix='.lua.bak', delete=False) as backup:
+                backup.write(existing)
+            report(f"Backed up previous 03f hook to {backup.name}")
+            if target.read_bytes() != existing:
+                raise RuntimeError("Hook changed during startup")
+            target.unlink()
+            owned = True
     if owned:
         with target.open("xb") as hook:
             hook.write(source)
+    pulse = bridge.root / "hook.pulse"
     try:
+        pulse.unlink(missing_ok=True)
         yield
     finally:
         bridge.path.unlink(missing_ok=True)
@@ -54,11 +117,11 @@ def main():
         raise RuntimeError("This launcher is intended for Windows.")
     if sys.version_info < (3, 9):
         raise RuntimeError("Python 3.9 or newer is required.")
-    if not args.dcs.is_file():
-        raise FileNotFoundError(str(args.dcs))
+    if not args.dcs.is_file() and args.dcs == DEFAULT_DCS:
+        args.dcs = DEFAULT_DCS.parent.parent / "bin" / "DCS.exe"
     if not MISSION.is_file():
         raise FileNotFoundError(str(MISSION))
-    if running_dcs():
+    if processes():
         raise RuntimeError("Close DCS and its updater before launching Stasi.")
     mission = MISSION
     # Bind before starting DCS; never attach to or kill an unrelated server.
@@ -67,35 +130,44 @@ def main():
         debug=DebugBridge(reader,CONFIG['aircraft_prices'])
         server.RequestHandlerClass=handler(reader,debug)
         with installed_debug_hook(debug):
-            return run_server(server,args,mission)
+            return run_server(server,args,mission,reader)
 
-def run_server(server,args,mission):
+def run_server(server,args,mission,reader):
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
     try:
         url = f"http://127.0.0.1:{server.server_port}"
-        print("Commander:", url, flush=True)
-        print("Reading:", args.log, flush=True)
-        print("Host this mission in multiplayer:", mission, flush=True)
+        report(f"Commander: {url}")
+        report(f"Reading: {args.log}")
+        report(f"Host this mission in multiplayer: {mission}")
         print("Keep this window open. Commander will stop when DCS exits.", flush=True)
-        dcs = subprocess.Popen([str(args.dcs.resolve())], cwd=str(args.dcs.resolve().parent))
+        dcs = None
+        try:
+            dcs = subprocess.Popen([str(args.dcs.resolve())], cwd=str(args.dcs.resolve().parent))
+            report(f"Launched {args.dcs} (PID {dcs.pid})")
+        except OSError as exc:
+            report(f"Start DCS manually. Could not launch {args.dcs}: {exc}")
         try:
             webbrowser.open(url)
         except Exception as exc:
             print("Open Commander manually:", url, "(", exc, ")", flush=True)
-        exit_code = dcs.wait()
-        print("DCS exited with code", exit_code, flush=True)
-        return exit_code
+        return monitor(dcs, reader, thread)
     finally:
         server.shutdown()
         thread.join()
 
 if __name__ == "__main__":
     try:
+        logfile = ROOT / "Commander.log"
+        logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s",
+                            handlers=[RotatingFileHandler(logfile, maxBytes=1000000,
+                                                          backupCount=2, encoding="utf-8")])
+        report(f"Commander host starting. Log: {logfile}")
         sys.exit(main())
     except KeyboardInterrupt:
-        print("Commander stopped. DCS was not terminated by the launcher.")
+        report("Commander stopped. DCS was not terminated by the launcher.")
         sys.exit(130)
-    except (OSError, RuntimeError, ValueError, subprocess.SubprocessError) as exc:
+    except Exception as exc:
+        logging.exception("Launcher failure")
         print("Launcher error:", exc, file=sys.stderr)
         sys.exit(1)

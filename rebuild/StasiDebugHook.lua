@@ -4,13 +4,18 @@ local lfs=require("lfs")
 local path=lfs.writedir().."StasiDebug/request.txt"
 local lastId=nil
 local retryId,attempts=nil,0
-local lastPoll=-10
+local lastPoll,lastPulse=-10,-10
 local callbacks={}
 function callbacks.onSimulationFrame()
     if not DCS.isServer() then return end
     local now=DCS.getRealTime()
     if now-lastPoll<0.5 and now>=lastPoll then return end
     lastPoll=now
+    if now-lastPulse>=5 or now<lastPulse then
+        lastPulse=now
+        local pulse=io.open(lfs.writedir().."StasiDebug/hook.pulse","wb")
+        if pulse then pulse:write("host");pulse:close() end
+    end
     local f=io.open(path,"rb")
     if not f then return end
     local line=f:read(512);f:close()

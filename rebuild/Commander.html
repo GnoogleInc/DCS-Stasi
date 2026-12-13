@@ -37,6 +37,7 @@ footer{color:var(--muted);font-size:12px;border-top:1px solid var(--line);margin
 <main>
 <div class="metrics" id="topMetrics"></div>
 <nav id="tabs" aria-label="Commander sections" role="tablist"></nav>
+<div id="connection" class="notice"></div>
 <div id="notice" class="notice" role="status">Campaign orders are not connected.</div>
 <section id="body" class="panel" role="tabpanel" tabindex="0"></section>
 <footer>Local host interface · Polls DCS every two seconds · Normal orders unavailable · Local debug actions change the current session only.</footer>
@@ -60,6 +61,8 @@ function nav(){
 }
 function header(){
   const s=state||{},live=!networkError&&s.status==='recent',historical=s.status==='historical',stale=s.status==='stale';
+  $('connection').textContent=networkError?'Web server offline · Check the Stasi Commander window and Commander.log':
+    !state?'Connecting to Commander…':'Web server online · DCS '+s.process+' · Hook '+s.hook+' · Last command '+s.ack;
   $('status').className=live?'live':'';
   $('status').textContent=networkError?'Commander connection lost — showing last report':live?'Recent mission heartbeat · '+number(Math.floor(s.age||0))+'s ago':historical?'Historical report — waiting for a new heartbeat':stale?'Stale report · '+number(Math.floor(s.age||0))+'s ago':s.message||'Waiting for DCS';
   $('notice').textContent=(live?'Recent session data':networkError||stale||historical?'Last reported data — not live':'No current session data')+' · Normal orders and campaign saves are not connected.';

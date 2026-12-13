@@ -1,6 +1,7 @@
 """Stasi Commander. Read-only campaign data and optional local host debug bridge."""
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from pathlib import Path
+import logging
 import argparse, json, re, time, threading, os, hmac
 
 ROOT=Path(__file__).resolve().parents[1]
@@ -122,13 +123,36 @@ def reference_catalog():
 
 REFERENCE=reference_catalog()
 
+def connection(reader, debug):
+    data = reader.snapshot()
+    data['process'] = getattr(reader, 'process_status', 'unchecked')
+    data['hook'] = 'unavailable'
+    data['ack'] = 'none'
+    if debug:
+        try:
+            age = time.time() - (debug.root / 'hook.pulse').stat().st_mtime
+            data['hook'] = 'active' if 0 <= age <= 15 else 'stale'
+        except OSError:
+            data['hook'] = 'waiting'
+        with debug.lock:
+            if debug.last:
+                data['ack'] = debug.last['result']
+            if debug.pending and data['ack'] == 'none':
+                data['ack'] = 'pending'
+    status = (data['status'], data['hook'], data['ack'])
+    if getattr(reader, 'last_connection', None) != status:
+        logging.info("Mission %s | hook %s | last command %s", *status)
+        reader.last_connection = status
+    return data
+
+
 def handler(reader,debug=None):
     class Handler(BaseHTTPRequestHandler):
         def do_GET(self):
             if self.headers.get('Host','').split(':')[0] not in ('127.0.0.1','localhost'):
                 self.send_error(403);return
             if self.path=='/': body=HTML.replace('__STASI_DEBUG_TOKEN__',debug.token if debug else '').encode();kind='text/html; charset=utf-8'
-            elif self.path=='/api/state': body=json.dumps(reader.snapshot(),allow_nan=False).encode();kind='application/json'
+            elif self.path=='/api/state': body=json.dumps(connection(reader,debug),allow_nan=False).encode();kind='application/json'
             elif self.path=='/api/catalog': body=json.dumps(catalog()).encode();kind='application/json'
             elif self.path=='/api/reference': body=json.dumps(REFERENCE,allow_nan=False).encode();kind='application/json'
             elif self.path=='/api/debug': body=json.dumps(debug.status() if debug else {'enabled':False,'message':'Launch Commander with Start Stasi.cmd to enable host debug.'},allow_nan=False).encode();kind='application/json'

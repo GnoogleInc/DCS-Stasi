@@ -1,6 +1,12 @@
 @echo off
 setlocal
 cd /d "%~dp0"
+if not defined STASI_HOST_WINDOW (
+    set "STASI_HOST_WINDOW=1"
+    start "Stasi Commander - keep open" "%ComSpec%" /d /c ""%~f0" %*"
+    if errorlevel 1 pause
+    exit /b
+)
 where py.exe >nul 2>&1
 if not errorlevel 1 (
     py -3 -c "import sys; sys.exit(sys.version_info < (3,9))" >nul 2>&1

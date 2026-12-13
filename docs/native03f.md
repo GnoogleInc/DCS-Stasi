@@ -17,3 +17,11 @@ Commander now checks the session seen by the browser under the submission lock. 
 Run python tests/debug_bridge.py and python tests/host_bridge.py from the root. The latter uses texlua for the actual hook and excerpts from the packaged mission with simulated DCS APIs. It covers a transient failure and a lost response through the local HTTP endpoint. No test runs at launch.
 
 In live multiplayer check one stock addition, the final receipt, the next fleet heartbeat and the DCS slot menu separately. Then reverse the change. A heartbeat alone cannot prove hook delivery. On timeout preserve dcs.log and inspect STASI_DEBUG and STASI-03f lines before restarting. Native warehouse refresh, ramp placement, supplier flight and Windows shutdown still require live checks. The browser reads only the last 512 KiB for acknowledgements. A missed receipt can leave the bridge locked until a new mission session.
+
+## Commander host lifetime fix
+
+Host-only update for the same 03f mission. Close DCS and its updater, run Start Stasi.cmd and leave the new Stasi Commander window open. If automatic startup fails, start DCS manually after Commander opens. Host Foundation 03f locally, unpause and allow two heartbeat intervals. Check the web server, DCS process, hook pulse, mission report and last command separately. The hook pulse indicates recent server callbacks. Only a mission acknowledgement verifies a request reached the mission. Check Commander.log alongside Start Stasi.cmd for process changes, errors and status transitions. Stop with Ctrl+C if needed.
+
+Compared with src/Commander/LaunchCampaign.py (031x) and the earlier rebuild/launch03.py, restore process enumeration while retaining automatic launch, the loopback server and restricted StasiDebugHook.lua. Keep the host alive through updater activity, failed probes and process changes. After launch, allow 30 seconds of confirmed absence before shutdown. A failed executable launch waits indefinitely for manual startup. A leftover stock pre-pulse 03f hook is backed up in Saved Games under StasiDebug before replacement. Unknown hooks block startup.
+
+Offline checks include tests/launcher03.py with simulated tasklist and real HTTP, tests/debug_bridge.py and tests/host_bridge.py. Windows console startup, actual DCS process changes, server callbacks and multiplayer acknowledgements require live verification.
