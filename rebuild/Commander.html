@@ -163,7 +163,7 @@ function debugView(){
  '<div class="subpanel"><h3>Aircraft stock</h3><div class="toolbar"><label>Aircraft<select id="debugModel">'+kinds.map(k=>option(k,airName(k)+' ('+k+')',debugModel)).join('')+'</select></label>'+
  '<label>Quantity<input id="debugQty" type="number" min="1" max="10" step="1" value="'+esc(debugQty)+'"></label>'+
  '<button data-debug="add"'+disabled+'>Add stock</button><button data-debug="remove"'+disabled+'>Remove stock</button><button data-debug="receipt"'+disabled+'>Simulate completed delivery</button></div>'+
- '<p>Add and receipt credit available fleet records. Remove only unoccupied aircraft; parked models are retired through the fleet system. Available now: '+number(state?.stock?.[debugModel])+'</p></div>'+
+ '<p>Add and receipt credit available fleet records. Remove only unoccupied aircraft; parked models are retired through the fleet system. Available now: <span id="debugAvailable">'+number(state?.stock?.[debugModel])+'</span></p></div>'+
  '<h3>Supplier flight</h3><div class="toolbar"><label>Transport<select id="debugSupplier">'+supplierList.map(k=>option(k,airName(k),debugSupplier)).join('')+'</select></label>'+
  '<button data-debug="supplier"'+disabled+'>Spawn inbound supplier</button></div><p>Real DCS aircraft flies to HQ, lands, parks and is retired after a verified stop. One debug supplier at a time; no cargo or aircraft stock is credited by this exercise.</p>'+
  '<h3>Debug bridge</h3><div id="debugReport" role="status"></div>';
@@ -171,6 +171,7 @@ function debugView(){
 function reportDebug(){
  if(tab!=='Debug'||!$('debugReport'))return;
  const d=debugState||{},last=d.last;
+ $('debugAvailable').textContent=number(state?.stock?.[debugModel]);
  $('debugReport').innerHTML='<p>'+esc(debugError||d.message||'Waiting for debug bridge')+'</p>'+
  (last?table(['Action','Aircraft','Qty','Result','Detail'],[[last.action,last.kind,last.quantity,last.result,last.detail]]):'<p>No command submitted.</p>')+
  '<h3>Supplier status</h3>'+table(['Transport','State'],(d.flights||[]).map(f=>[f.type,f.state]));
