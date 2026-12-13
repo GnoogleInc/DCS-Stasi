@@ -89,6 +89,24 @@ Open details: baseline income and discounts, actual opening budget and ammunitio
 
 Round 4 resolves free-truck provisioning, internal carrier vulnerability, player visibility and the need to relocate HQ. Exact ownership density, streaming thresholds, patrol limits, HQ selection and world-clock/weather implementation are open. The current diagnostic mission and old archives remain unchanged.
 
+## Accepted Commander and player experience — round 5, 13 December 2026
+
+| ID | Owner decision | Implementation consequence |
+|---|---|---|
+| D47 | Commander should be simple, with square corners, nothing fancy. | Flat utilitarian interface, no rounded cards or decorative visual treatments. Reuse the previous Commander layout and useful market/information panels rather than inventing a new dashboard. |
+| D48 | Simple zoomable site-location map with clickable sites and options; no underlying map needed. | Schematic site map, ownership and site actions/details. A dedicated Map tab, not the default or entire interface. No requirement for terrain tiles, individual-unit markers or route animation. Full player visibility in D42 remains a game-information rule, not a requirement to display all entities on this map. |
+| D49 | CTLD should be readily available to pilots. | Reuse existing CTLD integration; pilots can deploy owned cargo/units directly without Commander approval for each deployment. Financial purchases remain host-only. |
+| D50 | Deployed Blue ground units remain stationary and accessible through Combined Arms. | Use supported controllable groups and preserve them across saves. No automatic patrols or movement orders for deployed player ground units unless a later decision changes this; keep internal logistics separate. Combined Arms is optional for other pilots. |
+| D51 | Captured equipment is immediately usable. | Surviving captured equipment becomes usable locally upon verified ownership transfer; no compulsory shipment to HQ. Retain finite stock and native compatibility checks. |
+| D52 | Host can voluntarily relocate HQ whenever desired. | Commander provides an HQ move action to a valid owned airbase; preserve physical stock locations and active orders, no teleportation. |
+| D53 | Internal logistics transfers are one-off only. | Remove recurring routes, scheduled reorders and standing route automation from playable scope. One host order, one finite cargo transfer. |
+| D54 | No selling unwanted aircraft, weapons or captured equipment. | Remove export/sale functionality from playable scope; keep equipment or use it. No commercial revenue. |
+| D55 | No new campaign setup screen. | Fixed/configured starting scenario, automatically create a new campaign if no valid save exists only when genuinely new; fail safely on corrupt existing saves. No setup wizard. |
+| D56 | Autosave every minute. | Save verified state every 60 advancing simulation seconds, with safe recovery from interrupted writes. Owner may supply other missions as implementation references. Storage format and backup retention remain open. |
+| D57 | No historical statistics in Commander. | Show current balances, stock, orders, progress and warnings only; retain minimum internal transaction, identity and diagnostic records required for safe persistence and deduplication, not a player-facing statistics dashboard. |
+
+The old recurring transfer, export, setup wizard and historical statistics proposals are superseded. No gameplay implementation or stable mission change is implied by this design update.
+
 ## Questions before fleet work is sealed
 
 | ID | Question | Suggested starting point | Why the choice matters |
