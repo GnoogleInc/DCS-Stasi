@@ -1,0 +1,199 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Stasi | Campaign Command</title>
+<style>
+:root{color-scheme:dark;--bg:#111719;--panel:#192226;--line:#34434a;--muted:#a4b2b7;--accent:#a6d2ac;--warn:#e3bc79;--text:#e6eded}
+*{box-sizing:border-box;border-radius:0!important}
+body{margin:0;background:var(--bg);color:var(--text);font:14px system-ui,sans-serif}
+header{border-bottom:1px solid var(--line);padding:18px 24px;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+h1{font-size:23px;margin:3px 0;font-weight:600}h2{font-size:20px;margin:0 0 12px;font-weight:600}h3{font-size:15px;margin:20px 0 10px}
+p{line-height:1.5;color:var(--muted);margin:8px 0 14px}small,.muted{color:var(--muted)}
+main{max-width:1500px;margin:auto;padding:20px 24px}
+.metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:1px;border:1px solid var(--line);background:var(--line);margin:0 0 16px}
+.metric{background:var(--panel);padding:12px 15px;min-width:0}.metric small{display:block}.metric strong{display:block;font-size:23px;font-weight:600;margin-top:5px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+nav{display:flex;flex-wrap:wrap;border-bottom:1px solid var(--line);gap:2px;margin-bottom:16px}
+button,input,select{font:inherit;color:var(--text);background:#202c31;border:1px solid var(--line);padding:8px 11px}
+button{cursor:pointer}nav button{border:0;border-bottom:3px solid transparent;background:transparent;padding:11px 14px}
+button.active,nav button[aria-selected=true]{background:var(--panel);border-color:var(--accent);color:var(--accent)}
+button:disabled{opacity:.48;cursor:not-allowed}button:focus-visible,input:focus-visible,select:focus-visible,[tabindex]:focus-visible{outline:2px solid var(--warn);outline-offset:2px}
+.panel{background:var(--panel);border:1px solid var(--line);padding:18px;min-height:280px}
+.toolbar{display:flex;flex-wrap:wrap;align-items:end;gap:10px;margin:10px 0 14px}.toolbar label{display:grid;gap:5px}.toolbar input{min-width:190px}
+.tablewrap{overflow:auto}table{width:100%;border-collapse:collapse;min-width:420px}th,td{padding:9px 10px;text-align:left;border-bottom:1px solid var(--line)}th{font-size:11px;letter-spacing:.035em;text-transform:uppercase;color:var(--muted)}td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}td:last-child,th:last-child{padding-right:12px}
+.notice{border-left:2px solid var(--warn);padding:8px 12px;background:#1e2525;color:var(--warn);margin:0 0 16px}
+#status{color:var(--warn);font-size:13px;max-width:54ch}#status.live{color:var(--accent)}.tag{color:var(--accent);font-size:11px;letter-spacing:.07em;text-transform:uppercase}
+.grid2{display:grid;grid-template-columns:minmax(0,2fr) minmax(220px,1fr);gap:14px}
+.subpanel{border:1px solid var(--line);padding:13px}.subpanel h3{margin-top:0}
+svg{display:block;width:100%;height:auto;max-height:470px;background:var(--bg);border:1px solid var(--line)}
+.map-site{cursor:pointer}.map-site:hover rect,.map-site:focus rect{stroke:var(--warn);stroke-width:2}
+footer{color:var(--muted);font-size:12px;border-top:1px solid var(--line);margin-top:20px;padding-top:12px}
+@media(max-width:720px){main,header{padding:12px}.grid2{grid-template-columns:1fr}.panel{padding:12px}nav button{padding:9px}.metric strong{font-size:19px}.metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.toolbar input{min-width:0;width:100%}}
+</style>
+</head>
+<body>
+<header><div><span class="tag">Syria / Stasi</span><h1>Campaign Command</h1><small>Local host · native DCS fleet</small></div><div id="status" role="status">Waiting for campaign</div></header>
+<main>
+<div class="metrics" id="topMetrics"></div>
+<nav id="tabs" aria-label="Commander sections" role="tablist"></nav>
+<div id="notice" class="notice" role="status">Read only — campaign orders are not connected.</div>
+<section id="body" class="panel" role="tabpanel" tabindex="0"></section>
+<footer>Local host interface · Polls DCS every two seconds · No financial or logistics commands are sent by this version.</footer>
+</main>
+<script>
+'use strict';
+// Names and layout conventions reused from src/Commander/Commander.html.
+const aircraftNames={"A-10A":"A-10A Thunderbolt II","A-10C_2":"A-10C II Tank Killer","AJS37":"AJS 37 Viggen","AV8BNA":"AV-8B Harrier II NA","F-100D":"F-100D Super Sabre","F-14A-95-GR":"F-14A Tomcat · Block 95","F-14A-135-GR":"F-14A Tomcat · Block 135","F-14A-135-GR-Early":"F-14A Tomcat · Block 135 Early","F-14B":"F-14B Tomcat","F-14BU":"F-14B Tomcat · Upgrade","F-15C":"F-15C Eagle","F-15ESE":"F-15E Strike Eagle","F-16C_50":"F-16C Viper · Block 50","FA-18C_hornet":"F/A-18C Hornet · Lot 20","F-4E-45MC":"F-4E Phantom II · Block 45","F-5E-3":"F-5E Tiger II","F-5E-3_FC":"F-5E Tiger II · Flaming Cliffs","F-86F Sabre":"F-86F Sabre","F-86F_FC":"F-86F Sabre · Flaming Cliffs","J-11A":"J-11A Flanker","JF-17":"JF-17 Thunder","M-2000C":"Mirage 2000C","MiG-15bis":"MiG-15bis Fagot","MiG-15bis_FC":"MiG-15bis · Flaming Cliffs","MiG-19P":"MiG-19P Farmer","MiG-21Bis":"MiG-21bis Fishbed","MiG-29 Fulcrum":"MiG-29 Fulcrum · Full fidelity","MiG-29A":"MiG-29A Fulcrum · Flaming Cliffs","MiG-29G":"MiG-29G Fulcrum · Flaming Cliffs","MiG-29S":"MiG-29S Fulcrum · Flaming Cliffs","Mirage-F1BE":"Mirage F1BE","Mirage-F1CE":"Mirage F1CE","Mirage-F1EE":"Mirage F1EE","Su-25":"Su-25 Frogfoot","Su-25T":"Su-25T Frogfoot","Su-27":"Su-27 Flanker","Su-33":"Su-33 Flanker-D","AH-64D_BLK_II":"AH-64D Apache Longbow · Block II","CH-47Fbl1":"CH-47F Chinook · Block I","Ka-50_3":"Ka-50 Black Shark 3","Mi-8MT":"Mi-8MTV2 Hip","Mi-24P":"Mi-24P Hind","OH58D":"OH-58D Kiowa Warrior","SA342L":"SA 342L Gazelle","SA342M":"SA 342M Gazelle","SA342Minigun":"SA 342 Gazelle · Minigun","SA342Mistral":"SA 342 Gazelle · Mistral","UH-1H":"UH-1H Huey","C-130J-30":"C-130J-30 Super Hercules","C-101CC":"C-101CC Aviojet","C-101EB":"C-101EB Aviojet","Christen Eagle II":"Christen Eagle II","L-39C":"L-39C Albatros","L-39ZA":"L-39ZA Albatros","MB-339A":"MB-339A","MB-339APAN":"MB-339A PAN","TF-51D":"TF-51D Mustang","Yak-52":"Yak-52","Bf-109K-4":"Bf 109 K-4 Kurfürst","F4U-1D":"F4U-1D Corsair","F4U-1D_CW":"F4U-1D Corsair · Clipped wing","FW-190A8":"Fw 190 A-8 Anton","FW-190D9":"Fw 190 D-9 Dora","I-16":"I-16 Ishak","La-7":"La-7","MosquitoFBMkVI":"Mosquito FB Mk VI","P-47D-30":"P-47D Thunderbolt · Block 30","P-47D-30bl1":"P-47D Thunderbolt · 30 early","P-47D-40":"P-47D Thunderbolt · Block 40","P-51D":"P-51D Mustang","P-51D-30-NA":"P-51D Mustang · Block 30","SpitfireLFMkIX":"Spitfire LF Mk IX","SpitfireLFMkIXCW":"Spitfire LF Mk IX · Clipped wing","A-4E-C":"A-4E Skyhawk","A-29B":"A-29B Super Tucano","Hercules":"C-130 Hercules · Community","OV-10A":"OV-10A Bronco","T-45":"T-45 Goshawk","UH-60L":"UH-60L Black Hawk","A-10C":"A-10C Warthog · Original","Hawk":"Hawk T.1A","Ka-50":"Ka-50 Black Shark · Original","Mirage-F1M-CE":"Mirage F1M · CE variant","Mirage-F1M-EE":"Mirage F1M · EE variant"};
+const airName=k=>Object.prototype.hasOwnProperty.call(aircraftNames,k)?aircraftNames[k]:k;
+const $=id=>document.getElementById(id);
+const esc=x=>String(x??'—').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const number=x=>Number.isFinite(x)?x.toLocaleString('en-GB'):'—';
+const money=x=>Number.isFinite(x)?'$'+number(x):'—';
+const table=(cols,rows)=>rows.length?'<div class="tablewrap"><table><thead><tr>'+cols.map(c=>'<th>'+esc(c)+'</th>').join('')+'</tr></thead><tbody>'+rows.map(r=>'<tr>'+r.map(v=>'<td>'+esc(v)+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>':'<p>No records available.</p>';
+const metrics=items=>'<div class="metrics">'+items.map(([k,v])=>'<div class="metric"><small>'+esc(k)+'</small><strong>'+esc(v)+'</strong></div>').join('')+'</div>';
+const tabs=['Overview','Aircraft','Headquarters','Market','Treasury','Orders','CTLD stock','Ground forces','Logistics','Map'];
+let tab='Overview',state=null,catalog=[],reference=null,referenceError=false,market='Aircraft',query='',airFilter='all',weaponAir='all',family='all',page=0,zoom=1,siteSelected=false,networkError=false,lastSignature='';
+function nav(){
+  $('tabs').replaceChildren(...tabs.map(n=>{const b=document.createElement('button');b.type='button';b.textContent=n;b.setAttribute('role','tab');b.setAttribute('aria-selected',String(n===tab));b.onclick=()=>{tab=n;nav();render()};return b}));
+  $('body').setAttribute('aria-label',tab);
+}
+function header(){
+  const s=state||{},live=!networkError&&s.status==='recent',historical=s.status==='historical',stale=s.status==='stale';
+  $('status').className=live?'live':'';
+  $('status').textContent=networkError?'Commander connection lost — showing last report':live?'Recent mission heartbeat · '+number(Math.floor(s.age||0))+'s ago':historical?'Historical report — waiting for a new heartbeat':stale?'Stale report · '+number(Math.floor(s.age||0))+'s ago':s.message||'Waiting for DCS';
+  $('notice').textContent=(live?'Recent session data':networkError||stale||historical?'Last reported data — not live':'No current session data')+' · Read only · Orders and campaign saves are not connected.';
+  $('topMetrics').innerHTML=[['Treasury',s.native?'—':money(s.cash)],['Headquarters',s.hq||'—'],['Available aircraft',number(s.available)],['Aircraft on ramp',number(s.parked)]].map(([k,v])=>'<div class="metric"><small>'+esc(k)+'</small><strong>'+esc(v)+'</strong></div>').join('');
+}
+function fleetRows(){return Object.entries(state?.stock||{}).sort(([a],[b])=>airName(a).localeCompare(airName(b))).map(([k,v])=>[airName(k),k,state.hq,number(v)])}
+function overview(){
+ const s=state||{};
+ return metrics([['Available',number(s.available)],['On ramp',number(s.parked)],['In reserve',Number.isFinite(s.available)&&Number.isFinite(s.parked)?number(s.available-s.parked):'—'],['Occupied',number(s.occupied)],['Held',number(s.held)],['Lost',number(s.lost)]])+
+ '<h3>Available aircraft by type</h3>'+table(['Aircraft','DCS type','Base','Available'],fleetRows())+
+ '<p>Native dynamic slots remain the way to enter aircraft. Parked representations count towards available stock, not in addition to it.</p>'+
+ '<h3>Campaign state</h3>'+table(['Field','Current report'],[['Session time',Number.isFinite(s.elapsed)?Math.floor(s.elapsed/60)+' min '+Math.floor(s.elapsed%60)+' sec':'—'],['Income','Not connected · planned every 10 simulation minutes'],['Open orders','Not connected'],['Autosave','Not connected']]);
+}
+function aircraft(){
+ const s=state||{};
+ return '<p>Shared aircraft stock at '+esc(s.hq||'the reported airbase')+'. Individual serials, pilot assignments and stand numbers are not yet supplied by this bridge.</p>'+
+ table(['Aircraft','DCS type','Last base','Available'],fleetRows())+
+ metrics([['Occupied',number(s.occupied)],['On ramp',number(s.parked)],['Held',number(s.held)],['Lost',number(s.lost)]])+
+ '<p>Aircraft not displayed on the ramp may still be available through native slots.</p>';
+}
+function hq(){
+ const s=state||{};
+ return table(['Field','Value'],[['Current headquarters',s.hq||'—'],['External delivery destination',s.hq||'—'],['Fuel policy','Unlimited (campaign design)'],['Other owned airbases','Not reported']])+
+ '<h3>Relocate headquarters</h3><div class="toolbar"><label>Destination<select disabled><option>Awaiting owned-site feed</option></select></label><button disabled>Move HQ</button></div><p>Changing HQ will not move stored aircraft or equipment. The relocation command is not connected.</p>';
+}
+function marketView(){
+ return '<p>Reference catalogue from the previous Commander. Prices below are legacy game placeholders, not verified real-world prices. No purchases are enabled.</p><div id="marketTabs" class="toolbar" aria-label="Market categories">'+['Aircraft','Weapons','Equipment'].map(n=>'<button type="button" data-market="'+n+'" class="'+(n===market?'active':'')+'">'+n+'</button>').join('')+'</div><div id="marketFilters" class="toolbar"></div><div id="marketRows"></div>';
+}
+function option(v,label,selected){return '<option value="'+esc(v)+'"'+(v===selected?' selected':'')+'>'+esc(label)+'</option>'}
+function marketFilters(){
+ const box=$('marketFilters');
+ let h='<label>Search<input id="search" type="search" placeholder="Name or DCS ID" value="'+esc(query)+'"></label>';
+ if(market==='Aircraft')h+='<label>Type<select id="airFilter">'+[['all','All aircraft'],['plane','Fixed wing'],['helicopter','Helicopters'],['large','Large aircraft']].map(([v,l])=>option(v,l,airFilter)).join('')+'</select></label>';
+ if(market==='Weapons'&&reference){
+   const ids=Object.keys(reference.compatibility||{}).sort((a,b)=>airName(a).localeCompare(airName(b)));
+   if(!ids.includes(weaponAir))weaponAir='all';
+   const allowed=weaponAir==='all'?reference.weapons:reference.weapons.filter(w=>(reference.compatibility[weaponAir]||[]).includes(w.item));
+   const families=[...new Set(allowed.map(w=>w.family))].sort();
+   if(!families.includes(family))family='all';
+   h+='<label>Aircraft compatibility<select id="weaponAir">'+option('all','All mapped aircraft',weaponAir)+ids.map(k=>option(k,airName(k),weaponAir)).join('')+'</select></label><label>Weapon family<select id="family">'+option('all','All families',family)+families.map(k=>option(k,k,family)).join('')+'</select></label>';
+ }
+ box.innerHTML=h;
+ $('search').oninput=e=>{query=e.target.value;page=0;drawMarket()};
+ if($('airFilter'))$('airFilter').onchange=e=>{airFilter=e.target.value;page=0;drawMarket()};
+ if($('weaponAir'))$('weaponAir').onchange=e=>{weaponAir=e.target.value;family='all';page=0;marketFilters();drawMarket()};
+ if($('family'))$('family').onchange=e=>{family=e.target.value;page=0;drawMarket()};
+}
+function drawMarket(){
+ const q=query.trim().toLowerCase(),matches=(...v)=>v.join(' ').toLowerCase().includes(q);
+ let rows=[],cols=[];
+ if(market==='Aircraft'){
+   cols=['Aircraft','DCS type','Parking','Opening preset','Legacy price'];
+   rows=catalog.filter(a=>(airFilter==='all'||a.parking===airFilter)&&matches(airName(a.model),a.model)).sort((a,b)=>airName(a.model).localeCompare(airName(b.model))).map(a=>[airName(a.model),a.model,a.parking,number(a.opening),money(a.price)]);
+ }else if(reference&&market==='Weapons'){
+   cols=['Weapon','DCS item','Family','Packed weight','Legacy price'];
+   const allowed=weaponAir==='all'?null:new Set(reference.compatibility[weaponAir]||[]);
+   rows=reference.weapons.filter(w=>(!allowed||allowed.has(w.item))&&(family==='all'||w.family===family)&&matches(w.label,w.item,w.family)).sort((a,b)=>a.label.localeCompare(b.label)).map(w=>[w.label,w.item,w.family,Number.isFinite(w.mass)?number(w.mass)+' kg':'—',money(w.price)]);
+ }else if(reference){
+   cols=['CTLD equipment','DCS item','Packed weight','Legacy price'];
+   rows=reference.equipment.filter(w=>matches(w.label,w.item)).map(w=>[w.label,w.item,Number.isFinite(w.mass)?number(w.mass)+' kg':'—',money(w.price)]);
+ }
+ const size=20,pages=Math.max(1,Math.ceil(rows.length/size));page=Math.max(0,Math.min(page,pages-1));
+ $('marketRows').innerHTML=(referenceError&&market!=='Aircraft'?'<p>Reference catalogue unavailable. Aircraft catalogue remains separate.</p>':'')+
+ '<div class="toolbar"><small>'+rows.length+' entries · Page '+(page+1)+' / '+pages+'</small><button id="prev" '+(page===0?'disabled':'')+'>Previous</button><button id="next" '+(page+1===pages?'disabled':'')+'>Next</button><button disabled>Order</button></div>'+
+ table(cols,rows.slice(page*size,(page+1)*size))+
+ (market==='Weapons'?'<p>Compatibility is the previous version’s partial simulator-pylon reference. Missing mappings are not proof of incompatibility. Unpriced items have no verified price.</p>':'');
+ $('prev').onclick=()=>{if(page>0){page--;drawMarket()}};
+ $('next').onclick=()=>{if(page+1<pages){page++;drawMarket()}};
+}
+function treasury(){
+ const s=state||{};
+ return metrics([['Cash',s.native?'—':money(s.cash)],['Reserved','—'],['Spendable','—'],['Next income','—']])+
+ '<p>Territory income will pay every ten advancing simulation minutes. The real-world price catalogue, opening balance and income rates are not connected or balanced yet.</p>';
+}
+function mapView(){
+ const s=state||{},w=800/zoom,h=420/zoom;
+ return '<p>Schematic site map. Only the currently reported headquarters is available; unreported territory is not shown as neutral or enemy.</p>'+
+ '<div class="toolbar"><button id="zoomOut" '+(zoom<=1?'disabled':'')+'>− Zoom</button><button id="zoomIn" '+(zoom>=4?'disabled':'')+'>+ Zoom</button><button id="zoomReset">Reset</button><small>'+Math.round(zoom*100)+'%</small></div>'+
+ '<div class="grid2"><div><svg id="theatre" viewBox="'+[400-w/2,210-h/2,w,h].join(' ')+'" role="group" aria-label="Reported site locations">'+(s.hq?'<g id="mapSite" class="map-site" role="button" tabindex="0" aria-label="Select '+esc(s.hq)+'" transform="translate(400 210)"><rect x="-7" y="-7" width="14" height="14" fill="#a6d2ac" stroke="'+(siteSelected?'#e3bc79':'#111719')+'"/><text x="12" y="-10" fill="#e6eded" font-size="12">'+esc(s.hq)+'</text><title>Reported headquarters</title></g>':'<text x="400" y="210" text-anchor="middle" fill="#a4b2b7" font-size="15">Awaiting site report</text>')+'</svg><p>Green · Friendly headquarters</p></div>'+
+ '<aside class="subpanel" id="siteDetails"><h3>Site details</h3>'+(siteSelected&&s.hq?table(['Field','Value'],[['Site',s.hq],['Type','Airbase'],['Role','Headquarters'],['Available aircraft',number(s.available)]])+'<button id="openHQ">View headquarters</button>':'<p>Select the reported airbase on the map.</p>')+'</aside></div>';
+}
+function bindMap(){
+ $('zoomIn').onclick=()=>{zoom=Math.min(4,zoom*1.5);render()};
+ $('zoomOut').onclick=()=>{zoom=Math.max(1,zoom/1.5);render()};
+ $('zoomReset').onclick=()=>{zoom=1;render()};
+ if($('mapSite')){
+   const choose=()=>{siteSelected=true;render()};
+   $('mapSite').onclick=choose;
+   $('mapSite').onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();choose()}};
+ }
+ if($('openHQ'))$('openHQ').onclick=()=>{tab='Headquarters';nav();render()};
+}
+function render(){
+ let body='';
+ switch(tab){
+ case 'Overview':body=overview();break;
+ case 'Aircraft':body=aircraft();break;
+ case 'Headquarters':body=hq();break;
+ case 'Market':body=marketView();break;
+ case 'Treasury':body=treasury();break;
+ case 'Orders':body='<p>Order tracking is not connected. No order history or live supplier positions are being reported.</p>'+table(['Item','Quantity','Destination','Transport','Status'],[]);break;
+ case 'CTLD stock':body='<p>CTLD components available to transport pilots will appear here when the native stock bridge is connected.</p>'+table(['Base','Component','Available'],[]);break;
+ case 'Ground forces':body='<p>Deployed stationary groups and Combined Arms availability will appear here when reported by the mission.</p>'+table(['Group','Site','Units','Status'],[]);break;
+ case 'Logistics':body='<p>One-off transfers between owned bases. Air uses an available suitable transport; free trucks are the fallback. No transfers can be dispatched yet.</p><div class="toolbar"><label>Origin<select disabled><option>'+esc(state?.hq||'Awaiting base')+'</option></select></label><label>Destination<select disabled><option>Awaiting owned sites</option></select></label><label>Transport<select disabled><option>Ground</option><option>Air</option></select></label><button disabled>Dispatch transfer</button></div>';break;
+ case 'Map':body=mapView();break;
+ }
+ $('body').innerHTML='<h2>'+esc(tab)+'</h2>'+body;
+ if(tab==='Market'){
+   $('marketTabs').onclick=e=>{const n=e.target.dataset.market;if(['Aircraft','Weapons','Equipment'].includes(n)){market=n;query='';page=0;render()}};
+   marketFilters();drawMarket();
+ }
+ if(tab==='Map')bindMap();
+}
+async function get(path){
+ const r=await fetch(path,{cache:'no-store',signal:globalThis.AbortSignal?.timeout?.(8000)});
+ if(!r.ok)throw Error('HTTP '+r.status);
+ return r.json();
+}
+async function poll(){
+ try{
+   const next=await get('/api/state');
+   if(!next||typeof next.status!=='string')throw Error('Invalid state');
+   state=next;networkError=false;
+   // Ignore changing age when deciding whether to redraw a view; do not reset filters.
+   const signature=JSON.stringify([state.status,state.hq,state.stock,state.available,state.parked,state.occupied,state.held,state.lost,state.cash,Math.floor((state.elapsed||0)/60)]);
+   if(signature!==lastSignature){lastSignature=signature;if(tab!=='Market')render()}
+ }catch{networkError=true}
+ finally{header();setTimeout(poll,2000)}
+}
+async function loadReferences(){
+ try{catalog=await get('/api/catalog');if(!Array.isArray(catalog))catalog=[]}catch{catalog=[]}
+ try{reference=await get('/api/reference')}catch{referenceError=true}
+ if(tab==='Market')render();
+}
+nav();header();render();loadReferences();poll();
+</script>
+</body>
+</html>
