@@ -6,9 +6,11 @@ The following describes the intended game. Concrete timers, prices, example rout
 
 ## A normal evening
 
+**Owner direction update (13 December):** [D08–D15](decisions.md) are authoritative. Stasi is a player-directed territorial sandbox, not a contract-based campaign.
+
 **Joining.** The host picks the campaign once. The first player sees the current HQ, available modules, remaining aircraft by base, urgent deliveries, recent changes and a short list of available activities. The report tells a pilot who owns only one module where they can actually fly it. Hide unsupported pilot slots or explain why they are unavailable. Never infer module ownership from the old sample fleet.
 
-**Choosing work.** A pilot may fly freely, accept a shared objective, ferry a purchased aircraft or move owned cargo. Optional objectives show who is participating, what counts as success, whether the work can be completed solo, and what happens on disconnect. Nobody needs to wait for a commander to approve an already-owned aircraft or crate.
+**Choosing work.** A pilot may fly freely, scout, attack, ferry a purchased aircraft or move owned cargo. Players decide where and when to act; no generated missions or contracts. Nobody needs to wait for a commander to approve an already-owned aircraft or crate.
 
 **Playing together.** A pilot checks out one airframe. Another can take a different one. A second crew member uses the same record. A commander can fly as well as manage purchases. A pilot joining late receives a current briefing and can take over an unassigned job without restarting the world. Allow a job to be abandoned without losing unrelated stock.
 
@@ -24,11 +26,11 @@ The following describes the intended game. Concrete timers, prices, example rout
 | Two friends with different modules | Each sees compatible slots and their shared financial impact | One player can reserve the entire pool by changing seats |
 | Crew plus pilot | One vehicle record and one outcome for the group | Crew joining debits another airframe or pays the reward twice |
 | A transport-focused player | Meaningful recovery, redistribution and ferry work | A civilian trading route becomes the only source of money |
-| Friends join mid-session | A short briefing, known map state and available jobs | Joining starts another campaign or duplicates the opening grant |
+| Friends join mid-session | A short briefing, known map state and logistical status | Joining starts another campaign or duplicates the opening grant |
 | Commander unavailable | Existing orders continue while occupied, pilots can use inventory and earn | A routine sortie needs an open browser |
 | Host is between slots | A clear waiting or running indication | A brief move to spectators shuts down the campaign |
 
-Keep the solo path viable without making every role identical. For example, offer a flight objective that does not need cargo capacity alongside a recovery job. A player who lacks a transport module can still receive ordinary purchases at HQ. Do not make Combined Arms a prerequisite.
+Keep the solo path viable without making every role identical. For example, a pilot can scout or support territorial expansion without cargo capacity. A player who lacks a transport module can still receive ordinary purchases at HQ. Do not make Combined Arms a prerequisite.
 
 ## New campaign setup
 
@@ -50,11 +52,11 @@ A stop on the runway, a touch-and-go and leaving the cockpit are separate facts.
 
 ## A continuous war
 
-Use the whole map. The campaign has local goals and lasting changes without a forced season reset. A newly acquired site might provide storage, a staging location or a shorter delivery route. A depleted region can remain quiet while activity shifts elsewhere. Build objectives from current state, then remove stale offers when conditions change.
+Use the whole map. The campaign has local goals and lasting changes without a forced season reset. A newly acquired site might provide storage, a staging location or a shorter delivery route. A depleted region can remain quiet while activity shifts elsewhere. Players identify their own priorities from the evolving situation.
 
-- **Early campaign.** One vulnerable HQ, limited but useful modern aircraft, a clear way to replenish, modest opposition and tasks that teach the economy. Give the host visibility into initial pacing.
+- **Early campaign.** One vulnerable HQ, poor equipment, limited starting weapons and funds for initial purchases; exact opening balance and fleet remain open. Give the host visibility into initial pacing.
 - **Growing presence.** Additional friendly fields create ferry and supply decisions. More holdings also require transport capacity. Losing a staging site matters without erasing the entire campaign.
-- **Established faction.** Jobs address shortages, defence, recovery and movement. A change in HQ affects future deliveries and planning. Existing assets remain physically where they were.
+- **Established faction.** Players address shortages, defence, recovery and movement as they choose. A change in HQ affects future deliveries and planning. Existing assets remain physically where they were.
 - **Near total control.** With few remaining contested sites, offer recovery, resupply, repairs and optional new activity from valid remaining sources. If an opponent is exhausted, present an explicit host choice about external replenishment. Never silently recolour a friendly base or regenerate a destroyed garrison.
 - **Near collapse.** Preserve access to a recovery menu even with no playable slot. If HQ is lost, present eligible fallback sites or an explicit relocation recovery path. Do not automatically award a second HQ or reset the balance.
 
@@ -68,7 +70,7 @@ While the server is off, nothing advances. Save remaining durations in simulatio
 
 ## Money, debt and recovery
 
-One faction balance, integer game money and one spendable currency. Inventory and debt are separate records. Intentional spending and loan acceptance belong to the host through Commander only. Signed-off objectives and verified rewards can credit the faction automatically. No commercial cargo income. Display the reason, actor, time, transaction and resulting available balance for each change.
+One faction balance, integer game money and one spendable currency. Inventory and debt are separate records. Intentional spending and loan acceptance belong to the host through Commander only. Recurring income is based on the number and type of controlled sites, in simulation time. No generated contracts or kill rewards. No commercial cargo income. Display the reason, actor, time, transaction and resulting available balance for each change.
 
 ### Proposed emergency loan policy
 
@@ -98,14 +100,14 @@ Only the host can approve a financial action, change settings, issue strategic o
 | Warehouse | On hand, committed, incoming, discrepancy and receipt history | Available stock at permitted locations |
 | Ground and logistics | Eligible groups, orders, surviving members, route status | Friendly movement and assigned work |
 | HQ | Move preview, stranded items, active change and confirmation | Current HQ and announced relocation |
-| Objectives | Offer generation, rewards and review of disputed credit | Available jobs, participants and progress |
+| Intelligence | Scout reports, known locations and report age | Permitted shared reconnaissance picture |
 | Money | All receipts, loan terms, adjustments and audit record | Agreed summary only, no private administration history |
 | Map | Confirmed friendly assets, known sites, intelligence age | Same permitted knowledge without hidden enemy state |
 | Administration | Setup, limits, backups, restore preview, access management | No administration data or endpoints |
 
 Show the last confirmed state when a connection drops, mark it stale and disable writes. A pending order has its own status even if the host closes the tab. Never show a green receipt until the authoritative state includes it. Keep host controls local first. A remotely accessible viewer requires an explicit access design, limited response fields and server-enforced read-only permissions.
 
-## Physical economy and recovery jobs
+## Physical economy and equipment recovery
 
 **Ordinary purchases.** Host chooses an item, quantity and quote. Validate availability, transport compatibility, receiving capacity and route eligibility. Group compatible consignments under individual line IDs. Show queue position and assigned supplier. Credit only the lines confirmed unloaded at the intended friendly location. Departure frees the supplier slot. A technical failure, cancelled order and genuine in-game loss have different outcomes.
 
@@ -113,12 +115,12 @@ Show the last confirmed state when a connection drops, mark it stale and disable
 
 **Owned cargo.** Use one manifest across CTLD and supported native cargo. Reserve the actual stock first. Confirm creation, loading, movement, unloading and unpacking separately. A destroyed carrier loses only its remaining load. Pilot actions using owned stock need no website. Document module-specific capabilities and make unsupported actions unavailable with a reason.
 
-**Recovery.** A completed in-game objective can grant temporary access to a specific finite source. A raid changes inventory without automatically changing territorial ownership. Two crews cannot take the same item. A returned incompatible item may be stored or marked for host-approved export. A proposed export pays once after the supplier actually leaves with it. No reward for an empty flight or simply opening a menu.
+**Recovery.** Verified in-game recovery conditions can grant temporary access to a specific finite source. A raid changes inventory without automatically changing territorial ownership. Two crews cannot take the same item. A returned incompatible item may be stored or marked for host-approved export. A proposed export pays once after the supplier actually leaves with it. No reward for an empty flight or simply opening a menu.
 
 **Territory.** Use neutral, contested, controlled and temporarily inaccessible states. Require eligible surviving ground presence and a verified hold objective. A flyover, raid, display object or disconnected client does not capture a site. Changes affect storage access, jobs and relocation choices. Keep the same site identity across ownership changes.
 
-**Ground forces.** A group is assembled from available physical inventory. Its members cannot be assigned to another group. The host selects a valid objective and sees acceptance, progress, interruptions and survivors. Local AI can execute accepted game tasks. Strategic player-side expansion requires a host decision. Military redistribution can repeat only under a host-approved route with a stock floor and a stop condition.
+**Ground forces.** A group is assembled from available physical inventory. Its members cannot be assigned to another group. The host manages ordering and logistics through Commander and sees acceptance, progress, interruptions and survivors. Fine-grained tactical ground command is not yet agreed. Strategic player-side expansion requires a host decision. Military redistribution can repeat only under a host-approved route with a stock floor and a stop condition.
 
 **Moving HQ.** Preview destination capacity, eligible stock, remaining flights and pending orders. Only one HQ is active. Keep friendly staging fields usable. Aircraft move by player ferry. Other goods arrive through physical transfers. Define the cutover for new orders. An existing delivery keeps its declared destination unless explicitly diverted. Losing the destination interrupts the move with a recoverable state. It never copies the old HQ.
 
-**Opposition and information.** Reintroduce one independently measured simulation component at a time. Restrict activity to actual available game inventory and agreed entity limits. Track observed information separately from hidden world state. Support delayed or unknown reports. Record game entity creation, completion and disposal for any optional native effects. Unsupported features stay disabled. Never award outcomes through placeholder effects.
+**Opposition and information.** Reintroduce one independently measured simulation component at a time. Restrict activity to actual available game inventory and agreed entity limits. Track observed information separately from hidden world state. Support delayed or unknown reports. Players scout with aircraft; the enemy remembers observations and recent attacks and can conduct in-game patrols, QRF responses and attacks on player bases. The legacy full enemy export must not be used as the normal player intelligence view. Record game entity creation, completion and disposal for any optional native effects. Unsupported features stay disabled. Never award outcomes through placeholder effects.
