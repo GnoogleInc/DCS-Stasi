@@ -63,8 +63,8 @@ gone=true;debugPoll(b,774,true,false);debugPoll(b,834,true,false)
 
     def test_saved_receipt_after_log_rollover(self):
         self.scenario("reserve=function()return {},{},{} end;debugPoll(b,2,true,false)")
-        self.log.write_text(f'[STASI-05d] debug ready session={self.c.session}\n')
-        self.bridge.reader.snapshot=lambda:dict(release='05d',status='recent')
+        self.log.write_text(f'[STASI-05e] debug ready session={self.c.session}\n')
+        self.bridge.reader.snapshot=lambda:dict(release='05e',status='recent')
         self.bridge.session=self.c.session
         self.bridge.pending=dict(id=KEY)
         self.bridge.status()

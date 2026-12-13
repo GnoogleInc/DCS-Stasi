@@ -1,4 +1,4 @@
-"""Exercise actual packaged 05d code, real hook, log stream and disk snapshots."""
+"""Exercise actual packaged 05e code, real hook, log stream and disk snapshots."""
 import hashlib
 from unittest.mock import patch
 import json,subprocess,sys,tempfile,unittest,zipfile
@@ -116,9 +116,9 @@ checkpoint(60);assert(sequenceNo==2)
 
     def test_invalid(self):
         self.c.begin('a'*32)
-        self.c.line(('[STASI-05d] save '+self.c.session+' 1 1 a:A-10A;!').encode())
+        self.c.line(('[STASI-05e] save '+self.c.session+' 1 1 a:A-10A;!').encode())
         with self.assertRaises(ValueError):
-            self.c.line(('[STASI-05d] save '+self.c.session+' 1 end 1 60 deadbeef').encode())
+            self.c.line(('[STASI-05e] save '+self.c.session+' 1 end 1 60 deadbeef').encode())
         self.assertFalse(list(self.c.root.glob('save-*.json')))
         (self.c.root/'save-000000000001.json').write_text('{}')
         with self.assertRaises(RuntimeError):self.c.load()

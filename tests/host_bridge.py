@@ -1,4 +1,4 @@
-"""Offline integration against the shipped 05d Lua. Run with python tests/host_bridge.py."""
+"""Offline integration against the shipped 05e Lua. Run with python tests/host_bridge.py."""
 import json, shutil, subprocess, sys, tempfile, threading, unittest, zipfile
 from pathlib import Path
 from http.client import HTTPConnection
@@ -28,8 +28,8 @@ class Host(unittest.TestCase):
 
     def frame(self,t):
         with self.log.open('a') as f:
-            print('[STASI-05d] debug ready session='+self.session,file=f)
-            print(f'[STASI-05d] elapsed={t} heartbeat Rayak | stock=Su-25T:4 | occupied=0 | parked=0 | held=0 | lost=0',file=f)
+            print('[STASI-05e] debug ready session='+self.session,file=f)
+            print(f'[STASI-05e] elapsed={t} heartbeat Rayak | stock=Su-25T:4 | occupied=0 | parked=0 | held=0 | lost=0',file=f)
 
     def test_uncertain(self):
         b=self.bridge
@@ -43,7 +43,7 @@ class Host(unittest.TestCase):
         self.now=91
         self.assertEqual(b.status()['last']['result'],'review')
         with self.log.open('a') as f:
-            print(f"[STASI-05d] debug ack session={self.session} id={r['id']} result=review detail=uncertain",file=f)
+            print(f"[STASI-05e] debug ack session={self.session} id={r['id']} result=review detail=uncertain",file=f)
         self.assertFalse(b.status()['enabled'])
         self.assertFalse(b.path.exists())
         self.session='b'*32
@@ -105,7 +105,7 @@ local function spec() return true end
 local function reserve() return {},{},{large={id=6}} end
 local retired=0
 local function retire(r,d) retired=retired+1;r.display=nil;return true end
-local function log(s) print('[STASI-05d] '..s) end
+local function log(s) print('[STASI-05e] '..s) end
 """+src[src.index('-- Host debug controls'):src.index('world.addEventHandler',src.index('local function debugPoll'))]
         lua+="""
 debugSession=string.rep('a',32)

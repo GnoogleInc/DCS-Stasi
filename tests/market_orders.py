@@ -38,17 +38,20 @@ class Market(unittest.TestCase):
         item=api(q,202)
         self.assertIn('|supplier|C-130|1|0:0:0:0',b.path.read_text())
         with self.log.open('a') as log:
-            print(f'[STASI-05d] depot {self.session} 16:16:12:23',file=log)
+            print(f'[STASI-05e] depot {self.session} 16:16:12:23',file=log)
         self.assertEqual(api()['depot']['mk82'],23)
         api(q,409)
         def event(kind,msg,ident=item['id']):
             with self.log.open('a') as f:
-                print(f'[STASI-05d] debug {kind} session={self.session} id={ident} {msg}',file=f)
+                print(f'[STASI-05e] debug {kind} session={self.session} id={ident} {msg}',file=f)
         event('ack','result=applied detail=dispatched')
         event('flight','type=C-130 state=parked')
         self.assertEqual(api()['market']['stock'],{})
         api(q,409)
         event('flight','type=C-130 state=complete')
+        with self.log.open('a') as log:
+            print(f"[STASI-05e] transport {self.session} {item['id']} C-130 outbound",file=log)
+        self.assertEqual(api()['market']['transports'][item['id']],'outbound')
         for _ in range(2):
             m=api()['market']
             self.assertEqual(m['availableCash'],142000)

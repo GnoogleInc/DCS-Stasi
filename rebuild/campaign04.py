@@ -49,7 +49,7 @@ def validate(data):
         seen.add(o['id'])
         if o['status']=='restart':
             pending+=1
-            if o['action']!='supplier' or o['kind'] not in ('C-130','IL-76MD') or pending>1:
+            if o['action']!='supplier' or o['kind'] not in ('C-130','IL-76MD') or pending>3:
                 raise ValueError('Invalid interrupted delivery')
         elif o['status'] not in FINAL:
             raise ValueError('Invalid order state')
@@ -91,7 +91,7 @@ class Campaign(Management,world04.HostWorld):
         self.packet=bridge.root/'restore.txt'
         self.packet.unlink(missing_ok=True)
         self.boot=self.session=None
-        self.message='Damaged selection. Choose a backup or start fresh.' if self.blocked else 'Waiting for Foundation 05d'
+        self.message='Damaged selection. Choose a backup or start fresh.' if self.blocked else 'Waiting for Foundation 05e'
         self.pos=0
         self.identity=None
         self.partial=b''
@@ -117,7 +117,7 @@ class Campaign(Management,world04.HostWorld):
         self.activate()
         data=self.load()
         session=secrets.token_hex(16)
-        flight=next((o['id']+':'+o['kind'] for o in data['orders'] if o['status']=='restart'),'none')
+        flight='|'.join(o['id']+':'+o['kind'] for o in data['orders'] if o['status']=='restart') or 'none'
         wire=';'.join([boot,session,str(data['seconds']),data['fleet'],flight])
         if not legacy:
             wire+=';'+ ';'.join(world04.wire(data)+inventory05.restore(data))
@@ -185,7 +185,7 @@ class Campaign(Management,world04.HostWorld):
         logging.info('%s %s',self.message,dest)
 
     def line(self,line):
-        marker=b'[STASI-05d] '
+        marker=b'[STASI-05e] '
         if marker not in line:
             return
         prefix=line.split(marker,1)[0]
@@ -194,7 +194,7 @@ class Campaign(Management,world04.HostWorld):
         text=line.split(marker,1)[1].rstrip(b'\r').decode('ascii','replace')
         if text.startswith('resume '):
             boot,_,tag=text[7:].partition(' ')
-            legacy=marker!=b'[STASI-05d] '
+            legacy=marker!=b'[STASI-05e] '
             if ID.fullmatch(boot) and (boot!=self.boot or not self.packet.exists()):
                 if self.accept_world(tag):
                     self.begin(boot,legacy)
@@ -228,7 +228,7 @@ class Campaign(Management,world04.HostWorld):
         if checksum(raw)!=digest:
             raise ValueError('Incomplete mission checkpoint')
         if raw.count(';')!=5:
-            raise ValueError('Missing 05d warehouse snapshot')
+            raise ValueError('Missing 05e warehouse snapshot')
         self.commit(int(seconds),raw)
         self.latest=seq
         if self.waiting and request==self.waiting:

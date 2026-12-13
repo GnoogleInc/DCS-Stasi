@@ -13,9 +13,11 @@ const context={document:doc,assert,confirm:()=>true,fetch:async(url,req)=>{
 }};
 vm.runInNewContext(script+`
 (async()=>{
- tab='Campaign';state={status:'recent',release:'05d',elapsed:90,hook:'active'};
+ tab='Campaign';state={status:'recent',release:'05e',elapsed:90,hook:'active'};
  state.depot={mk82:19};assert(warehouseView().includes('19'));
  state.depot='blocked';assert(warehouseView().includes('failed'));
+ state.market={orders:[{id:'a',kind:'C-130',basket:{truck:1},cost:6000,status:'complete'}],transports:{a:'outbound'}};
+ assert(ordersView().includes('outbound')&&ordersView().includes('complete'));
  await refreshCampaign();
  const el=$('campaignDetail');
  for(const text of ['00:01:30','Save now','New campaign','Import save','Load','Export','Verified','Unreadable'])assert(el.innerHTML.includes(text),text);

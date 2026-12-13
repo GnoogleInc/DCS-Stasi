@@ -70,8 +70,8 @@ def prepare(bridge,config,q,key):
     if items:
         if kind not in LIMITS:
             raise ValueError('Invalid carrier')
-        if any(o['action']=='supplier' and o['status'] not in FINAL for o in totals['orders']):
-            raise RuntimeError('A delivery is already outstanding.')
+        if sum(o['action']=='supplier' and o['status'] not in FINAL for o in totals['orders'])>=3:
+            raise RuntimeError('Three deliveries are already outstanding.')
         action='supplier'
         cost=0
         for sku,n in items.items():

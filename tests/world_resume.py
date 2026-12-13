@@ -71,7 +71,7 @@ local spawns=0
 coalition.addGroup=function(_,_,g)
     spawns=spawns+1
     assert(g.units[1].y==-27800 and g.units[1].speed==144)
-    assert(#g.route.points==3 and g.route.points[3].airdromeId==32 and g.route.points[2].speed==125)
+    assert(#g.route.points==4 and g.route.points[3].type=="LandReFuAr" and g.route.points[3].airdromeId==32 and g.route.points[2].speed==125)
     return {}
 end
 reserve=function() return {},{},{large={id=6}} end

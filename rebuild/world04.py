@@ -3,7 +3,7 @@ from datetime import datetime,timedelta
 from pathlib import Path
 import hashlib,io,json,re,zipfile
 
-TEMPLATE=Path(__file__).resolve().parents[1]/'releases/DCS_Stasi_Foundation_05d.miz'
+TEMPLATE=Path(__file__).resolve().parents[1]/'releases/DCS_Stasi_Foundation_05e.miz'
 EPOCH=datetime(2020,6,4,11,10)
 SCRIPT='l10n/DEFAULT/foundation.lua'
 # Temperature, QNH, visibility, turbulence, three wind layers, cloud base/thickness/density.
@@ -13,6 +13,14 @@ BOUNDS=[(-80,80),(600,900),(0,200000),(0,200)]+[(0,150),(0,360)]*3+[(0,20000),(0
 
 def clock(seconds):
     return EPOCH+timedelta(seconds=seconds)
+
+
+def positions(f):
+    if f is None:
+        return []
+    if not isinstance(f,list) or not f:
+        raise ValueError('Invalid flight data')
+    return f if isinstance(f[0],list) else [f]
 
 
 def valid_world(data):
@@ -30,10 +38,13 @@ def valid_world(data):
     for serial,stand in stands.items():
         if not re.fullmatch('[1-9][0-9]{0,2}',serial) or int(serial)>len(rows) or rows[int(serial)-1][0] not in ('a','o') or type(stand)!=int or not 0<=stand<=65535:
             raise ValueError('Invalid stand')
-    f=world['flight']
-    if f is not None:
+    seen=set()
+    for f in positions(world['flight']):
         if not isinstance(f,list) or len(f)!=5 or not any(o['id']==f[0] and o['status']=='restart' for o in data['orders']):
             raise ValueError('Flight does not match a pending shipment')
+        if f[0] in seen:
+            raise ValueError('Duplicate flight')
+        seen.add(f[0])
         if any(type(n)!=int or not lo<=n<=hi for n,(lo,hi) in zip(f[1:],[(-1000000,1000000),(0,16000),(-1000000,1000000),(0,400)])):
             raise ValueError('Invalid flight position')
 
@@ -48,10 +59,13 @@ def snapshot(extra,orders):
         if serial in result['stands']:
             raise ValueError('Duplicate aircraft')
         result['stands'][serial]=int(number)
-    if flight:
-        key,*coords=flight.split(':')
+    incoming=[]
+    for record in flight.split('|') if flight else []:
+        key,*coords=record.split(':')
         if any(o['id']==key and o['status']=='restart' for o in orders):
-            result['flight']=[key,*map(int,coords)]
+            incoming.append([key,*map(int,coords)])
+    if incoming:
+        result['flight']=incoming[0] if len(incoming)==1 else incoming
     if weather:
         result['weather']=list(map(float,weather.split(':')))
     return result
@@ -60,8 +74,8 @@ def snapshot(extra,orders):
 def wire(data):
     world=data.get('world',{})
     stands='|'.join(k+':'+str(v) for k,v in world.get('stands',{}).items())
-    f=world.get('flight')
-    return [stands or 'none',':'.join(map(str,f)) if f else 'none']
+    flights='|'.join(':'.join(map(str,f)) for f in positions(world.get('flight')))
+    return [stands or 'none',flights or 'none']
 
 
 def stamp(data):
@@ -147,7 +161,7 @@ class HostWorld:
         try:
             data=self.next_state()
             key=stamp(data)
-            path=self.host_folder/('Stasi_05d_B.miz' if self.running_path and self.running_path.name=='Stasi_05d_A.miz' else 'Stasi_05d_A.miz')
+            path=self.host_folder/('Stasi_05e_B.miz' if self.running_path and self.running_path.name=='Stasi_05e_A.miz' else 'Stasi_05e_A.miz')
             if key!=self.ready_stamp or path!=self.ready_path or not path.is_file():
                 prepare(path,data)
             self.ready_path=path
@@ -167,6 +181,6 @@ class HostWorld:
         if self.world_error or key!=self.ready_stamp or slot not in ('A','B'):
             self.message=self.world_error or 'Wrong mission copy. Rehost '+str(self.ready_path)
             return False
-        self.running_path=self.host_folder/('Stasi_05d_'+slot+'.miz')
+        self.running_path=self.host_folder/('Stasi_05e_'+slot+'.miz')
         self.world_dirty=True
         return True

@@ -41,7 +41,7 @@ progress{accent-color:var(--accent)}#freight select{max-width:100%}#freight labe
 <div id="worldHost" class="subpanel" style="margin-bottom:12px;overflow-wrap:anywhere" hidden></div>
 <div id="notice" class="notice" role="status">Waiting for the current session.</div>
 <section id="body" class="panel" role="tabpanel" tabindex="0"></section>
-<footer>Local host interface · Polls DCS every two seconds · Foundation 05d saves fleet and Market changes, including debug edits.</footer>
+<footer>Local host interface · Polls DCS every two seconds · Foundation 05e saves fleet and Market changes, including debug edits.</footer>
 </main>
 <script>
 'use strict';
@@ -108,14 +108,14 @@ function marketData(){
   catalog:reference?.goods||{},weaponCompatibility:reference?.mapped,prices:Object.fromEntries(catalog.map(a=>[a.model,a.price])),
   fleet:entries(state?.stock||{}).flatMap(([type,n])=>Array.from({length:n},()=>({type}))),
   availableCash:m?.availableCash??reference?.budget??0,hq:'Rayak',
-  inbound:m?.orders.some(o=>o.action==='supplier'&&!['lost','complete','rejected'].includes(o.status))};
+  inbound:m?.orders.filter(o=>o.action==='supplier'&&!['lost','complete','rejected'].includes(o.status)).length||0};
 }
 function marketView(){
  const s=marketData();
- return '<h3>Delivery to Rayak</h3><div class="notice">Parked fleet displays clear temporarily to make room for deliveries. Paid cargo arrives on landing or automatically if transport fails. Maximum wait is 15 minutes of mission time. CTLD cargo stays in the campaign ledger. Aircraft enter Rayak stock directly. 05d restores the latest verified campaign save.</div>'+
- '<p role="status">'+esc(marketMessage)+'</p>'+(!s.connected?'<p>Orders paused. Host 05d, unpause and wait for an active hook and a free command queue.</p>':'')+
+ return '<h3>Delivery to Rayak</h3><div class="notice">Parked fleet displays clear temporarily to make room for deliveries. Paid cargo arrives on landing or automatically if transport fails. Maximum wait is 15 minutes of mission time. CTLD cargo stays in the campaign ledger. Aircraft enter Rayak stock directly. 05e restores the latest verified campaign save.</div>'+
+ '<p role="status">'+esc(marketMessage)+'</p>'+(!s.connected?'<p>Orders paused. Host 05e, unpause and wait for an active hook and a free command queue.</p>':'')+
  (state?.depot==='blocked'?'<p>Warehouse checks failed. Freight dispatch is paused.</p>':'')+
- (s.inbound?'<p>A delivery is outstanding. Follow it in Orders.</p>':'')+
+ ('<p>Pending deliveries · '+s.inbound+' / 3 · Track cargo in Orders. Transports return offshore after unloading when possible.</p>')+
  '<div id="freight"></div><p>Spendable funds <strong>'+money(s.availableCash)+'</strong></p>'+
  '<h3>Aircraft for collection</h3><div class="toolbar"><label>Pickup airport <select disabled><option>Rayak</option></select></label>'+
  '<input id="airSearch" type="search" placeholder="Find aircraft by name or ID" value="'+esc(aircraftQuery)+'"><select id="airFilter">'+[['buy','For sale'],['plane','Planes for sale'],['helicopter','Helicopters for sale'],['all','All definitions']].map(([k,v])=>option(k,v,aircraftFilter)).join('')+'</select></div><div id="airTable"></div>'+
@@ -150,7 +150,7 @@ function warehouseView(){
  const stock=state?.depot;
  const live=state?.status==='recent'&&!networkError;
  if(stock==='blocked')return '<div class="notice">Warehouse checks failed. Check the campaign save and rehost to restore stock before dispatching more freight.</div>';
- if(!stock)return '<p>Waiting for a Rayak warehouse report. Host 05d and unpause.</p>';
+ if(!stock)return '<p>Waiting for a Rayak warehouse report. Host 05e and unpause.</p>';
  return '<h3>Rayak · '+(live?'DCS inventory':'Last reported inventory')+'</h3>'+
  '<p>Counts are sampled every 10 simulation seconds and after delivery. Ground crew use can reduce available stock. Delivered totals are historical.</p>'+
  table(['Supply','Available','Delivered to date'],entries(stock).map(([sku,n])=>[reference?.goods?.[sku]?.label||sku,number(n),number(state?.market?.stock?.[sku]||0)]))+
@@ -159,7 +159,7 @@ function warehouseView(){
 function ordersView(){
  const m=state?.market;
  const cargo=b=>entries(b).map(([k,n])=>n+' × '+(reference?.goods?.[k]?.label||k)).join(', ');
- return table(['Model','Manifest','Destination','Cost','Status'],(m?.orders||[]).slice().reverse().map(o=>[o.kind,cargo(o.basket)||'Aircraft collection','Rayak',money(o.cost),o.status]))+
+ return table(['Model','Manifest','Destination','Cost','Order','Transport'],(m?.orders||[]).slice().reverse().map(o=>[o.kind,cargo(o.basket)||'Aircraft collection','Rayak',money(o.cost),o.status,m.transports?.[o.id]||'—']))+
  '<h3>Delivered to Rayak · cumulative totals</h3>'+table(['Supply','Qty'],entries(m?.stock||{}).map(([k,n])=>[reference?.goods?.[k]?.label||k,n]));
 }
 let cart={},carrier='C-130',searchTerm='',page=0,sessionKey='',procureMode='aircraft',procureAir='',procureFamily='',procureVariant='';
@@ -185,7 +185,7 @@ function freight(){
  const sum=field=>items.reduce((a,[k,n])=>a+n*s.catalog[k][field],0);
  const mass=sum('mass'),price=sum('price'),left=cap-mass,cash=s.availableCash-price;
  const max=c=>Math.max(0,Math.floor(Math.min(left/c.mass,cash/c.price)));
- const valid=state?.depot!=='blocked'&&!s.inbound&&items.length&&left>=0&&cash>=0&&!s.moving&&!busy&&s.connected;
+ const valid=state?.depot!=='blocked'&&s.inbound<3&&items.length&&left>=0&&cash>=0&&!s.moving&&!busy&&s.connected;
  box.innerHTML='<p>Catalogue · '+goods.filter(([,c])=>c.kind==="weapon").length+' warehouse entries · '+goods.filter(([,c])=>c.kind==="part").length+' CTLD supplies. Complete prefab layouts are unavailable.</p><select id="carrier">'+entries(limits).map(([k,v])=>'<option value="'+k+'" '+(k===carrier?'selected':'')+'>'+k+' · '+v/1000+' t</option>').join('')+'</select> &nbsp; <b>'+mass.toLocaleString()+' / '+cap.toLocaleString()+' kg</b> · '+left.toLocaleString()+' kg free · '+money(price)+' · '+money(cash)+' left<progress style="display:block;width:100%;margin:12px 0" max="'+cap+'" value="'+mass+'"></progress>'+
  (items.length?marketTable(['Manifest','Qty','Weight','Cost',''],items.map(([k,n])=>{const c=s.catalog[k];return [esc(displayName(k,c)),n,n*c.mass+' kg',money(n*c.price),'<button data-less="'+k+'">−1</button> <button data-drop="'+k+'">Remove</button>']})):'')+
  '<p><button id="dispatch" '+(valid?'':'disabled')+'>Dispatch one flight</button> <button id="empty">Clear</button> '+(left<0?'Over capacity':cash<0?'Over budget':left===0?'Fully loaded':'')+'</p><h3>Procurement catalogue</h3><label>Catalogue view <select id="procureMode">'+options(['aircraft','part','all'],procureMode,x=>({aircraft:'Aircraft weapons',part:'CTLD supplies',all:'All warehouse supplies (unfiltered)'})[x])+'</select></label>'+chooser+(procureMode==='aircraft'?'':'<p><input type="search" id="lookup" style="width:65%" placeholder="Search supplies by name or DCS ID" value="'+esc(searchTerm)+'"></p>')+'<small>Fill uses remaining space and funds</small><div id="matches"></div>';
@@ -260,13 +260,13 @@ function debugView(){
  const kinds=[...new Set([...catalog.map(a=>a.model),...Object.keys(state?.stock||{}),debugModel])].sort((a,b)=>airName(a).localeCompare(airName(b)));
  const enabled=Boolean(debugToken&&debugState?.enabled&&!debugBusy);
  const disabled=enabled?'':' disabled';
- return '<p>Host development controls · Rayak only. These bypass the campaign economy and are included in 05d saves. Normal players do not have access.</p>'+
+ return '<p>Host development controls · Rayak only. These bypass the campaign economy and are included in 05e saves. Normal players do not have access.</p>'+
  '<div class="subpanel"><h3>Aircraft stock</h3><div class="toolbar"><label>Aircraft<select id="debugModel">'+kinds.map(k=>option(k,airName(k)+' ('+k+')',debugModel)).join('')+'</select></label>'+
  '<label>Quantity<input id="debugQty" type="number" min="1" max="10" step="1" value="'+esc(debugQty)+'"></label>'+
  '<button data-debug="add"'+disabled+'>Add stock</button><button data-debug="remove"'+disabled+'>Remove stock</button><button data-debug="receipt"'+disabled+'>Simulate completed delivery</button></div>'+
  '<p>Add and receipt credit available fleet records. Remove only unoccupied aircraft; parked models are retired through the fleet system. Available now: <span id="debugAvailable">'+number(state?.stock?.[debugModel])+'</span></p></div>'+
  '<h3>Supplier flight</h3><div class="toolbar"><label>Transport<select id="debugSupplier">'+supplierList.map(k=>option(k,airName(k),debugSupplier)).join('')+'</select></label>'+
- '<button data-debug="supplier"'+disabled+'>Spawn inbound supplier</button></div><p>Fleet displays clear before dispatch and return after the flight. Keep large stands free for the arriving transport. One debug supplier at a time; no cargo or aircraft stock is credited by this exercise.</p>'+
+ '<button data-debug="supplier"'+disabled+'>Spawn inbound supplier</button></div><p>Fleet displays clear before dispatch and return after the flight. Keep large stands free for the arriving transport. Three active transports maximum. Debug flights carry no stock.</p>'+
  '<h3>Debug bridge</h3><div id="debugReport" role="status"></div>';
 }
 function reportDebug(){
@@ -316,7 +316,7 @@ function drawCampaign(){
  const c=campaign;
  if(!c){$('campaignDetail').textContent=campaignError||'Checking campaign saves…';return}
  const active=c.history.filter(r=>r.active), latest=active.find(r=>r.valid);
- const live=state?.status==='recent'&&state.release==='05d'&&c.loaded&&!networkError;
+ const live=state?.status==='recent'&&state.release==='05e'&&c.loaded&&!networkError;
  const blocked=campaignBusy||!!campaignError;
  const button=(action,label,disabled=false,id='')=>'<button type="button" data-operation="'+action+'" data-key="'+esc(id)+'" '+(blocked||disabled?'disabled':'')+'>'+label+'</button>';
  const history=rows=>marketTable(['Saved locally','Playtime','Available','Stands','Orders','Integrity','Actions'],rows.map(r=>[
@@ -330,7 +330,7 @@ function drawCampaign(){
  '<p role="status">'+esc(campaignError||campaignNote||c.message)+'</p>'+
  (c.pending?'<div class="notice">Next mission · '+esc(c.pending.reason)+' '+button('cancel','Cancel selection')+'</div>':'')+
  '<p>Load, import and new campaign take effect when you host the file shown under Next host. Your current mission continues saving separately.</p>'+
- '<h3>Current campaign</h3>'+(active.length?history(active):'<p>Unpause 05d to generate your first save.</p>')+
+ '<h3>Current campaign</h3>'+(active.length?history(active):'<p>Unpause 05e to generate your first save.</p>')+
  (archive.length?'<details id="olderRuns" '+(expanded?'open':'')+'><summary>Earlier campaigns · '+archive.length+' saves</summary>'+history(archive)+'</details>':'');
  if(el.dataset.previous!==html){el.innerHTML=html;el.dataset.previous=html}
 }
@@ -355,7 +355,7 @@ async function campaignAction(action,id,file){
  const current=campaign;
  if(['new','load','import'].includes(action)){
   const label=action==='new'?'Start a fresh campaign':action==='load'?'Load '+id:'Import '+file.name;
-  if(!confirm(label+' next time you host 05d? This replaces any pending selection. Existing saves stay available.'))return;
+  if(!confirm(label+' next time you host 05e? This replaces any pending selection. Existing saves stay available.'))return;
  }
  campaignBusy=true;campaignNote='Working…';drawCampaign();
  try{
