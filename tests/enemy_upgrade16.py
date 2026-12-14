@@ -21,6 +21,9 @@ class Upgrades(unittest.TestCase):
         self.assertEqual(up.wire(confirmed),site+':a')
         self.assertEqual(up.validate(confirmed,901),20000)
         self.assertEqual(up.confirm(confirmed,'none',902),confirmed)
+        second=up.procure(dict(bought,upgrades=confirmed),1800,territory,[],config,25)
+        other=next(k for k in second['upgrades'] if k!=site)
+        self.assertNotEqual(up.SITES[site]['kind'],up.SITES[other]['kind'])
         with self.assertRaises(ValueError):
             up.confirm({},site,901)
         self.assertEqual(up.split('none~none~none~'+site),('none~none~none',site))

@@ -58,14 +58,29 @@ class Territory(unittest.TestCase):
         old_losses=sorted([f'{k}:{i}' for k in (captured,cleared) for i in range(1,4)]+[partial+':2'])
         migrated=territory06.migrate_opening(dict(version=5,opening_policy=2,territory=owners,world={'garrisonLosses':old_losses}))
         lost=set(migrated['world']['garrisonLosses'])
-        self.assertEqual(migrated['opening_policy'],3)
-        self.assertEqual(territory06.GARRISON_COUNTS['outpost'],12)
+        self.assertEqual(migrated['opening_policy'],4)
+        self.assertEqual(territory06.GARRISON_COUNTS['outpost'],14)
         self.assertTrue(set(old_losses)<=lost)
         for key in (captured,cleared):
-            self.assertTrue(all(f'{key}:{i}' in lost for i in range(1,13)))
+            self.assertTrue(all(f'{key}:{i}' in lost for i in range(1,15)))
         self.assertEqual({slot for slot in lost if slot.startswith(partial+':')},{partial+':2'})
         territory06.validate_capture_losses(owners,sorted(lost))
         self.assertEqual(territory06.migrate_opening(migrated),migrated)
+    def test_all_site_profiles_and_policy3_migration(self):
+        for kind,units in territory06.GARRISON_PROFILES.items():
+            old=territory06.PREVIOUS_PROFILES[kind]
+            self.assertEqual(units[:len(old)],old)
+            self.assertGreater(len(units),len(old))
+            self.assertGreaterEqual(len(units),14)
+            self.assertIn('Ural-375',units)
+            key=next(str(s['id']) for s in territory06.SITES if s['owner']=='red' and s['kind']==kind)
+            owners=territory06.opening()
+            losses=sorted(f'{key}:{i}' for i in range(1,len(old)+1))
+            for captured in (False,True):
+                if captured: owners[key]='blue'
+                data=territory06.migrate_opening(dict(version=5,opening_policy=3,territory=owners,world={'garrisonLosses':losses}))
+                self.assertEqual(set(data['world']['garrisonLosses']),{f'{key}:{i}' for i in range(1,len(units)+1)})
+                territory06.validate_capture_losses(owners,data['world']['garrisonLosses'])
     def test_embedded_map(self):
         source=(ROOT/'rebuild/lua/foundation.lua').read_text()
         for s in territory06.SITES:

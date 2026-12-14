@@ -33,13 +33,14 @@ def procure(state,seconds,territory,losses,config,reserve_percent):
     if state['cash']-COST<floor or any(r['status']=='pending' and territory[k]=='red' for k,r in rows.items()):
         return state
     damaged={slot.split(':')[0] for slot in losses}
-    # Prefer airbases, then other owned sites. Installation near players or
-    # Blue territory is separately gated by the mission; purchases are paid.
+    # Spread purchases across game site categories rather than upgrading
+    # every airbase before considering an outpost or industry.
     order={'airbase':0,'sam':1,'outpost':2,'factory':3,'oil':4}
-    candidates=[k for k in SITES if territory[k]=='red' and k not in rows and k not in damaged and SITES[k]['kind']!='sam']
+    counts={kind:sum(SITES[k]['kind']==kind and territory[k]=='red' for k in rows) for kind in order}
+    candidates=[k for k in SITES if territory[k]=='red' and k not in rows and k not in damaged]
     if not candidates:
         return state
-    site=min(candidates,key=lambda k:(order[SITES[k]['kind']],int(k)))
+    site=min(candidates,key=lambda k:(counts[SITES[k]['kind']],order[SITES[k]['kind']],int(k)))
     return dict(state,cash=state['cash']-COST,upgrades={**rows,site:dict(at=seconds,status='pending')})
 
 

@@ -43,9 +43,21 @@ validate_catalogue(CATALOGUE)
 SITES=tuple(CATALOGUE['sites'])
 
 # Versioned opening change: previously neutral sites within 50 km of Rayak.
-OPENING_POLICY=3
-LEGACY_OUTPOST=b'outpost={"BTR-80","Infantry AK","Infantry AK"},'
-OUTPOST_PROFILE=b'outpost={"BTR-80","Infantry AK","Infantry AK","BTR-80","Infantry AK","Infantry AK","Infantry AK","Infantry AK","Infantry AK","Infantry AK","ZSU-23-4 Shilka","Ural-375"},'
+OPENING_POLICY=4
+PREVIOUS_PROFILES={
+    "airbase": ["BTR-80","BTR-80","Infantry AK","Infantry AK","ZSU-23-4 Shilka"],
+    "outpost": ["BTR-80","Infantry AK","Infantry AK","BTR-80","Infantry AK","Infantry AK","Infantry AK","Infantry AK","Infantry AK","Infantry AK","ZSU-23-4 Shilka","Ural-375"],
+    "oil": ["Ural-375","Infantry AK","Infantry AK"],
+    "factory": ["BTR-80","Ural-375","Infantry AK","Infantry AK"],
+    "sam": ["Strela-10M3","ZSU-23-4 Shilka","Infantry AK","Infantry AK"],
+}
+GARRISON_PROFILES={
+    "airbase": ["BTR-80","BTR-80","Infantry AK","Infantry AK","ZSU-23-4 Shilka","BTR-80","BTR-80","BMP-2","BMP-2","ZSU-23-4 Shilka","Strela-10M3","Strela-10M3","Ural-375","Ural-375","Infantry AK","Infantry AK","Infantry AK","Infantry AK","Infantry AK","Infantry AK","Infantry AK","Infantry AK","Infantry AK","Infantry AK"],
+    "outpost": ["BTR-80","Infantry AK","Infantry AK","BTR-80","Infantry AK","Infantry AK","Infantry AK","Infantry AK","Infantry AK","Infantry AK","ZSU-23-4 Shilka","Ural-375","Strela-10M3","Infantry AK"],
+    "oil": ["Ural-375","Infantry AK","Infantry AK","BTR-80","BTR-80","ZSU-23-4 Shilka","Strela-10M3","Ural-375","Infantry AK","Infantry AK","Infantry AK","Infantry AK","Infantry AK","Infantry AK"],
+    "factory": ["BTR-80","Ural-375","Infantry AK","Infantry AK","BTR-80","BTR-80","BMP-2","ZSU-23-4 Shilka","Strela-10M3","Ural-375","Infantry AK","Infantry AK","Infantry AK","Infantry AK","Infantry AK","Infantry AK","Infantry AK","Infantry AK"],
+    "sam": ["Strela-10M3","ZSU-23-4 Shilka","Infantry AK","Infantry AK","Strela-10M3","ZSU-23-4 Shilka","BTR-80","BTR-80","Ural-375","Ural-375","Infantry AK","Infantry AK","Infantry AK","Infantry AK","Infantry AK","Infantry AK"],
+}
 PROMOTED=frozenset(["1968","1969","1972","741","746","747","870","871"])
 
 def patch_runtime(raw):
@@ -57,15 +69,23 @@ def patch_runtime(raw):
         raw,n=re.subn(pattern,rb'\g<1>red\g<2>',raw)
         if n!=1:
             raise ValueError('Opening territory anchor changed: '+key)
-    if raw.count(LEGACY_OUTPOST)+raw.count(OUTPOST_PROFILE)!=1:
-        raise ValueError('Opening outpost profile anchor changed')
-    return raw.replace(LEGACY_OUTPOST,OUTPOST_PROFILE)
+    for kind,units in GARRISON_PROFILES.items():
+        def profile(values):
+            return (kind+'={'+','.join(json.dumps(v) for v in values)+'}').encode('ascii')
+        variants={profile(PREVIOUS_PROFILES[kind]),profile(units)}
+        if kind=='outpost':
+            variants.add(profile(PREVIOUS_PROFILES[kind][:3]))
+        found=[v for v in variants if raw.count(v)==1]
+        if len(found)!=1:
+            raise ValueError('Opening garrison profile anchor changed: '+kind)
+        raw=raw.replace(found[0],profile(units))
+    return raw
 
 def migrate_opening(data):
     if data.get('version')!=5 or data.get('opening_policy')==OPENING_POLICY:
         return data
     previous=data.get('opening_policy',1)
-    if type(previous) is not int or previous not in (1,2):
+    if type(previous) is not int or previous not in (1,2,3):
         return data
     # Old campaigns may already own an originally neutral location. Preserve
     # that capture; mark newly introduced defender slots as grandfathered
@@ -82,11 +102,13 @@ def migrate_opening(data):
     # Append-only slot numbering: existing casualties retain their identities.
     # Grandfather captured and fully cleared old outposts, never resurrect them.
     for s in SITES:
-        if s['owner']!='red' or s['kind']!='outpost':
+        if s['owner']!='red':
             continue
         key=str(s['id'])
-        if owners.get(key)=='blue' or all(f'{key}:{i}' in losses for i in range(1,4)):
-            losses.update(f'{key}:{i}' for i in range(1,GARRISON_COUNTS['outpost']+1))
+        kind=s['kind']
+        previous_count=3 if kind=='outpost' and previous<3 else len(PREVIOUS_PROFILES[kind])
+        if owners.get(key)=='blue' or all(f'{key}:{i}' in losses for i in range(1,previous_count+1)):
+            losses.update(f'{key}:{i}' for i in range(1,GARRISON_COUNTS[kind]+1))
     world['garrisonLosses']=sorted(losses)
     return dict(data,territory=owners,world=world,opening_policy=OPENING_POLICY)
 
@@ -108,7 +130,7 @@ def owned_kinds(state):
     return tuple(s['kind'] for s in SITES if state[str(s['id'])]=='blue')
 
 # Stable game-only garrison slot counts; match foundation.lua profiles.
-GARRISON_COUNTS={'airbase':5,'outpost':12,'oil':3,'factory':4,'sam':4}
+GARRISON_COUNTS={kind:len(units) for kind,units in GARRISON_PROFILES.items()}
 GARRISON_SLOTS={f"{s['id']}:{i}" for s in SITES if s['owner']=='red' for i in range(1,GARRISON_COUNTS[s['kind']]+1)}
 
 def validate_losses(losses):

@@ -14,10 +14,21 @@ function enemyAir.installUpgrade(id,restoring,delivered)
     if enemyAir.upgradeApplied[id] then return true end
     if r.phase~="dormant" and not (delivered and r.phase=="active") then return false end
     local units={}
-    local replacements={["BTR-80"]="BMP-2",["Ural-375"]="BTR-80"}
+    -- Simulator balance: preserve unit slots and ammunition trucks.
+    -- Prefer stronger native models, with verified fallback for optional types.
+    local replacements={["BTR-80"]="BMP-2",["BMP-2"]="BMP-3",
+        ["Strela-10M3"]="Tor 9A331"}
+    local gunUpgraded=false
     for i,kind in ipairs(r.units) do
         local upgraded=replacements[kind] or kind
+        if kind=="ZSU-23-4 Shilka" and not gunUpgraded then
+            upgraded="Strela-10M3";gunUpgraded=true
+        end
         local ok,desc=pcall(Unit.getDescByName,upgraded)
+        if (not ok or not desc or desc.category~=Unit.Category.GROUND_UNIT) and upgraded~=kind then
+            upgraded=kind
+            ok,desc=pcall(Unit.getDescByName,upgraded)
+        end
         if not ok or not desc or desc.category~=Unit.Category.GROUND_UNIT then
             if not enemyAir.upgradeWarned[id] then warn("Red upgrade model unavailable "..id);enemyAir.upgradeWarned[id]=true end
             if restoring then r.phase="review" end

@@ -721,11 +721,11 @@ local checkpointRequested=false
 -- Finite, stationary game garrisons. No replacements, patrols, or capture
 -- in this release. Dormant units have no native handles; losses survive saves.
 local garrison={profiles={
-    airbase={"BTR-80","BTR-80","Infantry AK","Infantry AK","ZSU-23-4 Shilka"},
-    outpost={"BTR-80","Infantry AK","Infantry AK","BTR-80","Infantry AK","Infantry AK","Infantry AK","Infantry AK","Infantry AK","Infantry AK","ZSU-23-4 Shilka","Ural-375"},
-    oil={"Ural-375","Infantry AK","Infantry AK"},
-    factory={"BTR-80","Ural-375","Infantry AK","Infantry AK"},
-    sam={"Strela-10M3","ZSU-23-4 Shilka","Infantry AK","Infantry AK"}
+    airbase={"BTR-80","BTR-80","Infantry AK","Infantry AK","ZSU-23-4 Shilka","BTR-80","BTR-80","BMP-2","BMP-2","ZSU-23-4 Shilka","Strela-10M3","Strela-10M3","Ural-375","Ural-375","Infantry AK","Infantry AK","Infantry AK","Infantry AK","Infantry AK","Infantry AK","Infantry AK","Infantry AK","Infantry AK","Infantry AK"},
+    outpost={"BTR-80","Infantry AK","Infantry AK","BTR-80","Infantry AK","Infantry AK","Infantry AK","Infantry AK","Infantry AK","Infantry AK","ZSU-23-4 Shilka","Ural-375","Strela-10M3","Infantry AK"},
+    oil={"Ural-375","Infantry AK","Infantry AK","BTR-80","BTR-80","ZSU-23-4 Shilka","Strela-10M3","Ural-375","Infantry AK","Infantry AK","Infantry AK","Infantry AK","Infantry AK","Infantry AK"},
+    factory={"BTR-80","Ural-375","Infantry AK","Infantry AK","BTR-80","BTR-80","BMP-2","ZSU-23-4 Shilka","Strela-10M3","Ural-375","Infantry AK","Infantry AK","Infantry AK","Infantry AK","Infantry AK","Infantry AK","Infantry AK","Infantry AK"},
+    sam={"Strela-10M3","ZSU-23-4 Shilka","Infantry AK","Infantry AK","Strela-10M3","ZSU-23-4 Shilka","BTR-80","BTR-80","Ural-375","Ural-375","Infantry AK","Infantry AK","Infantry AK","Infantry AK","Infantry AK","Infantry AK"}
 },airbases={[120]="Khalkhalah",[127]="Marj_Ruhayyil",[129]="Al_Dumayr",[130]="Sayqal",[132]="Mezzeh",[736]="Shayrat",[737]="An_Nasiriyah",[1263]="Tiyas",[1264]="Palmyra",[1265]="Tha_lah",[1266]="King_Hussein_Air_College",[1267]="King_Abdullah_II",[1268]="Marka",[1269]="Nevatim",[1270]="Hatzerim",[1271]="Hatzor",[1272]="Prince_Hassan",[1273]="Ruwayshid",[1274]="Tel_Nof",[1275]="Palmachim",[1276]="Herzliya",[1277]="Ramat_David",[1278]="Kiryat_Shmona",[1279]="Rene_Mouawad",[1280]="Al_Qusayr",[1281]="Hama",[1433]="Bassel_Al_Assad",[1434]="Incirlik",[1435]="Konya",[1436]="Gazipasa",[1437]="Larnaca",[1438]="Akrotiri",[1439]="Ercan",[1440]="Kahramanmaras",[1441]="Adiyaman",[1442]="Sanliurfa",[1443]="Diyarbakir",[1444]="Hatay",[1445]="Aleppo",[1446]="Abu_al_Duhur",[1447]="Tabqa",[1448]="Deir_ez_Zor",[1622]="Minakh"},sites={},lost={},serial=0,limit=12,nextReport=0}
 for _,s in ipairs(territoryMap.sites) do
     if s.owner=="red" then garrison.sites[s.id]={site=s,phase="dormant",units=garrison.profiles[s.kind]} end
