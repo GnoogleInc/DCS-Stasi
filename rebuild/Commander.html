@@ -116,19 +116,20 @@ function inventoryRows(){
 }
 function filteredInventory(){
  const known=inventoryRows(),all=inventoryLocation==='all',hq=inventoryLocation==='Rayak';
- const rows=all||hq?known:[{location:inventoryLocation,type:'General',name:'General supplies',available:null,incoming:null,note:'Zone stock not reported'}];
+ const rows=all||hq?known:known.filter(r=>r.type==='General'||r.available>0||r.incoming>0).map(r=>({...r,location:inventoryLocation,available:null,incoming:null,note:'Zone stock not reported',globalKnown:true}));
  const rank={General:0,Aircraft:1,Ammunition:2,'Legacy CTLD':3};
- return rows.filter(r=>(r.type==='General'||r.available>0||r.incoming>0)&&r.name.toLowerCase().includes(inventorySearch.toLowerCase())).sort((a,b)=>rank[a.type]-rank[b.type]||a.name.localeCompare(b.name));
+ return rows.filter(r=>(r.type==='General'||r.available>0||r.incoming>0||r.globalKnown)&&r.name.toLowerCase().includes(inventorySearch.toLowerCase())).sort((a,b)=>rank[a.type]-rank[b.type]||a.name.localeCompare(b.name));
 }
 function inventoryTable(rows){
- const all=inventoryLocation==='all',partial=stockLocations().some(l=>l.name!=='Rayak');
- const headings=['Equipment','In stock','Ordered',...(!all?['All locations'+(partial?' (known)':'')]:[])];
+ const partial=stockLocations().some(l=>l.name!=='Rayak');
+ const headings=['Equipment','In stock','Ordered','Total stock'];
+ const globalRows=inventoryRows();
  let last='';
  const body=rows.map(r=>{
   const section=r.type!==last?'<tr class="inventory-section"><th colspan="'+headings.length+'">'+esc(last=r.type)+'</th></tr>':'';
-  const global=inventoryRows().find(x=>x.type===r.type&&x.name===r.name);
+  const global=globalRows.find(x=>x.type===r.type&&x.name===r.name);
   const amount=n=>'<td class="num '+(n===0?'muted':'')+'">'+esc(number(n))+'</td>';
-  return section+'<tr><td>'+esc(r.name)+(r.type==='General'||r.type==='Legacy CTLD'?'<small class="inventory-note">'+esc(r.note)+'</small>':'')+'</td>'+amount(r.available)+amount(r.incoming)+(!all?amount(global?.available):'')+'</tr>';
+  return section+'<tr><td>'+esc(r.name)+(r.type==='General'||r.type==='Legacy CTLD'?'<small class="inventory-note">'+esc(r.note)+'</small>':'')+'</td>'+amount(r.available)+amount(r.incoming) +amount(global?.available)+'</tr>';
  }).join('');
  return '<div class="tablewrap"><table class="inventory-table"><thead><tr>'+headings.map((h,i)=>'<th'+(i?' class="num"':'')+'>'+esc(h)+'</th>').join('')+'</tr></thead><tbody>'+body+'</tbody></table></div>'+(!rows.length?'<p>No matching stocked or incoming equipment is reported.</p>':'');
 }
@@ -139,8 +140,8 @@ function inventoryView(){
  const options=[['all','All locations — total stock'],...airbases.map(l=>[l.name,l.name+(l.name==='Rayak'?' · HQ':' · stock not reported')])];
  return '<div class="inventory-layout"><aside class="inventory-sidebar"><h3>Airbases</h3><div class="inventory-locations" role="group" aria-label="Select inventory location">'+options.map(([k,v])=>'<button data-inventory-location="'+esc(k)+'" aria-pressed="'+(k===inventoryLocation)+'">'+esc(v)+'</button>').join('')+'</div><p>Friendly airbases · '+airbases.length+'</p></aside>'+
  '<div class="inventory-main"><div class="section-head"><h3>'+esc(all?'All locations — total inventory':inventoryLocation+' inventory')+'</h3><div class="stock-links"><button data-tab="Market">Market</button><button data-tab="Orders">Deliveries</button></div></div>'+
- '<p class="stock-source">'+esc(unreported?'No inventory feed for this airbase':ctx.source)+' · Ordered = pending deliveries, not received. — = unknown.</p>'+
- (partial&&all?'<p class="notice">Totals cover reported stock only. Other friendly locations have no inventory feed yet.</p>':'')+
+ '<p class="stock-source">'+esc(unreported?'No inventory feed for this airbase':ctx.source)+' · Ordered = pending deliveries. Total stock = current stock across all locations, excluding orders. — = unknown.</p>'+
+ (partial?'<p class="notice">Totals cover reported stock only. Other friendly locations have no inventory feed yet.</p>':'')+
  (unreported?'<p class="notice">Stock at this base is not reported. No quantities have been assumed.</p>':'')+
  '<div class="toolbar"><label>Find equipment<input id="inventorySearch" type="search" value="'+esc(inventorySearch)+'" placeholder="Search stock"></label></div><div id="inventoryRows">'+inventoryTable(filteredInventory())+'</div>'+
  '<p>Only equipment in stock or ordered is listed, plus general supplies. Historical CTLD receipts are excluded. Supplies and deployed ground equipment are not connected yet.</p></div></div>';

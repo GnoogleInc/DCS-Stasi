@@ -15,3 +15,5 @@ Inventory combines native Rayak ammunition, available aircraft, incoming orders 
 ## Inventory list refinement
 
 Left-hand friendly airbase selector plus All locations aggregate view. Single list: general supplies first (unknown until implemented), aircraft, ammunition, then any pending legacy crates. Names left; in-stock and ordered quantities right. Hide empty catalogue rows; pending-only items remain visible. Individual airbase view includes known overall stock per item. Current native inventory and delivery coverage is Rayak only: totals are explicitly partial when other friendly sites are owned; unknown locations are not zero. No change to backend, orders or saves.
+
+Inventory always displays three numeric columns: In stock, Ordered, Total stock. Total stock is the current reported quantity across all locations, excluding pending deliveries. Unreported locations show unknown local values and retain known global stock; aggregate coverage remains explicitly partial where needed.
