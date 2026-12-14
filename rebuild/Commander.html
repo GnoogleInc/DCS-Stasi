@@ -756,6 +756,7 @@ function drawEnemy(){
    table(['Role','Preferred aircraft','Unlocked'],Object.entries(stage.preferred).map(([role,models])=>[role,models.join(', '),stage.unlocked[role].join(', ')]))+
    table(['Model','Role','Airbase','Paid','State','Commitment policy'],(e.airframes||[]).map(a=>[a.model,a.role,a.baseName,money(a.cost),a.status||(a.available?'Reserve':'Unavailable'),a.commitment==null?'Standard':number(a.commitment)+'%'])):'')+
   '<h3>Red ammunition by airbase</h3><p>Instant paid procurement at shared catalogue prices. MiG-21bis patrol payloads are debited before authorisation. Other native loadouts are pending. Inaccessible stock cannot be issued.</p>'+table(['Airbase','Weapon','Purchased','Issued','Remaining','Access'],(e.ammunition?.rows||[]).map(a=>[a.baseName,a.label,number(a.bought),number(a.issued),number(a.stock),a.available?'Red stock':'Base unavailable']))+
+  '<h3>Enemy reconnaissance</h3><p>Positive native patrol contacts only. Counts are incomplete observations, not a live census. Reports become stale after 30 campaign minutes.</p>'+table(['Site','Reported air','Reported ground','Identified air defence','Age','Status'],(e.intelligence||[]).map(x=>[x.name,number(x.air),number(x.ground),number(x.airDefence),playtime(x.age),x.fresh?'Recent':'Stale']))+
   '<h3>Candidate missions</h3>'+table(['Proposed action','Site','Score','Reason'],e.candidates.map(x=>[x.action,x.name,x.score,x.reason])):'<p>Waiting for verified Red campaign state.</p>';
  }
 

@@ -2,6 +2,7 @@
 local enemyAir={manifest={},states={},flights={},cooldown={},next=0,serial=0,synced=false,blocked=false,
     requests={},grants={},requestSerial=0,profiles=__RED_LOADOUT_PROFILES__}
 -- __RED_PATROL_TASKS__
+-- __RED_RECON_TASKS__
 function enemyAir.supports(model)
     for _,p in pairs(enemyAir.profiles) do if p.model==model then return true end end
     return false
@@ -14,7 +15,7 @@ function enemyAir.snapshot()
     local requests={}
     for id,nonce in pairs(enemyAir.requests) do requests[#requests+1]=id..":"..nonce end
     table.sort(requests)
-    return (#parts>0 and table.concat(parts,"|") or "none").."~"..(#requests>0 and table.concat(requests,"|") or "none")
+    return (#parts>0 and table.concat(parts,"|") or "none").."~"..(#requests>0 and table.concat(requests,"|") or "none").."~"..enemyAir.reconWire()
 end
 function StasiDebug.enemyAircraft(session,wire)
     if not ready or terminal or session~=debugSession or type(wire)~="string" or #wire>=131072 then return "unavailable" end
@@ -169,6 +170,7 @@ end
 function enemyAir.poll(players,now,mutate)
     if not enemyAir.synced then return false end
     local ok,busy=pcall(function()
+        enemyAir.reconScan(now)
         if enemyAir.observe(now,mutate) then return true end
         if enemyAir.blocked or not mutate or not next(players) or now<enemyAir.next then return false end
         local n,pending=0,0

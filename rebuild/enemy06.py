@@ -8,6 +8,7 @@ import math
 import economy05
 import enemy07
 import enemy_ammo08
+import enemy_intel13
 import territory06
 
 SITES = {str(s['id']): s for s in territory06.SITES}
@@ -192,7 +193,7 @@ def policy(config, territory):
 
 def validate(state, config, seconds, losses):
     if (not isinstance(state, dict) or not LEGACY_FIELDS<=set(state)
-            or not set(state)<=FIELDS | {'operations','ammo','adjustment'}
+            or not set(state)<=FIELDS | {'operations','ammo','adjustment','intel'}
             or ('airframes' not in state and set(state)!=LEGACY_FIELDS)):
         raise ValueError('Invalid Red treasury')
     earned, carry, cash = (state[k] for k in ('earned', 'carry', 'cash'))
@@ -202,6 +203,7 @@ def validate(state, config, seconds, losses):
     if type(adjustment) is not int or not -10**12<adjustment<10**12:
         raise ValueError('Invalid Red treasury adjustment')
     enemy07.validate(state.get('operations',{}),state.get('airframes',[]))
+    enemy_intel13.validate(state.get('intel',{}),state.get('airframes',[]),seconds)
     if (any(type(n) is not int for n in (earned, carry, cash))
             or not 0 <= carry < PERIOD or not 0 <= earned < 10**12
             or not 0 <= cash < 10**12 or cash != config['starting_cash'] + earned + adjustment - spent):
@@ -259,6 +261,8 @@ def advance(previous, old_seconds, seconds, territory, old_losses, new_losses, c
         state['operations']=previous['operations'].copy()
     if 'ammo' in previous:
         state['ammo']=previous['ammo']
+    if 'intel' in previous:
+        state['intel']=previous['intel']
     return validate(state, config, seconds, new_losses)
 
 
@@ -294,6 +298,14 @@ def candidates(state, seconds, territory):
         if interest > 0:
             add('recon for expansion', key, 15 + 45 * interest,
                 'Opening neutral site near reported losses; current owner unverified')
+    for key,report in enemy_intel13.fresh(state.get('intel',{}),seconds).items():
+        freshness=1-(seconds-report['seconds'])/enemy_intel13.TTL
+        if report['air']:
+            add('review air activity',key,30+40*freshness,'Native patrol reported hostile aircraft')
+        if report['ground']:
+            add('review ground activity',key,30+35*freshness,'Native patrol reported hostile ground units; strength incomplete')
+        if report['airDefence']:
+            add('review air defence contact',key,35+35*freshness,'Native patrol identified air defence; no automatic attack')
     return sorted(rows, key=lambda row: (-row['score'], row['action'], row['site']))[:12]
 
 
@@ -327,4 +339,5 @@ def summary(state, seconds, territory, losses, config, settings=None):
                 sites=sum(owner == 'red' for owner in territory.values()),
                 survivingDefenders=len(slots - lost), confirmedLosses=len(lost),
                 observations=len(state['observations']),
+                intelligence=enemy_intel13.summary(state.get('intel',{}),seconds),
                 candidates=candidates(state, seconds, territory), dispatchEnabled=True)

@@ -7,6 +7,7 @@ import enemy06
 import enemy07
 import enemy_ammo08
 import enemy_loadout09
+import enemy_intel13
 import territory06
 import supply06
 import ground06
@@ -297,12 +298,16 @@ class Campaign(Management,world04.HostWorld):
         next_economy=economy05.advance(self.economy,self.saved_seconds,seconds,orders,CONFIG,self.territory)
         next_enemy=enemy06.advance(self.enemy,self.saved_seconds,seconds,self.territory,
                                    getattr(self,'garrison_losses',[]),next_world.get('garrisonLosses',[]),CONFIG)
+        flight_wire,recon_wire=enemy_intel13.split(flight_wire)
         flight_states,loadout_requests=enemy_loadout09.split(flight_wire)
         operations=enemy07.advance(self.enemy,flight_states)
         if operations:
             next_enemy['operations']=operations
         else:
             next_enemy.pop('operations',None)
+        intel=enemy_intel13.merge(self.enemy.get('intel',{}),recon_wire,next_enemy['airframes'],seconds)
+        if intel:
+            next_enemy['intel']=intel
         if seconds>self.saved_seconds:
             next_enemy=enemy06.procure(next_enemy,seconds,next_territory,CONFIG,self.enemy_settings)
             next_enemy=enemy_ammo08.procure(next_enemy,seconds,next_territory,CONFIG,self.enemy_settings['reservePercent'])
