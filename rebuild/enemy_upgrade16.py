@@ -4,6 +4,7 @@ Existing stable garrison slots are retained. A paid purchase is not an
 installation until the mission confirms it. Never regenerate destroyed slots.
 """
 import territory06
+import enemy_regions25
 
 SITES={str(s['id']):s for s in territory06.SITES}
 COST=20000
@@ -40,7 +41,8 @@ def procure(state,seconds,territory,losses,config,reserve_percent):
     candidates=[k for k in SITES if territory[k]=='red' and k not in rows and k not in damaged]
     if not candidates:
         return state
-    site=min(candidates,key=lambda k:(counts[SITES[k]['kind']],order[SITES[k]['kind']],int(k)))
+    activity=enemy_regions25.scores(state,seconds)
+    site=min(candidates,key=lambda k:(counts[SITES[k]['kind']],-activity.get(enemy_regions25.region(k),0),order[SITES[k]['kind']],int(k)))
     return dict(state,cash=state['cash']-COST,upgrades={**rows,site:dict(at=seconds,status='pending')})
 
 

@@ -98,7 +98,9 @@ def procure(state,seconds,territory,config,reserve_percent):
         if territory.get(base)!='red' or state.get('operations',{}).get(str(aircraft['at'])) in ('l','h'):
             continue
         role=aircraft['role']
-        if role not in ('fighter','strike'):
+        # Avoid purchasing stores for aircraft without a native sortie
+        # integration. Historical stock and issue ledgers remain valid.
+        if role!='fighter' or aircraft['model']!='MiG-21Bis':
             continue
         category='weapons.missiles.' if role=='fighter' else 'weapons.bombs.'
         options=[k for k in compatible(aircraft['model'],config) if goods[k]['item'].startswith(category)]

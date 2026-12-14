@@ -4,6 +4,8 @@ import enemy_loadout09
 import enemy_qrf15
 import enemy_upgrade16
 import enemy_counter18
+import enemy_regions25
+import enemy_intel13
 from pathlib import Path
 
 SOURCE=Path(__file__).resolve().parent/'lua'/'enemy_flights.lua'
@@ -50,8 +52,12 @@ def manifest(session,state,territory,grants=None,seconds=None):
             status='x'
         rows.append(':'.join((key,row['base'],row['model'],status)))
     wire=session+'|'+('|'.join(rows) or 'none')
-    targets=sorted(set(state.get('observations',{}))|set(state.get('intel',{})),
-                   key=lambda k:(-max(state.get('observations',{}).get(k,{}).get('seconds',0),state.get('intel',{}).get(k,{}).get('seconds',0)),int(k)))[:12]
+    reports=state.get('observations',{})
+    intel=state.get('intel',{})
+    keys=set(reports)|set(intel)
+    if seconds is not None:
+        keys={k for k in keys if 0<=seconds-max(reports.get(k,{}).get('seconds',-1),intel.get(k,{}).get('seconds',-1))<enemy_regions25.TTL}
+    targets=sorted(keys,key=lambda k:(-max(reports.get(k,{}).get('seconds',0),intel.get(k,{}).get('seconds',0)),int(k)))[:12]
     qrf=enemy_qrf15.queue(state,territory,seconds)
     has_recon=any(row['role']=='recon' for row in state.get('airframes',[]))
     if has_recon:

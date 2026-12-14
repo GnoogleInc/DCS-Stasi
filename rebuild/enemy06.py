@@ -12,6 +12,8 @@ import enemy_intel13
 import enemy_qrf15
 import enemy_upgrade16
 import enemy_counter18
+import enemy_regions25
+import enemy_loadout09
 import territory06
 
 SITES = {str(s['id']): s for s in territory06.SITES}
@@ -186,8 +188,13 @@ def procure(state, seconds, territory, config, settings=None):
     # stall purchases of other affordable roles.
     priority=('transport','fighter','recon','strike','attack helicopter','bomber')
     eligible=[r for r in priority if counts[r]<targets[r] and r in stage['preferred']]
-    eligible.sort(key=lambda r:(0 if r in ('transport','fighter') and counts[r]==0 else 1,
-                                counts[r]/targets[r],priority.index(r)))
+    supported={p['model'] for p in enemy_loadout09.PROFILES.values()}
+    live_models=supported|set(UAV_MODELS)|{'Mi-8MT'}
+    def executable(role):
+        return any(m in live_models and type(config.get('aircraft_prices',{}).get(m)) is int
+                   and 0<config['aircraft_prices'][m]<=budget for m in stage['preferred'][role])
+    eligible.sort(key=lambda r:(0 if r in ('transport','fighter') and counts[r]==0 and executable(r) else
+                                1 if executable(r) else 2,counts[r]/targets[r],priority.index(r)))
     choice=None
     for role in eligible:
         models=stage['preferred'][role]
@@ -195,7 +202,7 @@ def procure(state, seconds, territory, config, settings=None):
                     and 0<config['aircraft_prices'][k]<=budget]
         if not affordable:
             continue
-        model=min(affordable,key=lambda k:(sum(a['model']==k for a in active),models.index(k)))
+        model=min(affordable,key=lambda k:(k not in live_models,sum(a['model']==k for a in active),models.index(k)))
         price=config['aircraft_prices'][model]
         choice=(role,model,price)
         break
@@ -206,7 +213,8 @@ def procure(state, seconds, territory, config, settings=None):
     # spreading further; ammunition can then be pooled at their home fields.
     occupied={a['base'] for a in active}
     pool=[b for b in bases if b in occupied] if len(occupied)>=8 else bases
-    base = min(pool, key=lambda key: (sum(a['base'] == key for a in active), int(key)))
+    activity=enemy_regions25.scores(state,seconds)
+    base = min(pool, key=lambda key: enemy_regions25.base_rank(key,active,activity))
     purchase = dict(at=seconds, base=base, model=model, role=role,
                     cost=price, tier=stage['tier'])
     return dict(state, cash=state['cash']-price, airframes=rows+[purchase])
@@ -380,4 +388,5 @@ def summary(state, seconds, territory, losses, config, settings=None):
                 upgradeSpending=enemy_upgrade16.validate(state.get('upgrades',{}),seconds),
                 counterattacks=enemy_counter18.summary(state.get('counterattacks',{}),territory),
                 counterSpending=enemy_counter18.validate(state.get('counterattacks',{}),seconds),
+                regions=enemy_regions25.summary(state,seconds,territory),
                 candidates=candidates(state, seconds, territory), dispatchEnabled=True)
