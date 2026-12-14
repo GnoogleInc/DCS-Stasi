@@ -168,7 +168,8 @@ def connection(reader, debug):
             data['hook'] = 'waiting'
         # Collect receipts even when the browser leaves the Debug tab.
         with debug.lock:
-            status = debug._status()
+            lines = debug._read()
+            status = debug._status(lines)
             last = status['last']
             data['depot']=({k:None if k in debug.depot_unavailable else v for k,v in debug.depot.items()}
                            if isinstance(debug.depot,dict) else debug.depot)
@@ -176,9 +177,9 @@ def connection(reader, debug):
             data['airbaseAmmo']=debug.depot_sites
             data['checkpointInventory']=getattr(getattr(debug,'campaign',None),'inventory_view',None)
             data['warehouseCandidates']=getattr(debug,'warehouse_candidates',None)
-            data['garrisons']=debug.garrison_status(status['session'])
-            data['civilianTraffic']=debug.civilian_status(status['session'])
-            data['unitMap']=unitmap07.latest(debug._read(),status['session'],data.get('elapsed'),data.get('fogOfWar',True)) if data.get('status')=='recent' and data.get('hook')=='active' and data.get('release')==release.CURRENT else None
+            data['garrisons']=debug.garrison_status(status['session'],lines)
+            data['civilianTraffic']=debug.civilian_status(status['session'],lines)
+            data['unitMap']=unitmap07.latest(lines,status['session'],data.get('elapsed'),data.get('fogOfWar',True)) if data.get('status')=='recent' and data.get('hook')=='active' and data.get('release')==release.CURRENT else None
             data['recoveryControl']=dict(session=status['session'],enabled=bool(data['unitMap'] and status['enabled'] and data['hook']=='active'),last=last if last and last.get('action') in ('recover','repair') else None)
             territory_view=getattr(debug,'territory_view',(None,None))
             data['territoryReady']=bool(status['session'] and territory_view[0]==status['session'] and data.get('release')==release.CURRENT and data.get('status')=='recent')

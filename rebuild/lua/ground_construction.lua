@@ -698,7 +698,7 @@ function ground.editDraft(id,text)
     local spacing,radius,heading=text:match("^spacing=(%d+)%s+radius=(%d+)%s+heading=(%d+)$")
     spacing,radius,heading=tonumber(spacing),tonumber(radius),tonumber(heading)
     if not spacing or spacing<20 or spacing>200 or not radius or radius<0 or radius>500 or not heading or heading>359 then
-        ground.say("Use spacing=20..200 radius=0..500 heading=0..359, in that order; or action=confirm/cancel")
+        ground.say("Use spacing=20-200 radius=0-500 heading=0-359 in that order, or action=confirm/cancel")
         return
     end
     draft.q.spacing=spacing;draft.q.radius=radius;draft.q.heading=heading

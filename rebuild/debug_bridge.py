@@ -156,11 +156,12 @@ class DebugBridge:
                 return 'Hook attempted delivery. Mission response was '+stage.decode()+'.'
         return 'No matching hook receipt. Check the hook indicator and DCS log.'
 
-    def _status(self):
+    def _status(self,lines=None):
         if self.request_cleanup:
             self.clear_request()
         snapshot=self.reader.snapshot()
-        lines=self._read()
+        if lines is None:
+            lines=self._read()
         session=None
         for line in reversed(lines):
             m=READY.search(line)
@@ -285,118 +286,18 @@ class DebugBridge:
                     'Mission reporting. Hook delivery is confirmed by the queued acknowledgement. '+release.CURRENT+' fleet edits are saved.' if live else
                     'Host '+release.CURRENT+' and unpause; waiting for a recent mission heartbeat.')}
 
-    def civilian_status(self,session):
-        pattern=re.compile(re.escape(release.prefix())+rb'civilian status ([a-f0-9]{32}) (\d+) (\d+) (\d+) (\d+) (\d+) (\d+) ([a-z_]+)\r?
-        pattern=re.compile(re.escape(release.prefix())+rb'garrison status ([a-f0-9]{32}) (\d+) (\d+) (\d+)\r?$')
-        for line in reversed(self._read()):
-            m=pattern.search(line)
-            if m and m[1].decode()==session:
-                return dict(active=int(m[2]),cleared=int(m[3]),review=int(m[4]))
-        return None
-
-    def status(self):
-        with self.lock:
-            return self._status()
-
-    def submit(self, q, expected_session=None):
-        if not isinstance(q,dict) or set(q)!={'action','kind','quantity'}:
-            raise ValueError('Invalid debug request')
-        action,kind,qty=q['action'],q['kind'],q['quantity']
-        if action not in ACTIONS or not isinstance(kind,str) or not KIND.fullmatch(kind) or type(qty) is not int or not 1<=qty<=10:
-            raise ValueError('Invalid action, aircraft or quantity (1–10)')
-        if action in ('recover','repair'):
-            if not re.fullmatch(r'g?[1-9][0-9]{0,2}',kind) or int(kind.lstrip('g'))>300 or qty!=1:
-                raise ValueError('Invalid recovery identity')
-        elif action=='reload':
-            if kind not in ('Arrival','Rollback') or qty!=1:
-                raise ValueError('Invalid module control')
-        elif action=='airfield':
-            if kind not in ('Normal','Silent','RapidOn','RapidOff','Runway04','Runway22','RunwayAuto','AlignOn','AlignOff') or qty!=1:
-                raise ValueError('Invalid airfield control')
-        elif action=='landing_tests':
-            if kind not in ('All','AllNormal','AllSilent','OccupiedNormal','OccupiedSilent','PairC130J','PairC130','PairIL76','PairC17') or qty!=1:
-                raise ValueError('Choose a landing test mode')
-        elif action=='supplier':
-            if kind not in SUPPLIERS or qty!=1:
-                raise ValueError('Choose one supported supplier')
-        elif action=='aircraft' and qty!=1:
-            raise ValueError('One aircraft delivery per request')
-        elif kind not in self.models:
-            raise ValueError('Aircraft is not in the reference catalogue')
-        return self._send(expected_session,action,kind,qty)
-
-    def purchase(self, q, expected_session, config, free=False):
-        return self._send(expected_session,None,None,1,config,q,free=free)
-
-    def _send(self,expected_session,action,kind,qty,config=None,order=None,free=False):
-        with self.lock:
-            state=self._status()
-            if expected_session is not None and expected_session!=state['session']:
-                raise RuntimeError('Mission changed. Refresh the Debug tab before submitting.')
-            if not (state['control_enabled'] if action=='airfield' else state['enabled']):
-                raise RuntimeError(state['message'])
-            if action in ('recover','repair'):
-                campaign=getattr(self,'campaign',None)
-                if not campaign or self.reader.snapshot().get('release')!=release.CURRENT:
-                    raise RuntimeError('Current campaign is not ready')
-                census=unitmap07.latest(self._read(),state['session'],self.reader.snapshot().get('elapsed'),True)
-                units=census['units'] if census else []
-                field='repair' if action=='repair' else 'refund'
-                if kind.startswith('g'):
-                    members=[u for u in units if u['side']==2 and u['category']=='ground' and u['group']=='Stasi Blue Ground '+kind[1:]]
-                    if action=='repair': members=[u for u in members if u['health']<10000]
-                    eligible=bool(census and not census['limited'] and members and all(u['id'] and u[field]>0 for u in members))
-                else:
-                    eligible=any(u['id']==int(kind) and u[field]>0 for u in units)
-                if not eligible:
-                    raise RuntimeError('Equipment is not currently eligible for this action. Refresh map.')
-            request_id=secrets.token_hex(16)
-            if config is not None:
-                if self.reader.snapshot().get('release') != release.CURRENT:
-                    raise RuntimeError('Host Foundation '+release.CURRENT+' for Market orders.')
-                if isinstance(order,dict) and order.get('basket'):
-                    warehouse_catalog.require_ready(self.depot,self.depot_unavailable,order['basket'])
-                action,kind=market03.prepare(self,config,order,request_id,free=free)
-            if action=='reload' and kind=='Arrival':
-                payload=arrival_source()
-                # Bind source to the exact session and request; stale files
-                # cannot authorize a different request. Publish before request.
-                target=self.root/'arrival-reload.txt'
-                stage=target.with_suffix('.tmp')
-                stage.write_bytes(f'{self.session}|{request_id}\n'.encode('ascii')+payload)
-                os.replace(stage,target)
-            tail=''
-            if config is not None and action=='supplier':
-                tail='|'+inventory05.counts(order['basket'])
-            elif config is not None and action=='aircraft':
-                tail='|batch'
-            wire=f'{self.session}|{request_id}|{action}|{kind}|{qty}{tail}\n'
-            tmp=self.path.with_suffix('.tmp')
-            try:
-                tmp.write_bytes(wire.encode('ascii'))
-                os.replace(tmp,self.path)
-            except OSError:
-                if config is not None:
-                    self.book['orders'][-1]['status']='rejected'
-                    market03.save(self)
-                raise
-            logging.info('Debug submitted id=%s action=%s kind=%s qty=%s',request_id,action,kind,qty)
-            self.pending={'id':request_id,'action':action,'kind':kind,'quantity':qty,'sent':self.clock()}
-            if config is not None and action in ('aircraft','supplier'):
-                self.pending['batch']=True
-            self.last={**self.pending,'result':'submitted','detail':'Awaiting DCS mission acknowledgement'}
-            return self.last
-)
-        for line in reversed(self._read()):
+    def civilian_status(self,session,lines=None):
+        pattern=re.compile(re.escape(release.prefix())+rb'civilian status ([a-f0-9]{32}) (\d+) (\d+) (\d+) (\d+) (\d+) (\d+) ([a-z_]+)\r?$')
+        for line in reversed(self._read() if lines is None else lines):
             m=pattern.search(line)
             if m and m[1].decode()==session:
                 return dict(zip(('cargo','jet','light','spawned','rejected','removed','state'),
                                 [int(m[i]) for i in range(2,8)]+[m[8].decode()]))
         return None
 
-    def garrison_status(self,session):
+    def garrison_status(self,session,lines=None):
         pattern=re.compile(re.escape(release.prefix())+rb'garrison status ([a-f0-9]{32}) (\d+) (\d+) (\d+)\r?$')
-        for line in reversed(self._read()):
+        for line in reversed(self._read() if lines is None else lines):
             m=pattern.search(line)
             if m and m[1].decode()==session:
                 return dict(active=int(m[2]),cleared=int(m[3]),review=int(m[4]))
