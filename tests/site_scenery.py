@@ -80,6 +80,18 @@ class Scene(unittest.TestCase):
         self.assertIn(b'garrison.sceneTick(players,now,safe and not busy',raw)
         self.assertRaises(ValueError,site_scenery.patch_runtime,b'not a mission')
 
+    def test_heading_is_scoped_to_garrison(self):
+        # The enemy counterattack runtime also uses the same heading/skill
+        # suffix. Do not rewrite its unit heading or refer to a missing p.
+        counter=(ROOT/'rebuild/lua/enemy_counter.lua').read_bytes()
+        foundation=release.RUNTIME.read_bytes()
+        hook=b'        if enemyAir.deliveryPoll(players,now,safe and not busy and now>=pauseSyncUntil) then busy=true end'
+        raw=foundation+b'\n'+counter+b'\n'+hook
+        patched=site_scenery.patch_runtime(raw)
+        self.assertIn(counter,patched)
+        self.assertEqual(patched.count(b'units[#units+1]={name=unit,type=kind,x=p.x,y=p.z,heading=p.heading or 0,skill="Average",playerCanDrive=false}'),1)
+        self.assertNotIn(b'units[#units+1]={name=unit,type=kind,x=p.x,y=p.z,heading=0,skill="Average",playerCanDrive=false}',patched)
+
     @unittest.skipUnless(shutil.which('texlua'),'texlua required')
     def test_native_mock(self):
         with tempfile.TemporaryDirectory() as tmp:

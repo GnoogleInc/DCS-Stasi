@@ -205,6 +205,12 @@ source or documentation; **pending** means the proposed fix still needs a live r
   verified aircraft. Gate host mutations on admission, and restore captured
   warehouses before READY. See [consistency audit](docs/consistency-audit.md).
 
+- **Observed — patch anchors can collide after composition.** The site
+  scenery heading suffix also matched Red counterattack infantry, so the
+  prepared mission refused to build. Use a full subsystem-specific statement,
+  preserve strict uniqueness, and test the complete ordered runtime pipeline
+  against the actual release MIZ, not just the foundation source.
+
 ## How to add a lesson
 
 Add one short bullet under the relevant section when a test exposes a
