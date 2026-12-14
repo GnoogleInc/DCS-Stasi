@@ -34,7 +34,26 @@ class DebugBridge:
         self.transports={}
         self.flights={}
         self.root.mkdir(parents=True,exist_ok=True)
-        self.path.unlink(missing_ok=True)
+        self.request_cleanup=False
+        self.clear_request()
+
+    def clear_request(self):
+        """Retry Windows sharing violations without forgetting a receipt.
+
+        The caller holds the bridge lock (or is constructing the bridge).
+        A stale request is never replaced while its cleanup is pending.
+        """
+        try:
+            self.path.unlink(missing_ok=True)
+        except PermissionError as exc:
+            if getattr(exc, 'winerror', None) not in (32, 33):
+                raise
+            if not self.request_cleanup:
+                logging.warning('DCS is reading the request spool; deferring cleanup: %s', exc)
+            self.request_cleanup=True
+            return False
+        self.request_cleanup=False
+        return True
 
     def _read(self):
         try:
@@ -64,6 +83,8 @@ class DebugBridge:
         return 'No matching hook receipt. Check the hook indicator and DCS log.'
 
     def _status(self):
+        if self.request_cleanup:
+            self.clear_request()
         snapshot=self.reader.snapshot()
         lines=self._read()
         session=None
@@ -79,7 +100,7 @@ class DebugBridge:
             self.transports={}
             self.flights={}
             self.session=session
-            self.path.unlink(missing_ok=True)
+            self.clear_request()
         for line in lines:
             a=ACK.search(line)
             if a and session and a[1].decode()==session and self.pending and a[2].decode()==self.pending['id']:
@@ -87,10 +108,10 @@ class DebugBridge:
                 self.last={**self.pending,'result':result,'detail':a[4].decode('utf-8','replace')}
                 if result=='review':
                     # A mission exception may follow a partial mutation.
-                    self.path.unlink(missing_ok=True)
+                    self.clear_request()
                 elif result!='queued':
                     self.pending=None
-                    self.path.unlink(missing_ok=True)
+                    self.clear_request()
             t=TRANSPORT.search(line)
             if t and session and t[1].decode()==session:
                 self.transports[t[2].decode()]=t[4].decode()
@@ -104,7 +125,7 @@ class DebugBridge:
                 if self.pending and self.pending['id']==key:
                     self.last={**self.pending,'result':'applied','detail':'Delivery saved.'}
                     self.pending=None
-                    self.path.unlink(missing_ok=True)
+                    self.clear_request()
         self.depot=None
         if session:
             prefixes=[release.prefix(t)+b'depot '+session.encode()+b' ' for t in release.COMPATIBLE]
@@ -136,12 +157,13 @@ class DebugBridge:
         if observation and observation != getattr(self, '_observed', None):
             logging.info('Debug id=%s result=%s detail=%s', *observation)
             self._observed = observation
-        return {'session':session,'enabled':live and ready and not defeated and self.pending is None,'live':live,'pending':self.pending is not None,
+        return {'session':session,'enabled':live and ready and not defeated and self.pending is None and not self.request_cleanup,'live':live,'pending':self.pending is not None,
                 'last':last,'flights':list(self.flights.values())[-10:],
                 'suppliers':list(SUPPLIERS),
                 'message':('Campaign defeated · bankruptcy. Start a new campaign or load an earlier save.' if defeated else
                     'Waiting for the verified campaign handshake.' if live and not ready else
                     'Outcome uncertain. Inspect logs before restarting the mission.' if self.pending and last['result']=='review' else
+                    'Waiting for DCS to release the previous request file. Orders temporarily disabled.' if self.request_cleanup else
                     'Awaiting mission acknowledgement' if self.pending else
                     'Mission reporting. Hook delivery is confirmed by the queued acknowledgement. '+release.CURRENT+' fleet edits are saved.' if live else
                     'Host '+release.CURRENT+' and unpause; waiting for a recent mission heartbeat.')}

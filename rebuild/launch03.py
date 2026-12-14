@@ -120,7 +120,8 @@ def installed_debug_hook(bridge):
         pulse.unlink(missing_ok=True)
         yield
     finally:
-        bridge.path.unlink(missing_ok=True)
+        with bridge.lock:
+            bridge.clear_request()
         if owned and target.exists() and target.read_bytes()==source:
             target.unlink()
 
@@ -181,7 +182,7 @@ if __name__ == "__main__":
         logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s",
                             handlers=[RotatingFileHandler(logfile, maxBytes=1000000,
                                                           backupCount=2, encoding="utf-8")])
-        report(f"Commander host starting. Log: {logfile}")
+        report(f"Commander host starting. Foundation {release.CURRENT}. Log: {logfile}")
         sys.exit(main())
     except KeyboardInterrupt:
         report("Commander stopped. DCS was not terminated by the launcher.")
