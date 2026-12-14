@@ -40,4 +40,25 @@ inventory["weapons.adapters.lau-test"]=998
 depot.service(w)
 assert(writes==6 and inventory["weapons.adapters.lau-test"]==1000)
 assert(inventory["weapons.missiles.test"]==0 and inventory["weapons.adapters.paid"]==4)
+-- Real audit classes, including a loaded container which must stay finite.
+local native={
+    ["weapons.containers.ALQ-184"]={4,15,45,142},
+    ["weapons.containers.AAQ-28_LITENING"]={4,15,44,101},
+    ["weapons.containers.{CH47_AFT_M240H}"]={4,15,46,2493},
+    ["weapons.gunmounts.M-61"]={0,0,0,0},
+    ["weapons.adapters.HB_ORD_Missile_Well_Adapter"]={4,15,47,3115},
+    ["weapons.containers.HB_ORD_Missile_Well_Adapter"]={4,7,32,2275},
+    ["weapons.containers.{SMOKE_WHITE}"]={4,15,50,298},
+    ["weapons.containers.HVAR_rocket"]={4,15,50,470},
+    ["weapons.containers.LAU_88_AGM_65D"]={4,4,8,77},
+    ["weapons.missiles.test"]={4,4,8,1},
+}
+for key in pairs(native) do inventory[key]=0 end
+Warehouse.getResourceMap=function()return native end
+depot.initSupport(w)
+depot.service(w)
+for key in pairs(native) do
+    local excluded=key=="weapons.containers.HVAR_rocket" or key=="weapons.containers.LAU_88_AGM_65D" or key=="weapons.missiles.test"
+    assert(inventory[key]==(excluded and 0 or 1000),key)
+end
 print("Reusable simulator inventory passed")

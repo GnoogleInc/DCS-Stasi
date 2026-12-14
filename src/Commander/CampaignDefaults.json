@@ -3549,6 +3549,48 @@
       "label": "mk46torp name",
       "mass": 750,
       "price": 2000
+    },
+    "z9b001": {
+      "item": "weapons.bombs.AO_2_5RT",
+      "label": "AO-2.5RT",
+      "kind": "weapon",
+      "mass": 3,
+      "price": 15
+    },
+    "z9b002": {
+      "item": "weapons.bombs.BLU-18/B_GROUP",
+      "label": "BLU-18/B group",
+      "kind": "weapon",
+      "mass": 100,
+      "price": 400
+    },
+    "z9b003": {
+      "item": "weapons.bombs.BLU-49/B",
+      "label": "BLU-49/B",
+      "kind": "weapon",
+      "mass": 10,
+      "price": 50
+    },
+    "z9b004": {
+      "item": "weapons.bombs.RBK_250S",
+      "label": "RBK-250 SHOAB",
+      "kind": "weapon",
+      "mass": 275,
+      "price": 1000
+    },
+    "z9b005": {
+      "item": "weapons.bombs.RBK_500SOAB",
+      "label": "RBK-500 SHOAB",
+      "kind": "weapon",
+      "mass": 504,
+      "price": 1800
+    },
+    "z9m001": {
+      "item": "weapons.missiles.Super_530D",
+      "label": "Super 530D",
+      "kind": "weapon",
+      "mass": 270,
+      "price": 2000
     }
   },
   "delivery_limit": 2,

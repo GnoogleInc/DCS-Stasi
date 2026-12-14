@@ -35,8 +35,26 @@ function depot.initSupport(w)
     depot.mask=table.concat(mask)
     -- Only resource-map categories and explicitly selected reusable pods.
     -- Never classify arbitrary loaded rocket/bomb containers as free.
-    local function utility(item)
+    local function utility(item,ws)
         if item:match('^weapons%.droptanks%.') or item:match('^weapons%.countermeasures%.') or item:match('^weapons%.shells%.') then return true end
+        -- The native Rayak audit identifies hardware by resource class,
+        -- not display-name prefixes. Gun mounts are reusable equipment;
+        -- their separate shells are already renewable.
+        if item:match('^weapons%.gunmounts%.') then return true end
+        local a,b,c
+        if type(ws)=="table" then a,b,c=ws[1],ws[2],ws[3] end
+        if item:match('^weapons%.adapters%.') and a==4 and b==15 and c==47 then
+            local lower=item:lower()
+            return not (lower:find('loaded',1,true) or lower:find('with',1,true) or lower:find('%dx%d'))
+        end
+        if item:match('^weapons%.containers%.') or item:match('^weapons%.pods%.') then
+            -- Sensor, ECM, gun mount, rack and countermeasure hardware.
+            -- Keep missile/rocket/bomb containers and boosters finite.
+            if a==4 and b==15 and (c==44 or c==45 or c==46 or c==47 or c==48) then return true end
+            local exact=item:match('^weapons%.[^.]+%.(.+)$')
+            if a==4 and c==32 and exact and map['weapons.adapters.'..exact]~=nil then return true end
+            if a==4 and b==15 and c==50 and item:lower():find('smoke',1,true) then return true end
+        end
         local name=item:match('^weapons%.containers%.(.+)$') or item:match('^weapons%.pods%.(.+)$') or item:match('^weapons%.adapters%.(.+)$') or item:match('^weapons%.pylons%.(.+)$')
         if not name then return false end
         name=name:lower():gsub('[^%w]','')
@@ -56,8 +74,8 @@ function depot.initSupport(w)
         for _,prefix in ipairs(families) do if name:sub(1,#prefix)==prefix then return true end end
         return false
     end
-    for item in pairs(map) do
-        if type(item)=='string' and not depot.managed[item] and utility(item) then depot.free[#depot.free+1]=item end
+    for item,ws in pairs(map) do
+        if type(item)=='string' and not depot.managed[item] and utility(item,ws) then depot.free[#depot.free+1]=item end
     end
     table.sort(depot.free)
     depot.auditItems={}

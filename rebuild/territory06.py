@@ -79,6 +79,10 @@ def patch_runtime(raw):
         if len(found)!=1:
             raise ValueError('Opening garrison profile anchor changed: '+kind)
         raw=raw.replace(found[0],profile(units))
+    label=b's.name.." / "..s.kind'
+    if raw.count(label)!=1:
+        raise ValueError('Territory map label anchor changed')
+    raw=raw.replace(label,b'(s.owner=="red" and s.name or s.name.." / "..s.kind)')
     return raw
 
 def migrate_opening(data):
