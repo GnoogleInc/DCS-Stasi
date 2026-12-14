@@ -140,9 +140,9 @@ local nextRamp=started+5
 local warned={}
 local retryAt={}
 local lastRampReport=""
-local function log(s) env.info("[STASI-06a17] "..s) end
+local function log(s) env.info("[STASI-06a18] "..s) end
 local function warn(s)
-    if not warned[s] then warned[s]=true;env.warning("[STASI-06a17] "..s) end
+    if not warned[s] then warned[s]=true;env.warning("[STASI-06a18] "..s) end
 end
 -- Generated from sites06.json; legacy Crossfire circle/quad rendering.
 local territoryMap={sites={
@@ -662,7 +662,7 @@ local function status(event)
     local parts={}
     for k,n in pairs(stock) do parts[#parts+1]=k..":"..n end
     table.sort(parts)
-    local line=string.format("[STASI-06a17] elapsed=%.1f %s Rayak | stock=%s | occupied=%d | parked=%d | held=%d | lost=%d",
+    local line=string.format("[STASI-06a18] elapsed=%.1f %s Rayak | stock=%s | occupied=%d | parked=%d | held=%d | lost=%d",
         (terminalTime or timer.getTime()-started+campaignOffset),event,table.concat(parts,","),sum.occupied,sum.parked,sum.held,sum.lost)
     env.info(line);return line
 end
@@ -699,7 +699,7 @@ local debugQueue={}
 local debugSeen={}
 local debugTotal=0
 local debugFlights={}
-local landingTests={straightIn=true,serial=0,rapid=false,atc="unknown",blockerState="none",cleared=0,runway="22"}
+local landingTests={straightIn=true,serial=0,rapid=false,atc="unknown",blockerState="none",cleared=0,runway="automatic",realign=false,runwayHistory={},runwayCounts={["04"]=0,["22"]=0},realigned=0}
 local debugFlightSerial=0
 local debugLastReport=-100
 local checkpointRequested=false
@@ -1111,7 +1111,7 @@ local function arrivalBaseView(b)
 end
 function supplierOptions.plan(b,origin,compact,lowProfile,runwayOverride)
     local learned=supplierOptions.learned
-    local observation=learned and {x=learned.x,z=learned.z,windX=learned.windX,windZ=learned.windZ}
+    local observation=learned and timer.getTime()-learned.at<=900 and {x=learned.x,z=learned.z,windX=learned.windX,windZ=learned.windZ} or nil
     return arrivalModule.plan(arrivalBaseView(b),origin,compact,lowProfile,runwayOverride,supplierOptions.runway,observation,
         function(p)return land.getHeight(p)end,function(p)return atmosphere.getWind(p)end)
 end
@@ -1184,23 +1184,71 @@ end
 -- Learn only from a verified native landing on the expected runway
 -- geometry, with sufficient rolling speed and alignment. Do not infer
 -- direction from taxiing, an overflight or a parking position.
-function supplierOptions.observeRunway(f,pos,velocity)
-    local r=f.runwayPlan
-    if f.runwayObserved or not r or not r.windValid or not point(pos) or not point(velocity) then return false end
-    local speed=math.sqrt(velocity.x^2+velocity.z^2)
-    if speed<25 then return false end
-    local dx,dz=pos.x-r.cx,pos.z-r.cz
-    if math.abs(dx*r.x+dz*r.z)>r.length/2+150 or
-       math.abs(-dx*r.z+dz*r.x)>r.width/2+35 then return false end
-    local alignment=(velocity.x*r.x+velocity.z*r.z)/speed
-    if math.abs(alignment)<0.90 then return false end
-    local sign=alignment>=0 and 1 or -1
-    f.runwayObserved=true
-    supplierOptions.learned={x=r.x*sign,z=r.z*sign,windX=r.windX,windZ=r.windZ}
-    log(string.format("supplier runway observed %s planned=%.0f actual=%.0f match=%s",f.name,
-        math.deg(math.atan2(r.z,r.x))%360,
-        math.deg(math.atan2(r.z*sign,r.x*sign))%360,tostring(sign==1)))
+-- A runway direction is a direction of travel, not the side of the field.
+-- Identify the actual rolling direction independently of the assigned route.
+function landingTests.runwayLabel(x,z)
+    return x*math.cos(math.rad(40))+z*math.sin(math.rad(40))>=0 and "04" or "22"
+end
+function landingTests.detectDirection(b,p,v)
+    if not b or not point(p) or not point(v) or not finite(p.y) then return nil end
+    local speed=math.sqrt(v.x*v.x+v.z*v.z)
+    if speed<25 then return nil end
+    local ok,rs=pcall(b.getRunways,b)
+    if not ok or type(rs)~="table" then return nil end
+    local chosen,best
+    for _,r in pairs(rs) do
+        if point(r.position) and finite(r.position.y) and finite(r.course) and finite(r.length) and finite(r.width) and r.length>0 and r.width>0 then
+            local x,z=math.cos(-r.course),math.sin(-r.course)
+            local dx,dz=p.x-r.position.x,p.z-r.position.z
+            local cross=math.abs(-dx*z+dz*x)
+            local alignment=(v.x*x+v.z*z)/speed
+            if math.abs(dx*x+dz*z)<=r.length/2+150 and cross<=r.width/2+35 and
+                math.abs(p.y-r.position.y)<=30 and math.abs(alignment)>=0.90 and (not best or cross<best) then
+                local sign=alignment>=0 and 1 or -1
+                chosen={x=x*sign,z=z*sign};best=cross
+            end
+        end
+    end
+    if not chosen then return nil end
+    chosen.label=landingTests.runwayLabel(chosen.x,chosen.z)
+    return chosen
+end
+function landingTests.recordDirection(b,row,name,kind,planned,p,v,source)
+    if row.runwayObserved then return false end
+    local r=landingTests.detectDirection(b,p,v)
+    if not r then return false end
+    local now=timer.getTime()
+    row.runwayObserved=true;row.actualRunway=r.label
+    local bp=b:getPoint()
+    local ok,w=pcall(function()return atmosphere.getWind({x=bp.x,y=bp.y+10,z=bp.z})end)
+    if ok and point(w) then
+        supplierOptions.learned={x=r.x,z=r.z,windX=w.x,windZ=w.z,at=now,label=r.label}
+    end
+    landingTests.runwayCounts[r.label]=landingTests.runwayCounts[r.label]+1
+    local history=landingTests.runwayHistory
+    history[#history+1]={at=math.floor(now),name=name,kind=kind,planned=planned or "-",actual=r.label,source=source}
+    if #history>20 then table.remove(history,1) end
+    log("runway touchdown "..name.." planned="..tostring(planned).." actual="..r.label.." source="..source)
     return true
+end
+function supplierOptions.observeRunway(f,pos,velocity,b,source)
+    return landingTests.recordDirection(b or base(),f,f.unitName or f.name,f.kind,f.plannedRunway,pos,velocity,source or "rollout")
+end
+function landingTests.currentDirection(b,now)
+    local r=supplierOptions.learned
+    if not r or now-r.at>900 then return nil end
+    local bp=b:getPoint()
+    local ok,w=pcall(function()return atmosphere.getWind({x=bp.x,y=bp.y+10,z=bp.z})end)
+    if not ok or not point(w) or (w.x-r.windX)^2+(w.z-r.windZ)^2>1.5^2 then return nil end
+    return r.label
+end
+function landingTests.runwayReport(b,now)
+    local rows={}
+    for _,r in ipairs(landingTests.runwayHistory) do
+        rows[#rows+1]=table.concat({r.at,r.name,r.kind,r.planned,r.actual,r.source},":")
+    end
+    log("runway manifest "..debugSession.." "..(landingTests.currentDirection(b,now) or "-").." "..(landingTests.realign and "on" or "off").." "..
+        landingTests.runwayCounts["04"].." "..landingTests.runwayCounts["22"].." "..landingTests.realigned.." "..(#rows>0 and table.concat(rows,"|") or "-"))
 end
 -- Optional simulator-only experiment. Access only an observed, settled
 -- inbound group, once, on its first ordinary route leg. keep=false
@@ -1285,7 +1333,7 @@ function landingTests.spawn(b,q,now,data,plan)
     data.name=name;data.units=units
     landingTests.active=landingTests.active or {}
     local t={name=name,expected=expected,count=#units,started=now,case=case,
-        deadline=now+3600,phase="inbound"}
+        deadline=now+3600,phase="inbound",plannedRunway=landingTests.runwayLabel(plan.observation.x,plan.observation.z),speed=speed,lowProfile=true,mode=case.mode}
     landingTests.active[q.testIndex or 5]=t
     landingTests.say("BEFORE addGroup "..name.." "..table.concat(case.types,","))
     local ok,g=pcall(coalition.addGroup,country.id.CJTF_BLUE,Group.Category.AIRPLANE,data)
@@ -1332,6 +1380,14 @@ function landingTests.event(e,name,touch,death)
     end
     local ok,place=pcall(function()return e.place:getName()end)
     if ok and place=="Rayak" then
+        if not u.runwayObserved and e.initiator then
+            pcall(function()
+                local id=e.initiator:getID()
+                if (not u.id or u.id==id) and not e.initiator:getPlayerName() then
+                    landingTests.recordDirection(base(),u,name,u.kind,t.plannedRunway,e.initiator:getPoint(),e.initiator:getVelocity(),touch and "touch" or "land")
+                end
+            end)
+        end
         if (touch and not u.runwayEvent) or not u.touch then
             u.touch=timer.getTime()
             u.runwayEvent=not not touch
@@ -1378,7 +1434,7 @@ local function startSupplier(b,q,now)
     local plan
     local lowProfile=delivery and info.mode=="plane" and not supplierTypes[q.kind]
     do
-        -- Tests default to the runway end actually used by native DCS (22).
+        -- Tests default to automatic observed runway selection, with 22 as calm fallback.
         -- Keep normal delivery preference, wind learning and geometry unchanged.
         local pok,p,why=pcall(supplierOptions.plan,b,start,compactEnabled,lowProfile,q.testCase and landingTests.runway or nil)
         if pok and p then
@@ -1492,7 +1548,8 @@ local function startSupplier(b,q,now)
     f.slot=slot
     if roundtrip then f.origin=origin end
     f.maxSpeed=0;f.goArounds=0
-    if plan then f.runwayPlan=plan.observation end
+    if plan then f.runwayPlan=plan.observation;f.plannedRunway=landingTests.runwayLabel(plan.observation.x,plan.observation.z) end
+    f.speed=speed;f.lowProfile=lowProfile;f.mode=landingTests.straightIn and 0 or nil
     if supplierOptions.directSpeed and plan and not candidate then
         f.directSpeed=speed;f.directStart=start;f.directEnd=plan.transit
     end
@@ -1761,6 +1818,10 @@ function landingTests.applyControl(b,now)
         landingTests.rapid=c.kind=="RapidOn";ok=true;detail="Early runway handoff "..(landingTests.rapid and "enabled" or "disabled")
     elseif c.kind=="Runway04" or c.kind=="Runway22" then
         landingTests.runway=c.kind:sub(7);ok=true;detail="Next diagnostic approach: runway "..landingTests.runway
+    elseif c.kind=="RunwayAuto" then
+        landingTests.runway="automatic";ok=true;detail="Diagnostic approaches follow observed runway"
+    elseif c.kind=="AlignOn" or c.kind=="AlignOff" then
+        landingTests.realign=c.kind=="AlignOn";ok=true;detail="Experimental airborne realignment "..(landingTests.realign and "enabled" or "disabled")
     elseif c.kind=="CancelTests" then ok,detail=landingTests.beginCancel()
     else ok,detail=landingTests.clearBlocker(now) end
     landingTests.airfieldReport()
@@ -1802,6 +1863,9 @@ function landingTests.poll(b,now,safe,busy,t)
         if not row.id then row.id=u:getID();landingTests.say("verified "..name.." "..row.kind) end
         local p,v=u:getPoint(),u:getVelocity()
         local onGround=not u:inAir() and distance(p,b:getPoint())<4000^2
+        if onGround and not row.runwayObserved then
+            landingTests.recordDirection(b,row,name,row.kind,t.plannedRunway,p,v,"rollout")
+        end
         if onGround and not row.touch and onArrivalField(b,p) then
             -- Coarse ground observation is not a precise touchdown timestamp.
             row.touch=now;row.polled=true
@@ -1833,6 +1897,67 @@ function landingTests.poll(b,now,safe,busy,t)
     return true
 end
 
+-- Optional native route replacement. Never call a fresh controller or
+-- modify final approaches, touched groups, round trips, players or manual
+-- runway selections. One attempted replacement per verified group/session.
+function landingTests.realignGroup(b,now,t,target,diagnostic)
+    if not t or not t.name or not t.groupId or not t.plannedRunway or t.plannedRunway==target or
+        t.realignAttempt or t.origin or now-t.started<60 or (diagnostic and t.phase~="inbound") or
+        (not diagnostic and (t.finished or t.state~="inbound" or t.touched or t.landed)) then return false end
+    local g=Group.getByName(t.name)
+    if not g or not g:isExist() or g:getID()~=t.groupId then return false end
+    local units=g:getUnits()
+    if type(units)~="table" or #units~=(diagnostic and t.count or 1) then return false end
+    local bp=b:getPoint()
+    for _,u in ipairs(units) do
+        local row=diagnostic and t.expected[u:getName()] or nil
+        local id=diagnostic and row and row.id or (not diagnostic and t.unitId)
+        if not id or not u:isExist() or u:getID()~=id or u:getPlayerName() or not u:inAir() or
+            (diagnostic and (row.touch or row.runwayObserved)) or distance(u:getPoint(),bp)<25000^2 then return false end
+    end
+    local p=units[1]:getPoint()
+    local plan=supplierOptions.plan(b,p,compactEnabled,t.lowProfile,target)
+    if not plan or plan.start.y>p.y+50 or not finite(t.speed) or t.speed<=0 or distance(p,plan.transit)<1000^2 then return false end
+    local first=flightPoint(p)
+    local route={first,flightPoint(plan.transit),flightPoint(plan.slow),flightPoint(plan.gate),flightPoint(bp)}
+    for idx,wp in ipairs(route) do
+        wp.speed=idx>=3 and math.min(arrivalModule.approachSpeed,t.speed) or t.speed
+        wp.speed_locked=true;wp.ETA_locked=false
+    end
+    route[5].type="Land";route[5].action="Landing";route[5].airdromeId=b:getID();route[5].speed=85;route[5].speed_locked=false
+    if t.mode~=nil then landingTests.option(first,t.mode) end
+    t.realignAttempt=true
+    log("BEFORE experimental runway realignment "..t.name.." "..t.plannedRunway.." -> "..target)
+    local ok,err=pcall(function()
+        local controller=assert(g:getController(),"controller unavailable")
+        controller:setTask({id="Mission",params={route={points=route}}})
+    end)
+    log("AFTER experimental runway realignment "..t.name.." ok="..tostring(ok))
+    if ok then
+        t.plannedRunway=target;t.runwayPlan=plan.observation
+        landingTests.realigned=landingTests.realigned+1
+    else warn("runway realignment failed: "..tostring(err)) end
+    return true
+end
+function landingTests.realignPoll(b,now)
+    if not landingTests.realign or landingTests.cancelling then return false end
+    local target=landingTests.currentDirection(b,now)
+    if not target then return false end
+    if landingTests.active and landingTests.runway=="automatic" then
+        for _,t in pairs(landingTests.active) do
+            local ok,changed=pcall(landingTests.realignGroup,b,now,t,target,true)
+            if not ok then warn("diagnostic realignment: "..tostring(changed));return true end
+            if changed then return true end
+        end
+    elseif not landingTests.active and supplierOptions.runway=="automatic" then
+        for _,f in pairs(debugFlights) do
+            local ok,changed=pcall(landingTests.realignGroup,b,now,f,target,false)
+            if not ok then warn("delivery realignment: "..tostring(changed));return true end
+            if changed then return true end
+        end
+    end
+    return false
+end
 local function trackFlight(b,now,safe,busy)
     -- Observe only after settling; never interrogate a freshly created controller.
     for _,f in pairs(debugFlights) do
@@ -1919,10 +2044,10 @@ local function trackFlight(b,now,safe,busy)
                     end
                 else
                     f.resumePoint=nil;f.airAfterTouch=nil
-                    if f.runwayPlan and not f.runwayObserved and (f.wasAirborne or f.touchAtBase) then
+                    if not f.runwayObserved and (f.wasAirborne or f.touchAtBase) then
                         -- Native grounded state plus the runway geometry and
                         -- rolling-speed checks allow recovery if the event is late.
-                        supplierOptions.observeRunway(f,u:getPoint(),u:getVelocity())
+                        supplierOptions.observeRunway(f,u:getPoint(),u:getVelocity(),b,"rollout")
                     end
                     if not f.landed and (f.wasAirborne or f.touchAtBase) then
                         local p,v=u:getPoint(),u:getVelocity()
@@ -2087,8 +2212,8 @@ world.addEventHandler({onEvent=function(_,e)
             local known,place=pcall(function() return e.place:getName() end)
             if known and place=="Rayak" then
                 f.touchAtBase=true;f.touched=true
-                if f.runwayPlan and not f.runwayObserved then
-                    pcall(function() supplierOptions.observeRunway(f,e.initiator:getPoint(),e.initiator:getVelocity()) end)
+                if not f.runwayObserved then
+                    pcall(function() supplierOptions.observeRunway(f,e.initiator:getPoint(),e.initiator:getVelocity(),base(),touch and "touch" or "land") end)
                 end
                 if not f.touchTime then
                     f.touchTime=timer.getTime()
@@ -2302,6 +2427,7 @@ local function tick(_,now)
             landingTests.nextInbound=now+2
             landingTests.inbound=landingTests.countInbound(b,now)
         end
+        if safe and not busy and now>=pauseSyncUntil then busy=landingTests.realignPoll(b,now) end
         -- Start one test group per safe tick, without waiting for any
         -- previous test to land. All groups are observed concurrently.
         if landingTests.cancelling then
@@ -2379,6 +2505,7 @@ local function tick(_,now)
             landingTests.publish()
             landingTests.airfieldReport()
             landingTests.moduleStatus()
+            landingTests.runwayReport(b,now)
         end
         -- Preserve the normal bridge heartbeat while tests are active.
         if now-debugLastReport>=5 then log("debug ready session="..debugSession);debugLastReport=now end
@@ -2452,7 +2579,7 @@ function StasiDebug.reloadArrival(session,id,kind,source)
 end
 -- Only the existing authenticated host bridge can start diagnostics.
 function landingTests.control(id,kind,quantity,manifest)
-    if quantity~=1 or (manifest and manifest~="") or not ({Normal=true,Silent=true,RapidOn=true,RapidOff=true,ClearBlocker=true,Runway04=true,Runway22=true,CancelTests=true})[kind] then return "invalid" end
+    if quantity~=1 or (manifest and manifest~="") or not ({Normal=true,Silent=true,RapidOn=true,RapidOff=true,ClearBlocker=true,Runway04=true,Runway22=true,CancelTests=true,RunwayAuto=true,AlignOn=true,AlignOff=true})[kind] then return "invalid" end
     if not ready or terminal or landingTests.command or landingTests.reloadPending then
         landingTests.ack(id,"rejected","Airfield control unavailable");return "limit"
     end

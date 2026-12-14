@@ -39,14 +39,33 @@ def arrival_status(lines,session):
         if m and m[1].decode()==session:
             return dict(revision=m[2].decode(),generation=int(m[3]),rollback=m[4]==b'yes')
     return dict(revision='unknown',generation=0,rollback=False)
-AIRFIELD=re.compile(re.escape(release.prefix())+rb'airfield ([a-f0-9]{32}) (normal|silent|unknown) (on|off) (none|spawning|occupied|not_on_runway|retiring|cleared|review) (\d+) (\d+) (04|22)$')
+AIRFIELD=re.compile(re.escape(release.prefix())+rb'airfield ([a-f0-9]{32}) (normal|silent|unknown) (on|off) (none|spawning|occupied|not_on_runway|retiring|cleared|review) (\d+) (\d+) (04|22|automatic)$')
 
 def airfield_status(lines,session):
     for line in reversed(lines):
         m=AIRFIELD.search(line)
         if m and m[1].decode()==session:
             return dict(atc=m[2].decode(),rapid=m[3]==b'on',blocker=m[4].decode(),inbound=int(m[5]),cleared=int(m[6]),runway=m[7].decode())
-    return dict(atc='unknown',rapid=False,blocker='none',inbound=0,cleared=0,runway='22')
+    return dict(atc='unknown',rapid=False,blocker='none',inbound=0,cleared=0,runway='automatic')
+RUNWAY_MANIFEST=re.compile(re.escape(release.prefix())+rb'runway manifest ([a-f0-9]{32}) (04|22|-) (on|off) (\d+) (\d+) (\d+) ([^\r\n]{1,4096})$')
+
+def runway_manifest(lines,session):
+    for line in reversed(lines):
+        m=RUNWAY_MANIFEST.search(line)
+        if not m or m[1].decode()!=session:
+            continue
+        try:
+            rows=[]
+            for raw in ([] if m[7]==b'-' else m[7].decode('ascii').split('|')):
+                at,name,kind,planned,actual,source=raw.split(':')
+                if actual not in ('04','22') or planned not in ('04','22','-'):
+                    raise ValueError('Invalid runway')
+                rows.append(dict(at=int(at),name=name,kind=kind,planned=planned,actual=actual,source=source))
+            return dict(active=m[2].decode(),realign=m[3]==b'on',counts={'04':int(m[4]),'22':int(m[5])},realigned=int(m[6]),rows=rows)
+        except (ValueError,UnicodeError):
+            continue
+    return dict(active='-',realign=False,counts={'04':0,'22':0},realigned=0,rows=[])
+
 LANDING_CASES=('Single F-16 straight-in','Two F-16s','F-16 + F/A-18','F-16 + MiG-29','Four mixed fighters')
 LANDING=re.compile(re.escape(release.prefix())+rb'landing suite ([a-f0-9]{32}) ([a-f0-9]{32}|-) (idle|running|review|complete|clearing|cancelled) ([^\r\n]{1,700})$')
 
@@ -193,6 +212,7 @@ class DebugBridge:
         landing=landing_status(lines,session)
         airfield=airfield_status(lines,session)
         arrival=arrival_status(lines,session)
+        runway=runway_manifest(lines,session)
         testing=landing['state'] in ('running','review','clearing')
         live=bool(session and snapshot.get('release')==release.CURRENT and snapshot.get('status')=='recent')
         view=getattr(self,'economy_view',None)
@@ -212,7 +232,7 @@ class DebugBridge:
             logging.info('Debug id=%s result=%s detail=%s', *observation)
             self._observed = observation
         return {'session':session,'enabled':live and ready and not defeated and self.pending is None and not self.request_cleanup and not testing,'live':live,'pending':self.pending is not None,
-                'control_enabled':live and ready and not defeated and self.pending is None and not self.request_cleanup,'airfield':airfield,'arrival_module':arrival,
+                'control_enabled':live and ready and not defeated and self.pending is None and not self.request_cleanup,'airfield':airfield,'arrival_module':arrival,'runway_manifest':runway,
                 'last':last,'flights':list(self.flights.values())[-10:],
                 'suppliers':list(SUPPLIERS),'landing_tests':landing,
                 'message':('Campaign defeated · bankruptcy. Start a new campaign or load an earlier save.' if defeated else
@@ -238,7 +258,7 @@ class DebugBridge:
             if kind not in ('Arrival','Rollback') or qty!=1:
                 raise ValueError('Invalid module control')
         elif action=='airfield':
-            if kind not in ('Normal','Silent','RapidOn','RapidOff','ClearBlocker','Runway04','Runway22','CancelTests') or qty!=1:
+            if kind not in ('Normal','Silent','RapidOn','RapidOff','ClearBlocker','Runway04','Runway22','CancelTests','RunwayAuto','AlignOn','AlignOff') or qty!=1:
                 raise ValueError('Invalid airfield control')
         elif action=='landing_tests':
             if kind not in ('All','AllNormal','AllSilent','OccupiedNormal','OccupiedSilent') or qty!=1:

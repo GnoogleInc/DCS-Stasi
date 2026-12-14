@@ -219,7 +219,23 @@ assert(landingTests.beginCancel())
 for now=102,120,2 do if landingTests.cancelling then landingTests.cancelPoll(now,true,false) end end
 assert(landingTests.cancelled and not landingTests.active and not landingTests.blocker)
 assert(#destroyed==2 and present.unrelated and #fleet.records==originalCount)
-print('PASS: aircraft handoff, routes, parallel groups, arrival reload and verified cancellation')
+-- Native direction is determined by runway geometry and rolling velocity,
+-- never by the requested approach. Ignore stationary or off-runway units.
+local runwayBase={getPoint=function()return {x=0,y=800,z=0}end,
+    getRunways=function()return {{position={x=0,y=800,z=0},course=0,length=2500,width=50}}end}
+local roll={x=0,y=800,z=0}
+local a=assert(landingTests.detectDirection(runwayBase,roll,{x=80,z=0}))
+local z=assert(landingTests.detectDirection(runwayBase,roll,{x=-80,z=0}))
+assert(a.label=="04" and z.label=="22")
+assert(not landingTests.detectDirection(runwayBase,roll,{x=0,z=0}))
+assert(not landingTests.detectDirection(runwayBase,{x=0,y=800,z=500},{x=80,z=0}))
+local observed={}
+assert(landingTests.recordDirection(runwayBase,observed,"Mock ferry","F-16C_50","04",roll,{x=-80,z=0},"touch"))
+assert(observed.actualRunway=="22" and landingTests.currentDirection(runwayBase,timer.getTime())=="22")
+assert(not landingTests.recordDirection(runwayBase,observed,"Mock ferry","F-16C_50","04",roll,{x=-80,z=0},"rollout"))
+assert(landingTests.runwayCounts["22"]==1)
+landingTests.runwayReport(runwayBase,timer.getTime())
+print('PASS: aircraft handoff, routes, cancellation and runway direction manifest')
 ]]
 local f=assert(io.open('rebuild/lua/foundation.lua','r'));local src=f:read('*a');f:close()
 local moduleFixture=assert(src:match("%-%- STASI_ARRIVAL_MODULE_BEGIN\n(.-)%-%- STASI_ARRIVAL_MODULE_END"))
