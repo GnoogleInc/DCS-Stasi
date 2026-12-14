@@ -5,6 +5,14 @@ local enemyAir={manifest={},states={},flights={},cooldown={},next=0,serial=0,syn
 -- __RED_PATROL_TASKS__
 -- __RED_RECON_TASKS__
 -- __RED_UPGRADE_TASKS__
+function StasiDebug.startupStatus()
+    if not ready then return "restore" end
+    if depot.blocked then return "warehouse_error" end
+    if not depot.ready then return "warehouse" end
+    if not enemyAir.synced then return "enemy" end
+    if not enemyAir.startupPublished then return "slots" end
+    return "ready"
+end
 function enemyAir.supports(model)
     for _,p in pairs(enemyAir.profiles) do if p.model==model then return true end end
     return false

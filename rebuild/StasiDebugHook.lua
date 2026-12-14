@@ -8,11 +8,47 @@ local enemyManifestApplied=nil
 local retryId,attempts=nil,0
 local lastPoll,lastPulse=-10,-10
 local callbacks={}
+local startupStage="loading"
+local startupPoll=-10
+local startupMessages={
+    loading="Loading mission. Please remain in spectators.",
+    restore="Restoring saved campaign, fleet and territory. Please wait.",
+    warehouse="Restoring and verifying ammunition warehouses. Please wait.",
+    warehouse_error="Warehouse verification failed. Host should check Commander/logs; do not select a slot.",
+    enemy="Synchronising enemy campaign state. Please wait.",
+    slots="Publishing verified player aircraft slots. Please wait.",
+    ready="Campaign READY - players may now select available aircraft and spawn."
+}
+local function announce(stage)
+    if stage==startupStage or not startupMessages[stage] then return end
+    startupStage=stage
+    pcall(net.send_chat,"[STASI] "..startupMessages[stage],true)
+end
+function callbacks.onMissionLoadBegin()
+    startupStage="loading";startupPoll=-10
+    enemyManifestApplied=nil;groundBudgetApplied=nil
+end
+function callbacks.onSimulationStart()
+    startupPoll=-10
+    if DCS.isServer() then pcall(net.send_chat,"[STASI] "..startupMessages[startupStage],true) end
+end
+function callbacks.onPlayerConnect(id)
+    if DCS.isServer() then pcall(net.send_chat_to,"[STASI] "..startupMessages[startupStage],id,1) end
+end
+local function pollStartup(now)
+    if startupStage=="ready" or (now-startupPoll<2 and now>=startupPoll) then return end
+    startupPoll=now
+    local code="if StasiDebug and StasiDebug.startupStatus then return StasiDebug.startupStatus() end return 'loading'"
+    local dispatch="if StasiDebug then "..code.." end if a_do_script then return a_do_script("..string.format("%q",code)..") end return 'loading'"
+    local ok,stage=pcall(net.dostring_in,"mission",dispatch)
+    if ok and startupMessages[stage] then announce(stage) end
+end
 function callbacks.onSimulationFrame()
     if not DCS.isServer() then return end
     local now=DCS.getRealTime()
     if now-lastPoll<0.5 and now>=lastPoll then return end
     lastPoll=now
+    pollStartup(now)
     if now-lastPulse>=5 or now<lastPulse then
         lastPulse=now
         local pulse=io.open(lfs.writedir().."StasiDebug/hook.pulse","wb")
