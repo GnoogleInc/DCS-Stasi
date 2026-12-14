@@ -21,7 +21,7 @@ function callbacks.onSimulationFrame()
     local resume=io.open(lfs.writedir().."StasiDebug/restore.txt","rb")
     if resume then
         local packet=resume:read(131072);resume:close()
-        if packet and #packet<131072 and packet:match("^[%w _/%-%.:;|]+$") then
+        if packet and #packet<131072 and packet:match("^[%w _/%-%.:;|~]+$") then
             local call=string.format("if StasiDebug and StasiDebug.restore then return StasiDebug.restore(%q) end return 'unavailable'",packet)
             local dispatch="if StasiDebug then "..call.." end if a_do_script then return a_do_script("..string.format("%q",call)..") end return 'unavailable'"
             pcall(net.dostring_in,"mission",dispatch)
