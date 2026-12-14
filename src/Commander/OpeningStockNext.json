@@ -1,5 +1,5 @@
 {
-  "status": "staged_pending_native_validation",
+  "status": "approved_pending_native_validation",
   "location": "Rayak",
   "players": 5,
   "opening_cash": 250000,
@@ -89,10 +89,11 @@
     },
     {
       "label": "FAB-250-M62",
-      "quantity": 160,
+      "quantity": 200,
       "aircraft": [
         "Su-25T",
-        "Ka-50"
+        "Ka-50",
+        "Mi-24P"
       ],
       "native_id": "weapons.bombs.FAB-250-M62"
     },
@@ -146,11 +147,12 @@
     },
     {
       "label": "S-8 basic",
-      "quantity": 1600,
+      "quantity": 2400,
       "unit": "individual rounds",
       "aircraft": [
         "Su-25T",
-        "Ka-50"
+        "Ka-50",
+        "Mi-24P"
       ],
       "native_id": null
     },
@@ -172,6 +174,14 @@
         "AH-64D_BLK_II"
       ],
       "native_id": "weapons.nurs.HYDRA_70_M229"
+    },
+    {
+      "label": "AT-6 Shturm",
+      "quantity": 96,
+      "aircraft": [
+        "Mi-24P"
+      ],
+      "native_id": "weapons.missiles.AT_6"
     }
   ],
   "zero_initial": [
@@ -186,7 +196,8 @@
   ],
   "notes": [
     "All counts shared, not per aircraft or player. Native compatibility and round accounting must be verified, including candidates absent from existing pylon mapping.",
-    "Generic supplies remain provisional until supply ledger exists. Do not grant duplicate CTLD crates.",
-    "Only new campaigns use this preset once activated; existing saves retain stock."
+    "Opening supplies allocation approved in principle; actual supply ledger remains pending. Do not grant duplicate CTLD crates.",
+    "Only new campaigns use this preset once activated; existing saves retain stock.",
+    "Owner approved preceding five-player stock preset and requested two Mi-24P. Additional Hind quantities are balancing defaults, pending native validation."
   ]
 }

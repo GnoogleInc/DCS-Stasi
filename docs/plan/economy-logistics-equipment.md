@@ -333,3 +333,14 @@ servicing categories per D83. Existing $250,000 treasury unchanged.
 Quantities are game-balancing defaults, not tested sortie consumption.
 Native IDs, compatibility and individual rocket accounting need verification.
 No change to live catalogue, existing saves or native warehouse quantities.
+
+## Approved opening preset — Mi-24P addition
+
+Owner approved the preceding five-player ammunition profile. Add two Mi-24P
+Hinds to the fresh fleet (19 total). Keep all existing aircraft and baseline
+ammunition quantities; extend the shared staged stock with 96 AT-6 Shturm,
+40 additional FAB-250-M62 (200 total) and 800 additional basic S-8 rounds
+(2,400 total). These Hind quantities are developer balance choices; no Ataka
+in the opening allocation. Gun ammunition and servicing follow D83. Opening
+configuration and preview use 19 aircraft. Native ammunition remains staged,
+not active, and no existing campaign stock is overwritten. See D86.
