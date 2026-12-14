@@ -7,7 +7,22 @@ import territory06
 
 ROOT=Path(__file__).resolve().parents[1]
 RULES=json.loads((ROOT/'src/Commander/GroundCatalogue.json').read_text(encoding='utf8'))
-RECIPES={r['id']:r for r in RULES['recipes'] if 'native' in r and r.get('faction','blue') in ('blue','both')}
+RECIPES={}
+PACKAGES={}
+for r in RULES['recipes']:
+    if r.get('faction','blue') not in ('blue','both'):
+        continue
+    if 'native' in r:
+        RECIPES[r['id']]=dict(r,member=1,size=1,parent=r['id'])
+        PACKAGES[r['id']]=[r['id']]
+    elif 'components' in r:
+        ids=[]
+        for i,native in enumerate(r['components'],1):
+            key=r['id']+'__'+str(i)
+            RECIPES[key]=dict(native=native,points=r['points'] if i==1 else 0,
+                              member=i,size=len(r['components']),parent=r['id'])
+            ids.append(key)
+        PACKAGES[r['id']]=ids
 HQ=str(next(s['id'] for s in territory06.SITES if s['name']=='RAYAK'))
 LIMIT=RULES['deployment']['max_records']
 FIELDS=('id','site','recipe','alive','x','z','heading','health')
@@ -26,6 +41,13 @@ def validate(records,territory):
         if not (-1000000<=r['x']<=1000000 and -1000000<=r['z']<=1000000 and
                 0<=r['heading']<=6283 and 0<=r['health']<=10000 and r['alive']==(r['health']>0)):
             raise ValueError('Invalid ground position or condition')
+    i=0
+    while i<len(records):
+        entry=RECIPES[records[i]['recipe']]
+        package=PACKAGES[entry['parent']]
+        if [r['recipe'] for r in records[i:i+len(package)]]!=package:
+            raise ValueError('Incomplete or reordered construction package')
+        i+=len(package)
     return [dict(r) for r in records]
 
 
@@ -71,10 +93,14 @@ def parse(raw,territory):
 
 
 def runtime():
-    recipes='{'+','.join('['+json.dumps(k)+']={native='+json.dumps(r['native'])+',points='+str(r['points'])+'}'
+    recipes='{'+','.join('['+json.dumps(k)+']={native='+json.dumps(r['native'])+
+                        ',points='+str(r['points'])+',member='+str(r['member'])+
+                        ',size='+str(r['size'])+',parent='+json.dumps(r['parent'])+'}'
                         for k,r in sorted(RECIPES.items()))+'}'
+    packages='{'+','.join('['+json.dumps(k)+']={'+','.join(json.dumps(x) for x in ids)+'}'
+                         for k,ids in sorted(PACKAGES.items()))+'}'
     return ((ROOT/'rebuild/lua/ground_construction.lua').read_text(encoding='ascii')
-            .replace('__RECIPES__',recipes).replace('__HQ__',HQ)
+            .replace('__RECIPES__',recipes).replace('__PACKAGES__',packages).replace('__HQ__',HQ)
             .replace('__LIMIT__',str(LIMIT)).replace('__RADIUS__',str(RULES['deployment']['radius_m'])))
 
 

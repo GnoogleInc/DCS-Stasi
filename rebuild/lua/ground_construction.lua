@@ -1,5 +1,5 @@
 -- Native game construction. Candidate models are checked at runtime.
-local ground={recipes=__RECIPES__,hq=__HQ__,limit=__LIMIT__,radius=__RADIUS__,
+local ground={recipes=__RECIPES__,packages=__PACKAGES__,hq=__HQ__,limit=__LIMIT__,radius=__RADIUS__,
     records={},credit=0,seen={},queue={},blocked=false}
 function ground.cost(records)
     local total=0
@@ -17,6 +17,13 @@ function ground.parse(raw,credit)
         if not id or id~=#records+1 or id>ground.limit or site~=ground.hq or not ground.recipes[recipe] or
             math.abs(x)>1000000 or math.abs(z)>1000000 or heading>6283 or health>10000 or (alive=="1")~=(health>0) then return nil end
         records[id]={id=id,site=site,recipe=recipe,alive=alive=="1",x=x,z=z,heading=heading,health=health}
+    end
+    local i=1
+    while i<=#records do
+        local recipe=ground.recipes[records[i].recipe]
+        local package=ground.packages[recipe.parent]
+        for j,k in ipairs(package) do if not records[i+j-1] or records[i+j-1].recipe~=k then return nil end end
+        i=i+#package
     end
     if ground.cost(records)>credit then return nil end
     return records
@@ -50,22 +57,41 @@ function ground.position(b,p,desc,restore)
     end
     return clear(p,footprint(desc,10))
 end
-function ground.spawn(b,r,restore)
-    local recipe=ground.recipes[r.recipe]
-    local desc=Unit.getDescByName(recipe.native)
-    if not desc or desc.category~=Unit.Category.GROUND_UNIT then return false,"model unavailable" end
-    local p={x=r.x,y=0,z=r.z}
-    if not ground.position(b,p,desc,restore) then return false,"placement unavailable" end
-    local name=ground.name(r.id)
-    if Group.getByName(name) or Unit.getByName(name.." 1") then ground.blocked=true;return false,"identity already exists" end
+function ground.spawn(b,records,restore)
+    local name=ground.name(records[1].id)
+    local units,placed,expected={},{},{}
+    if Group.getByName(name) then ground.blocked=true;return false,"group identity already exists" end
+    for _,r in ipairs(records) do
+        if r.alive then
+            local recipe=ground.recipes[r.recipe]
+            local desc=Unit.getDescByName(recipe.native)
+            if not desc or desc.category~=Unit.Category.GROUND_UNIT then return false,"model unavailable" end
+            local p={x=r.x,y=0,z=r.z}
+            if not ground.position(b,p,desc,restore) then return false,"placement unavailable" end
+            local rad=footprint(desc,10)
+            for _,q in ipairs(placed) do
+                if distance(p,q)<(rad+q.rad+4)^2 then return false,"overlapping component footprints" end
+            end
+            p.rad=rad;placed[#placed+1]=p
+            local unit=ground.name(r.id).." 1"
+            if Unit.getByName(unit) then ground.blocked=true;return false,"unit identity already exists" end
+            units[#units+1]={name=unit,type=recipe.native,x=r.x,y=r.z,heading=r.heading/1000,skill="Average",playerCanDrive=true}
+            expected[unit]=recipe.native
+        end
+    end
+    if #units==0 then return true end
+    local p=placed[1]
     local ok,g=pcall(coalition.addGroup,country.id.CJTF_BLUE,Group.Category.GROUND,{
-        name=name,task="Ground Nothing",visible=true,hidden=false,
-        units={{name=name.." 1",type=recipe.native,x=r.x,y=r.z,heading=r.heading/1000,skill="Average",playerCanDrive=true}},
-        route={points={{x=r.x,y=r.z,alt=p.y,alt_type="BARO",speed=0,type="Turning Point",action="Off Road",
+        name=name,task="Ground Nothing",visible=true,hidden=false,units=units,
+        route={points={{x=p.x,y=p.z,alt=p.y,alt_type="BARO",speed=0,type="Turning Point",action="Off Road",
             task={id="ComboTask",params={tasks={}}}}}}})
-    local verified,u=pcall(Unit.getByName,name.." 1")
     local check,valid=pcall(function()
-        return ok and g and g:isExist() and verified and u and u:isExist() and u:getCoalition()==BLUE and u:getTypeName()==recipe.native
+        if not ok or not g or not g:isExist() then return false end
+        for unit,kind in pairs(expected) do
+            local u=Unit.getByName(unit)
+            if not u or not u:isExist() or u:getCoalition()~=BLUE or u:getTypeName()~=kind then return false end
+        end
+        return true
     end)
     if not check or not valid then
         ground.blocked=true
@@ -73,9 +99,9 @@ function ground.spawn(b,r,restore)
             local partial=Group.getByName(name) or (ok and g)
             if partial and partial:isExist() then partial:destroy() end
         end)
-        return false,"native spawn uncertain; construction paused"
+        return false,"native group spawn uncertain; construction paused"
     end
-    r.spawned=true
+    for _,r in ipairs(records) do if r.alive then r.spawned=true end end
     return true
 end
 function ground.observe()
@@ -111,31 +137,50 @@ end
 function ground.poll(b,now,mutate)
     ground.observe()
     if not mutate or ground.blocked then return false end
-    for _,r in ipairs(ground.records) do
-        if r.alive and not r.spawned then
-            if now>=(r.retry or 0) then
-                local ok,why=ground.spawn(b,r,true)
-                if not ok then r.retry=now+30;ground.say("Restore "..r.id..": "..why) end
+    local i=1
+    while i<=#ground.records do
+        local first=ground.records[i]
+        local package=ground.packages[ground.recipes[first.recipe].parent]
+        local records,missing={},false
+        for j=1,#package do
+            local r=ground.records[i+j-1]
+            records[j]=r
+            if r.alive and not r.spawned then missing=true end
+        end
+        if missing then
+            if now>=(first.retry or 0) then
+                local ok,why=ground.spawn(b,records,true)
+                if not ok then first.retry=now+30;ground.say("Restore "..first.id..": "..why) end
                 return true
             end
-            -- Never construct new units while saved identities await restoration.
             return false
         end
+        i=i+#package
     end
     if #ground.queue==0 then return false end
     local q=table.remove(ground.queue,1)
-    local recipe=ground.recipes[q.recipe]
-    if #ground.records>=ground.limit or ground.credit-ground.cost(ground.records)<recipe.points then
+    local package=ground.packages[q.recipe]
+    local cost=ground.recipes[package[1]].points
+    if #ground.records+#package>ground.limit or ground.credit-ground.cost(ground.records)<cost then
         ground.say("Insufficient verified supplies or construction limit reached")
         return false
     end
-    local r={id=#ground.records+1,site=ground.hq,recipe=q.recipe,alive=true,
-        x=math.floor(q.x+0.5),z=math.floor(q.z+0.5),heading=0,health=10000}
-    local ok,why=ground.spawn(b,r,false)
+    -- A generic bounded game-object placement grid; no combat optimization.
+    local records={}
+    local width=math.ceil(math.sqrt(#package))
+    for j,k in ipairs(package) do
+        local col=(j-1)%width
+        local row=math.floor((j-1)/width)
+        local offsetX=(col-(width-1)/2)*70
+        local offsetZ=(row-(math.ceil(#package/width)-1)/2)*70
+        records[j]={id=#ground.records+j,site=ground.hq,recipe=k,alive=true,
+            x=math.floor(q.x+offsetX+0.5),z=math.floor(q.z+offsetZ+0.5),heading=0,health=10000}
+    end
+    local ok,why=ground.spawn(b,records,false)
     if not ok then ground.say("Deployment refused: "..why);return true end
-    ground.records[#ground.records+1]=r
+    for _,r in ipairs(records) do ground.records[#ground.records+1]=r end
     checkpointRequested=true
-    ground.say("Deployed "..q.recipe.." #"..r.id.." | "..recipe.points.." supplies")
+    ground.say("Deployed "..q.recipe.." #"..records[1].id.." | "..cost.." supplies")
     return true
 end
 world.addEventHandler({onEvent=function(_,e)
@@ -144,11 +189,11 @@ world.addEventHandler({onEvent=function(_,e)
     local recipe=e.text:lower():match("^%s*deploy%s+([%w_]+)%s*$")
     if not recipe or ground.seen[e.idx] then return end
     if recipe=="help" then
-        local keys={};for k in pairs(ground.recipes) do keys[#keys+1]=k end;table.sort(keys)
+        local keys={};for k in pairs(ground.packages) do keys[#keys+1]=k end;table.sort(keys)
         ground.say("deploy <recipe>: "..table.concat(keys,", "))
         ground.seen[e.idx]=true;return
     end
-    if not ground.recipes[recipe] then ground.say("Recipe unavailable");return end
+    if not ground.packages[recipe] then ground.say("Recipe unavailable");return end
     if ground.blocked or #ground.queue>=8 or not point(e.pos) then return end
     ground.seen[e.idx]=true
     ground.queue[#ground.queue+1]={recipe=recipe,x=e.pos.x,z=e.pos.z}

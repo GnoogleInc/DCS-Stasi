@@ -189,60 +189,98 @@
       "label": "Roland",
       "category": "Air defence",
       "points": 500,
-      "status": "native_recipe_pending",
+      "status": "battery_runtime_candidate",
       "faction": "blue",
       "band": "Short-range",
-      "prefab_kind": "battery"
+      "prefab_kind": "battery",
+      "components": [
+        "Roland Radar",
+        "Roland ADS"
+      ]
     },
     {
       "id": "rapier",
       "label": "Rapier",
       "category": "Air defence",
       "points": 600,
-      "status": "native_recipe_pending",
+      "status": "battery_runtime_candidate",
       "faction": "blue",
       "band": "Short-range",
-      "prefab_kind": "battery"
+      "prefab_kind": "battery",
+      "components": [
+        "rapier_fsa_blindfire_radar",
+        "rapier_fsa_optical_tracker",
+        "rapier_fsa_launcher"
+      ]
     },
     {
       "id": "hawk",
       "label": "Hawk battery",
       "category": "Air defence",
       "points": 1000,
-      "status": "native_recipe_pending",
+      "status": "battery_runtime_candidate",
       "faction": "blue",
       "band": "Medium-range",
-      "prefab_kind": "battery"
+      "prefab_kind": "battery",
+      "components": [
+        "Hawk pcp",
+        "Hawk sr",
+        "Hawk tr",
+        "Hawk cwar",
+        "Hawk ln",
+        "Hawk ln"
+      ]
     },
     {
       "id": "nasams",
       "label": "NASAMS battery",
       "category": "Air defence",
       "points": 1400,
-      "status": "native_recipe_pending",
+      "status": "battery_runtime_candidate",
       "faction": "blue",
       "band": "Medium-range",
-      "prefab_kind": "battery"
+      "prefab_kind": "battery",
+      "components": [
+        "NASAMS_Command_Post",
+        "NASAMS_Radar_MPQ64F1",
+        "NASAMS_LN_C",
+        "NASAMS_LN_C"
+      ]
     },
     {
       "id": "iris_t",
       "label": "IRIS-T SLM battery",
       "category": "Air defence",
       "points": 2000,
-      "status": "native_recipe_pending",
+      "status": "battery_runtime_candidate",
       "faction": "blue",
       "band": "Medium-range",
-      "prefab_kind": "battery"
+      "prefab_kind": "battery",
+      "components": [
+        "CHAP_IRISTSLM_CP",
+        "CHAP_IRISTSLM_STR",
+        "CHAP_IRISTSLM_LN",
+        "CHAP_IRISTSLM_LN"
+      ]
     },
     {
       "id": "patriot",
       "label": "Patriot battery",
       "category": "Air defence",
       "points": 3000,
-      "status": "native_recipe_pending",
+      "status": "battery_runtime_candidate",
       "faction": "blue",
       "band": "Long-range",
-      "prefab_kind": "battery"
+      "prefab_kind": "battery",
+      "components": [
+        "Patriot ECS",
+        "Patriot str",
+        "Patriot AMG",
+        "Patriot EPP",
+        "Patriot cp",
+        "Patriot ln",
+        "Patriot ln"
+      ]
     },
     {
       "id": "ewr",
