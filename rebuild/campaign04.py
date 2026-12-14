@@ -102,6 +102,7 @@ class Campaign(Management,world04.HostWorld):
         self.defeat_file.unlink(missing_ok=True)
         self.economy={}
         self.enemy={}
+        self.enemy_settings=enemy06.default_settings()
         self.territory=territory06.opening()
         self.boot=self.session=None
         self.message='Damaged selection. Choose a backup or start fresh.' if self.blocked else 'Waiting for Foundation '+release.CURRENT
@@ -112,6 +113,31 @@ class Campaign(Management,world04.HostWorld):
         self.latest=0
         self.saved_seconds=None
         self.fallback=False
+
+    def read_enemy_settings(self):
+        path=self.root/'enemy-aircraft.json'
+        if not path.exists():
+            return enemy06.default_settings()
+        if path.stat().st_size>16384:
+            raise ValueError('Enemy settings file too large')
+        return enemy06.validate_settings(json.loads(path.read_bytes()))
+
+    def enemy_settings_view(self):
+        with self.guard:
+            return dict(settings=self.read_enemy_settings(), defaults=enemy06.default_settings(),
+                        options=enemy06.ROLE_MODELS, labels=[row[1] for row in enemy06.TIERS],
+                        prices={model:CONFIG['aircraft_prices'][model]
+                                for models in enemy06.ROLE_MODELS.values() for model in models},
+                        session=self.session if self.loaded else None)
+
+    def set_enemy_settings(self,settings,session):
+        with self.guard:
+            if not self.loaded or not self.session or session!=self.session or self.blocked:
+                raise RuntimeError('Start the active campaign before editing enemy settings.')
+            checked=enemy06.validate_settings(settings)
+            atomic(self.root/'enemy-aircraft.json',encode(checked))
+            self.enemy_settings=checked
+            return self.enemy_settings_view()
 
     def load(self):
         self.fallback=False
@@ -133,6 +159,7 @@ class Campaign(Management,world04.HostWorld):
         self.territory=territory06.initial(data)
         self.economy=economy05.initial(data,CONFIG)
         self.enemy=enemy06.initial(dict(data,economy=self.economy),CONFIG)
+        self.enemy_settings=self.read_enemy_settings()
         # Preserve the original save; a migrated bankrupt campaign gets an explicit terminal snapshot.
         if self.economy['defeated'] and data.get('version')!=5:
             data=validate(dict(data,version=5,territory=self.territory,economy=self.economy,inventory=inventory05.stock_for(data),
@@ -146,7 +173,7 @@ class Campaign(Management,world04.HostWorld):
         with self.b.lock:
             self.defeat_file.unlink(missing_ok=True)
             self.b.territory_view=(session,self.territory.copy())
-            self.b.enemy_view=(session,enemy06.summary(self.enemy,data['seconds'],self.territory,data.get('world',{}).get('garrisonLosses',[]),CONFIG))
+            self.b.enemy_view=(session,enemy06.summary(self.enemy,data['seconds'],self.territory,data.get('world',{}).get('garrisonLosses',[]),CONFIG,self.enemy_settings))
             self.b.economy_view=(session,self.economy.copy(),data['orders'],data['seconds'])
             self.b.saved_orders=(session,{o['id']:o['status'] for o in data['orders']})
             atomic(self.b.root/('market-'+session+'.json'),encode(dict(session=session,orders=data['orders'])))
@@ -205,8 +232,8 @@ class Campaign(Management,world04.HostWorld):
         next_enemy=enemy06.advance(self.enemy,self.saved_seconds,seconds,self.territory,
                                    getattr(self,'garrison_losses',[]),next_world.get('garrisonLosses',[]),CONFIG)
         if seconds>self.saved_seconds:
-            next_enemy=enemy06.procure(next_enemy,seconds,next_territory,CONFIG)
-        enemy_view=enemy06.summary(next_enemy,seconds,next_territory,next_world.get('garrisonLosses',[]),CONFIG)
+            next_enemy=enemy06.procure(next_enemy,seconds,next_territory,CONFIG,self.enemy_settings)
+        enemy_view=enemy06.summary(next_enemy,seconds,next_territory,next_world.get('garrisonLosses',[]),CONFIG,self.enemy_settings)
         data=validate(dict(version=5,territory=next_territory,inventory=stock,theatre='Syria',seconds=seconds,fleet=rows,orders=orders,
                            world=next_world,economy=next_economy,enemy=next_enemy))
         with self.b.lock:

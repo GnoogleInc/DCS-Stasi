@@ -111,5 +111,29 @@ class EnemyTests(unittest.TestCase):
         self.assertEqual(enemy06.initial({'seconds': 0, 'enemy': legacy}, CONFIG), self.enemy)
 
 
+    def test_settings_and_bomber_defaults(self):
+        settings = enemy06.default_settings()
+        self.assertEqual(enemy06.validate_settings(settings), settings)
+        neutral = sorted(k for k, v in self.territory.items() if v == 'neutral')
+        territory = dict(self.territory)
+        for key in neutral[:30]:
+            territory[key] = 'blue'
+        stage = enemy06.progression(territory, settings)
+        self.assertEqual(stage['targets']['bomber'], 1)
+        self.assertEqual(stage['preferred']['bomber'], ('Tu-95MS',))
+        settings['tiers'][1]['threshold'] = 3
+        settings['tiers'][0]['roles']['transport']['count'] = 0
+        settings['tiers'][0]['roles']['fighter']['count'] = 0
+        settings['tiers'][0]['roles']['strike']['count'] = 0
+        settings['tiers'][0]['roles']['bomber'] = dict(count=1, models=['Tu-160'])
+        settings['buyInterval'] = 60
+        bought = enemy06.procure(self.enemy, 60, self.territory, CONFIG, settings)
+        self.assertEqual(bought['airframes'][0]['model'], 'Tu-160')
+        self.assertEqual(enemy06.validate(bought, CONFIG, 60, []), bought)
+        settings['tiers'][0]['roles']['bomber']['models'] = ['MiG-21Bis']
+        with self.assertRaises(ValueError):
+            enemy06.validate_settings(settings)
+
+
 if __name__ == '__main__':
     unittest.main()

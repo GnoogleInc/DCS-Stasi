@@ -27,6 +27,20 @@ class Economy(unittest.TestCase):
         raw='a:Su-25T;'+('|'.join(k+':'+v for k,v in (states or {}).items()))+';;;;16:16:12:24'
         self.c.commit(seconds,raw)
         return self.c.load()
+    def test_enemy_policy_and_checkpoint_rehost(self):
+        import enemy06
+        settings=enemy06.default_settings()
+        settings['buyInterval']=60
+        self.c.set_enemy_settings(settings,self.c.session)
+        d=self.cut(60)
+        self.assertEqual(len(d['enemy']['airframes']),1)
+        self.assertEqual(d['enemy']['airframes'][0]['model'],'Mi-8MT')
+        self.assertEqual(d['enemy']['cash'],CONFIG['starting_cash']-CONFIG['aircraft_prices']['Mi-8MT'])
+        self.c.begin('b'*32)
+        self.assertEqual(self.c.enemy_settings,settings)
+        self.assertEqual(self.c.enemy,d['enemy'])
+        self.assertEqual(self.cut(60)['enemy'],d['enemy'])
+
     def test_income_and_rehost(self):
         rate=CONFIG['territory_rate'];opening=CONFIG['starting_cash']
         d=self.cut(599);self.assertEqual(d['economy']['cash'],opening)

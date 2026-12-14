@@ -25,46 +25,98 @@ TIERS = (
     (15, 'Escalation', {'fighter': ('MiG-29A',), 'strike': ('Su-25T',),
                         'transport': ('Mi-8MT',), 'attack helicopter': ('Mi-24P',)}),
     (30, 'Major conflict', {'fighter': ('Su-27', 'MiG-29S'), 'strike': ('Su-25T',),
-                            'transport': ('Mi-8MT',), 'attack helicopter': ('Ka-50',)}),
+                            'transport': ('Mi-8MT',), 'attack helicopter': ('Ka-50',),
+                            'bomber': ('Tu-95MS',)}),
     (50, 'Full-scale war', {'fighter': ('J-11A', 'Su-27', 'MiG-29S'), 'strike': ('Su-25T',),
-                             'transport': ('Mi-8MT',), 'attack helicopter': ('Ka-50',)}),
+                             'transport': ('Mi-8MT',), 'attack helicopter': ('Ka-50',),
+                             'bomber': ('Tu-95MS', 'Tu-160', 'Tu-22M3')}),
 )
 ROLE_SEQUENCE = ('transport', 'fighter', 'strike', 'fighter',
                  'attack helicopter', 'fighter', 'strike', 'transport',
                  'fighter', 'attack helicopter', 'fighter', 'strike',
-                 'fighter', 'transport', 'attack helicopter', 'fighter',
-                 'fighter', 'strike', 'attack helicopter', 'transport')
+                 'fighter', 'transport', 'attack helicopter', 'bomber',
+                 'fighter', 'strike', 'bomber', 'transport')
 AIRBASES = {key for key, site in SITES.items() if site['kind'] == 'airbase'
             and site['owner'] == 'red'}
 
 
-def progression(territory):
+ROLES = tuple(dict.fromkeys(ROLE_SEQUENCE))
+ROLE_MODELS = {role: tuple(dict.fromkeys(model for _, _, choices in TIERS
+                                         for model in choices.get(role, ())))
+               for role in ROLES}
+MIN_INTERVAL = 60
+
+
+def default_settings():
+    return dict(buyInterval=BUY_INTERVAL, reservePercent=25,
+                tiers=[dict(threshold=threshold, roles={
+                    role: dict(models=list(models.get(role, ())),
+                               count=ROLE_SEQUENCE[:4*(i+1)].count(role))
+                    for role in ROLES})
+                       for i, (threshold, _, models) in enumerate(TIERS)])
+
+
+def validate_settings(settings):
+    if (not isinstance(settings, dict) or set(settings) != {'buyInterval', 'reservePercent', 'tiers'}
+            or type(settings['buyInterval']) is not int or not MIN_INTERVAL <= settings['buyInterval'] <= 3600
+            or type(settings['reservePercent']) is not int or not 0 <= settings['reservePercent'] <= 100
+            or not isinstance(settings['tiers'], list) or len(settings['tiers']) != len(TIERS)):
+        raise ValueError('Invalid enemy settings')
+    previous = -1
+    for i, tier in enumerate(settings['tiers']):
+        if (not isinstance(tier, dict) or set(tier) != {'threshold', 'roles'}
+                or type(tier['threshold']) is not int or not previous < tier['threshold'] <= 200
+                or (i == 0 and tier['threshold'] != 0)
+                or not isinstance(tier['roles'], dict) or set(tier['roles']) != set(ROLES)):
+            raise ValueError('Invalid enemy tier')
+        previous = tier['threshold']
+        total = 0
+        for role, row in tier['roles'].items():
+            if (not isinstance(row, dict) or set(row) != {'models', 'count'}
+                    or type(row['count']) is not int or not 0 <= row['count'] <= 40
+                    or not isinstance(row['models'], list)
+                    or any(not isinstance(model, str) or model not in ROLE_MODELS[role] for model in row['models'])
+                    or len(set(row['models'])) != len(row['models'])
+                    or (row['count'] > 0 and not row['models'])):
+                raise ValueError('Invalid enemy role')
+            total += row['count']
+        if total > 100:
+            raise ValueError('Enemy reserve target exceeds 100')
+    return settings
+
+
+def progression(territory, settings=None):
     territory06.validate(territory)
     captured = sum(owner == 'blue' and SITES[key]['owner'] != 'blue'
                    for key, owner in territory.items())
-    index = max(i for i, (threshold, _, _) in enumerate(TIERS) if captured >= threshold)
-    threshold, label, models = TIERS[index]
-    unlocked = {role: tuple(dict.fromkeys(model for _, _, choices in TIERS[:index+1]
-                                         for model in choices.get(role, ())))
+    settings = validate_settings(default_settings() if settings is None else settings)
+    tiers = settings['tiers']
+    index = max(i for i, tier in enumerate(tiers) if captured >= tier['threshold'])
+    targets = {role: row['count'] for role, row in tiers[index]['roles'].items()}
+    models = {role: tuple(row['models']) for role, row in tiers[index]['roles'].items()
+              if row['models']}
+    unlocked = {role: tuple(dict.fromkeys(model for tier in tiers[:index+1]
+                                         for model in tier['roles'][role]['models']))
                 for role in models}
-    return dict(tier=index+1, label=label, captured=captured,
-                nextThreshold=TIERS[index+1][0] if index+1 < len(TIERS) else None,
-                preferred=models, unlocked=unlocked, target=4*(index+1))
+    return dict(tier=index+1, label=TIERS[index][1], captured=captured,
+                nextThreshold=tiers[index+1]['threshold'] if index+1 < len(tiers) else None,
+                preferred=models, unlocked=unlocked, target=sum(targets.values()), targets=targets)
 
 
 def validate_airframes(rows, config, seconds):
     if not isinstance(rows, list):
         raise ValueError('Invalid Red airframe ledger')
-    total, previous = 0, -BUY_INTERVAL
+    total, previous = 0, -MIN_INTERVAL
     for row in rows:
         if (not isinstance(row, dict)
                 or set(row) != {'at', 'base', 'model', 'role', 'cost', 'tier'}
                 or type(row['at']) is not int or not 0 <= row['at'] <= seconds
-                or row['at'] - previous < BUY_INTERVAL or row['base'] not in AIRBASES
+                or row['at'] - previous < MIN_INTERVAL or row['base'] not in AIRBASES
                 or type(row['tier']) is not int or not 1 <= row['tier'] <= len(TIERS)):
             raise ValueError('Invalid Red airframe record')
-        choices = TIERS[row['tier']-1][2]
-        if (row['model'] not in choices.get(row['role'], ())
+        # Historical purchases are checked against the stable role catalogue,
+        # never the currently edited tier or purchase interval.
+        if (row['model'] not in ROLE_MODELS.get(row['role'], ())
                 or type(row['cost']) is not int or row['cost'] <= 0
                 or row['cost'] != config.get('aircraft_prices', {}).get(row['model'])):
             raise ValueError('Invalid Red aircraft purchase')
@@ -79,15 +131,17 @@ def reserves(state, territory):
     return [r for r in state.get('airframes', []) if territory[r['base']] == 'red']
 
 
-def procure(state, seconds, territory, config):
+def procure(state, seconds, territory, config, settings=None):
     """Buy at most one unspawned reserve aircraft per decision interval.
 
     Purchased aircraft are charged immediately at shared list price. The
     dispatcher must subsequently verify DCS availability before using them.
     """
-    stage = progression(territory)
+    settings = validate_settings(default_settings() if settings is None else settings)
+    stage = progression(territory, settings)
+    interval = settings['buyInterval']
     rows = state.get('airframes', [])
-    if seconds < BUY_INTERVAL or (rows and seconds - rows[-1]['at'] < BUY_INTERVAL):
+    if seconds < interval or (rows and seconds - rows[-1]['at'] < interval):
         return state
     bases = sorted(key for key in AIRBASES if territory[key] == 'red')
     if not bases:
@@ -95,9 +149,9 @@ def procure(state, seconds, territory, config):
     active = reserves(state, territory)
     if len(active) >= stage['target']:
         return state
-    targets = ROLE_SEQUENCE[:stage['target']]
-    role = next((r for r in dict.fromkeys(targets)
-                 if sum(a['role'] == r for a in active) < targets.count(r)), None)
+    targets = stage['targets']
+    role = next((r for r in ROLES
+                 if sum(a['role'] == r for a in active) < targets[r]), None)
     if role is None:
         return state
     models = stage['preferred'][role]
@@ -105,7 +159,7 @@ def procure(state, seconds, territory, config):
     model = min(models, key=lambda k: (sum(a['model'] == k for a in active), models.index(k)))
     price = config.get('aircraft_prices', {}).get(model)
     # Leave some cash available for later ground purchases and ammunition.
-    floor = max(config.get('cash_reserve', 0), config['starting_cash']//4)
+    floor = max(config.get('cash_reserve', 0), config['starting_cash']*settings['reservePercent']//100)
     if type(price) is not int or price <= 0 or state['cash'] - price < floor:
         return state
     base = min(bases, key=lambda key: (sum(a['base'] == key for a in active), int(key)))
@@ -212,14 +266,14 @@ def candidates(state, seconds, territory):
     return sorted(rows, key=lambda row: (-row['score'], row['action'], row['site']))[:12]
 
 
-def summary(state, seconds, territory, losses, config):
+def summary(state, seconds, territory, losses, config, settings=None):
     lost = set(losses)
     slots = {token for token in SLOTS if territory[token.split(':')[0]] == 'red'}
     rows = state.get('airframes', [])
     airframes = [dict(row, baseName=SITES[row['base']]['name'],
                       available=territory[row['base']] == 'red') for row in rows]
     return dict(cash=state['cash'], earned=state['earned'], rate=policy(config, territory)['rate'],
-                spent=sum(row['cost'] for row in rows), progression=progression(territory),
+                spent=sum(row['cost'] for row in rows), progression=progression(territory, settings),
                 airframes=airframes, availableAircraft=len(reserves(state, territory)),
                 nextIncome=PERIOD - state['carry'], seconds=seconds,
                 sites=sum(owner == 'red' for owner in territory.values()),

@@ -54,7 +54,7 @@ const number=x=>Number.isFinite(x)?x.toLocaleString('en-GB'):'—';
 const money=x=>Number.isFinite(x)?'$'+number(x):'—';
 const table=(cols,rows)=>rows.length?'<div class="tablewrap"><table><thead><tr>'+cols.map(c=>'<th>'+esc(c)+'</th>').join('')+'</tr></thead><tbody>'+rows.map(r=>'<tr>'+r.map(v=>'<td>'+esc(v)+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>':'<p>No records available.</p>';
 const metrics=items=>'<div class="metrics">'+items.map(([k,v])=>'<div class="metric"><small>'+esc(k)+'</small><strong>'+esc(v)+'</strong></div>').join('')+'</div>';
-const tabs=['Overview','Campaign','Aircraft','Headquarters','Market','Warehouse','Treasury','Orders','CTLD stock','Ground forces','Logistics','Map','Debug'];
+const tabs=['Overview','Campaign','Aircraft','Headquarters','Market','Warehouse','Treasury','Orders','CTLD stock','Ground forces','Logistics','Map','Enemy','Debug'];
 let tab='Overview',state=null,catalog=[],reference=null,referenceError=false,zoom=1,siteSelected=false,networkError=false,lastSignature='';
 function nav(){
   $('tabs').replaceChildren(...tabs.map(n=>{const b=document.createElement('button');b.type='button';b.textContent=n;b.setAttribute('role','tab');b.setAttribute('aria-selected',String(n===tab));b.onclick=()=>{tab=n;nav();render()};return b}));
@@ -369,22 +369,12 @@ function debugView(){
  '<div class="subpanel"><h3>Arrival controls</h3><p>Use the free Debug Market above to test actual aircraft and cargo deliveries. Matching transport orders placed within 30 simulation seconds form a pair. DCS controls final runway and separation.</p><div id="airfieldReport" role="status"></div><div class="toolbar"><button data-debug="airfield" data-kind="Normal">ATC normal</button><button data-debug="airfield" data-kind="Silent">ATC silent</button><button data-debug="airfield" data-kind="RapidOn">Enable early runway handoff</button><button data-debug="airfield" data-kind="RapidOff">Disable early runway handoff</button><button data-debug="airfield" data-kind="RunwayAuto">Automatic approach</button><button data-debug="airfield" data-kind="Runway04">Next approach 04</button><button data-debug="airfield" data-kind="Runway22">Next approach 22</button></div></div>'+
  '<div class="subpanel"><h3>Runway landing manifest</h3><p>Actual rolling direction versus requested approach. Recent verified arrivals inform automatic route planning. Experimental live realignment is off by default; native controller calls may crash DCS.</p><div class="toolbar"><button data-debug="airfield" data-kind="AlignOn">Enable airborne realignment</button><button data-debug="airfield" data-kind="AlignOff">Disable airborne realignment</button></div><div id="runwayReport" role="status"></div></div>'+
  '<div class="subpanel"><h3>Live arrival module</h3><p>Apply the marked local Lua policy after pulling changes. No mission restart for compatible arrival-module changes. Wait for all deliveries to finish.</p><div class="toolbar"><button data-debug="reload" data-kind="Arrival"'+disabled+'>Reload arrival module</button><button data-debug="reload" data-kind="Rollback"'+disabled+'>Rollback arrival module</button></div><div id="moduleReport" role="status"></div></div>'+
- '<div class="subpanel"><h3>Enemy commander · aircraft reserves</h3><div id="enemyReport" role="status"></div></div>'+
  '<h3>Debug bridge</h3><div id="debugReport" role="status"></div>';
 }
 function reportDebug(){
  if(tab!=='Debug'||!$('debugReport'))return;
  const d=debugState||{},last=d.last;
  $('debugAvailable').textContent=number(state?.stock?.[debugModel]);
- const e=state?.enemy;
- if($('enemyReport')){
-  const stage=e?.progression;
-  $('enemyReport').innerHTML=e?metrics([['Red cash',money(e.cash)],['Income / 10 min',money(e.rate)],['Red sites',number(e.sites)],['Surviving defenders',number(e.survivingDefenders)],['Confirmed losses',number(e.confirmedLosses)],['Airframe spending',money(e.spent)]])+'<p>Verified checkpoint at '+number(e.seconds)+'s · '+number(e.observations)+' observed sites. Mission decisions are previews; native dispatch is not enabled.</p>'+
-  (stage?'<h3>Equipment progression · tier '+number(stage.tier)+' — '+esc(stage.label)+'</h3><p>'+number(stage.captured)+' additional Blue sites · '+(stage.nextThreshold===null?'Maximum tier':'Next tier at '+number(stage.nextThreshold)+' sites')+' · '+number(e.availableAircraft)+' / '+number(stage.target)+' planned reserve aircraft. These are purchased ledger entries, not spawned aircraft.</p>'+
-   table(['Role','Preferred aircraft','Unlocked'],Object.entries(stage.preferred).map(([role,models])=>[role,models.join(', '),stage.unlocked[role].join(', ')]))+
-   table(['Model','Role','Airbase','Paid','State'],(e.airframes||[]).map(a=>[a.model,a.role,a.baseName,money(a.cost),a.available?'Unspawned reserve':'Unavailable — base captured'])):'')+
-  '<h3>Candidate missions</h3>'+table(['Proposed action','Site','Score','Reason'],e.candidates.map(x=>[x.action,x.name,x.score,x.reason])):'<p>Waiting for verified Red campaign state.</p>';
- }
  $('debugReport').innerHTML='<p>'+esc(debugError||d.message||'Waiting for debug bridge')+'</p>'+
  (last?table(['Action','Aircraft','Qty','Result','Detail'],[[last.action,last.kind,last.quantity,last.result,last.detail]]):'<p>No command submitted.</p>')+
  '<h3>Supplier status</h3>'+table(['Transport','State'],(d.flights||[]).map(f=>[f.type,f.state]));
@@ -526,6 +516,59 @@ function bindCampaign(){
  drawCampaign();refreshCampaign();
 }
 
+let enemyEditor=null,enemySaving=false;
+function drawEnemy(){
+ const e=state?.enemy;
+ if($('enemyReport')){
+  const stage=e?.progression;
+  $('enemyReport').innerHTML=e?metrics([['Red cash',money(e.cash)],['Income / 10 min',money(e.rate)],['Red sites',number(e.sites)],['Surviving defenders',number(e.survivingDefenders)],['Confirmed losses',number(e.confirmedLosses)],['Airframe spending',money(e.spent)]])+'<p>Verified checkpoint at '+number(e.seconds)+'s · '+number(e.observations)+' observed sites. Mission decisions are previews; native dispatch is not enabled.</p>'+
+  (stage?'<h3>Equipment progression · tier '+number(stage.tier)+' — '+esc(stage.label)+'</h3><p>'+number(stage.captured)+' additional Blue sites · '+(stage.nextThreshold===null?'Maximum tier':'Next tier at '+number(stage.nextThreshold)+' sites')+' · '+number(e.availableAircraft)+' / '+number(stage.target)+' planned reserve aircraft. These are purchased ledger entries, not spawned aircraft.</p>'+
+   table(['Role','Preferred aircraft','Unlocked'],Object.entries(stage.preferred).map(([role,models])=>[role,models.join(', '),stage.unlocked[role].join(', ')]))+
+   table(['Model','Role','Airbase','Paid','State'],(e.airframes||[]).map(a=>[a.model,a.role,a.baseName,money(a.cost),a.available?'Unspawned reserve':'Unavailable — base captured'])):'')+
+  '<h3>Candidate missions</h3>'+table(['Proposed action','Site','Score','Reason'],e.candidates.map(x=>[x.action,x.name,x.score,x.reason])):'<p>Waiting for verified Red campaign state.</p>';
+ }
+
+}
+function enemyView(){
+ return '<p>Host-only aircraft procurement policy. Changes apply to future purchases at the next eligible verified checkpoint. Existing aircraft remain in the ledger.</p><div id="enemyReport" role="status"></div><hr><h3>Aircraft configuration</h3><div id="enemyConfig"></div><p id="enemyMessage" role="status"></p>';
+}
+function drawEnemyConfig(){
+ const el=$('enemyConfig');if(!el||!enemyEditor)return;
+ const e=enemyEditor,s=e.settings, disabled=e.session&&debugToken&&!enemySaving?'':' disabled';
+ el.innerHTML='<div class="toolbar"><label>Purchase interval (seconds)<input id="enemyInterval" type="number" min="60" max="3600" value="'+esc(s.buyInterval)+'"'+disabled+'></label><label>Reserve cash (% of opening cash)<input id="enemyReserve" type="number" min="0" max="100" value="'+esc(s.reservePercent)+'"'+disabled+'></label></div>'+
+ '<p>Each tier defines desired aircraft counts and preferred models. Select multiple models using Ctrl or Shift. A count of zero disables new purchases for that role. Bomber entries are AI-only catalogue aircraft, not player slots; native missions and cruise missile use are not yet implemented.</p>'+
+ s.tiers.map((t,i)=>'<div class="subpanel"><h3>Tier '+(i+1)+' — '+esc(e.labels[i])+'</h3><label>Additional Blue sites<input data-threshold="'+i+'" type="number" min="0" max="200" value="'+esc(t.threshold)+'"'+(i===0?' disabled':disabled)+'></label><div class="tablewrap"><table><thead><tr><th>Role</th><th>Reserve target</th><th>Aircraft (shared price)</th></tr></thead><tbody>'+
+ Object.entries(t.roles).map(([role,r])=>'<tr><td>'+esc(role)+'</td><td><input data-count="'+i+'" data-role="'+esc(role)+'" type="number" min="0" max="40" value="'+esc(r.count)+'"'+disabled+'></td><td><select multiple size="'+Math.min(4,e.options[role].length)+'" data-models="'+i+'" data-role="'+esc(role)+'"'+disabled+'>'+e.options[role].map(m=>'<option value="'+esc(m)+'"'+(r.models.includes(m)?' selected':'')+'>'+esc(m+' — '+money(e.prices[m]))+'</option>').join('')+'</select></td></tr>').join('')+'</tbody></table></div></div>').join('')+
+ '<div class="toolbar"><button id="enemySave"'+disabled+'>Save aircraft settings</button><button id="enemyReset"'+disabled+'>Reset to defaults</button></div>';
+ $('enemySave').onclick=saveEnemy;
+ $('enemyReset').onclick=()=>{enemyEditor.settings=JSON.parse(JSON.stringify(enemyEditor.defaults));drawEnemyConfig();$('enemyMessage').textContent='Defaults loaded. Save to apply.'};
+ if(!e.session)$('enemyMessage').textContent='Start the active campaign to edit these settings.';
+}
+async function bindEnemy(){
+ drawEnemy();const el=$('enemyConfig');if(!el)return;
+ el.textContent='Loading aircraft settings…';
+ try{
+   const e=await get('/api/enemy-settings');
+   if(tab!=='Enemy'||!$('enemyConfig'))return;
+   enemyEditor=e;drawEnemyConfig();
+ }catch(err){if($('enemyMessage'))$('enemyMessage').textContent='Could not load enemy settings: '+err.message;}
+}
+async function saveEnemy(){
+ if(!enemyEditor?.session||!debugToken||enemySaving)return;
+ const s=JSON.parse(JSON.stringify(enemyEditor.settings));
+ s.buyInterval=Number($('enemyInterval').value);s.reservePercent=Number($('enemyReserve').value);
+ document.querySelectorAll('[data-threshold]').forEach(el=>s.tiers[Number(el.dataset.threshold)].threshold=Number(el.value));
+ document.querySelectorAll('[data-count]').forEach(el=>s.tiers[Number(el.dataset.count)].roles[el.dataset.role].count=Number(el.value));
+ document.querySelectorAll('[data-models]').forEach(el=>s.tiers[Number(el.dataset.models)].roles[el.dataset.role].models=[...el.selectedOptions].map(o=>o.value));
+ enemySaving=true;$('enemySave').disabled=true;
+ try{
+   const res=await fetch('/api/enemy-settings',{method:'POST',headers:{'Content-Type':'application/json','X-Stasi-Debug':debugToken,'X-Stasi-Session':enemyEditor.session},body:JSON.stringify(s)});
+   const result=await res.json();
+   if(!res.ok)throw Error(result.error||'Settings rejected');
+   enemyEditor=result;enemySaving=false;if(tab==='Enemy'){drawEnemyConfig();$('enemyMessage').textContent='Saved. Future purchases use the new policy.'}
+ }catch(err){if($('enemyMessage'))$('enemyMessage').textContent=err.message;}
+ finally{enemySaving=false;if($('enemySave'))$('enemySave').disabled=false;}
+}
 function render(){
  let body='';
  switch(tab){
@@ -541,6 +584,7 @@ function render(){
  case 'Ground forces':body='<p>Deployed stationary groups and Combined Arms availability will appear here when reported by the mission.</p>'+table(['Group','Site','Units','Status'],[]);break;
  case 'Logistics':body='<p>One-off transfers between owned bases. Air uses an available suitable transport; free trucks are the fallback. No transfers can be dispatched yet.</p><div class="toolbar"><label>Origin<select disabled><option>'+esc(state?.hq||'Awaiting base')+'</option></select></label><label>Destination<select disabled><option>Awaiting owned sites</option></select></label><label>Transport<select disabled><option>Ground</option><option>Air</option></select></label><button disabled>Dispatch transfer</button></div>';break;
  case 'Map':body=mapView();break;
+ case 'Enemy':body=enemyView();break;
  case 'Debug':body=debugView();break;
  }
  $('body').innerHTML='<h2>'+esc(tab)+'</h2>'+body;
@@ -550,6 +594,7 @@ function render(){
  if(tab==='Campaign')bindCampaign();
  if(tab==='Map')bindMap();
  if(tab==='Debug')bindDebug();
+ if(tab==='Enemy')bindEnemy();
 }
 async function get(path){
  const r=await fetch(path,{cache:'no-store',signal:globalThis.AbortSignal?.timeout?.(8000)});
@@ -565,10 +610,11 @@ async function poll(){
    if(marketChanged&&['Market','Debug','Orders','CTLD stock','Treasury'].includes(tab)&&!debugBusy&&!busy)render();
    // Ignore changing age when deciding whether to redraw a view; do not reset filters.
    const signature=JSON.stringify([state.status,state.hq,state.depot,state.stock,state.available,state.parked,state.occupied,state.held,state.lost,state.cash,state.territoryReady,state.territory,state.garrisons,Math.floor((state.elapsed||0)/60)]);
-   if(signature!==lastSignature){lastSignature=signature;if(!['Market','Debug','Campaign'].includes(tab))render()}
+   if(signature!==lastSignature){lastSignature=signature;if(!['Market','Debug','Campaign','Enemy'].includes(tab))render()}
  }catch{networkError=true}
  finally{
   if(tab==='Debug'&&!debugBusy){try{const fresh=await get('/api/debug');if(!debugBusy)debugState=fresh}catch{debugState={...debugState,enabled:false,message:'Debug status unavailable'}}reportDebug()}
+  if(tab==='Enemy')drawEnemy();
   header();refreshCampaign();setTimeout(poll,2000)
  }
 }

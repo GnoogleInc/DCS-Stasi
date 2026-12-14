@@ -196,6 +196,12 @@ def handler(reader,debug=None):
             elif self.path=='/api/state': body=json.dumps(connection(reader,debug),allow_nan=False).encode();kind='application/json'
             elif self.path=='/api/catalog': body=json.dumps(catalog()).encode();kind='application/json'
             elif self.path=='/api/sites': body=json.dumps(territory06.CATALOGUE,allow_nan=False).encode();kind='application/json'
+            elif self.path=='/api/enemy-settings':
+                if not debug or not hasattr(debug,'campaign'):
+                    self.reply_json(503,{'error':'Campaign manager unavailable'});return
+                try: self.reply_json(200,debug.campaign.enemy_settings_view())
+                except (ValueError,OSError,KeyError,TypeError): self.reply_json(409,{'error':'Invalid local enemy settings; inspect enemy-aircraft.json'})
+                return
             elif self.path=='/api/reference': body=json.dumps(REFERENCE,allow_nan=False).encode();kind='application/json'
             elif self.path=='/api/debug': body=json.dumps(debug.status() if debug else {'enabled':False,'message':'Launch Commander with Start Stasi.cmd to enable host debug.'},allow_nan=False).encode();kind='application/json'
             else: self.send_error(404);return
@@ -204,7 +210,7 @@ def handler(reader,debug=None):
             body=json.dumps(data,allow_nan=False).encode()
             self.send_response(code);self.send_header('Content-Type','application/json');self.send_header('Content-Length',str(len(body)));self.send_header('Cache-Control','no-store');self.end_headers();self.wfile.write(body)
         def do_POST(self):
-            if not debug or self.path not in ('/api/debug','/api/market','/api/debug-market','/api/campaign'):
+            if not debug or self.path not in ('/api/debug','/api/market','/api/debug-market','/api/campaign','/api/enemy-settings'):
                 self.send_error(405,'Read only');return
             host=self.headers.get('Host','')
             port=self.server.server_port
@@ -214,7 +220,7 @@ def handler(reader,debug=None):
                 self.send_error(415);return
             try:
                 n=int(self.headers.get('Content-Length','0'))
-                if not 1<=n<=(MAX+1024 if self.path=='/api/campaign' else 2048): raise ValueError('Invalid request length')
+                if not 1<=n<=(MAX+1024 if self.path=='/api/campaign' else 16384 if self.path=='/api/enemy-settings' else 2048): raise ValueError('Invalid request length')
                 self.connection.settimeout(5)
                 q=json.loads(self.rfile.read(n))
                 session=self.headers.get('X-Stasi-Session','')
@@ -223,6 +229,10 @@ def handler(reader,debug=None):
                         raise RuntimeError('Campaign manager unavailable')
                     result=debug.campaign.describe() if q=={'action':'status'} else debug.campaign.command(q)
                     self.reply_json(200,result)
+                elif self.path=='/api/enemy-settings':
+                    if not hasattr(debug,'campaign'):
+                        raise RuntimeError('Campaign manager unavailable')
+                    self.reply_json(200,debug.campaign.set_enemy_settings(q,session))
                 elif self.path in ('/api/market','/api/debug-market'):
                     pulse=debug.root/'hook.pulse'
                     if not pulse.exists() or not 0<=time.time()-pulse.stat().st_mtime<=15:
