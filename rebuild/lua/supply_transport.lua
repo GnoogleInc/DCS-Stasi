@@ -93,7 +93,7 @@ function transport.command(args)
         if not u then transport.message(args.gid,"Aircraft unavailable or unclaimed");return end
         local cargo=transport.active[args.key]
         if args.action=="status" then
-            transport.message(args.gid,cargo and (cargo.amount.." points loaded ("..cargo.amount*5.." kg)") or "No Stasi cargo");return
+            transport.message(args.gid,cargo and (cargo.amount.." points loaded ("..(cargo.amount * 5) .. " kg)") or "No Stasi cargo");return
         end
         if not transport.stationary(u) then transport.message(args.gid,"Land and stop before handling supplies");return end
         local p=u:getPoint()
@@ -110,7 +110,7 @@ function transport.command(args)
             if not transport.mass(u,args.amount) then transport.message(args.gid,"Native cargo mass unavailable");return end
             local r={id=#transport.records+1,amount=args.amount,state="l",destination=0,name=args.name,key=args.key}
             transport.records[r.id]=r;transport.active[args.key]=r;checkpointRequested=true
-            transport.message(args.gid,"Loaded "..r.amount.." points ("..r.amount*5.." kg); HQ debited")
+            transport.message(args.gid,"Loaded "..r.amount.." points ("..(r.amount * 5) .. " kg); HQ debited")
         elseif args.action=="field" then
             if not cargo then transport.message(args.gid,"No supplies aboard");return end
             local b=base()

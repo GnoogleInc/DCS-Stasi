@@ -246,3 +246,5 @@ D82: Add two native `Ka-50` Black Sharks to the 15-aircraft Rayak opening fleet.
 - D98: Add four native F-15C aircraft to the Rayak opening fleet (23 total). Existing saves remain unchanged; no additional ammunition grant. Shared opening AIM-9M stock remains 64. AIM-7 and AIM-120 remain zero at start. No change to FARP development.
 
 - D99: Replace two of the four opening A-10As with two original native A-10Cs (`A-10C`, not `A-10C_2`). Opening fleet remains 23 at Rayak. Existing saves and ammunition quantities unchanged.
+
+- D100: Fix Lua malformed-number startup failure in two supply transport cargo weight messages. Parenthesize weight expressions before concatenation. Add generated-source numeric concatenation guard and optional compile-only regression for complete generated mission. No campaign schema or balance changes.

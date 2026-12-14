@@ -189,6 +189,9 @@ def prepare(dest,data,identity=None,offset=0,liveries=None,fog_of_war=False):
                 raw=warehouse_catalog.patch_runtime(raw)
                 raw=opening_stock.patch_runtime(raw)
                 raw=ground06.patch_runtime(raw)
+                # Reject ambiguous numeral/concatenation tokens before creating a host mission.
+                from lua_syntax07 import check_numeric_concat
+                check_numeric_concat(raw)
                 assert raw.count(b'local worldStamp="template"')==1
                 raw=raw.replace(b'local worldStamp="template"',b'local worldStamp="'+((identity or stamp(data,offset=offset,liveries=liveries,fog_of_war=fog_of_war))+":"+dest.stem[-1]).encode()+b'"')
                 marker=b'supplierOptions.liveries={}'
