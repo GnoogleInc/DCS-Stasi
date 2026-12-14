@@ -8,11 +8,11 @@ function enemyAir.upgradeWire()
     table.sort(parts)
     return #parts>0 and table.concat(parts,"|") or "none"
 end
-function enemyAir.installUpgrade(id,restoring)
+function enemyAir.installUpgrade(id,restoring,delivered)
     local r=garrison.sites[id]
     if not r or r.site.owner~="red" then return false end
     if enemyAir.upgradeApplied[id] then return true end
-    if r.phase~="dormant" then return false end
+    if r.phase~="dormant" and not (delivered and r.phase=="active") then return false end
     local units={}
     local replacements={["BTR-80"]="BMP-2",["Ural-375"]="BTR-80"}
     for i,kind in ipairs(r.units) do
@@ -25,6 +25,8 @@ function enemyAir.installUpgrade(id,restoring)
         end
         units[i]=upgraded
     end
+    -- Active native groups keep their existing verified unit identities.
+    -- The new profile applies at the next normal dynamic load; no live swap.
     -- Copy the profile: opening sites share template tables.
     r.units=units
     enemyAir.upgradeApplied[id]=true
@@ -35,7 +37,9 @@ function enemyAir.upgradePoll(players)
     if not enemyAir.synced then return end
     for id,status in pairs(enemyAir.upgrades) do
         local r=garrison.sites[id]
-        if status=="p" and not enemyAir.upgradeApplied[id] and r and r.phase=="dormant" and r.site.owner=="red" then
+        local delivering=false
+        for _,flight in pairs(enemyAir.flights) do if flight.delivery==id then delivering=true;break end end
+        if status=="p" and not delivering and not enemyAir.upgradeApplied[id] and r and r.phase=="dormant" and r.site.owner=="red" then
             local safe=true
             for _,p in pairs(players) do
                 if p.point and distance(p.point,r.site)<50000^2 then safe=false;break end

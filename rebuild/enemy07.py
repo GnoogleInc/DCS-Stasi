@@ -9,7 +9,8 @@ SOURCE=Path(__file__).resolve().parent/'lua'/'enemy_flights.lua'
 PATROL_SOURCE=SOURCE.with_name('enemy_patrol.lua')
 RECON_SOURCE=SOURCE.with_name('enemy_recon.lua')
 UPGRADE_SOURCE=SOURCE.with_name('enemy_upgrades.lua')
-STATES={'f','p','r','q','l','h'}
+DELIVERY_SOURCE=SOURCE.with_name('enemy_delivery.lua')
+STATES={'f','p','r','q','t','l','h'}
 TERMINAL={'l','h'}
 
 
@@ -43,7 +44,7 @@ def manifest(session,state,territory,grants=None,seconds=None):
     for row in state.get('airframes',[]):
         key=str(row['at'])
         status=state.get('operations',{}).get(key,'a')
-        if status not in TERMINAL and (territory[row['base']]!='red' or row['role'] not in ('fighter','strike','recon')):
+        if status not in TERMINAL and (territory[row['base']]!='red' or row['role'] not in ('fighter','strike','recon','transport')):
             status='x'
         rows.append(':'.join((key,row['base'],row['model'],status)))
     wire=session+'|'+('|'.join(rows) or 'none')
@@ -69,7 +70,7 @@ def manifest(session,state,territory,grants=None,seconds=None):
 
 
 def fingerprint():
-    return hashlib.sha256(SOURCE.read_bytes()+PATROL_SOURCE.read_bytes()+RECON_SOURCE.read_bytes()+UPGRADE_SOURCE.read_bytes()+enemy_loadout09.source()).hexdigest()
+    return hashlib.sha256(SOURCE.read_bytes()+PATROL_SOURCE.read_bytes()+RECON_SOURCE.read_bytes()+UPGRADE_SOURCE.read_bytes()+DELIVERY_SOURCE.read_bytes()+enemy_loadout09.source()).hexdigest()
 
 
 def patch_runtime(raw):
@@ -89,13 +90,17 @@ def patch_runtime(raw):
     if source.count(marker)!=1:
         raise ValueError('Red upgrade runtime anchor changed')
     source=source.replace(marker,UPGRADE_SOURCE.read_bytes())
+    marker=b'-- __RED_DELIVERY_TASKS__'
+    if source.count(marker)!=1:
+        raise ValueError('Red delivery runtime anchor changed')
+    source=source.replace(marker,DELIVERY_SOURCE.read_bytes())
     for old,new in (
         (b'function StasiDebug.restore(packet)',source+b'\nfunction StasiDebug.restore(packet)'),
         (b'..ground.snapshot().."~"..transport.snapshot()',b'..ground.snapshot().."~"..transport.snapshot()..";"..enemyAir.snapshot()'),
         (b'        if garrison.poll(players,now,safe and not busy and now>=pauseSyncUntil and next(players)~=nil) then busy=true end',
          b'        if enemyAir.synced then\n            enemyAir.upgradePoll(players)\n            if garrison.poll(players,now,safe and not busy and now>=pauseSyncUntil and next(players)~=nil) then busy=true end\n        end'),
         (b'        publish(b,stock,safe and now>=pauseSyncUntil)',b'        publish(b,stock,safe and now>=pauseSyncUntil)\n        if safe and now>=pauseSyncUntil and depot.ready and not depot.blocked and enemyAir.synced then enemyAir.startupPublished=true end'),
-        (b'        ground.publishMap(now)',b'        ground.publishMap(now)\n        if enemyAir.poll(players,now,safe and not busy and now>=pauseSyncUntil) then busy=true end'),
+        (b'        ground.publishMap(now)',b'        ground.publishMap(now)\n        if enemyAir.poll(players,now,safe and not busy and now>=pauseSyncUntil) then busy=true end\n        if enemyAir.deliveryPoll(players,now,safe and not busy and now>=pauseSyncUntil) then busy=true end'),
     ):
         if raw.count(old)!=1:
             raise ValueError('Red aircraft runtime anchor changed')

@@ -5,6 +5,7 @@ local enemyAir={manifest={},states={},flights={},cooldown={},next=0,serial=0,syn
 -- __RED_PATROL_TASKS__
 -- __RED_RECON_TASKS__
 -- __RED_UPGRADE_TASKS__
+-- __RED_DELIVERY_TASKS__
 function StasiDebug.startupStatus()
     if not ready then return "restore" end
     if depot.blocked then return "warehouse_error" end
@@ -77,7 +78,7 @@ function StasiDebug.enemyAircraft(session,wire)
     if wire~="none" then
         if wire:sub(1,1)=="|" or wire:sub(-1)=="|" or wire:find("||",1,true) then return "invalid" end
         for row in wire:gmatch("[^|]+") do
-            local id,baseId,model,state=row:match("^(%d+):(%d+):([%w _/%-%.]+):([afprqlhx])$")
+            local id,baseId,model,state=row:match("^(%d+):(%d+):([%w _/%-%.]+):([afprqtlhx])$")
             local site=baseId and territoryCapture.byId[tonumber(baseId)]
             if not id or incoming[id] or #id>12 or #model>80 or not site or site.kind~="airbase" or site.openingOwner~="red" then return "invalid" end
             local prior=enemyAir.manifest[id]
@@ -131,11 +132,12 @@ function enemyAir.observe(now,mutate)
             elseif u:getLife()<=0 then enemyAir.finish(id,"l",now)
             else
                 r.missing=nil
+                if r.delivery then enemyAir.deliveryObserve(r,u,now) end
                 if u:inAir() then r.airborne=true;r.stopped=nil
                 elseif r.airborne then
                     local b=enemyAir.home(r)
                     local v=u:getVelocity()
-                    if b and v and distance(b:getPoint(),u:getPoint())<2500^2 and v.x*v.x+v.y*v.y+v.z*v.z<4 then
+                    if b and v and (not r.delivery or distance(u:getPoint(),r.dest)>250^2) and distance(b:getPoint(),u:getPoint())<2500^2 and v.x*v.x+v.y*v.y+v.z*v.z<4 then
                         r.stopped=r.stopped or now
                         if mutate and now-r.stopped>=30 then
                             local g=u:getGroup()
@@ -149,7 +151,7 @@ function enemyAir.observe(now,mutate)
                         end
                     else r.stopped=nil end
                 end
-                if now-r.started>=(r.recon and 10800 or r.qrf and 3600 or 1800) then enemyAir.finish(id,"h",now) end
+                if now-r.started>=((r.recon or r.delivery) and 10800 or r.qrf and 3600 or 1800) then enemyAir.finish(id,"h",now) end
             end
         end
     end
@@ -276,7 +278,7 @@ function enemyAir.poll(players,now,mutate)
         if enemyAir.observe(now,mutate) then return true end
         if enemyAir.blocked or not mutate or not next(players) or now<enemyAir.next then return false end
         local n,pending,drones=0,0,0
-        for _,flight in pairs(enemyAir.flights) do if flight.recon then drones=drones+1 else n=n+1 end end
+        for _,flight in pairs(enemyAir.flights) do if flight.recon then drones=drones+1 elseif not flight.delivery then n=n+1 end end
         for id in pairs(enemyAir.requests) do
             local r=enemyAir.manifest[id]
             if not r or r.status=="x" or r.status=="h" or r.status=="l" then
