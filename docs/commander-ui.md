@@ -10,3 +10,8 @@ Verification: the exact committed HTML JavaScript was parsed and exercised using
 ## Inventory-first view — 14 December
 
 Inventory combines native Rayak ammunition, available aircraft, incoming orders and historical CTLD receipts with explicit location and source. Unknown secondary-zone stock is not zero. Market shows stock and inbound quantities before ordering. Offline UI preview is read-only: `python rebuild/commander03.py --preview` or `python rebuild/commander03.py --save PATH_TO_VERIFIED_CHECKPOINT`. No DCS launch or mutation. Actual multi-base inventory, supplies and deployed equipment feeds remain pending. Existing host interface remains authoritative for mutations.
+
+
+## Inventory list refinement
+
+Left-hand friendly airbase selector plus All locations aggregate view. Single list: general supplies first (unknown until implemented), aircraft, ammunition, then any pending legacy crates. Names left; in-stock and ordered quantities right. Hide empty catalogue rows; pending-only items remain visible. Individual airbase view includes known overall stock per item. Current native inventory and delivery coverage is Rayak only: totals are explicitly partial when other friendly sites are owned; unknown locations are not zero. No change to backend, orders or saves.

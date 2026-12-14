@@ -30,7 +30,7 @@ svg{display:block;width:100%;height:auto;max-height:470px;background:var(--bg);b
 .map-site{cursor:pointer}.map-site:hover rect,.map-site:focus rect{stroke:var(--warn);stroke-width:2}
 footer{color:var(--muted);font-size:12px;border-top:1px solid var(--line);margin-top:20px;padding-top:12px}
 @media(max-width:720px){main,header{padding:12px}.grid2{grid-template-columns:1fr}.panel{padding:12px}nav button{padding:9px}.metric strong{font-size:19px}.metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.toolbar input{min-width:0;width:100%}}
-progress{accent-color:var(--accent)}#freight select{max-width:100%}#freight label{max-width:100%}details{margin-top:18px}summary{cursor:pointer}#campaignDetail .live{color:var(--accent)}.badSave{color:var(--warn)}#campaignDetail td:last-child{white-space:nowrap}#campaignDetail .metric strong{font-size:18px;font-variant-numeric:tabular-nums}button[data-operation=save]:enabled{background:var(--accent);color:#101719;font-weight:600}.stock-summary{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin:12px 0 18px}.stock-summary .subpanel{background:var(--bg)}.stock-summary strong{display:block;font-size:24px;margin:5px 0}.stock-summary small{display:block}.section-head{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin:14px 0 8px}.section-head h3{margin:0}.stock-links{display:flex;gap:8px;flex-wrap:wrap}.stock-source{font-size:12px;color:var(--muted);margin:5px 0 12px}.stock-preview{border:1px solid var(--warn);padding:10px;color:var(--warn);margin-bottom:12px}</style>
+progress{accent-color:var(--accent)}#freight select{max-width:100%}#freight label{max-width:100%}details{margin-top:18px}summary{cursor:pointer}#campaignDetail .live{color:var(--accent)}.badSave{color:var(--warn)}#campaignDetail td:last-child{white-space:nowrap}#campaignDetail .metric strong{font-size:18px;font-variant-numeric:tabular-nums}button[data-operation=save]:enabled{background:var(--accent);color:#101719;font-weight:600}.stock-summary{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin:12px 0 18px}.stock-summary .subpanel{background:var(--bg)}.stock-summary strong{display:block;font-size:24px;margin:5px 0}.stock-summary small{display:block}.section-head{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin:14px 0 8px}.section-head h3{margin:0}.stock-links{display:flex;gap:8px;flex-wrap:wrap}.stock-source{font-size:12px;color:var(--muted);margin:5px 0 12px}.stock-preview{border:1px solid var(--warn);padding:10px;color:var(--warn);margin-bottom:12px}.inventory-layout{display:grid;grid-template-columns:minmax(180px,240px) minmax(0,1fr);gap:20px;align-items:start}.inventory-sidebar{border-right:1px solid var(--line);padding-right:16px}.inventory-sidebar h3{margin:0 0 12px}.inventory-locations{display:grid;gap:5px;max-height:65vh;overflow:auto}.inventory-locations button{text-align:left;white-space:normal;overflow-wrap:anywhere}.inventory-locations button[aria-pressed=true]{border-color:var(--accent);background:var(--bg);color:var(--accent)}.inventory-main{min-width:0}.inventory-main .section-head{margin-top:0}.inventory-table{min-width:340px}.inventory-table th.num,.inventory-table td.num{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums;width:100px}.inventory-table td:first-child{width:100%;overflow-wrap:anywhere}.inventory-section th{background:var(--bg);padding:10px;color:var(--accent)}.inventory-note{display:block;margin-top:3px;font-weight:normal}@media(max-width:720px){.inventory-layout{grid-template-columns:1fr;gap:12px}.inventory-sidebar{border-right:0;border-bottom:1px solid var(--line);padding:0 0 8px}.inventory-locations{max-height:160px}}</style>
 </head>
 <body>
 <header><div><span class="tag">Syria / Stasi</span><h1>Campaign Command</h1><small>Local host · native DCS fleet</small></div><div id="status" role="status">Waiting for campaign</div></header>
@@ -96,37 +96,57 @@ function stockCount(k){const a=stockContext().ammo;return a&&Object.hasOwn(a,k)?
 function fleetContext(){const s=state||{};return s.status==='preview'||(!networkError&&s.status==='recent'&&s.hook==='active')?s.stock:s.checkpointInventory?.fleet||s.stock}
 function partReceived(k){const v=state?.market?.stock??state?.checkpointInventory?.received;return v?Number(v[k]||0):null}
 function stockLocations(){
- const all=siteCatalogue.filter(s=>(state?.territory?.[s.id]??state?.checkpointInventory?.territory?.[s.id]??s.owner)==='blue');
- const rows=all.map(s=>({id:s.id,name:s.name,kind:s.kind}));
- if(!rows.some(s=>s.name.toUpperCase()==='RAYAK'))rows.unshift({id:'hq',name:'RAYAK',kind:'airbase'});
- return rows;
+ const s=state||{};
+ const territory=s.status==='preview'||s.territoryReady?s.territory:s.checkpointInventory?.territory;
+ const all=siteCatalogue.filter(site=>(territory?.[site.id]??site.owner)==='blue');
+ const rows=all.map(site=>({id:site.id,name:site.name.toUpperCase()==='RAYAK'?'Rayak':site.name,kind:site.kind}));
+ if(!rows.some(site=>site.name==='Rayak')&&!siteCatalogue.length)rows.unshift({id:'hq',name:'Rayak',kind:'airbase'});
+ return rows.sort((a,b)=>Number(b.name==='Rayak')-Number(a.name==='Rayak')||a.name.localeCompare(b.name));
 }
-let inventoryLocation='all',inventoryType='all',inventorySearch='';
+let inventoryLocation='all',inventorySearch='';
 function inventoryRows(){
- const out=[],a=stockContext().ammo,fleet=fleetContext();
+ const out=[{location:'Rayak',type:'General',name:'General supplies',available:null,incoming:null,note:'Supply ledger not connected'}],a=stockContext().ammo,fleet=fleetContext();
+ const orders=state?.market?.orders??state?.checkpointInventory?.orders??[];
  const keys=new Set([...entries(reference?.goods||{}).filter(([,c])=>c.kind==='weapon').map(([k])=>k),...Object.keys(a||{})]);
  for(const k of keys)out.push({location:'Rayak',type:'Ammunition',name:reference?.goods?.[k]?.label||k,available:stockCount(k),incoming:incoming('supplier',k),note:stockContext().source});
- const fleetKeys=new Set([...Object.keys(fleet||{}),...(state?.market?.orders??state?.checkpointInventory?.orders??[]).filter(o=>o.action==='aircraft'&&pendingStates.has(o.status)).map(o=>o.kind)]);
+ const fleetKeys=new Set([...Object.keys(fleet||{}),...orders.filter(o=>o.action==='aircraft'&&pendingStates.has(o.status)).map(o=>o.kind)]);
  for(const k of fleetKeys)out.push({location:'Rayak',type:'Aircraft',name:airName(k),available:fleet?fleet[k]??0:null,incoming:incoming('aircraft',k),note:'Available fleet · includes parked aircraft'});
- for(const [k,c] of entries(reference?.goods||{}).filter(([,c])=>c.kind==='part'))out.push({location:'Rayak',type:'Legacy CTLD',name:c.label,available:null,incoming:incoming('supplier',k),note:'Delivered historically: '+number(partReceived(k))+' · not usable stock'});
+ for(const [k,c] of entries(reference?.goods||{}).filter(([,c])=>c.kind==='part'))out.push({location:'Rayak',type:'Legacy CTLD',name:c.label,available:null,incoming:incoming('supplier',k),note:'Historical receipts are not usable stock'});
  return out;
 }
-function filteredInventory(){return inventoryRows().filter(r=>(inventoryLocation==='all'||r.location===inventoryLocation)&&(inventoryType==='all'||r.type===inventoryType)&&r.name.toLowerCase().includes(inventorySearch.toLowerCase()))}
-function inventoryView(){
- const ctx=stockContext(),locations=stockLocations(),fleet=fleetContext(),known=ctx.ammo&&Object.values(ctx.ammo).every(Number.isFinite),orderRows=state?.market?.orders??state?.checkpointInventory?.orders;
- const pending=Array.isArray(orderRows)?orderRows.filter(o=>pendingStates.has(o.status)).length:null;
- const cards=[['Available aircraft',fleet?number(Object.values(fleet).reduce((a,b)=>a+b,0)):'—','Rayak · fleet'],['Available ammunition',known?number(Object.values(ctx.ammo).reduce((a,b)=>a+b,0)):'—','Rayak · native warehouse'],['Pending deliveries',number(pending),'Not yet available'],['General supplies','Not connected','Per-zone stock planned']];
- return '<div class="stock-source">'+esc(ctx.source)+' · “—” means unknown, not zero.</div><div class="stock-summary">'+cards.map(([k,v,d])=>'<div class="subpanel"><small>'+esc(k)+'</small><strong>'+esc(v)+'</strong><small>'+esc(d)+'</small></div>').join('')+'</div>'+
- '<div class="section-head"><h3>Stock by location</h3><div class="stock-links"><button data-tab="Market">Order equipment</button><button data-tab="Orders">View deliveries</button></div></div>'+
- '<div class="toolbar"><label>Location<select id="inventoryLocation">'+[['all','All friendly locations'],...locations.map(l=>[l.name.toUpperCase()==='RAYAK'?'Rayak':l.name,l.name])].map(([k,v])=>option(k,v,inventoryLocation)).join('')+'</select></label><label>Category<select id="inventoryType">'+['all','Aircraft','Ammunition','Legacy CTLD'].map(k=>option(k,k==='all'?'All equipment':k,inventoryType)).join('')+'</select></label><label>Find equipment<input id="inventorySearch" type="search" value="'+esc(inventorySearch)+'" placeholder="Name or type"></label></div>'+
- '<div id="inventoryRows">'+inventoryTable(filteredInventory())+'</div>'+
- '<h3>Location coverage</h3>'+table(['Location','Type','Inventory'],locations.map(l=>[l.name,l.kind,l.name.toUpperCase()==='RAYAK'?'Aircraft and native ammunition tracked':'Stock not reported · multi-base support pending']))+
- '<p>Deployed ground equipment, general supplies and secondary-base warehouses are not connected yet. Historical CTLD receipts are not current stock.</p>';
+function filteredInventory(){
+ const known=inventoryRows(),all=inventoryLocation==='all',hq=inventoryLocation==='Rayak';
+ const rows=all||hq?known:[{location:inventoryLocation,type:'General',name:'General supplies',available:null,incoming:null,note:'Zone stock not reported'}];
+ const rank={General:0,Aircraft:1,Ammunition:2,'Legacy CTLD':3};
+ return rows.filter(r=>(r.type==='General'||r.available>0||r.incoming>0)&&r.name.toLowerCase().includes(inventorySearch.toLowerCase())).sort((a,b)=>rank[a.type]-rank[b.type]||a.name.localeCompare(b.name));
 }
-function inventoryTable(rows){return table(['Location','Category','Equipment','Available','Incoming','Source / status'],rows.map(r=>[r.location,r.type,r.name,number(r.available),number(r.incoming),r.note]))}
+function inventoryTable(rows){
+ const all=inventoryLocation==='all',partial=stockLocations().some(l=>l.name!=='Rayak');
+ const headings=['Equipment','In stock','Ordered',...(!all?['All locations'+(partial?' (known)':'')]:[])];
+ let last='';
+ const body=rows.map(r=>{
+  const section=r.type!==last?'<tr class="inventory-section"><th colspan="'+headings.length+'">'+esc(last=r.type)+'</th></tr>':'';
+  const global=inventoryRows().find(x=>x.type===r.type&&x.name===r.name);
+  const amount=n=>'<td class="num '+(n===0?'muted':'')+'">'+esc(number(n))+'</td>';
+  return section+'<tr><td>'+esc(r.name)+(r.type==='General'||r.type==='Legacy CTLD'?'<small class="inventory-note">'+esc(r.note)+'</small>':'')+'</td>'+amount(r.available)+amount(r.incoming)+(!all?amount(global?.available):'')+'</tr>';
+ }).join('');
+ return '<div class="tablewrap"><table class="inventory-table"><thead><tr>'+headings.map((h,i)=>'<th'+(i?' class="num"':'')+'>'+esc(h)+'</th>').join('')+'</tr></thead><tbody>'+body+'</tbody></table></div>'+(!rows.length?'<p>No matching stocked or incoming equipment is reported.</p>':'');
+}
+function inventoryView(){
+ const ctx=stockContext(),locations=stockLocations(),airbases=locations.filter(l=>l.kind==='airbase');
+ if(inventoryLocation!=='all'&&!airbases.some(l=>l.name===inventoryLocation))inventoryLocation='all';
+ const all=inventoryLocation==='all',partial=locations.some(l=>l.name!=='Rayak'),unreported=!all&&inventoryLocation!=='Rayak';
+ const options=[['all','All locations — total stock'],...airbases.map(l=>[l.name,l.name+(l.name==='Rayak'?' · HQ':' · stock not reported')])];
+ return '<div class="inventory-layout"><aside class="inventory-sidebar"><h3>Airbases</h3><div class="inventory-locations" role="group" aria-label="Select inventory location">'+options.map(([k,v])=>'<button data-inventory-location="'+esc(k)+'" aria-pressed="'+(k===inventoryLocation)+'">'+esc(v)+'</button>').join('')+'</div><p>Friendly airbases · '+airbases.length+'</p></aside>'+
+ '<div class="inventory-main"><div class="section-head"><h3>'+esc(all?'All locations — total inventory':inventoryLocation+' inventory')+'</h3><div class="stock-links"><button data-tab="Market">Market</button><button data-tab="Orders">Deliveries</button></div></div>'+
+ '<p class="stock-source">'+esc(unreported?'No inventory feed for this airbase':ctx.source)+' · Ordered = pending deliveries, not received. — = unknown.</p>'+
+ (partial&&all?'<p class="notice">Totals cover reported stock only. Other friendly locations have no inventory feed yet.</p>':'')+
+ (unreported?'<p class="notice">Stock at this base is not reported. No quantities have been assumed.</p>':'')+
+ '<div class="toolbar"><label>Find equipment<input id="inventorySearch" type="search" value="'+esc(inventorySearch)+'" placeholder="Search stock"></label></div><div id="inventoryRows">'+inventoryTable(filteredInventory())+'</div>'+
+ '<p>Only equipment in stock or ordered is listed, plus general supplies. Historical CTLD receipts are excluded. Supplies and deployed ground equipment are not connected yet.</p></div></div>';
+}
 function bindInventory(){
- $('inventoryLocation').onchange=e=>{inventoryLocation=e.target.value;render()};
- $('inventoryType').onchange=e=>{inventoryType=e.target.value;render()};
+ document.querySelectorAll('[data-inventory-location]').forEach(el=>{el.onclick=()=>{inventoryLocation=el.dataset.inventoryLocation;render()}});
  $('inventorySearch').oninput=e=>{inventorySearch=e.target.value;$('inventoryRows').innerHTML=inventoryTable(filteredInventory())};
 }
 function fleetRows(){return Object.entries(fleetContext()||{}).sort(([a],[b])=>airName(a).localeCompare(airName(b))).map(([k,v])=>[airName(k),k,'Rayak',number(v)])}
