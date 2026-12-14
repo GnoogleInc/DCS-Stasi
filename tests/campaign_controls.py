@@ -4,6 +4,7 @@ from http.client import HTTPConnection
 from http.server import ThreadingHTTPServer
 import checkpoints04
 from campaign04 import Campaign,encode,atomic
+from inventory05 import counts
 from commander03 import handler
 
 class Controls(unittest.TestCase):
@@ -103,7 +104,7 @@ class Controls(unittest.TestCase):
         # runlua starts a new Lua VM. Ignore its simulated startup banner here.
         src=self.src
         self.src=src.replace('log("resume "..boot.." "..worldStamp)','').replace('local ready=false','local ready=true')
-        self.src+='\ndepot.desired={16,16,12,24}\ndebugSession="'+packet+'"\n'
+        self.src+='\ndepot.desired=depot.parse("'+counts({'aim120':16,'aim9x':16,'gbu12':12,'mk82':24})+'")\ndebugSession="'+packet+'"\n'
         self.runlua('assert(checkpointRequested);checkpoint(6);assert(sequenceNo==1)')
         self.assertEqual(self.call()['confirmed'],request)
         self.assertIsNone(self.call()['waiting'])

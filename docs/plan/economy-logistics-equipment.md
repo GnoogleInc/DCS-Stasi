@@ -386,3 +386,5 @@ Other loaded pods are not automatically granted. Older untracked external
 munition stocks were not persisted; only tracked catalogue stock is retained.
 Correct the current live checkpoint envelope to seven semicolons, matching
 fleet, receipts, weather/flight/stands, loss/capture ledgers and inventory.
+
+Follow-up: explicit warehouse flag substitution is fixture-testable; no unbounded munitions flag. Free round reserves are 100,000 per recognised native key, reusable items 1,000. Native submission repeats the host unsupported-item check. Added expanded warehouse mock, wire/price migration, and cross-base aggregation tests; full DCS and repository regression remain outstanding.

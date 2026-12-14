@@ -29,7 +29,16 @@ assert(filteredInventory().some(r=>r.name===airName('Su-25T')&&r.available===nul
 assert.strictEqual(filteredInventory()[0].available,null);
 assert(inventoryTable(filteredInventory()).includes('>2</td>'));
 assert(inventoryView().includes('Total stock'));
+state.airbaseAmmo={2:{gbu12:7,mk82:4}};
+assert.strictEqual(filteredInventory().find(r=>r.name==='GBU-12').available,7);
+assert.strictEqual(filteredInventory().find(r=>r.name==='GBU-12').total,7);
+assert.strictEqual(filteredInventory().find(r=>r.name==='GBU-12').incoming,0);
+inventoryLocation='Rayak';state.depot.gbu12=5;
+assert.strictEqual(filteredInventory().find(r=>r.name==='GBU-12').total,12);
+assert.strictEqual(filteredInventory().find(r=>r.name==='GBU-12').available,5);
 inventoryLocation='all';
+assert.strictEqual(filteredInventory().find(r=>r.name==='GBU-12').available,12);
+assert.strictEqual(filteredInventory().find(r=>r.name==='GBU-12').incoming,3);
 state.status='stale';state.checkpointInventory={seconds:60,ammo:{gbu12:8},fleet:{'Su-25T':1},orders:[],received:{}};
 assert.strictEqual(stockCount('gbu12'),8);
 assert(inventoryView().includes('Saved checkpoint'));

@@ -78,9 +78,10 @@ function depot.service(w)
     for _,item in ipairs(depot.free or {}) do
         local ok=pcall(function()
             local n=w:getItemCount(item)
-            if type(n)=="number" and n>=0 and n<1000 then
-                w:setItem(item,1000)
-                assert(w:getItemCount(item)==1000,"servicing read-back mismatch")
+            local target=(item:match('^weapons%.shells%.') or item:match('^weapons%.countermeasures%.')) and 100000 or 1000
+            if type(n)=="number" and n>=0 and n<target then
+                w:setItem(item,target)
+                assert(w:getItemCount(item)==target,"servicing read-back mismatch")
             end
         end)
         if not ok and not depot.freeWarned[item] then

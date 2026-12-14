@@ -48,7 +48,7 @@ def runtime_block():
 
 
 def fingerprint():
-    return hashlib.sha256((runtime_block()+'|secondary-1').encode('ascii')).hexdigest()
+    return hashlib.sha256((runtime_block()+'|secondary-2-finite-flags').encode('ascii')).hexdigest()
 
 
 def patch_runtime(raw):
@@ -61,6 +61,8 @@ def patch_runtime(raw):
         ('local supplies=depot.parse(inventory)','local supplies,secondary=depot.parseSnapshot(inventory,restoredCaptures)'),
         ('    depot.desired=supplies','    depot.desired=supplies\n    depot.secondary=secondary'),
         ('..table.concat(depot.stock or depot.desired,":")','..depot.snapshot()'),
+        ('if not depot.ready or depot.blocked then debugAck(id,"rejected","warehouse unavailable");return "limit" end',
+         'if not depot.ready or depot.blocked then debugAck(id,"rejected","warehouse unavailable");return "limit" end\n        for i,n in ipairs(cargo) do if n>0 and not depot.support[i] then debugAck(id,"rejected","native item unavailable");return "limit" end end'),
     )
     for before,after in patches:
         if text.count(before)!=1:

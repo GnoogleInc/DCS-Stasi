@@ -29,7 +29,7 @@ class World(unittest.TestCase):
         self.src=self.src.replace('log("resume "..boot.." "..worldStamp)','').replace('local ready=false','local ready=true')
         self.runlua('debugSession="'+session+'"\n'+"""
 dofile('mission.lua')
-depot.desired={16,16,12,24}
+depot.desired={16,16,12,24};for i=5,#depot.items do depot.desired[i]=0 end
 env.mission=mission
 mission.weather.wind.atGround.speed=5.5
 mission.weather.season.temperature=23

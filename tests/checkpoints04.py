@@ -10,6 +10,8 @@ from debug_bridge import DebugBridge
 from commander03 import Reader,CONFIG
 from launch03 import MISSION
 import release
+import warehouse_catalog
+import opening_stock
 
 class Checkpoints(unittest.TestCase):
     def setUp(self):
@@ -21,7 +23,7 @@ class Checkpoints(unittest.TestCase):
         self.log.parent.mkdir()
         self.c=Campaign(self.bridge)
         with zipfile.ZipFile(MISSION) as z:
-            self.src=z.read('l10n/DEFAULT/foundation.lua').decode()
+            self.src=opening_stock.patch_runtime(warehouse_catalog.patch_runtime(z.read(release.SCRIPT))).decode()
         (self.home/'hook.lua').write_bytes((ROOT/'rebuild/StasiDebugHook.lua').read_bytes())
 
     def runlua(self,body):
@@ -76,7 +78,7 @@ manual();checkpoint(125);assert(sequenceNo==3)
         self.assertEqual(data['orders'][0]['status'],'restart')
         self.runlua('assert(not ready)')
         self.runlua("""
-assert(ready and campaignOffset==125 and #fleet.records==115 and fleet.next==115)
+assert(ready and campaignOffset==125 and #fleet.records==119 and fleet.next==119)
 assert(fleet.records[1].state=='lost' and fleet.records[2].state=='available')
 assert(fleet.records[3].state=='held' and fleet.records[4].state=='removed')
 assert(#debugQueue==0 and paid[string.rep('b',32)].reason=='restored paid cargo')

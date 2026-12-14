@@ -30,7 +30,8 @@ class OpeningStock(unittest.TestCase):
                   inventory={'aim120':5,'aim9x':4,'gbu12':3,'mk82':2})
         view=inventory_view(data)
         self.assertEqual(view['fleet'],{'Su-25T':1})
-        self.assertEqual(view['ammo'],data['inventory'])
+        self.assertEqual({k:view['ammo'][k] for k in data['inventory']},data['inventory'])
+        self.assertEqual(sum(view['ammo'].values()),14)
 
 
 if __name__=='__main__':

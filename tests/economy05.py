@@ -6,6 +6,7 @@ sys.path.insert(0,str(ROOT/'rebuild'))
 import economy05,market03,release
 from manage04 import CONFIG
 from campaign04 import Campaign,atomic,encode,read,checksum
+from inventory05 import counts
 from debug_bridge import DebugBridge
 
 class Reader:
@@ -24,7 +25,7 @@ class Economy(unittest.TestCase):
         self.b.status()
         self.assertTrue(self.b.status()['enabled'])
     def cut(self,seconds,states=None):
-        raw='a:Su-25T;'+('|'.join(k+':'+v for k,v in (states or {}).items()))+';;;;16:16:12:24'
+        raw='a:Su-25T;'+('|'.join(k+':'+v for k,v in (states or {}).items()))+';;;;'+counts({'aim120':16,'aim9x':16,'gbu12':12,'mk82':24})
         self.c.commit(seconds,raw)
         return self.c.load()
     def test_enemy_policy_and_checkpoint_rehost(self):

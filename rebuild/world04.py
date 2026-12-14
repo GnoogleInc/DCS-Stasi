@@ -159,6 +159,15 @@ def scrub_aircraft_warehouses(raw):
     cleaned=re.sub(rb'(\["unlimitedAircrafts"\]\s*=\s*)(?:true|false)',rb'\g<1>false',cleaned)
     return cleaned
 
+def finite_munition_warehouses(raw):
+    # Explicit native flags, not a global runtime approximation.
+    raw,n=re.subn(rb'(\["unlimitedMunitions"\]\s*=\s*)(?:true|false)',rb'\g<1>false',raw)
+    raw,f=re.subn(rb'(\["unlimitedFuel"\]\s*=\s*)(?:true|false)',rb'\g<1>true',raw)
+    if not n or not f:
+        raise ValueError('Native warehouse munitions/fuel flags missing')
+    return raw
+
+
 def prepare(dest,data,identity=None,offset=0,liveries=None):
     from campaign04 import atomic
     dest.parent.mkdir(parents=True,exist_ok=True)
@@ -170,8 +179,7 @@ def prepare(dest,data,identity=None,offset=0,liveries=None):
                 raw=patch(raw.decode('utf8'),data,offset).encode('utf8')
             if info.filename=='warehouses':
                 raw=scrub_aircraft_warehouses(raw)
-                raw=re.sub(rb'(\\["unlimitedMunitions"\\]\\s*=\\s*)(?:true|false)',rb'\\g<1>false',raw)
-                raw=re.sub(rb'(\\["unlimitedFuel"\\]\\s*=\\s*)(?:true|false)',rb'\\g<1>true',raw)
+                raw=finite_munition_warehouses(raw)
             if info.filename==SCRIPT:
                 raw=warehouse_catalog.patch_runtime(raw)
                 raw=opening_stock.patch_runtime(raw)

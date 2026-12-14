@@ -1,4 +1,4 @@
-"""Ordered quantities for the four configured native game items."""
+"""Versioned native ammunition quantities and friendly airbase snapshots."""
 from manage04 import CONFIG
 from warehouse_catalog import KEYS, CORE_KEYS
 import territory06
