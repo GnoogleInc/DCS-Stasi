@@ -23,6 +23,7 @@ local startupMessages={
     warehouse="Stage 3/5: Restoring and verifying native ammunition warehouses. Slots locked.",
     warehouse_error="Loading blocked: native warehouse verification failed. Host: inspect dcs.log and Commander. Slots locked.",
     enemy="Stage 4/5: Synchronising enemy campaign and native airfield ownership. Slots locked.",
+    secondary="Stage 4/5: Restoring captured airbase warehouses. Slots locked.",
     slots="Stage 5/5: Verifying player aircraft warehouse and clearing premature slots. Slots locked.",
     ready="Campaign READY - slots unlocked. Select an available aircraft and spawn."
 }

@@ -213,7 +213,7 @@ class DebugBridge:
                 return 'loading'
             identity,sep,stage=raw.decode('ascii').partition('|')
             if not sep or not session or stage not in (
-                    'loading','restore','warehouse','warehouse_error','enemy','slots','ready'):
+                    'loading','restore','warehouse','warehouse_error','enemy','secondary','slots','ready'):
                 return 'loading'
             if identity==getattr(campaign,'boot',None) and stage=='restore':
                 return stage
@@ -356,7 +356,7 @@ class DebugBridge:
         if observation and observation != getattr(self, '_observed', None):
             logging.info('Debug id=%s result=%s detail=%s', *observation)
             self._observed = observation
-        return {'session':session,'startup':gate,'enabled':live and ready and self.pending is None and not self.request_cleanup,'live':live,'pending':self.pending is not None,
+        return {'session':session,'startup':gate,'admitted':live and ready,'enabled':live and ready and self.pending is None and not self.request_cleanup,'live':live,'pending':self.pending is not None,
                 'control_enabled':live and ready and self.pending is None and not self.request_cleanup,'airfield':airfield,'arrival_module':arrival,'runway_manifest':runway,
                 'last':last,'flights':list(self.flights.values())[-10:],
                 'suppliers':list(SUPPLIERS),'landing_tests':landing,
@@ -367,6 +367,19 @@ class DebugBridge:
                     'Ordinary deliveries remain available.' if testing else
                     'Mission reporting. Hook delivery is confirmed by the queued acknowledgement. '+release.CURRENT+' fleet edits are saved.' if live else
                     'Host '+release.CURRENT+' and unpause; waiting for a recent mission heartbeat.')}
+
+    def enemy_presence(self,session,elapsed,lines):
+        if not session or not isinstance(elapsed,(int,float)):
+            return None
+        pattern=re.compile(re.escape(release.prefix())+rb'red presence ([a-f0-9]{32}) (\d+) (\d+) (\d+) (\d+) (\d+)\r?$')
+        for line in reversed(lines):
+            m=pattern.search(line)
+            if m and m[1].decode()==session:
+                seconds,pending,verified,airborne,missing=map(int,m.groups()[1:])
+                if not -15<=elapsed-seconds<=25 or airborne>verified or max(pending,verified,missing)>250:
+                    return None
+                return dict(seconds=seconds,pending=pending,verified=verified,airborne=airborne,missing=missing)
+        return None
 
     def civilian_status(self,session,lines=None):
         pattern=re.compile(re.escape(release.prefix())+rb'civilian status ([a-f0-9]{32}) (\d+) (\d+) (\d+) (\d+) (\d+) (\d+) ([a-z_]+)\r?$')

@@ -13,6 +13,7 @@ function StasiDebug.startupStatus()
     if depot.blocked then return "warehouse_error" end
     if not depot.ready then return "warehouse" end
     if not enemyAir.synced or not enemyAir.startupAirfields then return "enemy" end
+    if not enemyAir.startupSecondary then return "secondary" end
     return "slots"
 end
 function StasiDebug.startupReport()
@@ -40,6 +41,15 @@ function enemyAir.startupTick(b,now)
         end
         enemyAir.startupAirfields=true
     end
+    -- Captured airbases are restored only after native ownership is ready.
+    for id in pairs(territoryCapture.captured) do
+        local site=territoryCapture.byId[id]
+        if site and site.kind=="airbase" then
+            local entry=depot.secondary[id]
+            if not entry or not entry.ready or entry.warned then return false end
+        end
+    end
+    enemyAir.startupSecondary=true
     -- publish performs exact native readback; an exception prevents readiness.
     local stock=Fleet.counts(fleet)
     publish(b,stock,true)
@@ -393,8 +403,28 @@ function enemyAir.pickQrf(now)
             and now>=(enemyAir.qrfCooldown[request.site] or 0) then return request end
     end
 end
+-- Report native presence separately from the durable operations ledger.
+function enemyAir.reportPresence(now)
+    if now<(enemyAir.nextPresence or 0) then return end
+    enemyAir.nextPresence=now+10
+    local pending,verified,airborne,missing=0,0,0,0
+    for _ in pairs(enemyAir.pendingSpawn) do pending=pending+1 end
+    for _,r in pairs(enemyAir.flights) do
+        local ok,present,inAir=pcall(function()
+            local u=enemyAir.unit(r)
+            if not u or u:getLife()<=0 then return false,false end
+            return true,u:inAir()
+        end)
+        if ok and present then
+            verified=verified+1
+            if inAir then airborne=airborne+1 end
+        else missing=missing+1 end
+    end
+    log("red presence "..debugSession.." "..(campaignOffset+math.floor(now-started)).." "..pending.." "..verified.." "..airborne.." "..missing)
+end
 function enemyAir.poll(players,now,mutate)
     if not enemyAir.synced then return false end
+    enemyAir.reportPresence(now)
     local ok,busy=pcall(function()
         if enemyAir.observeSpawn(now,mutate) then return true end
         enemyAir.reconScan(now)

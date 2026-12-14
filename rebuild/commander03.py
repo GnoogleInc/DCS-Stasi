@@ -177,6 +177,8 @@ def connection(reader, debug, include_debug=False):
             lines = debug._read()
             status = debug._status(lines, snapshot=data)
             data['startup']=status['startup']
+            data['admitted']=status['admitted']
+            data['enemyPresence']=debug.enemy_presence(status['session'],data.get('elapsed'),lines) if status['admitted'] else None
             if include_debug:
                 data['debug']=status
             last = status['last']
@@ -191,7 +193,7 @@ def connection(reader, debug, include_debug=False):
             data['unitMap']=unitmap07.latest(lines,status['session'],data.get('elapsed'),data.get('fogOfWar',True)) if data.get('status')=='recent' and data.get('hook')=='active' and data.get('release')==release.CURRENT else None
             data['recoveryControl']=dict(session=status['session'],enabled=bool(data['unitMap'] and status['enabled'] and data['hook']=='active'),last=last if last and last.get('action') in ('recover','repair') else None)
             territory_view=getattr(debug,'territory_view',(None,None))
-            data['territoryReady']=bool(status['session'] and territory_view[0]==status['session'] and data.get('release')==release.CURRENT and data.get('status')=='recent')
+            data['territoryReady']=bool(status['admitted'] and status['session'] and territory_view[0]==status['session'])
             if data['territoryReady']:
                 data['territory']=territory_view[1].copy()
                 enemy_view=getattr(debug,'enemy_view',(None,None))

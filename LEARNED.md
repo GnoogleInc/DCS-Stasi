@@ -198,6 +198,13 @@ source or documentation; **pending** means the proposed fix still needs a live r
   back to spectators. Confirm native stock and enemy/airfield sync first.
   Live enforcement pending. [Startup](docs/startup-gate.md)
 
+- **Code/API — distinguish ownership, active records and native presence.**
+  Procurement targets include active usable airframes. Reserve counts alone
+  cannot be compared to that target. Recent native presence is separate
+  from checkpoint sorties; pending creation and absent reports are not
+  verified aircraft. Gate host mutations on admission, and restore captured
+  warehouses before READY. See [consistency audit](docs/consistency-audit.md).
+
 ## How to add a lesson
 
 Add one short bullet under the relevant section when a test exposes a

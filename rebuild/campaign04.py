@@ -181,12 +181,12 @@ class Campaign(Management,world04.HostWorld):
                         options=enemy06.ROLE_MODELS, labels=[row[1] for row in enemy06.TIERS],
                         prices={model:CONFIG['aircraft_prices'][model]
                                 for models in enemy06.ROLE_MODELS.values() for model in models},
-                        session=self.session if self.loaded else None)
+                        session=self.session if self.loaded and self.b.startup_gate()=='ready' else None)
 
     def set_enemy_settings(self,settings,session):
         with self.guard:
-            if not self.loaded or not self.session or session!=self.session or self.blocked:
-                raise RuntimeError('Start the active campaign before editing enemy settings.')
+            if not self.loaded or not self.session or session!=self.session or self.blocked or self.b.startup_gate()!='ready':
+                raise RuntimeError('Wait for Campaign READY before editing enemy settings.')
             checked=enemy06.validate_settings(settings)
             atomic(self.root/'enemy-aircraft.json',encode(checked))
             self.enemy_settings=checked
@@ -388,8 +388,8 @@ class Campaign(Management,world04.HostWorld):
                 raise RuntimeError('Save the campaign once before adjusting cash.')
             with self.b.lock:
                 status=self.b._status()
-                if not status['live'] or status['session']!=session:
-                    raise RuntimeError('Wait for the current mission heartbeat.')
+                if not status['admitted'] or status['session']!=session:
+                    raise RuntimeError('Wait for Campaign READY and a current mission heartbeat.')
                 faction,delta=q['faction'],q['delta']
                 current=self.economy if faction=='blue' else self.enemy
                 if faction=='blue':

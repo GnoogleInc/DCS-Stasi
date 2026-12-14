@@ -384,6 +384,7 @@ def summary(state, seconds, territory, losses, config, settings=None):
                 spent=sum(row['cost'] for row in rows), progression=stage,
                 ammunition=enemy_ammo08.summary(state,territory,config),
                 airframes=airframes, availableAircraft=sum(a['available'] for a in airframes),
+                operationalAircraft=len(reserves(state,territory)),
                 activeAircraft=sum(v in ('f','p','r','q','t') for v in ops.values()), activeDeliveries=sum(v=='t' for v in ops.values()), activePatrols=sum(v=='p' for v in ops.values()), activeQrf=sum(v=='q' for v in ops.values()), qrfQueue=enemy_qrf15.queue(state,territory,seconds), activeRecon=sum(v=='r' for v in ops.values()), lostAircraft=sum(v=='l' for v in ops.values()),
                 heldAircraft=sum(v=='h' for v in ops.values()),
                 nextIncome=PERIOD - state['carry'], seconds=seconds,

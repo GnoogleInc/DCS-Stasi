@@ -16,6 +16,8 @@ assert(StasiDebug.startupStatus()=="enemy")
 enemyAir.synced=true
 assert(StasiDebug.startupStatus()=="enemy")
 enemyAir.startupAirfields=true
+assert(StasiDebug.startupStatus()=="secondary")
+enemyAir.startupSecondary=true
 assert(StasiDebug.startupStatus()=="slots")
 enemyAir.publishStartup()
 assert(StasiDebug.startupStatus()=="ready")
