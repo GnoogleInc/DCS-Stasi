@@ -100,6 +100,7 @@ function stockLocations(){
  const territory=s.status==='preview'||s.territoryReady?s.territory:s.checkpointInventory?.territory;
  const all=siteCatalogue.filter(site=>(territory?.[site.id]??site.owner)==='blue');
  const rows=all.map(site=>({id:site.id,name:site.name.toUpperCase()==='RAYAK'?'Rayak':site.name,kind:site.kind}));
+ for(const id of Object.keys(supplyContext()?.sites||{}))if(id.startsWith('farp:'))rows.push({id,name:'FARP '+id.slice(5),kind:'farp'});
  if(!rows.some(site=>site.name==='Rayak')&&!siteCatalogue.length)rows.unshift({id:'hq',name:'Rayak',kind:'airbase'});
  return rows.sort((a,b)=>Number(b.name==='Rayak')-Number(a.name==='Rayak')||a.name.localeCompare(b.name));
 }
@@ -119,7 +120,7 @@ function supplyRows(){
  const v=supplyContext();
  if(!v)return [{location:'Rayak',type:'General',name:'General supplies',key:'supplies',available:null,incoming:null,note:'Waiting for supply ledger'}];
  return Object.entries(v.sites).map(([id,row])=>{
-  const site=siteCatalogue.find(s=>String(s.id)===id),location=id===v.hq?'Rayak':site?.name||'Site '+id;
+  const site=siteCatalogue.find(s=>String(s.id)===id),location=id===v.hq?'Rayak':id.startsWith('farp:')?'FARP '+id.slice(5):site?.name||'Site '+id;
   return {location,type:'General',name:'General supplies',key:'supplies',available:row.stock,incoming:id===v.hq?v.incoming:0,note:number(row.stock)+' / '+number(row.capacity)+' points'};
  });
 }
@@ -172,10 +173,10 @@ function inventoryTable(rows){
  return '<div class="tablewrap"><table class="inventory-table"><thead><tr>'+headings.map((h,i)=>'<th'+(i?' class="num"':'')+'>'+esc(h)+'</th>').join('')+'</tr></thead><tbody>'+body+'</tbody></table></div>'+(!rows.length?'<p>No matching stocked or incoming equipment is reported.</p>':'');
 }
 function inventoryView(){
- const ctx=stockContext(),locations=stockLocations(),airbases=locations.filter(l=>l.kind==='airbase');
+ const ctx=stockContext(),locations=stockLocations(),airbases=locations.filter(l=>l.kind==='airbase'||l.kind==='farp');
  if(inventoryLocation!=='all'&&!airbases.some(l=>l.name===inventoryLocation))inventoryLocation='all';
  const all=inventoryLocation==='all',selected=airbases.find(l=>l.name===inventoryLocation),partial=airbases.some(l=>l.name!=='Rayak'&&!secondaryAmmo(l))||Object.values(ctx.ammo||{}).some(v=>v===null),unreported=!all&&inventoryLocation!=='Rayak'&&!secondaryAmmo(selected);
- const options=[['all','All locations — total stock'],...airbases.map(l=>[l.name,l.name+(l.name==='Rayak'?' · HQ':secondaryAmmo(l)?' · ammo tracked':' · stock not reported')])];
+ const options=[['all','All locations — total stock'],...airbases.map(l=>[l.name,l.name+(l.name==='Rayak'?' · HQ':l.kind==='farp'?' · supplies only':secondaryAmmo(l)?' · ammo tracked':' · stock not reported')])];
  return '<div class="inventory-layout"><aside class="inventory-sidebar"><h3>Airbases</h3><div class="inventory-locations" role="group" aria-label="Select inventory location">'+options.map(([k,v])=>'<button data-inventory-location="'+esc(k)+'" aria-pressed="'+(k===inventoryLocation)+'">'+esc(v)+'</button>').join('')+'</div><p>Friendly airbases · '+airbases.length+'</p></aside>'+
  '<div class="inventory-main"><div class="section-head"><h3>'+esc(all?'All locations — total inventory':inventoryLocation+' inventory')+'</h3><div class="stock-links"><button data-tab="Market">Market</button><button data-tab="Orders">Deliveries</button></div></div>'+
  '<p class="stock-source">'+esc(unreported?'No inventory feed for this airbase':inventoryLocation!=='all'&&inventoryLocation!=='Rayak'?'Secondary airbase ammunition · '+ctx.source:ctx.source)+' · Ordered = pending deliveries. Total stock = current stock across all locations, excluding orders. — = unknown.</p>'+
@@ -788,7 +789,7 @@ function suppliesView(){
  const rows=supplyRows();
  return '<p class="stock-source">Verified checkpoint supply points; incoming includes paid deliveries awaiting checkpoint credit. No automatic supply generation.</p><div class="stock-summary"><div class="subpanel"><small>Total supplies</small><strong>'+number(v.total)+'</strong></div><div class="subpanel"><small>Incoming at HQ</small><strong>'+number(v.incoming)+'</strong></div><div class="subpanel"><small>HQ free capacity</small><strong>'+number(v.free)+'</strong></div></div>'+
  table(['Location','In stock','Capacity','Ordered'],Object.entries(v.sites).map(([id,row],i)=>[rows[i].location,number(row.stock),number(row.capacity),number(id===v.hq?v.incoming:0)]))+
- '<p>'+money(v.price)+' per supply point · '+v.mass+' kg game freight weight. External deliveries go to Rayak. Construction and recovery at Rayak use supply points; transfers remain pending. Recovery reserve waiting for storage: '+number(v.recoveryWaiting||0)+' points.</p><div class="stock-links"><button data-tab="Market">Buy supplies</button><button data-tab="Prefabs">Construction catalogue</button></div>';
+ '<p>'+money(v.price)+' per supply point · '+v.mass+' kg game freight weight. External deliveries go to Rayak. Construction and recovery use Rayak supplies. Mi-24P pilots may transfer general supplies to registered FARPs. In transit: '+number(v.inTransit||0)+' points. Recovery reserve waiting for storage: '+number(v.recoveryWaiting||0)+' points.</p><div class="stock-links"><button data-tab="Market">Buy supplies</button><button data-tab="Prefabs">Construction catalogue</button></div>';
 }
 function groundView(){
  const rows=state?.checkpointInventory?.ground||[],recipes=reference?.construction?.recipes||[];
@@ -802,7 +803,7 @@ function prefabView(){
  const sites=Object.entries(v?.sites||{});
  if(!sites.some(([id])=>id===prefabSite))prefabSite=v?.hq||'';
  const stock=v?.sites?.[prefabSite]?.stock;
- const name=id=>id===v?.hq?'Rayak':siteCatalogue.find(s=>String(s.id)===id)?.name||'Site '+id;
+ const name=id=>id===v?.hq?'Rayak':id.startsWith('farp:')?'FARP '+id.slice(5):siteCatalogue.find(s=>String(s.id)===id)?.name||'Site '+id;
  return '<label>Faction <select id="prefabFaction">'+option('blue','Blue — player construction',prefabFaction)+option('red','Red — enemy reference',prefabFaction)+'</select></label>'+(prefabFaction==='red'?'<p class="notice">Enemy catalogue reference only. No player deployment or enemy stock access. Red procurement integration is pending.</p>':'<p class="notice">Single-unit construction (live DCS verification pending) and whole battery prefabs: use a Blue coalition F10 marker deploy &lt;recipe&gt; within the Rayak deployment area. Native model checks apply. Other recipes remain locked. FARP foundation: 250 supplies, Rayak test area only. Intended helicopter-only capacity 2,000 supplies / four pads; stock transfers, aircraft slots and servicing are not yet enabled.</p>')+'<label>Friendly location <select id="prefabSite">'+sites.map(([id])=>option(id,name(id),prefabSite)).join('')+'</select></label><p>Available supplies: <strong>'+number(stock)+'</strong></p>'+
  table(['Equipment / prefab','Category','Components','Supply cost','Affordable quantity','Placement'],r.map(x=>[x.label,x.band||x.category,x.static_farp?'4 pads (target)':x.components?number(x.components.length+(x.ammo_trucks||0))+(x.ammo_trucks?' ('+x.ammo_trucks+' ammo trucks)':''):x.native?'1':'—',number(x.points),prefabFaction==='blue'&&Number.isFinite(stock)?number(Math.floor(stock/x.points)):'—',prefabFaction==='red'?'Enemy integration pending':(x.native||x.components)&&prefabSite===v?.hq?'deploy '+x.id+(x.static_farp?' (foundation test only)':' (native check)'):'Pending']))+
  '<p>Fixed recipe costs. No points are consumed by viewing this catalogue. Deployment is charged only after native verification; a battery is purchased as a complete package, including its ammunition trucks. Individual air defence may automatically purchase one shared M818 for 80 additional supplies if no nearby supplier exists. Destroyed trucks do not regenerate. Recover individual surviving components using their Ground forces ID.</p>';
@@ -821,9 +822,9 @@ function render(){
  case 'Supplies':body=suppliesView();break;
  case 'Prefabs':body=prefabView();break;
  case 'Orders':body=ordersView();break;
- case 'CTLD stock':body='<p>Received in the campaign ledger. Native CTLD issue is unavailable.</p>'+table(['Base','Component','Received'],entries(state?.market?.stock||{}).filter(([k])=>reference?.goods[k]?.kind==='part').map(([k,n])=>['Rayak',reference.goods[k].label,n]));break;
+ case 'CTLD stock':body='<p>General supply transport uses Stasi supplies in the F10 menu; third-party CTLD crates are not enabled. See Logistics for transfer history.</p>'+table(['Base','Component','Received'],entries(state?.market?.stock||{}).filter(([k])=>reference?.goods[k]?.kind==='part').map(([k,n])=>['Rayak',reference.goods[k].label,n]));break;
  case 'Ground forces':body=groundView();break;
- case 'Logistics':body='<p>One-off transfers between owned bases. Air uses an available suitable transport; free trucks are the fallback. No transfers can be dispatched yet.</p><div class="toolbar"><label>Origin<select disabled><option>'+esc(state?.hq||'Awaiting base')+'</option></select></label><label>Destination<select disabled><option>Awaiting owned sites</option></select></label><label>Transport<select disabled><option>Ground</option><option>Air</option></select></label><button disabled>Dispatch transfer</button></div>';break;
+ case 'Logistics':{const v=supplyContext();body='<p>Player supply flights: in a claimed Mi-24P, open F10 Other → Stasi supplies. Load 25, 50 or 100 points at Rayak, then land and unload at a registered FARP. Cargo is debited at loading; lost or interrupted cargo is not refunded. Native mass and menus require live testing. Remote FARP construction, aircraft/ammunition transfers and automated convoys remain pending.</p>'+table(['Transfer','Points','Status','Destination'],(v?.transports||[]).map(r=>['#'+r.id,number(r.amount),r.state,r.destination?'FARP '+r.destination:'—']));break;}
  case 'Map':body=mapView();break;
  case 'Enemy':body=enemyView();break;
  case 'Debug':body=debugView();break;

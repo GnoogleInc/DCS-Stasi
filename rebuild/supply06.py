@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 import territory06
 import ground06
+import transport07
 
 ROOT=Path(__file__).resolve().parents[1]
 RULES=json.loads((ROOT/'src/Commander/GroundCatalogue.json').read_text(encoding='utf8'))
@@ -27,12 +28,14 @@ def received(orders):
     return sum(quantity(o) for o in orders if o['status']=='complete')
 
 
-def build_ledger(grant,territory,orders,ground=()):
+def build_ledger(grant,territory,orders,ground=(),transfers=()):
     territory06.validate(territory)
     if type(grant) is not int or grant not in (0,OPENING):
         raise ValueError('Invalid opening supply grant')
     sites={key:dict(stock=0,capacity=capacity(key)) for key,owner in territory.items() if owner=='blue'}
-    gross=grant+received(orders)-ground06.spent(ground)
+    transfers=transport07.validate(transfers,ground)
+    sites.update({'farp:'+str(i):dict(stock=n,capacity=transport07.CAPACITY) for i,n in transport07.stock(transfers,ground).items()})
+    gross=grant+received(orders)-ground06.spent(ground)-transport07.debit(transfers)
     refund=ground06.recovered(ground)
     sites[HQ]['stock']=gross+refund
     if sites[HQ]['stock']<0:
@@ -42,15 +45,21 @@ def build_ledger(grant,territory,orders,ground=()):
         raise ValueError('Supply stock exceeds HQ storage capacity')
     sites[HQ]['stock']-=waiting
     ledger=dict(version=1,grant=grant,sites=sites)
+    if transfers:
+        ledger['transfers']=transfers
     if waiting:
         ledger['recovery_waiting']=waiting
     return ledger
 
 
 def validate(ledger,territory,orders,ground=()):
-    if not isinstance(ledger,dict) or set(ledger)-{'recovery_waiting'}!={'version','grant','sites'} or type(ledger['version']) is not int or ledger['version']!=1:
+    if not isinstance(ledger,dict) or set(ledger)-{'recovery_waiting','transfers'}!={'version','grant','sites'} or type(ledger['version']) is not int or ledger['version']!=1:
         raise ValueError('Invalid supply ledger')
-    expected=build_ledger(ledger['grant'],territory,orders,ground)
+    expected=build_ledger(ledger['grant'],territory,orders,ground,ledger.get('transfers',[]))
+    # Older FARP foundation saves had no local stock row until this release.
+    legacy_sites={k:v for k,v in expected['sites'].items() if not k.startswith('farp:')}
+    if 'transfers' not in ledger and ledger.get('sites')==legacy_sites:
+        ledger=dict(ledger,sites=expected['sites'])
     if not isinstance(ledger['sites'],dict) or set(ledger['sites'])!=set(expected['sites']):
         raise ValueError('Supply sites do not match friendly ownership')
     for key,row in ledger['sites'].items():
@@ -72,10 +81,10 @@ def initial(data):
     return build_ledger(OPENING if data.get('fleet')=='new' else 0,territory,orders)
 
 
-def advance(previous,territory,orders,ground=()):
+def advance(previous,territory,orders,ground=(),transfers=None):
     # Derive credited points from the immutable final order IDs, rather than
     # incrementing on a log message; duplicate receipts cannot mint stock.
-    return build_ledger(previous['grant'],territory,orders,ground)
+    return build_ledger(previous['grant'],territory,orders,ground,previous.get('transfers',[]) if transfers is None else transfers)
 
 
 def pending(saved,live):
@@ -93,7 +102,7 @@ def pending(saved,live):
 
 
 def construction_credit(ledger,ground):
-    return ledger['sites'][HQ]['stock']+ground06.spent(ground)
+    return ledger['sites'][HQ]['stock']+ground06.spent(ground)+transport07.debit(ledger.get('transfers',[]))
 
 
 def projection(ledger,saved,live):
@@ -102,7 +111,8 @@ def projection(ledger,saved,live):
     return dict(hq=HQ,sites=ledger['sites'],incoming=outstanding,
                 total=sum(row['stock'] for row in ledger['sites'].values()),
                 free=max(0,hq['capacity']-hq['stock']-outstanding),
-                price=RULES['point_price'],mass=RULES['point_mass'],recoveryWaiting=ledger.get('recovery_waiting',0))
+                price=RULES['point_price'],mass=RULES['point_mass'],recoveryWaiting=ledger.get('recovery_waiting',0),
+                transports=ledger.get('transfers',[]),inTransit=sum(r['amount'] for r in ledger.get('transfers',[]) if r['state']=='loaded'))
 
 
 def quote(ledger,site,recipe,quantity=1):

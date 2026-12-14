@@ -157,7 +157,7 @@ def runtime():
     build='{'+','.join('['+json.dumps(k)+']='+json.dumps(v) for k,v in sorted(BUILD.items()))+'}'
     return ((ROOT/'rebuild/lua/ground_construction.lua').read_text(encoding='ascii')
             .replace('__RECIPES__',recipes).replace('__PACKAGES__',packages).replace('__BUILD__',build).replace('__HQ__',HQ)
-            .replace('__LIMIT__',str(LIMIT)).replace('__RADIUS__',str(RULES['deployment']['radius_m'])))
+            .replace('__LIMIT__',str(LIMIT)).replace('__RADIUS__',str(RULES['deployment']['radius_m']))) + '\n' + (ROOT/'rebuild/lua/supply_transport.lua').read_text(encoding='ascii')
 
 
 def fingerprint():
@@ -170,13 +170,18 @@ def patch_runtime(raw):
         ('function StasiDebug.restore(packet)',runtime()+'\nfunction StasiDebug.restore(packet)'),
         ('    local supplies,secondary=depot.parseSnapshot(inventory,restoredCaptures)',
          '    local ammo,credit,groundWire=inventory:match("^([^/]+)/(%d+)/([^/]+)$")\n'
+         '    local transportWire\n'
+         '    if groundWire then groundWire,transportWire=transport.split(groundWire) end\n'
          '    local restoredGround=ground.parse(groundWire,tonumber(credit))\n'
          '    if not restoredGround then return "invalid" end\n'
+         '    local restoredTransport=transport.parse(transportWire,restoredGround,tonumber(credit))\n'
+         '    if not restoredTransport then return "invalid" end\n'
          '    local supplies,secondary=depot.parseSnapshot(ammo,restoredCaptures)'),
-        ('    depot.secondary=secondary','    depot.secondary=secondary\n    ground.records=restoredGround;ground.credit=tonumber(credit)'),
-        ('..depot.snapshot()','..depot.snapshot()..";"..ground.snapshot()'),
+        ('    depot.secondary=secondary','    depot.secondary=secondary\n    ground.records=restoredGround;ground.credit=tonumber(credit)\n    transport.records=restoredTransport'),
+        ('..depot.snapshot()','..depot.snapshot()..";"..ground.snapshot().."~"..transport.snapshot()'),
         ('        -- Preserve the normal bridge heartbeat while tests are active.',
          '        if ground.poll(b,now,safe and not busy and now>=pauseSyncUntil) then busy=true end\n'
+         '        transport.poll(b,now)\n'
          '        ground.publishMap(now)\n'
          '        -- Preserve the normal bridge heartbeat while tests are active.'),
     )

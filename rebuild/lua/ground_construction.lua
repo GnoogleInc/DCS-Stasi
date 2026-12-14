@@ -6,6 +6,9 @@ function ground.cost(records)
     for _,r in ipairs(records) do total=total+ground.recipes[r.recipe].points+(r.repairSpent or 0) end
     return total
 end
+function ground.available()
+    return ground.credit-ground.cost(ground.records)-(ground.transportDebit and ground.transportDebit() or 0)
+end
 function ground.componentShare(recipe)
     local entry=ground.recipes[recipe]
     local total=ground.recipes[ground.packages[entry.parent][1]].points
@@ -273,7 +276,7 @@ function ground.repairCheck(b,r,q)
     if not ground.repairAvailable() then return nil,"Native repair capability unavailable" end
     if r.health>=10000 then return nil,"Unit already at full condition" end
     local cost=ground.repairValue(r.recipe,r.health)
-    if ground.credit-ground.cost(ground.records)<cost then return nil,"Insufficient supplies" end
+    if ground.available()<cost then return nil,"Insufficient supplies" end
     return u,cost
 end
 function ground.repair(b,q)
@@ -324,7 +327,7 @@ function ground.startGroupService(b,q)
             total=total+value;ids[#ids+1]=i
         end
     end
-    if #ids==0 or (q.action=="repair" and total>ground.credit-ground.cost(ground.records)) then
+    if #ids==0 or (q.action=="repair" and total>ground.available()) then
         debugAck(q.request,"rejected","No eligible members or insufficient supplies");return false
     end
     ground.groupService={request=q.request,action=q.action,ids=ids,done=0}
@@ -373,7 +376,7 @@ end
 function ground.provisionAmmo(b,r)
     if ground.hasAmmoSupplier(r) then return end
     local recipe=ground.recipes.ammo_truck
-    if #ground.records>=ground.limit or ground.credit-ground.cost(ground.records)<recipe.points then
+    if #ground.records>=ground.limit or ground.available()<recipe.points then
         ground.say("No nearby ammunition truck; build ammo_truck when supplies permit");return
     end
     local desc=Unit.getDescByName(recipe.native)
@@ -442,7 +445,7 @@ function ground.poll(b,now,mutate)
     end
     local package=ground.packages[ground.build[q.recipe]]
     local cost=ground.recipes[package[1]].points
-    if #ground.records+#package>ground.limit or ground.credit-ground.cost(ground.records)<cost then
+    if #ground.records+#package>ground.limit or ground.available()<cost then
         ground.say("Insufficient verified supplies or construction limit reached")
         return false
     end

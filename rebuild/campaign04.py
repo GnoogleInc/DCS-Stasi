@@ -7,6 +7,7 @@ import enemy06
 import territory06
 import supply06
 import ground06
+import transport07
 import release
 from manage04 import Management,verify_orders,MAX,CONFIG
 import json
@@ -152,6 +153,7 @@ class Campaign(Management,world04.HostWorld):
         self.secondary_inventory={}
         self.supplies=None
         self.ground=[]
+        self.transfers=[]
         self.ground_budget=bridge.root/'ground-budget.txt'
         self.ground_budget.unlink(missing_ok=True)
         self.fallback=False
@@ -201,6 +203,7 @@ class Campaign(Management,world04.HostWorld):
         self.territory=territory06.initial(data)
         self.supplies=supply06.initial(data)
         self.ground=ground06.validate(data.get('ground',[]),self.territory)
+        self.transfers=self.supplies.get('transfers',[])
         self.economy=economy05.initial(data,CONFIG)
         self.enemy=enemy06.initial(dict(data,economy=self.economy),CONFIG)
         self.enemy_settings=self.read_enemy_settings()
@@ -213,7 +216,7 @@ class Campaign(Management,world04.HostWorld):
         wire=';'.join([boot,session,str(data['seconds']),data['fleet'],flight])
         ammo,manifest=inventory05.restore(data)
         credit=supply06.construction_credit(self.supplies,self.ground)
-        wire+=';'+';'.join(world04.wire(data)+[ammo+'/'+str(credit)+'/'+ground06.wire(self.ground),manifest])
+        wire+=';'+';'.join(world04.wire(data)+[ammo+'/'+str(credit)+'/'+ground06.wire(self.ground)+'~'+transport07.wire(self.transfers),manifest])
         wire+=';'+territory06.loss_wire(data)+';'+territory06.capture_wire(self.territory)
         wire+=';%d:%d'%(self.economy['carry'],self.economy['defeated'])
         with self.b.lock:
@@ -293,8 +296,14 @@ class Campaign(Management,world04.HostWorld):
         enemy_view=enemy06.summary(next_enemy,seconds,next_territory,next_world.get('garrisonLosses',[]),CONFIG,self.enemy_settings)
         if ground_wire is None and self.ground:
             raise ValueError('Ground snapshot missing')
+        cargo_wire=None
+        if ground_wire is not None and '~' in ground_wire:
+            ground_wire,cargo_wire=ground_wire.split('~')
+        if cargo_wire is None and self.transfers:
+            raise ValueError('Supply transport snapshot missing')
         next_ground=ground06.advance(self.ground,ground06.parse(ground_wire,next_territory) if ground_wire is not None else [],next_territory)
-        next_supplies=supply06.advance(self.supplies,next_territory,orders,next_ground)
+        next_transfers=transport07.advance(self.transfers,transport07.parse(cargo_wire,next_ground) if cargo_wire is not None else [],next_ground)
+        next_supplies=supply06.advance(self.supplies,next_territory,orders,next_ground,next_transfers)
         data=validate(dict(version=5,territory=next_territory,inventory=stock,theatre='Syria',seconds=seconds,fleet=rows,orders=orders,
                            world=next_world,economy=next_economy,enemy=next_enemy,airbase_inventory=secondary,supply_ledger=next_supplies,ground=next_ground))
         with self.b.lock:
@@ -302,6 +311,7 @@ class Campaign(Management,world04.HostWorld):
             self.economy=next_economy
             self.supplies=next_supplies
             self.ground=next_ground
+            self.transfers=next_transfers
             self.b.supply_view=(self.session,next_supplies,orders)
             self.enemy=next_enemy
             self.b.enemy_view=(self.session,enemy_view)

@@ -579,8 +579,23 @@
     "parking_target": 4,
     "capacity": 2000,
     "aircraft_relocation": false,
-    "ctld": false,
+    "ctld": "stasi_internal_cargo_candidate",
     "warehouse_transfer": false,
-    "dynamic_spawn": false
+    "dynamic_spawn": false,
+    "supply_transfer": "rayak_to_registered_farp_only"
+  },
+  "transport": {
+    "max_records": 512,
+    "aircraft": {
+      "Mi-24P": 100
+    },
+    "amounts": [
+      25,
+      50,
+      100
+    ],
+    "mass_per_point": 5,
+    "rehost": "loaded_cargo_lost",
+    "return_to_hq": false
   }
 }
