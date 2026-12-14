@@ -255,6 +255,7 @@ def main():
     p=argparse.ArgumentParser(description=__doc__);p.add_argument('--log',type=Path,default=default_log());p.add_argument('--port',type=int,default=8765)
     p.add_argument('--preview',action='store_true',help='Read-only offline UI using opening configuration')
     p.add_argument('--save',type=Path,help='Read-only preview of a verified checkpoint')
+    p.add_argument('--open',action='store_true',help='Open the local Commander in a browser')
     a=p.parse_args()
     if a.preview or a.save:
         from campaign04 import read,inventory_view
@@ -278,6 +279,9 @@ def main():
         reader=Reader(a.log)
     server=ThreadingHTTPServer(('127.0.0.1',a.port),handler(reader))
     print('Commander read only: http://127.0.0.1:'+str(server.server_port),flush=True);print('Reading:',a.log,flush=True)
+    if a.open:
+        import webbrowser
+        webbrowser.open('http://127.0.0.1:'+str(server.server_port))
     try:server.serve_forever()
     except KeyboardInterrupt:pass
     finally:server.server_close()
