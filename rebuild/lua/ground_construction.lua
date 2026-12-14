@@ -3,15 +3,21 @@ local ground={recipes=__RECIPES__,packages=__PACKAGES__,hq=__HQ__,limit=__LIMIT_
     records={},credit=0,seen={},queue={},blocked=false}
 function ground.cost(records)
     local total=0
-    for _,r in ipairs(records) do total=total+ground.recipes[r.recipe].points end
+    for _,r in ipairs(records) do total=total+ground.recipes[r.recipe].points+(r.repairSpent or 0) end
     return total
 end
-function ground.recoveryValue(recipe,health)
+function ground.componentShare(recipe)
     local entry=ground.recipes[recipe]
     local total=ground.recipes[ground.packages[entry.parent][1]].points
     local share=math.floor(total/entry.size)
     if entry.member<=total%entry.size then share=share+1 end
-    return math.floor(share*health/20000)
+    return share
+end
+function ground.recoveryValue(recipe,health)
+    return math.floor(ground.componentShare(recipe)*health/20000)
+end
+function ground.repairValue(recipe,health)
+    return math.ceil(ground.componentShare(recipe)*(10000-health)/20000)
 end
 function ground.parse(raw,credit)
     if type(raw)~="string" or not credit or credit<0 or credit>1000000000 or credit~=math.floor(credit) then return nil end
@@ -19,18 +25,25 @@ function ground.parse(raw,credit)
     if raw=="none" then return records end
     if raw:sub(1,1)=="|" or raw:sub(-1)=="|" or raw:find("||",1,true) then return nil end
     for row in raw:gmatch("[^|]+") do
-        local core,salvage=row:match("^(.+):(%d+)$")
+        local core,salvage,repair=row:match("^(.+):(%d+):(%d+)$")
         local pattern="^(%d+):(%d+):([%w_]+):([01]):(-?%d+):(-?%d+):(%d+):(%d+)$"
         local id,site,recipe,alive,x,z,heading,health=row:match(pattern)
-        if id then salvage=nil else
+        if id then salvage=nil;repair=nil else
             id,site,recipe,alive,x,z,heading,health=(core or ""):match(pattern)
-            salvage=tonumber(salvage)
+            if not id then
+                core,salvage=row:match("^(.+):(%d+)$")
+                id,site,recipe,alive,x,z,heading,health=(core or ""):match(pattern)
+                repair=nil
+            end
+            salvage=tonumber(salvage);repair=tonumber(repair)
+            if salvage==0 then salvage=nil end
         end
         id,site,x,z,heading,health=tonumber(id),tonumber(site),tonumber(x),tonumber(z),tonumber(heading),tonumber(health)
         if not id or id~=#records+1 or id>ground.limit or site~=ground.hq or not ground.recipes[recipe] or
             math.abs(x)>1000000 or math.abs(z)>1000000 or heading>6283 or health>10000 or (alive=="1")~=(health>0) then return nil end
         if salvage and (alive=="1" or salvage<1 or salvage>ground.recoveryValue(recipe,10000)) then return nil end
-        records[id]={id=id,site=site,recipe=recipe,alive=alive=="1",x=x,z=z,heading=heading,health=health,salvage=salvage}
+        if repair and (repair<1 or repair>1000000000) then return nil end
+        records[id]={id=id,site=site,recipe=recipe,alive=alive=="1",x=x,z=z,heading=heading,health=health,salvage=salvage,repairSpent=repair}
     end
     local i=1
     while i<=#records do
@@ -145,11 +158,11 @@ function ground.snapshot()
     ground.observe()
     local rows={}
     for i,r in ipairs(ground.records) do
-        rows[i]=table.concat({r.id,r.site,r.recipe,r.alive and 1 or 0,r.x,r.z,r.heading,r.health},":")..(r.salvage and ":"..r.salvage or "")
+        rows[i]=table.concat({r.id,r.site,r.recipe,r.alive and 1 or 0,r.x,r.z,r.heading,r.health},":")..(r.repairSpent and ":"..(r.salvage or 0)..":"..r.repairSpent or r.salvage and ":"..r.salvage or "")
     end
     return #rows>0 and table.concat(rows,"|") or "none"
 end
-function ground.recoveryCheck(b,r,q)
+function ground.serviceCheck(b,r,q)
     if not r or not r.alive or not r.spawned or r.recovering then return nil,"Equipment not recoverable" end
     local u=Unit.getByName(ground.name(r.id).." 1")
     if not u or not u:isExist() or u:getLife()<=0 or u:getCoalition()~=BLUE or u:getTypeName()~=ground.recipes[r.recipe].native then return nil,"Native identity unavailable" end
@@ -161,12 +174,82 @@ function ground.recoveryCheck(b,r,q)
     if not v or v.x*v.x+v.y*v.y+v.z*v.z>1 or (u.getPlayerName and u:getPlayerName()) then
         return nil,"Stop and leave the equipment before recovery"
     end
+    return u
+end
+function ground.recoveryCheck(b,r,q)
+    local u,why=ground.serviceCheck(b,r,q)
+    if not u then return nil,why end
     local refund=ground.recoveryValue(r.recipe,r.health)
     if refund<1 then return nil,"Equipment has no recovery value" end
     return u,refund
 end
+function ground.repairAvailable()
+    if not net or type(net.dostring_in)~="function" then return false end
+    local ok,result=pcall(net.dostring_in,"mission","return type(a_unit_set_life_percentage)=='function' and 'yes' or 'no'")
+    return ok and result=="yes"
+end
+function ground.repairCheck(b,r,q)
+    local u,why=ground.serviceCheck(b,r,q)
+    if not u then return nil,why end
+    if not ground.repairAvailable() then return nil,"Native repair capability unavailable" end
+    if r.health>=10000 then return nil,"Unit already at full condition" end
+    local cost=ground.repairValue(r.recipe,r.health)
+    if ground.credit-ground.cost(ground.records)<cost then return nil,"Insufficient supplies" end
+    return u,cost
+end
+function ground.repair(b,q)
+    local r=ground.records[q.recover]
+    local u,cost=ground.repairCheck(b,r,q)
+    if not u then ground.recoveryReply(q,"rejected",cost);return false end
+    local ident=u:getID()
+    if type(ident)~="number" or ident<1 or ident~=math.floor(ident) then ground.recoveryReply(q,"rejected","Invalid native identity");return false end
+    local ok,result=pcall(net.dostring_in,"mission",string.format("if type(a_unit_set_life_percentage)=='function' then a_unit_set_life_percentage(%d,100); return 'ok' end return 'unavailable'",ident))
+    local checked,full=pcall(function()return u:isExist() and u:getLife()>0 and u:getLife()>=u:getLife0() end)
+    if not ok or result~="ok" or not checked or not full then
+        ground.blocked=true;ground.recoveryReply(q,"review","Native repair not verified; no supply charge; construction paused");return true
+    end
+    r.health=10000;r.repairSpent=(r.repairSpent or 0)+cost
+    checkpointRequested=true
+    ground.recoveryReply(q,"applied","Repaired #"..r.id.." | "..cost.." supplies pending save")
+    return true
+end
 function ground.recoveryReply(q,result,detail)
-    if q.request then debugAck(q.request,result,detail) else ground.say(detail) end
+    if q.batch then
+        local batch=ground.groupService
+        if not batch or batch.request~=q.request then return end
+        if result=="applied" then
+            batch.done=batch.done+1
+            if batch.done==#batch.ids then
+                debugAck(batch.request,"applied",batch.action.." completed for "..batch.done.." units; supplies pending save")
+                ground.groupService=nil
+            end
+        else
+            debugAck(batch.request,result=="review" and "review" or (batch.done>0 and "applied" or "rejected"),
+                batch.action.." stopped after "..batch.done.."/"..#batch.ids.." units; "..detail)
+            ground.groupService=nil
+        end
+    elseif q.request then debugAck(q.request,result,detail) else ground.say(detail) end
+end
+function ground.startGroupService(b,q)
+    local first=ground.records[q.group]
+    local entry=first and ground.recipes[first.recipe]
+    if not entry or entry.member~=1 then debugAck(q.request,"rejected","Unknown constructed group");return false end
+    local ids,total={},0
+    for i=first.id,first.id+entry.size-1 do
+        local r=ground.records[i]
+        if not r then debugAck(q.request,"rejected","Incomplete group");return false end
+        if r.alive and (q.action~="repair" or r.health<10000) then
+            local check=q.action=="repair" and ground.repairCheck or ground.recoveryCheck
+            local u,value=check(b,r,{request=q.request})
+            if not u then debugAck(q.request,"rejected","Member #"..i..": "..value);return false end
+            total=total+value;ids[#ids+1]=i
+        end
+    end
+    if #ids==0 or (q.action=="repair" and total>ground.credit-ground.cost(ground.records)) then
+        debugAck(q.request,"rejected","No eligible members or insufficient supplies");return false
+    end
+    ground.groupService={request=q.request,action=q.action,ids=ids,done=0}
+    return false
 end
 function ground.recover(b,q,now)
     local r=ground.records[q.recover]
@@ -201,6 +284,10 @@ function ground.poll(b,now,mutate)
     if ground.finishRecovery(now) then return true end
     ground.observe()
     if ground.blocked then
+        if ground.groupService then
+            debugAck(ground.groupService.request,"review","Group servicing paused")
+            ground.groupService=nil
+        end
         for _,q in ipairs(ground.queue) do if q.request then ground.recoveryReply(q,"rejected","Construction paused") end end
         ground.queue={};return false
     end
@@ -225,9 +312,19 @@ function ground.poll(b,now,mutate)
         end
         i=i+#package
     end
+    if ground.groupService then
+        local batch=ground.groupService
+        local q={recover=batch.ids[batch.done+1],request=batch.request,batch=true}
+        if batch.action=="repair" then return ground.repair(b,q) end
+        return ground.recover(b,q,now)
+    end
     if #ground.queue==0 then return false end
     local q=table.remove(ground.queue,1)
-    if q.recover then return ground.recover(b,q,now) end
+    if q.group then return ground.startGroupService(b,q) end
+    if q.recover then
+        if q.action=="repair" then return ground.repair(b,q) end
+        return ground.recover(b,q,now)
+    end
     local package=ground.packages[q.recipe]
     local cost=ground.recipes[package[1]].points
     if #ground.records+#package>ground.limit or ground.credit-ground.cost(ground.records)<cost then
@@ -278,17 +375,22 @@ end})
 
 -- Authenticated typed host request. The actual live unit, not a browser
 -- coordinate, is authoritative for recovery eligibility.
-function StasiDebug.recoverFromMap(session,id,kind)
+function StasiDebug.recoverFromMap(session,id,kind,action)
+    action=action or 'recover'
+    if action~='recover' and action~='repair' then return 'invalid' end
     if not ready or terminal or session~=debugSession or type(id)~="string" or #id~=32 or not id:match("^[a-f0-9]+$") then return "invalid" end
     if debugSeen[id] then return "duplicate" end
-    local n=tonumber(kind)
+    if type(kind)~="string" or not kind:match("^g?%d+$") then return "invalid" end
+    local grouped=kind:sub(1,1)=="g"
+    local n=tonumber(grouped and kind:sub(2) or kind)
     if not n or n~=math.floor(n) or n<1 or n>ground.limit then return "invalid" end
     debugSeen[id]=true
     local r=ground.records[n]
-    if ground.blocked or #ground.queue>=8 or not r or not r.alive or not r.spawned then
+    if ground.blocked or #ground.queue>=8 or not r or (grouped and ground.recipes[r.recipe].member~=1) or
+        (not grouped and (not r.alive or not r.spawned)) then
         debugAck(id,"rejected","Equipment not available for recovery");return "limit"
     end
-    ground.queue[#ground.queue+1]={recover=n,request=id}
+    ground.queue[#ground.queue+1]=grouped and {group=n,request=id,action=action} or {recover=n,request=id,action=action}
     debugAck(id,"queued","Recovery awaiting safe mission poll")
     return "queued"
 end
@@ -304,6 +406,7 @@ function ground.publishMap(now)
     local ok,err=pcall(function()
         local rows,bytes,limited={},0,false
         local b=base()
+        local repairAvailable=ground.repairAvailable()
         for _,side in ipairs({BLUE,coalition.side.RED,coalition.side.NEUTRAL}) do
             if side~=nil then
                 for _,entry in ipairs({{"ground",Group.Category.GROUND},{"plane",Group.Category.AIRPLANE},{"helicopter",Group.Category.HELICOPTER},{"ship",Group.Category.SHIP}}) do
@@ -323,13 +426,14 @@ function ground.publishMap(now)
                                             local initial=u:getLife0()
                                             if finite(initial) and initial>0 then health=math.max(1,math.min(10000,math.floor(u:getLife()/initial*10000))) end
                                             if r then health=math.min(health,r.health) end
-                                            local refund=0
+                                            local refund,repair=0,0
                                             if r and b and not ground.blocked and not r.recovering then
                                                 local eligible,value=ground.recoveryCheck(b,r,{request=true})
                                                 if eligible then refund=value end
+                                                if repairAvailable and r.health<10000 and ground.serviceCheck(b,r,{request=true}) then repair=ground.repairValue(r.recipe,r.health) end
                                             end
                                             local row=table.concat({side,entry[1],ground.mapHex(g:getName()),ground.mapHex(uname),ground.mapHex(u:getTypeName()),
-                                                math.floor(p.x+0.5),math.floor(p.z+0.5),health,id,refund},":")
+                                                math.floor(p.x+0.5),math.floor(p.z+0.5),health,id,refund,repair},":")
                                             if #rows>=2000 or bytes+#row+1>120000 then limited=true;break end
                                             rows[#rows+1]=row;bytes=bytes+#row+1
                                         end

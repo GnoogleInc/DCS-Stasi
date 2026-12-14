@@ -74,19 +74,22 @@ function callbacks.onSimulationFrame()
     local session,id,action,kind,qty=line:match("^([a-f0-9]+)|([a-f0-9]+)|([a-z_]+)|([%w _/%-%.]+)|(%d+)\n$")
     qty=tonumber(qty)
     if not session or #session~=32 or #id~=32 or #kind>80 or not qty or qty<1 or qty>10 or
-        (action~="add" and action~="remove" and action~="receipt" and action~="supplier" and action~="aircraft" and action~="airfield" and action~="reload" and action~="recover") then return end
+        (action~="add" and action~="remove" and action~="receipt" and action~="supplier" and action~="aircraft" and action~="airfield" and action~="reload" and action~="recover" and action~="repair") then return end
     if (action=="supplier" or action=="aircraft") and qty~=1 then return end
     if cargo=="batch" and action~="aircraft" then return end
     if action=="landing_tests" and (not ({All=true,AllNormal=true,AllSilent=true,OccupiedNormal=true,OccupiedSilent=true,PairC130J=true,PairC130=true,PairIL76=true,PairC17=true})[kind] or qty~=1 or cargo~="") then return end
     if action=="airfield" and (not ({Normal=true,Silent=true,RapidOn=true,RapidOff=true,Runway04=true,Runway22=true,RunwayAuto=true,AlignOn=true,AlignOff=true})[kind] or qty~=1 or cargo~="") then return end
     if action=="reload" and ((kind~="Arrival" and kind~="Rollback") or qty~=1 or cargo~="") then return end
-    if action=="recover" and (qty~=1 or cargo~="" or not kind:match("^%d+$") or #kind>3 or tonumber(kind)<1 or tonumber(kind)>300) then return end
+    if action=="recover" or action=="repair" then
+        local ident=kind:match("^g?(%d+)$")
+        if qty~=1 or cargo~="" or not ident or #ident>3 or tonumber(ident)<1 or tonumber(ident)>300 then return end
+    end
     if id==lastId then return end
     if retryId~=id then retryId=id;attempts=0 end
     attempts=attempts+1
     local code
-    if action=="recover" then
-        code=string.format("if StasiDebug and StasiDebug.recoverFromMap then return StasiDebug.recoverFromMap(%q,%q,%q) end return 'unavailable'",session,id,kind)
+    if action=="recover" or action=="repair" then
+        code=string.format("if StasiDebug and StasiDebug.recoverFromMap then return StasiDebug.recoverFromMap(%q,%q,%q,%q) end return 'unavailable'",session,id,kind,action)
     elseif action=="reload" then
         local source=""
         if kind=="Arrival" then

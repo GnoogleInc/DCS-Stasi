@@ -460,26 +460,39 @@ function mapZoomAt(next,anchor){
  const center=mapCenter||[400,260],a=anchor||center;
  mapCenter=[a[0]+(center[0]-a[0])*old/zoom,a[1]+(center[1]-a[1])*old/zoom];
 }
+function mapGroupService(key,action){
+ const g=mapGroups(mapUnitRows()).find(r=>r.key===key);
+ const match=g?.side===2&&g.category==='ground'&&g.name.match(/^Stasi Blue Ground (\d+)$/);
+ const members=(g?.units||[]).filter(u=>action!=='repair'||u.health<10000),field=action==='repair'?'repair':'refund';
+ if(!match||state?.unitMap?.limited||!members.length||!members.every(u=>u.id&&u[field]>0))return null;
+ return {kind:'g'+match[1],name:g.name,amount:members.reduce((a,u)=>a+u[field],0),count:members.length};
+}
 function mapDetails(groups,units){
  const u=units.find(r=>unitKey(r)===mapUnit),g=groups.find(r=>r.key===mapGroup);
  const eligible=Boolean(u&&u.id&&u.refund>0&&state?.recoveryControl?.enabled&&!networkError&&!mapRefundBusy);
+ const enabled=state?.recoveryControl?.enabled&&!networkError&&!mapRefundBusy;
+ const refundGroup=mapGroupService(mapGroup,'recover'),repairGroup=mapGroupService(mapGroup,'repair');
+ const repairEligible=Boolean(u&&u.id&&u.repair>0&&enabled);
  const receipt=state?.recoveryControl?.last;
  const status=mapRefundMessage||(receipt?receipt.result+' · '+receipt.detail:'');
  return '<h3>Groups and units</h3><label>Native group <select id="mapGroup" size="7" style="width:100%">'+groups.map(r=>option(r.key,r.name+' · '+r.units.length+' units',mapGroup)).join('')+'</select></label>'+
  (g?'<label>Individual units <select id="mapUnit" size="6" style="width:100%">'+g.units.map(r=>option(unitKey(r),r.type+(r.id?' #'+r.id:''),mapUnit)).join('')+'</select></label>':'<p>Select a group on the map or in the list.</p>')+
  (u?table(['Field','Value'],[['Unit',u.name],['Type',u.type],['Group',u.group],['Condition',Math.round(u.health/100)+'%'],['Position',u.x+', '+u.z],['Estimated refund',u.refund?number(u.refund)+' supplies':'Unavailable']])+
  (u.id?'<button id="mapRefund" '+(eligible?'':'disabled')+'>Recover selected unit · '+number(u.refund)+' supplies</button><p>Recovery requires a stopped, unoccupied friendly unit at Rayak. Native removal and checkpoint credit are verified separately.</p>':'<p>Not a recoverable campaign construction.</p>'):'')+
+ (u?.id?'<button id="mapRepair" '+(repairEligible?'':'disabled')+'>Repair selected unit'+(u.repair?' · '+number(u.repair)+' supplies':'')+'</button><p>Repair requires native support, damage, supplies and an unoccupied stopped unit at Rayak. Destroyed units cannot be repaired.</p>':'')+
+ (g?.side===2&&g.category==='ground'?'<div class="stock-links"><button id="mapRefundGroup" '+(enabled&&refundGroup?'':'disabled')+'>Recover group'+(refundGroup?' · '+number(refundGroup.amount)+' supplies':'')+'</button><button id="mapRepairGroup" '+(enabled&&repairGroup?'':'disabled')+'>Repair group'+(repairGroup?' · '+number(repairGroup.amount)+' supplies':'')+'</button></div><p>Group service checks all eligible members first, then processes them separately; a failed member stops the request.</p>':'')+
  (status?'<p role="status">'+esc(status)+'</p>':'');
 }
-async function refundMapUnit(){
- const u=mapUnitRows().find(r=>unitKey(r)===mapUnit),ctl=state?.recoveryControl;
- if(mapRefundBusy||networkError||!ctl?.enabled||!u?.id||!u.refund||!debugToken)return;
- if(!confirm('Recover '+u.type+' #'+u.id+' for up to '+u.refund+' supplies? This permanently removes the unit.'))return;
+async function refundMapUnit(action='recover',grouped=false){
+ const u=mapUnitRows().find(r=>unitKey(r)===mapUnit),ctl=state?.recoveryControl,field=action==='repair'?'repair':'refund';
+ const target=grouped?mapGroupService(mapGroup,action):u?.id&&u[field]?{kind:String(u.id),name:u.type+' #'+u.id,amount:u[field],count:1}:null;
+ if(mapRefundBusy||networkError||!ctl?.enabled||!target||!debugToken)return;
+ if(!confirm((action==='repair'?'Repair ':'Recover ')+target.name+' ('+target.count+' unit(s)) · estimated '+target.amount+' supplies? '+(action==='repair'?'This spends supplies.':'This permanently removes equipment.')))return;
  mapRefundBusy=true;mapRefundMessage='Submitting recovery…';render();
  try{
-  const r=await fetch('/api/debug',{method:'POST',headers:{'Content-Type':'application/json','X-Stasi-Debug':debugToken,'X-Stasi-Session':ctl.session},body:JSON.stringify({action:'recover',kind:String(u.id),quantity:1})});
+  const r=await fetch('/api/debug',{method:'POST',headers:{'Content-Type':'application/json','X-Stasi-Debug':debugToken,'X-Stasi-Session':ctl.session},body:JSON.stringify({action,kind:target.kind,quantity:1})});
   const data=await r.json();if(!r.ok)throw Error(data.error||'Recovery refused');
-  mapRefundMessage='Recovery submitted; waiting for native removal and save.';
+  mapRefundMessage='Request submitted; waiting for native verification and save.';
   state={...state,recoveryControl:{...ctl,enabled:false,last:data}};
  }catch(e){mapRefundMessage=e.message||'Recovery request outcome unknown; inspect the map before retrying.'}
  finally{mapRefundBusy=false;render()}
@@ -495,7 +508,7 @@ function mapView(){
  const marks=(mapLayer==='units'?[]:visible).map(s=>{
    const [x,y]=xy(s.x,s.z),color=siteColors[s.owner],active=s.id===siteSelected;
    const boundary=s.shape===2?'<polygon points="'+s.vertices.map(p=>xy(p[0],p[1]).join(',')).join(' ')+'" fill="'+color+'" fill-opacity=".13" stroke="'+color+'" stroke-width=".5"/>':'<circle cx="'+x+'" cy="'+y+'" r="'+s.radius*scale+'" fill="'+color+'" fill-opacity=".13" stroke="'+color+'" stroke-width=".5"/>';
-   const size=(active?5:s.kind==='airbase'?3.8:2.6)/Math.sqrt(zoom);
+   const size=(active?5:s.kind==='airbase'?3.8:2.6)/zoom;
    const mark=s.kind==='airbase'?'<rect x="'+(x-size)+'" y="'+(y-size)+'" width="'+2*size+'" height="'+2*size+'" fill="'+color+'" stroke="'+(active?'#f9d98a':'#111719')+'"/>':'<circle cx="'+x+'" cy="'+y+'" r="'+size+'" fill="'+color+'" stroke="'+(active?'#f9d98a':'#111719')+'"/>';
    return '<g class="map-site" role="button" tabindex="0" data-site="'+s.id+'" aria-label="'+esc(s.name)+'">'+boundary+mark+'<title>'+esc(s.name+' · '+kindNames[s.kind]+' · '+s.owner)+'</title>'+((active||s.name==='RAYAK')?'<text x="'+(x+6)+'" y="'+(y-5)+'" fill="#e6eded" font-size="'+10/Math.sqrt(zoom)+'">'+esc(s.name)+'</text>':'')+'</g>';
  }).join('');
@@ -545,7 +558,10 @@ function bindMap(){
  if($('mapUnit'))$('mapUnit').onchange=e=>selectUnit(e.target.value);
  document.querySelectorAll('[data-mapgroup]').forEach(el=>{el.onclick=()=>selectGroup(el.dataset.mapgroup);el.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();selectGroup(el.dataset.mapgroup)}}});
  document.querySelectorAll('[data-mapunit]').forEach(el=>{el.onclick=()=>selectUnit(el.dataset.mapunit);el.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();selectUnit(el.dataset.mapunit)}}});
- if($('mapRefund'))$('mapRefund').onclick=refundMapUnit;
+ if($('mapRefund'))$('mapRefund').onclick=()=>refundMapUnit('recover');
+ if($('mapRepair'))$('mapRepair').onclick=()=>refundMapUnit('repair');
+ if($('mapRefundGroup'))$('mapRefundGroup').onclick=()=>refundMapUnit('recover',true);
+ if($('mapRepairGroup'))$('mapRepairGroup').onclick=()=>refundMapUnit('repair',true);
  if($('openHQ'))$('openHQ').onclick=()=>{tab='Headquarters';nav();render()};
 }
 const debugToken=document.querySelector('meta[name="stasi-debug-token"]').content;

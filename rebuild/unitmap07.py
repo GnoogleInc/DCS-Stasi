@@ -16,7 +16,9 @@ def parse(raw,fog=False):
     result=[]
     seen=set()
     for row in rows:
-        side,category,group,name,kind,x,z,health,ident,refund=row.split(b':')
+        fields=row.split(b':')
+        if len(fields)==10: fields.append(b'0')
+        side,category,group,name,kind,x,z,health,ident,refund,repair=fields
         side=int(side)
         if side not in (0,1,2) or category not in (b'ground',b'plane',b'helicopter',b'ship'):
             raise ValueError('Invalid native object category')
@@ -25,8 +27,8 @@ def parse(raw,fog=False):
                 raise ValueError('Invalid native object name')
             return bytes.fromhex(value.decode('ascii')).decode('utf8','replace')
         group,name,kind=map(decode,(group,name,kind))
-        x,z,health,ident,refund=map(int,(x,z,health,ident,refund))
-        if not (-1000000<=x<=1000000 and -1000000<=z<=1000000 and 1<=health<=10000 and 0<=ident<=300 and 0<=refund<=100000 and (not ident or side==2) and (ident or not refund)):
+        x,z,health,ident,refund,repair=map(int,(x,z,health,ident,refund,repair))
+        if not (-1000000<=x<=1000000 and -1000000<=z<=1000000 and 1<=health<=10000 and 0<=ident<=300 and 0<=refund<=100000 and (not ident or side==2) and (ident or not refund and not repair) and 0<=repair<=100000):
             raise ValueError('Invalid native object state')
         key=(side,category,name)
         if key in seen:
@@ -35,7 +37,7 @@ def parse(raw,fog=False):
         if fog and side==1:
             continue
         result.append(dict(side=side,category=category.decode(),group=group,name=name,type=kind,x=x,z=z,
-                           health=health,id=ident,refund=refund))
+                           health=health,id=ident,refund=refund,repair=repair))
     return result
 
 

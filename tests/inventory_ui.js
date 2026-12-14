@@ -72,5 +72,20 @@ reference.construction.recipes.push({id:'hawk',label:'Hawk battery',category:'Ai
 prefabSite='1';assert(prefabView().includes('deploy hawk'));
 state.checkpointInventory.ground.push({id:3,recipe:'hawk__1',alive:true,health:10000,x:0,z:0});assert(groundView().includes('Hawk battery · component 1'));
 prefabFaction='red';assert(prefabView().includes('Tor-M2'));assert(!prefabView().includes('deploy tor_m2'));assert(!prefabView().includes('C-RAM'));
+
+state={status:'recent',hook:'active',fogOfWar:false,unitMap:{seconds:30,limited:false,units:[
+ {side:2,category:'ground',group:'Stasi Blue Ground 1',name:'one',type:'Hawk',id:1,x:100,z:200,health:9000,refund:80,repair:10},
+ {side:2,category:'ground',group:'Stasi Blue Ground 1',name:'two',type:'Hawk',id:2,x:200,z:300,health:10000,refund:100,repair:0}
+]},recoveryControl:{enabled:true,session:'x'},checkpointInventory:{ground:[]}};
+siteCatalogue=[{id:1,name:'RAYAK',kind:'airbase',owner:'blue',x:0,z:0,radius:100,shape:0}];
+const mapRows=mapUnitRows(),mapTestGroups=mapGroups(mapRows);
+assert.strictEqual(mapRows.length,2);assert.strictEqual(mapTestGroups.length,1);
+mapGroup=groupKey(mapRows[0]);mapUnit=unitKey(mapRows[0]);mapSearch='';mapOwner='all';
+assert.strictEqual(mapGroupService(mapGroup,'recover').amount,180);
+assert.strictEqual(mapGroupService(mapGroup,'repair').amount,10);
+assert(mapView().includes('Recover selected unit'));assert(mapView().includes('Repair selected unit'));
+assert(mapView().includes('Repair group'));assert(mapView().includes('Recover group'));
+state.unitMap.limited=true;assert.strictEqual(mapGroupService(mapGroup,'recover'),null);
+zoom=1;mapCenter=null;mapZoomAt(4,[500,260]);assert.strictEqual(zoom,4);assert.strictEqual(mapCenter[0],475);
 `,context);
 console.log('Inventory rendering passed');
