@@ -43,10 +43,12 @@ AIRBASES = {key for key, site in SITES.items() if site['kind'] == 'airbase'
             and site['owner'] == 'red'}
 
 
-ROLES = tuple(dict.fromkeys(ROLE_SEQUENCE))
+UAV_MODELS=('RQ-1A Predator','MQ-9 Reaper','WingLoong-I')
+ROLES = tuple(dict.fromkeys(ROLE_SEQUENCE))+('recon',)
 ROLE_MODELS = {role: tuple(dict.fromkeys(model for _, _, choices in TIERS
                                          for model in choices.get(role, ())))
                for role in ROLES}
+ROLE_MODELS['recon']=UAV_MODELS
 MIN_INTERVAL = 60
 COMMITMENT = ((10, 5, 0), (25, 15, 5), (45, 35, 15), (70, 65, 40), (90, 90, 80))
 COMMITMENT_KEYS = ('advancedFighters', 'advancedWeapons', 'bombers')
@@ -57,8 +59,8 @@ def default_settings():
     return dict(buyInterval=BUY_INTERVAL, reservePercent=25,
                 tiers=[dict(threshold=threshold, commitment=dict(zip(COMMITMENT_KEYS, COMMITMENT[i])), roles={
                     role: dict(models=(list(dict.fromkeys(models.get(role, ()) + ('MiG-29A', 'Su-27', 'MiG-29S', 'J-11A')))
-                                      if role == 'fighter' else list(models.get(role, ()))),
-                               count=ROLE_SEQUENCE[:4*(i+1)].count(role))
+                                      if role == 'fighter' else list(UAV_MODELS) if role=='recon' else list(models.get(role, ()))),
+                               count=(1 if i==0 else 2) if role=='recon' else ROLE_SEQUENCE[:4*(i+1)].count(role))
                     for role in ROLES})
                        for i, (threshold, _, models) in enumerate(TIERS)])
 
@@ -72,6 +74,8 @@ def validate_settings(settings):
     previous = -1
     normalized = []
     for i, tier in enumerate(settings['tiers']):
+        if isinstance(tier,dict) and isinstance(tier.get('roles'),dict) and set(tier['roles'])==set(ROLES)-{'recon'}:
+            tier=dict(tier,roles=dict(tier['roles'],recon=dict(models=list(UAV_MODELS),count=1 if i==0 else 2)))
         if (not isinstance(tier, dict) or set(tier) not in ({'threshold', 'roles'}, {'threshold', 'roles', 'commitment'})
                 or type(tier['threshold']) is not int or not previous < tier['threshold'] <= 200
                 or (i == 0 and tier['threshold'] != 0)
@@ -165,7 +169,8 @@ def procure(state, seconds, territory, config, settings=None):
     if len(active) >= stage['target']:
         return state
     targets = stage['targets']
-    role = next((r for r in ROLES
+    priority=('transport','recon')+tuple(r for r in ROLES if r not in ('transport','recon'))
+    role = next((r for r in priority
                  if sum(a['role'] == r for a in active) < targets[r]), None)
     if role is None:
         return state
@@ -324,7 +329,7 @@ def summary(state, seconds, territory, losses, config, settings=None):
     rows = state.get('airframes', [])
     stage = progression(territory, settings)
     ops=state.get('operations',{})
-    labels={'a':'Reserve','f':'Flying / committed','p':'Active CAP','l':'Lost','h':'Held — unverified'}
+    labels={'a':'Reserve','f':'Flying / committed','p':'Active CAP','r':'Active reconnaissance','l':'Lost','h':'Held — unverified'}
     airframes = [dict(row, baseName=SITES[row['base']]['name'],
                       available=territory[row['base']]=='red' and str(row['at']) not in ops,
                       status=labels[ops.get(str(row['at']),'a')] if str(row['at']) in ops or territory[row['base']]=='red' else 'Unavailable — base captured',
@@ -333,7 +338,7 @@ def summary(state, seconds, territory, losses, config, settings=None):
                 spent=sum(row['cost'] for row in rows), progression=stage,
                 ammunition=enemy_ammo08.summary(state,territory,config),
                 airframes=airframes, availableAircraft=sum(a['available'] for a in airframes),
-                activeAircraft=sum(v in ('f','p') for v in ops.values()), activePatrols=sum(v=='p' for v in ops.values()), lostAircraft=sum(v=='l' for v in ops.values()),
+                activeAircraft=sum(v in ('f','p','r') for v in ops.values()), activePatrols=sum(v=='p' for v in ops.values()), activeRecon=sum(v=='r' for v in ops.values()), lostAircraft=sum(v=='l' for v in ops.values()),
                 heldAircraft=sum(v=='h' for v in ops.values()),
                 nextIncome=PERIOD - state['carry'], seconds=seconds,
                 sites=sum(owner == 'red' for owner in territory.values()),

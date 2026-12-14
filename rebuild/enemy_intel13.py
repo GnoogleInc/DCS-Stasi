@@ -17,7 +17,7 @@ def validate(intel,airframes,seconds):
         if not isinstance(row,dict) or set(row)!=FIELDS:
             raise ValueError('Invalid Red reconnaissance row')
         ident=row['airframe']
-        if not isinstance(ident,str) or ident not in known or known[ident]['role']!='fighter':
+        if not isinstance(ident,str) or ident not in known or known[ident]['role'] not in ('fighter','recon'):
             raise ValueError('Unknown Red reconnaissance source')
         if type(row['seconds']) is not int or not known[ident]['at']<=row['seconds']<=seconds:
             raise ValueError('Invalid reconnaissance clock')

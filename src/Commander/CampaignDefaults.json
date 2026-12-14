@@ -160,7 +160,10 @@
     "Tu-22M3": 150000,
     "Tu-95MS": 200000,
     "UH-1H": 85000,
-    "Yak-52": 65000
+    "Yak-52": 65000,
+    "RQ-1A Predator": 35000,
+    "MQ-9 Reaper": 55000,
+    "WingLoong-I": 45000
   },
   "cash_reserve": 0,
   "catalog": {

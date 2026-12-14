@@ -35,16 +35,18 @@ function depot.initSupport(w)
     depot.mask=table.concat(mask)
     -- Only resource-map categories and explicitly selected reusable pods.
     -- Never classify arbitrary loaded rocket/bomb containers as free.
-    local freePods={['weapons.containers.AN_AAQ_28']=true,
-        ['weapons.containers.AN_ALQ_131']=true,
-        ['weapons.containers.AN_ALQ_184']=true,
-        ['weapons.containers.L_081_Fantasmagoria']=true}
+    local function utility(item)
+        if item:match('^weapons%.droptanks%.') or item:match('^weapons%.countermeasures%.') or item:match('^weapons%.shells%.') then return true end
+        local name=item:match('^weapons%.containers%.(.+)$')
+        if not name then return false end
+        name=name:lower():gsub('[^%w]','')
+        if name:find('rocket') or name:find('missile') or name:find('bomb') or name:find('gunpod') or name:find('cannon') or name:find('lau') or name:find('ub16') or name:find('ub32') then return false end
+        local families={'anaaq','analq','anasq','anavq','analt','litening','sniper','atflir','tgp','targetingpod','ecmpod','reconpod','smokegenerator','smokepod','acmipod','tacpod','travelpod','l081','sps141','sorbtsiya'}
+        for _,prefix in ipairs(families) do if name:sub(1,#prefix)==prefix then return true end end
+        return false
+    end
     for item in pairs(map) do
-        if type(item)=='string' and not depot.managed[item] and
-            (item:match('^weapons%.droptanks%.') or item:match('^weapons%.shells%.') or
-             item:match('^weapons%.countermeasures%.') or freePods[item]) then
-            depot.free[#depot.free+1]=item
-        end
+        if type(item)=='string' and not depot.managed[item] and utility(item) then depot.free[#depot.free+1]=item end
     end
     table.sort(depot.free)
     local states={}
@@ -90,6 +92,25 @@ function depot.service(w)
         end
     end
 end
+function depot.serviceAll(now)
+    if now<(depot.nextUtilitySweep or 0) then return end
+    depot.nextUtilitySweep=now+2
+    if not depot.utilityBases or now>=(depot.nextUtilityRefresh or 0) then
+        depot.nextUtilityRefresh=now+60
+        local ok,list=pcall(world.getAirbases)
+        if ok and type(list)=="table" then depot.utilityBases=list;depot.utilityIndex=0 end
+    end
+    local bases=depot.utilityBases
+    if not bases or #bases==0 then return end
+    for _=1,math.min(3,#bases) do
+        depot.utilityIndex=(depot.utilityIndex or 0)%#bases+1
+        local base=bases[depot.utilityIndex]
+        pcall(function()
+            local w=base:getWarehouse()
+            if w then depot.service(w) end
+        end)
+    end
+end
 function depot.read(w)
     local stock={}
     for i,item in ipairs(depot.items) do
@@ -125,6 +146,7 @@ function depot.sync(b,now,force)
         if now>=(depot.nextService or 0) then
             depot.service(w);depot.nextService=now+60
         end
+        depot.serviceAll(now)
         log("depot "..debugSession.." "..table.concat(current,":").."|"..depot.mask)
     end)
     if ok then depot.syncSecondary(now) end

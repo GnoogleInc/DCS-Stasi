@@ -6,7 +6,7 @@ from pathlib import Path
 SOURCE=Path(__file__).resolve().parent/'lua'/'enemy_flights.lua'
 PATROL_SOURCE=SOURCE.with_name('enemy_patrol.lua')
 RECON_SOURCE=SOURCE.with_name('enemy_recon.lua')
-STATES={'f','p','l','h'}
+STATES={'f','p','r','l','h'}
 TERMINAL={'l','h'}
 
 
@@ -40,11 +40,18 @@ def manifest(session,state,territory,grants=None):
     for row in state.get('airframes',[]):
         key=str(row['at'])
         status=state.get('operations',{}).get(key,'a')
-        if status not in TERMINAL and (territory[row['base']]!='red' or row['role'] not in ('fighter','strike')):
+        if status not in TERMINAL and (territory[row['base']]!='red' or row['role'] not in ('fighter','strike','recon')):
             status='x'
         rows.append(':'.join((key,row['base'],row['model'],status)))
     wire=session+'|'+('|'.join(rows) or 'none')
-    if grants:
+    targets=sorted(set(state.get('observations',{}))|set(state.get('intel',{})),
+                   key=lambda k:(-max(state.get('observations',{}).get(k,{}).get('seconds',0),state.get('intel',{}).get(k,{}).get('seconds',0)),int(k)))[:12]
+    if any(row['role']=='recon' for row in state.get('airframes',[])):
+        import territory06
+        hq=next(str(site['id']) for site in territory06.SITES if site['owner']=='blue')
+        targets=list(dict.fromkeys(targets+[hq]))
+        wire+='~'+enemy_loadout09.wire(grants or {})+'~'+'|'.join(targets)
+    elif grants:
         wire+='~'+enemy_loadout09.wire(grants)
     if len(wire)>=131072:
         raise ValueError('Red aircraft manifest exceeds bridge limit')

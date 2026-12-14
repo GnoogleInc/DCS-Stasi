@@ -29,7 +29,7 @@ function enemyAir.reconScan(now)
     for id,r in pairs(enemyAir.flights) do
         local ok,err=pcall(function()
             local u=enemyAir.unit(r)
-            if not u or not u:inAir() or enemyAir.states[id]~="p" then return end
+            if not u or not u:inAir() or (enemyAir.states[id]~="p" and enemyAir.states[id]~="r") then return end
             local g=u:getGroup()
             local c=g and g:getController()
             if not c or not Controller.Detection or not Controller.Detection.VISUAL then return end
