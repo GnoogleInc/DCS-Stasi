@@ -41,7 +41,7 @@ progress{accent-color:var(--accent)}#freight select{max-width:100%}#freight labe
 <div id="worldHost" class="subpanel" style="margin-bottom:12px;overflow-wrap:anywhere" hidden></div>
 <div id="notice" class="notice" role="status">Waiting for the current session.</div>
 <section id="body" class="panel" role="tabpanel" tabindex="0"></section>
-<footer>Local host interface · Polls DCS every two seconds · Foundation 05g saves fleet and Market changes, including debug edits.</footer>
+<footer>Local host interface · Polls DCS every two seconds · Foundation 05h saves fleet and Market changes, including debug edits.</footer>
 </main>
 <script>
 'use strict';
@@ -73,7 +73,7 @@ function header(){
   }
   $('status').className=live?'live':'';
   $('status').textContent=networkError?'Commander connection lost — showing last report':live?'Recent mission heartbeat · '+number(Math.floor(s.age||0))+'s ago':historical?'Historical report — waiting for a new heartbeat':stale?'Stale report · '+number(Math.floor(s.age||0))+'s ago':s.message||'Waiting for DCS';
-  $('notice').textContent=(live?'Recent session data':networkError||stale||historical?'Last reported data — not live':'No current session data')+' · '+(s.autosave||'Waiting for campaign storage');
+  $('notice').textContent=s.defeated?'CAMPAIGN DEFEATED · Treasury exhausted. Start a new campaign or load an earlier save.':(live?'Recent session data':networkError||stale||historical?'Last reported data — not live':'No current session data')+' · '+(s.autosave||'Waiting for campaign storage');
   $('topMetrics').innerHTML=[['Treasury',money(s.cash)],['Headquarters',s.hq||'—'],['Available aircraft',number(s.available)],['Aircraft on ramp',number(s.parked)]].map(([k,v])=>'<div class="metric"><small>'+esc(k)+'</small><strong>'+esc(v)+'</strong></div>').join('');
 }
 function fleetRows(){return Object.entries(state?.stock||{}).sort(([a],[b])=>airName(a).localeCompare(airName(b))).map(([k,v])=>[airName(k),k,state.hq,number(v)])}
@@ -108,12 +108,12 @@ function marketData(){
   catalog:reference?.goods||{},weaponCompatibility:reference?.mapped,prices:Object.fromEntries(catalog.map(a=>[a.model,a.price])),
   fleet:entries(state?.stock||{}).flatMap(([type,n])=>Array.from({length:n},()=>({type}))),
   availableCash:m?.availableCash??reference?.budget??0,hq:'Rayak',
-  inbound:m?.orders.filter(o=>['supplier','aircraft'].includes(o.action)&&!['lost','complete','rejected','collected'].includes(o.status)).length||0};
+  inbound:m?.orders.filter(o=>['supplier','aircraft'].includes(o.action)&&!['lost','complete','rejected','collected','review'].includes(o.status)).length||0};
 }
 function marketView(){
  const s=marketData();
- return '<h3>Delivery to Rayak</h3><div class="notice">Parked fleet displays clear temporarily to make room for deliveries. Paid cargo arrives on landing or automatically if transport fails. Maximum wait is 15 minutes of mission time. CTLD cargo stays in the campaign ledger. Purchased fixed-wing aircraft fly to Rayak and enter stock only after verified handoff. Helicopter deliveries are not yet supported. 05g restores the latest verified campaign save.</div>'+
- '<p role="status">'+esc(marketMessage)+'</p>'+(!s.connected?'<p>Orders paused. Host 05g, unpause and wait for an active hook and a free command queue.</p>':'')+
+ return '<h3>Delivery to Rayak</h3><div class="notice">Parked fleet displays clear temporarily to make room for deliveries. Paid cargo arrives on landing or automatically if transport fails. Maximum wait is 15 minutes of mission time. CTLD cargo stays in the campaign ledger. Purchased fixed-wing aircraft fly to Rayak and enter stock only after verified handoff. Helicopter deliveries are not yet supported. 05h restores the latest verified campaign save.</div>'+
+ '<p role="status">'+esc(marketMessage)+'</p>'+(state?.defeated?'<p class="notice">Campaign defeated. Purchases are disabled.</p>':!s.connected?'<p>Orders paused. Host the current mission, unpause and wait for an active hook and a free command queue.</p>':'')+
  (state?.depot==='blocked'?'<p>Warehouse checks failed. Freight dispatch is paused.</p>':'')+
  ('<p>Pending deliveries · '+s.inbound+' / 3 · Track cargo in Orders. Transports return offshore after unloading when possible.</p>')+
  '<div id="freight"></div><p>Spendable funds <strong>'+money(s.availableCash)+'</strong></p>'+
@@ -150,7 +150,7 @@ function warehouseView(){
  const stock=state?.depot;
  const live=state?.status==='recent'&&!networkError;
  if(stock==='blocked')return '<div class="notice">Warehouse checks failed. Check the campaign save and rehost to restore stock before dispatching more freight.</div>';
- if(!stock)return '<p>Waiting for a Rayak warehouse report. Host 05g and unpause.</p>';
+ if(!stock)return '<p>Waiting for a Rayak warehouse report. Host 05h and unpause.</p>';
  return '<h3>Rayak · '+(live?'DCS inventory':'Last reported inventory')+'</h3>'+
  '<p>Counts are sampled every 10 simulation seconds and after delivery. Ground crew use can reduce available stock. Delivered totals are historical.</p>'+
  table(['Supply','Available','Delivered to date'],entries(stock).map(([sku,n])=>[reference?.goods?.[sku]?.label||sku,number(n),number(state?.market?.stock?.[sku]||0)]))+
@@ -232,8 +232,11 @@ function aircraftList(s,locked){
 }
 function treasury(){
  const s=state||{};
- return metrics([['Cash',money(s.cash)],['Reserved','—'],['Spendable',money(s.market?.availableCash)],['Next income','—']])+
- '<p>Territory income will pay every ten advancing simulation minutes. Market spending uses a campaign budget. Rejected orders release their funds.</p>';
+ const m=s.market||{};
+ return metrics([['Cash',money(s.cash)],['Reserved',money(m.reserved)],['Spendable',money(m.availableCash)],['Next income',m.defeated?'Stopped':Number.isFinite(m.nextIncome)?playtime(m.nextIncome):'—']])+
+ (m.defeated?'<p class="notice">Campaign defeated: cash exhausted. Final save preserved; no further earnings or spending.</p>':
+ '<p>Rayak income: '+money(m.rate)+' every ten advancing simulation minutes. No income while paused or offline. Purchases reserve funds until confirmed; rejected orders release their reservations.</p>')+
+ '<p>Oil and factory effects await the territory system. No loans or emergency grants.</p>';
 }
 function mapView(){
  const s=state||{},w=800/zoom,h=420/zoom;
@@ -260,7 +263,7 @@ function debugView(){
  const kinds=[...new Set([...catalog.map(a=>a.model),...Object.keys(state?.stock||{}),debugModel])].sort((a,b)=>airName(a).localeCompare(airName(b)));
  const enabled=Boolean(debugToken&&debugState?.enabled&&!debugBusy);
  const disabled=enabled?'':' disabled';
- return '<p>Host development controls · Rayak only. These bypass the campaign economy and are included in 05g saves. Normal players do not have access.</p>'+
+ return '<p>Host development controls · Rayak only. These bypass the campaign economy and are included in 05h saves. Normal players do not have access.</p>'+
  '<div class="subpanel"><h3>Aircraft stock</h3><div class="toolbar"><label>Aircraft<select id="debugModel">'+kinds.map(k=>option(k,airName(k)+' ('+k+')',debugModel)).join('')+'</select></label>'+
  '<label>Quantity<input id="debugQty" type="number" min="1" max="10" step="1" value="'+esc(debugQty)+'"></label>'+
  '<button data-debug="add"'+disabled+'>Add stock</button><button data-debug="remove"'+disabled+'>Remove stock</button><button data-debug="receipt"'+disabled+'>Simulate completed delivery</button><button data-debug="aircraft"'+disabled+'>Fly in one aircraft (free)</button></div>'+
@@ -319,18 +322,18 @@ function drawCampaign(){
  const live=state?.status==='recent'&&state.release==='05e'&&c.loaded&&!networkError;
  const blocked=campaignBusy||!!campaignError;
  const button=(action,label,disabled=false,id='')=>'<button type="button" data-operation="'+action+'" data-key="'+esc(id)+'" '+(blocked||disabled?'disabled':'')+'>'+label+'</button>';
- const history=rows=>marketTable(['Saved locally','Playtime','Available','Stands','Orders','Integrity','Actions'],rows.map(r=>[
+ const history=rows=>marketTable(['Saved locally','Playtime','Cash','Available','Stands','Orders','Integrity','Actions'],rows.map(r=>[
   esc(saveDate(r.time))+'<br><small>'+esc(r.id.split('/')[0].slice(0,8))+' · #'+Number(r.id.slice(-17,-5))+'</small>',
-  playtime(r.seconds),number(r.available),number(r.stands),number(r.orders)+(r.airborne?' · in flight':''),r.valid?'<span class="live">Verified</span>':'<span class="badSave">Unreadable</span>',
+  playtime(r.seconds),money(r.cash)+(r.defeated?' · Defeated':''),number(r.available),number(r.stands),number(r.orders)+(r.airborne?' · in flight':''),r.valid?'<span class="live">Verified</span>':'<span class="badSave">Unreadable</span>',
   button('load','Load',!r.valid,r.id)+' '+button('export','Export',!r.valid,r.id)]));
  const archive=c.history.filter(r=>!r.active);
  const el=$('campaignDetail'), expanded=$('olderRuns')?.open;
  const html=metrics([['Campaign playtime',playtime(live?state.elapsed:latest?.seconds)],['Mission clock',esc((live?state.worldTime:state?.nextTime)||'—')],['Last verified save',latest?esc(saveDate(latest.time)):'No saves yet'],['Autosave','60 s'],['Valid backups',active.filter(r=>r.valid).length+' / '+active.length]])+
- '<div class="toolbar">'+button('save',c.waiting?'Saving…':'Save now',!live||!!c.waiting||state?.hook!=='active')+button('new','New campaign')+button('import','Import save')+'</div>'+
+ '<div class="toolbar">'+button('save',c.waiting?'Saving…':'Save now',!live||!!c.waiting||state?.hook!=='active'||state?.defeated)+button('new','New campaign')+button('import','Import save')+'</div>'+
  '<p role="status">'+esc(campaignError||campaignNote||c.message)+'</p>'+
  (c.pending?'<div class="notice">Next mission · '+esc(c.pending.reason)+' '+button('cancel','Cancel selection')+'</div>':'')+
  '<p>Load, import and new campaign take effect when you host the file shown under Next host. Your current mission continues saving separately.</p>'+
- '<h3>Current campaign</h3>'+(active.length?history(active):'<p>Unpause 05e to generate your first save.</p>')+
+ '<h3>Current campaign</h3>'+(active.length?history(active):'<p>Unpause 05h to generate your first save.</p>')+
  (archive.length?'<details id="olderRuns" '+(expanded?'open':'')+'><summary>Earlier campaigns · '+archive.length+' saves</summary>'+history(archive)+'</details>':'');
  if(el.dataset.previous!==html){el.innerHTML=html;el.dataset.previous=html}
 }

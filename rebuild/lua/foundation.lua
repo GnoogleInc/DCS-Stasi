@@ -126,6 +126,9 @@ end
 local fleet=Fleet.new()
 local BLUE=coalition.side.BLUE
 local campaignOffset=0
+local terminal=false
+local terminalTime=nil
+local nextIncome=600
 local started=timer.getTime()
 local lastReport=-100
 local active={}
@@ -137,9 +140,9 @@ local nextRamp=started+5
 local warned={}
 local retryAt={}
 local lastRampReport=""
-local function log(s) env.info("[STASI-05g] "..s) end
+local function log(s) env.info("[STASI-05h] "..s) end
 local function warn(s)
-    if not warned[s] then warned[s]=true;env.warning("[STASI-05g] "..s) end
+    if not warned[s] then warned[s]=true;env.warning("[STASI-05h] "..s) end
 end
 local function base()
     local b=Airbase.getByName("Rayak")
@@ -419,8 +422,8 @@ local function status(event)
     local parts={}
     for k,n in pairs(stock) do parts[#parts+1]=k..":"..n end
     table.sort(parts)
-    local line=string.format("[STASI-05g] elapsed=%.1f %s Rayak | stock=%s | occupied=%d | parked=%d | held=%d | lost=%d",
-        timer.getTime()-started+campaignOffset,event,table.concat(parts,","),sum.occupied,sum.parked,sum.held,sum.lost)
+    local line=string.format("[STASI-05h] elapsed=%.1f %s Rayak | stock=%s | occupied=%d | parked=%d | held=%d | lost=%d",
+        (terminalTime or timer.getTime()-started+campaignOffset),event,table.concat(parts,","),sum.occupied,sum.parked,sum.held,sum.lost)
     env.info(line);return line
 end
 -- Internal delivery receipt entry point. Only a future delivery adapter may call
@@ -588,6 +591,7 @@ end
 StasiDebug={}
 function StasiDebug.submit(session,id,action,kind,quantity,manifest)
     if session~=debugSession or type(id)~="string" or #id~=32 or not id:match("^[a-f0-9]+$") then return "wrong session" end
+    if terminal then return "invalid" end
     if debugSeen[id] then return "duplicate" end
     if type(kind)~="string" or #kind<1 or #kind>80 or not kind:match("^[%w _/%-%.]+$") or
         type(quantity)~="number" or quantity~=math.floor(quantity) or quantity<1 or quantity>10 or
@@ -1074,7 +1078,8 @@ local function checksum(s)
 end
 function StasiDebug.restore(packet)
     if ready then return "loaded" end
-    local key,session,seconds,rows,flight,stands,position,inventory,manifest,hash=packet:match("^(%x+);(%x+);(%d+);([^;]+);([^;]+);([^;]+);([^;]+);([^;]+);([^;]+);(%x+)$")
+    local key,session,seconds,rows,flight,stands,position,inventory,manifest,carry,defeated,hash=packet:match("^(%x+);(%x+);(%d+);([^;]+);([^;]+);([^;]+);([^;]+);([^;]+);([^;]+);(%d+):([01]);(%x+)$")
+    if not key or tonumber(carry)>=600 then return "invalid" end
     if key~=boot or #session~=32 or checksum(packet:sub(1,-10))~=hash then return "invalid" end
     local supplies=depot.parse(inventory)
     if not supplies then return "invalid" end
@@ -1098,7 +1103,7 @@ function StasiDebug.restore(packet)
             r.homeStand=tonumber(stand)
         end
     end
-    if flight~="none" then
+    if flight~="none" and defeated~="1" then
         local queue,byId,cargoes={},{},{}
         for raw in manifest:gmatch("[^|]+") do cargoes[#cargoes+1]=raw end
         for row in flight:gmatch("[^|]+") do
@@ -1138,21 +1143,41 @@ function StasiDebug.restore(packet)
     debugSession=session
     campaignOffset=tonumber(seconds)
     started=timer.getTime()
+    nextIncome=600-tonumber(carry)
+    terminal=defeated=="1"
+    if terminal then
+        terminalTime=campaignOffset
+        log("campaign defeated: bankruptcy (restored)")
+        if trigger and trigger.action and trigger.action.outText then
+            pcall(trigger.action.outText,"Campaign defeated: bankruptcy. Start a new campaign or load an earlier save in Commander.",30)
+        end
+    end
     nextRamp=started+5
     ready=true
     log("restored "..session.." seconds="..seconds)
     return "loaded"
 end
+function StasiDebug.defeat(session,seconds)
+    if not ready or session~=debugSession or type(seconds)~="number" or seconds~=math.floor(seconds) or seconds<campaignOffset or seconds>campaignOffset+math.floor(timer.getTime()-started) then return "invalid" end
+    if not terminal then
+        terminal=true;terminalTime=seconds
+        log("campaign defeated: bankruptcy")
+        if trigger and trigger.action and trigger.action.outText then
+            pcall(trigger.action.outText,"Campaign defeated: bankruptcy. End this mission or load an earlier save in Commander.",30)
+        end
+    end
+    return "defeated"
+end
 local requestId,lastRequest
 function StasiDebug.saveNow(session,id)
-    if ready and session==debugSession and #id==32 and id:match("^%x+$") and id~=lastRequest then
+    if ready and not terminal and session==debugSession and #id==32 and id:match("^%x+$") and id~=lastRequest then
         requestId=id;lastRequest=id;checkpointRequested=true
     end
     return "requested"
 end
 local function checkpoint(now)
     local elapsed=math.floor(now-started)
-    if elapsed<nextSave and not checkpointRequested then return end
+    if terminal or (elapsed<nextSave and elapsed<nextIncome and not checkpointRequested) then return end
     local rows,results={},{}
     for i,r in ipairs(fleet.records) do
         assert(r.id==string.format("AS-%03d",i),"serial mismatch")
@@ -1169,15 +1194,23 @@ local function checkpoint(now)
     log(prefix.."end "..n.." "..(campaignOffset+elapsed).." "..checksum(data)..(requestId and " "..requestId or ""))
     requestId=nil
     if elapsed>=nextSave then nextSave=(math.floor(elapsed/60)+1)*60 end
+    if elapsed>=nextIncome then nextIncome=nextIncome+600*(math.floor((elapsed-nextIncome)/600)+1) end
     checkpointRequested=false
 end
 missionCommands.addCommandForCoalition(BLUE,"Stasi | Save campaign",nil,function()
-    if ready then checkpointRequested=true end
+    if ready and not terminal then checkpointRequested=true end
 end)
 
 local function tick(_,now)
     if not ready then
         log("resume "..boot.." "..worldStamp)
+        return now+2
+    end
+    if terminal then
+        if now-lastReport>=15 then
+            log("debug ready session="..debugSession)
+            status("heartbeat");lastReport=now
+        end
         return now+2
     end
     local ok,err=pcall(function()
@@ -1222,7 +1255,7 @@ local function tick(_,now)
                 end
             end
         end
-        if checkpointRequested or math.floor(now-started)>=nextSave then depot.sync(b,now,true) end
+        if checkpointRequested or math.floor(now-started)>=math.min(nextSave,nextIncome) then depot.sync(b,now,true) end
         checkpoint(now)
         if now-lastReport>=15 then status("heartbeat");lastReport=now end
     end)

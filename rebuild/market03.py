@@ -1,9 +1,11 @@
 """Host-only session market. Caller holds the bridge lock throughout."""
 import json
 import os
+import economy05
+import release
 
 LIMITS = {'C-130':18000, 'IL-76MD':40000}
-FINAL = {'complete','lost','rejected','collected'}
+FINAL = {'complete','lost','rejected','collected','review'}
 
 
 def save(bridge):
@@ -24,7 +26,13 @@ def refresh(bridge):
         bridge.book = json.loads(path.read_text(encoding='utf8')) if path.exists() else {
             'session':bridge.session,'orders':[]}
     changed = False
+    saved_session,saved=getattr(bridge,'saved_orders',(None,{}))
     for order in bridge.book['orders']:
+        if saved_session==bridge.session and saved.get(order['id']) in FINAL:
+            stage=saved[order['id']]
+            if stage!=order['status']:
+                order['status']=stage;changed=True
+            continue
         if order['status'] in FINAL:
             continue
         key = order['id']
@@ -54,13 +62,25 @@ def summary(bridge,config):
         if order['status']=='complete':
             for k,n in order['basket'].items():
                 stock[k] = stock.get(k,0)+n
-    return dict(orders=orders,stock=stock,availableCash=available,revision=len(orders))
+    view=getattr(bridge,'economy_view',None)
+    if view and view[0]==bridge.session:
+        _,economy,saved,seconds=view
+        reader=getattr(bridge,'reader',None)
+        snapshot=reader.snapshot() if reader else {}
+        elapsed=int(snapshot.get('elapsed',seconds)) if snapshot.get('release')==release.CURRENT and snapshot.get('status')=='recent' else seconds
+        totals=economy05.projection(economy,saved,orders,config,elapsed-seconds)
+    else:
+        # Earlier reports can still be displayed, but cannot authorise spending.
+        totals=dict(cash=available,availableCash=available,reserved=0,defeated=False,nextIncome=None,rate=0,factory_discount=0)
+    return dict(orders=orders,stock=stock,revision=len(orders),**totals)
 
 
 def prepare(bridge,config,q,key):
     if not isinstance(q,dict) or set(q)!={'revision','kind','basket'}:
         raise ValueError('Bad manifest')
     totals=summary(bridge,config)
+    if totals['defeated']:
+        raise RuntimeError('Campaign defeated: bankruptcy.')
     if type(q['revision']) is not int or q['revision']!=totals['revision']:
         raise RuntimeError('Orders changed. Refresh the Market.')
     kind,items=q['kind'],q['basket']
@@ -88,7 +108,7 @@ def prepare(bridge,config,q,key):
         if not cost or config['aircraft_parking'].get(kind) not in ('plane','large'):
             raise ValueError('Physical delivery currently supports fixed-wing catalogue models only')
     if cost>totals['availableCash']:
-        raise RuntimeError('Insufficient session funds.')
+        raise RuntimeError('Insufficient campaign funds (confirmed cash minus pending reservations).')
     record=dict(id=key,action=action,status='submitted',kind=kind,basket=items,cost=cost,mass=mass)
     bridge.book['orders'].append(record)
     try:

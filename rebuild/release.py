@@ -8,10 +8,10 @@ import re
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-CURRENT = '05g'
-# Releases that share the log and restore protocol with CURRENT. Older ones
-# stay readable (a rollback, or the tail of an old dcs.log).
-COMPATIBLE = ('05e', '05f', CURRENT)
+CURRENT = '05h'
+# Releases with compatible display and log formats. Only CURRENT accepts
+# campaign handshakes and mutations; older releases remain display-only.
+COMPATIBLE = ('05e', '05f', '05g', CURRENT)
 # Earlier releases the read-only Commander display still understands.
 LEGACY_DISPLAY = ('03d', '03e', '03f', '03g', '03h', '04a', '04b', '04c')
 DISPLAY = LEGACY_DISPLAY + COMPATIBLE

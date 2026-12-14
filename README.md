@@ -6,13 +6,13 @@ Private development repository for DCS Antistasi Syria. No build here is certifi
 
 ## Campaign development plan
 
-Start with the [master roadmap](docs/plan/README.md), [agreed direction and open questions](docs/plan/decisions.md), [live test cards](docs/plan/live.md) or [regression catalogue](docs/plan/tests.md). The host runs local multiplayer and shuts down between sessions. Current builds are diagnostics. Emergency lending and viewer access are planned.
+Start with the [master roadmap](docs/plan/README.md), [agreed direction and open questions](docs/plan/decisions.md), [live test cards](docs/plan/live.md) or [regression catalogue](docs/plan/tests.md). The host runs local multiplayer and shuts down between sessions. Current builds are diagnostics. No borrowing or bailouts: confirmed zero cash is defeat. Viewer access is planned.
 
-## Current test · Foundation 05g
+## Current test · Foundation 05h
 
-Close DCS and its updater, then run `Start Stasi.cmd`. Host the file shown under **Next host** in Commander, inside `Saved Games/DCS/Missions/Stasi`. The launcher prepares the mission from the [05g template](releases/DCS_Stasi_Foundation_05g.miz) automatically. 05g adds physical fixed-wing aircraft deliveries; see the release notes for limitations. Unpause and wait for campaign readiness and a current heartbeat before joining. Use the newly displayed path after changing campaigns or rehosting.
+Close DCS and its updater, then run `Start Stasi.cmd`. Host the file shown under **Next host** in Commander, inside `Saved Games/DCS/Missions/Stasi`. The launcher prepares the mission from the [05h template](releases/DCS_Stasi_Foundation_05h.miz) automatically. 05h adds persistent territory earnings and terminal bankruptcy; see the release notes for limitations. Back up older saves before hosting. Unpause and wait for campaign readiness and a current heartbeat before joining. Use the newly displayed path after changing campaigns or rehosting.
 
-[Aircraft deliveries](docs/native05g.md) · [Hardening](docs/native05f.md) · [System map](docs/system-map.md) · [Three suppliers](docs/native05e.md) · [Guaranteed cargo](docs/native05d.md) · [Parking fallback](docs/native05c.md) · [Rayak parking fix](docs/native05b.md) · [Compact arrivals and stock](docs/native05a.md) · [World restoration and hosting](docs/native04c.md) · [Campaign controls](docs/native04b.md) · [Delivery route and Market](docs/native03h.md) · [Supplier tracking](docs/native03g.md) · [Host bridge](docs/native03f.md)
+[Treasury and bankruptcy](docs/native05h.md) · [Aircraft deliveries](docs/native05g.md) · [Hardening](docs/native05f.md) · [System map](docs/system-map.md) · [Three suppliers](docs/native05e.md) · [Guaranteed cargo](docs/native05d.md) · [Parking fallback](docs/native05c.md) · [Rayak parking fix](docs/native05b.md) · [Compact arrivals and stock](docs/native05a.md) · [World restoration and hosting](docs/native04c.md) · [Campaign controls](docs/native04b.md) · [Delivery route and Market](docs/native03h.md) · [Supplier tracking](docs/native03g.md) · [Host bridge](docs/native03f.md)
 
 ## Earlier control · Foundation 02
 

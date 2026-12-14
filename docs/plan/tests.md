@@ -2,7 +2,7 @@
 
 [Plan index](README.md) · [Run procedure](live.md) · [Result form](run-template.md)
 
-219 planned checks. This is a specification, not a list of passes or automated scripts. Cases apply only when the named feature exists. For the current release use the Foundation 02 card. Keep historical results in records and attach test IDs to future evidence.
+213 planned checks. This is a specification, not a list of passes or automated scripts. Cases apply only when the named feature exists. For the current release use the Foundation 02 card. Keep historical results in records and attach test IDs to future evidence.
 
 | Mode | Environment |
 |---|---|

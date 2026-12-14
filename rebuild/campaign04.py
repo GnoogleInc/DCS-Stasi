@@ -2,8 +2,9 @@
 import hashlib
 import world04
 import inventory05
+import economy05
 import release
-from manage04 import Management,verify_orders,MAX
+from manage04 import Management,verify_orders,MAX,CONFIG
 import json
 import logging
 import os
@@ -35,7 +36,7 @@ def atomic(path, data):
 
 
 def validate(data):
-    if data['version'] not in (1,2,3):
+    if type(data['version']) is not int or data['version'] not in (1,2,3,4):
         raise RuntimeError('Unsupported campaign version. Existing saves preserved.')
     if data['theatre']!='Syria' or type(data['seconds']) is not int or not 0<=data['seconds']<10**9:
         raise ValueError('Invalid campaign header')
@@ -57,7 +58,7 @@ def validate(data):
         if type(o['cost']) is not int or o['cost']<=0 or not isinstance(o['basket'],dict):
             raise ValueError('Invalid manifest')
     verify_orders(data)
-    if data["version"]==3:
+    if data["version"]>=3:
         inventory05.validate_stock(data["inventory"])
     if data["version"]>=2:
         world04.valid_world(data)
@@ -91,6 +92,9 @@ class Campaign(Management,world04.HostWorld):
         self.setup()
         self.packet=bridge.root/'restore.txt'
         self.packet.unlink(missing_ok=True)
+        self.defeat_file=bridge.root/'defeat.txt'
+        self.defeat_file.unlink(missing_ok=True)
+        self.economy={}
         self.boot=self.session=None
         self.message='Damaged selection. Choose a backup or start fresh.' if self.blocked else 'Waiting for Foundation '+release.CURRENT
         self.pos=0
@@ -118,10 +122,20 @@ class Campaign(Management,world04.HostWorld):
         self.activate()
         data=self.load()
         session=secrets.token_hex(16)
-        flight='|'.join(o['id']+':'+o['kind'] for o in data['orders'] if o['status']=='restart') or 'none'
+        self.economy=economy05.initial(data,CONFIG)
+        # Preserve the original save; a migrated bankrupt campaign gets an explicit terminal snapshot.
+        if self.economy['defeated'] and data.get('version')!=4:
+            data=validate(dict(data,version=4,economy=self.economy,inventory=inventory05.stock_for(data),
+                               theatre='Syria',world=data.get('world',world04.snapshot([],data['orders']))))
+            self.store(data)
+        flight='|'.join(o['id']+':'+o['kind'] for o in data['orders'] if o['status']=='restart') or 'none' 
         wire=';'.join([boot,session,str(data['seconds']),data['fleet'],flight])
         wire+=';'+';'.join(world04.wire(data)+inventory05.restore(data))
+        wire+=';%d:%d'%(self.economy['carry'],self.economy['defeated'])
         with self.b.lock:
+            self.defeat_file.unlink(missing_ok=True)
+            self.b.economy_view=(session,self.economy.copy(),data['orders'],data['seconds'])
+            self.b.saved_orders=(session,{o['id']:o['status'] for o in data['orders']})
             atomic(self.b.root/('market-'+session+'.json'),encode(dict(session=session,orders=data['orders'])))
             atomic(self.packet,(wire+';'+checksum(wire)).encode('ascii'))
         self.session,self.boot=session,boot
@@ -129,10 +143,12 @@ class Campaign(Management,world04.HostWorld):
         self.parts={}
         self.latest=0
         self.saved_seconds=data['seconds']
-        self.message='Loading campaign at %ds'%data['seconds']
+        self.message='Campaign defeated · bankruptcy · final save preserved' if self.economy['defeated'] else 'Loading campaign at %ds'%data['seconds']
         logging.info(self.message)
 
     def commit(self,seconds,raw):
+        if self.economy.get('defeated'):
+            return
         rows,results,*extra=raw.split(';')
         outcomes={}
         for pair in results.split('|') if results else []:
@@ -154,15 +170,40 @@ class Campaign(Management,world04.HostWorld):
             else:
                 result=outcomes.get(o['id'])
                 if result is None:
-                    if o['status']=='rejected':
+                    if self.baseline.get(o['id'])=='restart':
+                        result='restart'
+                    elif o['status']=='rejected':
                         result='rejected'
                     else:
                         continue
                 state=('collected' if o['action']=='receipt' else 'restart') if result=='applied' else result
             orders.append(dict(o,status=state))
         stock=inventory05.parse(extra.pop()) if len(extra)==4 else inventory05.stock_for(dict(orders=orders))
-        data=validate(dict(version=3,inventory=stock,theatre='Syria',seconds=seconds,fleet=rows,orders=orders,
-                           world=world04.snapshot(extra,orders)))
+        next_economy=economy05.advance(self.economy,self.saved_seconds,seconds,orders,CONFIG)
+        data=validate(dict(version=4,inventory=stock,theatre='Syria',seconds=seconds,fleet=rows,orders=orders,
+                           world=world04.snapshot(extra,orders),economy=next_economy))
+        with self.b.lock:
+            self.store(data)
+            self.economy=next_economy
+            self.b.economy_view=(self.session,next_economy.copy(),orders,seconds)
+            self.b.saved_receipts=(self.session,{o['id']:o['kind'] for o in orders
+                                  if o['action'] in ('supplier','aircraft') and o['status']=='complete'})
+            self.baseline={o['id']:o['status'] for o in orders}
+            self.b.saved_orders=(self.session,self.baseline.copy())
+        self.saved_seconds=seconds
+        self.world_dirty=True
+        self.message='Campaign defeated · bankruptcy · final save verified' if self.economy['defeated'] else 'Saved at %ds · %s'%(seconds,time.strftime('%H:%M:%S'))
+        if self.economy['defeated']:
+            self.signal_defeat()
+        logging.info('%s',self.message)
+
+    def signal_defeat(self):
+        if self.economy.get('defeated') and self.session:
+            token=('%s|%d'%(self.session,self.saved_seconds)).encode('ascii')
+            if not self.defeat_file.exists() or self.defeat_file.read_bytes()!=token:
+                atomic(self.defeat_file,token)
+
+    def store(self,data):
         files=self.files(self.root)
         index=int(files[0].stem[5:])+1 if files else 1
         dest=self.root/('save-%012d.json'%index)
@@ -172,20 +213,14 @@ class Campaign(Management,world04.HostWorld):
         atomic(dest,encoded)
         if read(dest)!=data:
             raise OSError('Checkpoint read-back failed')
-        # A browser can be closed long enough for the live log tail to roll over.
-        # Keep verified paid receipts available to the current Commander session.
-        with self.b.lock:
-            self.b.saved_receipts=(self.session,{o['id']:o['kind'] for o in orders
-                                  if o['action'] in ('supplier','aircraft') and o['status']=='complete'})
         for old in files[4:]:
-            old.unlink(missing_ok=True)
-        self.saved_seconds=seconds
-        self.world_dirty=True
-        self.message='Saved at %ds · %s'%(seconds,time.strftime('%H:%M:%S'))
-        logging.info('%s %s',self.message,dest)
+            try:
+                old.unlink(missing_ok=True)
+            except OSError:
+                logging.warning('Could not prune old checkpoint %s',old)
 
     def line(self,line):
-        marker=next((m for m in map(release.prefix,release.COMPATIBLE) if m in line),None)
+        marker=release.prefix() if release.prefix() in line else None
         if marker is None:
             return
         prefix=line.split(marker,1)[0]
@@ -194,7 +229,7 @@ class Campaign(Management,world04.HostWorld):
         text=line.split(marker,1)[1].rstrip(b'\r').decode('ascii','replace')
         if text.startswith('resume '):
             boot,_,tag=text[7:].partition(' ')
-            if ID.fullmatch(boot) and (boot!=self.boot or not self.packet.exists()):
+            if ID.fullmatch(boot) and (boot!=self.boot or (not self.loaded and not self.packet.exists())):
                 if self.accept_world(tag):
                     self.begin(boot)
             return
@@ -203,9 +238,9 @@ class Campaign(Management,world04.HostWorld):
         if text.startswith('restored '+self.session+' '):
             self.packet.unlink(missing_ok=True)
             self.loaded=True
-            self.message='Campaign ready · '+text.split('seconds=')[-1]+'s · autosave every 60s'
+            self.message='Campaign defeated · bankruptcy · final save preserved' if self.economy.get('defeated') else 'Campaign ready · '+text.split('seconds=')[-1]+'s · autosave every 60s'
             logging.info(self.message)
-        if not text.startswith('save '+self.session+' '):
+        if self.economy.get('defeated') or not text.startswith('save '+self.session+' '):
             return
         _,_,seq,part,rest=text.split(' ',4)
         seq=int(seq)
@@ -265,6 +300,7 @@ class Campaign(Management,world04.HostWorld):
                 self.poll()
                 with self.guard:
                     self.refresh_world()
+                    self.signal_defeat()
                     if self.waiting and time.monotonic()-self.issued>45:
                         self.waiting=None
                         self.request.unlink(missing_ok=True)
@@ -298,3 +334,4 @@ def autosave(bridge):
         thread.join()
         campaign.packet.unlink(missing_ok=True)
         campaign.request.unlink(missing_ok=True)
+        campaign.defeat_file.unlink(missing_ok=True)

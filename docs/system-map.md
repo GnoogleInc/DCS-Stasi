@@ -29,7 +29,7 @@ Current release: see `rebuild/release.py` (`CURRENT`). This page describes the c
  └───────────────────────────────────────────────────────────────────────────────┘
 ```
 
-DCS is the authority for anything physical. Python never touches a running mission, and the mission never reads a file. The only crossings are the three hook files in, and log lines out.
+DCS is the authority for anything physical. Python never touches a running mission, and the mission never reads a file. The crossings are the typed request, restore, save and defeat hook files in, and log lines out.
 
 ## Where things live
 
@@ -40,6 +40,7 @@ DCS is the authority for anything physical. Python never touches a running missi
 | Release files | `releases/DCS_Stasi_Foundation_<tag>.miz` + `.sha256` | Built by `tools/pack_release.py`. Older ones kept as fallbacks. |
 | Historical build chain | `rebuild/build04a.py … build05e.py` | Provenance only: each patched the previous MIZ by string replacement. From 05f the plain-text file above is the source and `git diff` shows what a release changed. |
 | DCS hook | `rebuild/StasiDebugHook.lua` | Whitelist forwarder. No arbitrary Lua, sockets or `MissionScripting.lua` change. |
+| Treasury | `rebuild/economy05.py` | Integer cash from verified order states and income from saved advancing simulation seconds. Schema 4 persists the remainder and terminal defeat. |
 | Campaign saves | `Saved Games/DCS/StasiCampaign/Syria/` | `save-NNNNNNNNNNNN.json`, newest five kept; `selection.json`; per-session `market-<session>.json`. |
 | Prepared missions | `Saved Games/DCS/Missions/Stasi/Stasi_<tag>_A.miz` / `_B.miz` | Alternates so the file being hosted is never overwritten. |
 | Legacy campaign | `src/`, `archive/`, `tools/build.py` | 031x. Reference and parity only; not on the 05x path. |

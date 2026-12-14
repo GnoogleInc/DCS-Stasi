@@ -161,7 +161,8 @@ def connection(reader, debug):
             if data.get('release') in release.MARKET and status['session']:
                 data['market']={**market03.summary(debug,CONFIG),'session':status['session'],'transports':dict(debug.transports),
                                 'enabled':status['enabled'] and data['hook']=='active'}
-                data['cash']=data['market']['availableCash']
+                data['cash']=data['market']['cash']
+                data['defeated']=data['market']['defeated']
             if last:
                 data['ack'] = last['result']
     status = (data['status'], data['hook'], data['ack'])

@@ -7,6 +7,7 @@ import threading
 import time
 from pathlib import Path
 from market03 import LIMITS
+import economy05
 import release
 
 CONFIG=json.loads((Path(__file__).resolve().parents[1]/'src/Commander/CampaignDefaults.json').read_text(encoding='utf8'))
@@ -16,7 +17,7 @@ NAME=re.compile(r'save-[0-9]{12}\.json')
 
 
 def verify_orders(data):
-    if set(data)!=({'version','theatre','seconds','fleet','orders'} | ({'world'} if data['version']>=2 else set()) | ({'inventory'} if data['version']==3 else set())) or type(data['version']) is not int or not isinstance(data['orders'],list):
+    if set(data)!=({'version','theatre','seconds','fleet','orders'} | ({'world'} if data['version']>=2 else set()) | ({'inventory'} if data['version']>=3 else set()) | ({'economy'} if data['version']==4 else set())) or type(data['version']) is not int or not isinstance(data['orders'],list):
         raise ValueError('Invalid campaign structure')
     funds=CONFIG['starting_cash']-CONFIG['cash_reserve']
     for row in data['fleet'].split('|'):
@@ -48,7 +49,9 @@ def verify_orders(data):
             raise ValueError('Incorrect order total')
         if o['status']!='rejected':
             funds-=cost
-    if funds<0:
+    if data['version']==4:
+        economy05.validate(data['economy'], data['orders'], CONFIG)
+    elif funds<0:
         raise ValueError('Negative campaign balance')
 
 
@@ -138,6 +141,8 @@ class Management:
                     try:
                         d=read(p)
                         row.update(valid=True,stands=len(d.get('world',{}).get('stands',{})),airborne=bool(d.get('world',{}).get('flight')),seconds=d['seconds'],available=sum(r.startswith('a:') for r in d['fleet'].split('|')),orders=len(d['orders']))
+                        e=economy05.initial(d,CONFIG)
+                        row.update(cash=e['cash'],defeated=e['defeated'])
                     except (KeyError,ValueError,TypeError,AttributeError,RuntimeError,OSError,RecursionError):
                         pass
                     self.history_cache[key]=row
@@ -159,6 +164,8 @@ class Management:
                 raise RuntimeError('Campaign changed. Refresh and try again.')
             action=q.get('action')
             if action=='save':
+                if getattr(self,'economy',{}).get('defeated'):
+                    raise RuntimeError('Campaign defeated; final save is preserved.')
                 if not self.loaded or self.waiting:
                     raise RuntimeError('Wait for the active mission and any outstanding save.')
                 token=secrets.token_hex(16)
