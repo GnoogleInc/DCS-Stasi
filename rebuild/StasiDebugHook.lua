@@ -3,7 +3,6 @@
 local lfs=require("lfs")
 local path=lfs.writedir().."StasiDebug/request.txt"
 local lastId=nil
-local defeatApplied=nil
 local groundBudgetApplied=nil
 local enemyManifestApplied=nil
 local retryId,attempts=nil,0
@@ -26,21 +25,6 @@ function callbacks.onSimulationFrame()
             local call=string.format("if StasiDebug and StasiDebug.restore then return StasiDebug.restore(%q) end return 'unavailable'",packet)
             local dispatch="if StasiDebug then "..call.." end if a_do_script then return a_do_script("..string.format("%q",call)..") end return 'unavailable'"
             pcall(net.dostring_in,"mission",dispatch)
-        end
-        return
-    end
-    -- A verified terminal save takes priority over any queued request.
-    local defeat=io.open(lfs.writedir().."StasiDebug/defeat.txt","rb")
-    if defeat then
-        local raw=defeat:read(64);defeat:close()
-        local session,seconds=(raw or ""):match("^([a-f0-9]+)|(%d+)$")
-        seconds=tonumber(seconds)
-        if raw==defeatApplied then return end
-        if session and #session==32 and seconds and seconds<1000000000 then
-            local call=string.format("if StasiDebug and StasiDebug.defeat then return StasiDebug.defeat(%q,%d) end return 'unavailable'",session,seconds)
-            local dispatch="if StasiDebug then "..call.." end if a_do_script then return a_do_script("..string.format("%q",call)..") end return 'unavailable'"
-            local ok,result=pcall(net.dostring_in,"mission",dispatch)
-            if ok and result=="defeated" then defeatApplied=raw end
         end
         return
     end

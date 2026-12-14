@@ -11,6 +11,7 @@ import lua_syntax07
 import release
 import ground06
 import enemy07
+import sandbox_economy11
 import opening_stock
 import warehouse_catalog
 
@@ -18,7 +19,7 @@ import warehouse_catalog
 def generated():
     with zipfile.ZipFile(release.MISSION) as z:
         raw=z.read(release.SCRIPT)
-    return enemy07.patch_runtime(ground06.patch_runtime(opening_stock.patch_runtime(warehouse_catalog.patch_runtime(raw))))
+    return sandbox_economy11.patch_runtime(enemy07.patch_runtime(ground06.patch_runtime(opening_stock.patch_runtime(warehouse_catalog.patch_runtime(raw)))))
 
 
 class LuaSyntax(unittest.TestCase):

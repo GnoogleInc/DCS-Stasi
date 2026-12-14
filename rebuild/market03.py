@@ -86,8 +86,6 @@ def prepare(bridge,config,q,key,free=False):
     if not isinstance(q,dict) or set(q)!={'revision','kind','basket'}:
         raise ValueError('Bad manifest')
     totals=summary(bridge,config)
-    if totals['defeated']:
-        raise RuntimeError('Campaign defeated: bankruptcy.')
     if type(q['revision']) is not int or q['revision']!=totals['revision']:
         raise RuntimeError('Orders changed. Refresh the Market.')
     kind,items=q['kind'],q['basket']

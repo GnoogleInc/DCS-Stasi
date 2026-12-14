@@ -192,16 +192,19 @@ def policy(config, territory):
 
 def validate(state, config, seconds, losses):
     if (not isinstance(state, dict) or not LEGACY_FIELDS<=set(state)
-            or not set(state)<=FIELDS | {'operations','ammo'}
+            or not set(state)<=FIELDS | {'operations','ammo','adjustment'}
             or ('airframes' not in state and set(state)!=LEGACY_FIELDS)):
         raise ValueError('Invalid Red treasury')
     earned, carry, cash = (state[k] for k in ('earned', 'carry', 'cash'))
     spent = validate_airframes(state.get('airframes', []), config, seconds)
     spent += enemy_ammo08.validate(state.get('ammo',enemy_ammo08.empty()),state.get('airframes',[]),config,seconds)
+    adjustment=state.get('adjustment',0)
+    if type(adjustment) is not int or not -10**12<adjustment<10**12:
+        raise ValueError('Invalid Red treasury adjustment')
     enemy07.validate(state.get('operations',{}),state.get('airframes',[]))
     if (any(type(n) is not int for n in (earned, carry, cash))
             or not 0 <= carry < PERIOD or not 0 <= earned < 10**12
-            or not 0 <= cash < 10**12 or cash != config['starting_cash'] + earned - spent):
+            or not 0 <= cash < 10**12 or cash != config['starting_cash'] + earned + adjustment - spent):
         raise ValueError('Invalid Red balance')
     observations = state['observations']
     if not isinstance(observations, dict):
@@ -247,8 +250,11 @@ def advance(previous, old_seconds, seconds, territory, old_losses, new_losses, c
     rows = [r.copy() for r in previous.get('airframes', [])]
     spent = sum(r['cost'] for r in rows)
     spent += enemy_ammo08.validate(previous.get('ammo',enemy_ammo08.empty()),rows,config,old_seconds)
-    state=dict(earned=earned, carry=carry, cash=config['starting_cash'] + earned - spent,
+    adjustment=previous.get('adjustment',0)
+    state=dict(earned=earned, carry=carry, cash=config['starting_cash'] + earned + adjustment - spent,
                observations=observations, airframes=rows)
+    if adjustment:
+        state['adjustment']=adjustment
     if previous.get('operations'):
         state['operations']=previous['operations'].copy()
     if 'ammo' in previous:

@@ -51,7 +51,7 @@ class Economy(unittest.TestCase):
         d=self.cut(600);self.assertEqual(d['economy']['cash'],opening+rate)
         d=self.cut(1200);self.assertEqual(d['economy']['cash'],opening+2*rate)
         self.assertEqual(d['economy']['carry'],0)
-    def test_reserve_reject_then_bankrupt(self):
+    def test_reserve_reject_then_zero_cash_continues(self):
         # These actual catalogue prices total the opening balance exactly.
         models=['C-130J-30','A-10A','A-10A']
         ids=[str(i)*32 for i in range(1,4)]
@@ -69,15 +69,36 @@ class Economy(unittest.TestCase):
         key='d'*32;market03.prepare(self.b,CONFIG,dict(revision=3,kind=models[0],basket={}),key)
         d=self.cut(14,{key:'restart'});self.assertEqual(d['economy']['cash'],120000)
         d=self.cut(16,{key:'complete'});self.assertEqual(d['economy']['cash'],0)
-        self.assertTrue(d['economy']['defeated']);self.assertTrue(self.c.defeat_file.is_file())
-        self.assertEqual(self.c.defeat_file.read_text(),self.c.session+'|16')
-        self.assertFalse(self.b.status()['enabled'])
-        with self.assertRaises(RuntimeError): self.b.submit(dict(action='add',kind='Su-25T',quantity=1),self.c.session)
-        with self.assertRaises(RuntimeError): market03.prepare(self.b,CONFIG,dict(revision=4,kind='Su-25T',basket={}), 'e'*32)
-        self.assertEqual(self.cut(3600),d) # Terminal save cannot accrue or be overwritten.
+        self.assertFalse(d['economy']['defeated'])
+        self.assertFalse(self.c.defeat_file.exists())
+        self.assertTrue(self.b.status()['enabled'])
+        with self.assertRaises(RuntimeError):
+            market03.prepare(self.b,CONFIG,dict(revision=4,kind='Su-25T',basket={}), 'e'*32)
         self.c.begin('c'*32)
-        self.assertIn(';16:1;',self.c.packet.read_text())
-        self.assertTrue(self.c.economy['defeated'])
+        self.assertIn(';16:0;',self.c.packet.read_text())
+        self.assertFalse(self.c.economy['defeated'])
+        self.assertGreater(self.cut(3600)['economy']['cash'],0)
+
+    def test_debug_money_persistence_and_reserved_funds(self):
+        self.cut(1)
+        initial=self.c.economy['cash']
+        red=self.c.enemy['cash']
+        self.assertEqual(self.c.adjust_money(dict(faction='blue',delta=100000),self.c.session)['cash'],initial+100000)
+        self.assertEqual(self.c.adjust_money(dict(faction='red',delta=-100000),self.c.session)['cash'],red-100000)
+        key='d'*32
+        market03.prepare(self.b,CONFIG,dict(revision=0,kind='A-10A',basket={}),key)
+        with self.assertRaises(RuntimeError):
+            self.c.adjust_money(dict(faction='blue',delta=-(initial+100000)),self.c.session)
+        with self.assertRaises(RuntimeError):
+            self.c.adjust_money(dict(faction='blue',delta=1),'z'*32)
+        self.cut(2,{key:'rejected'})
+        self.assertEqual(self.c.adjust_money(dict(faction='blue',delta=-(initial+100000)),self.c.session)['cash'],0)
+        self.assertFalse(self.c.economy['defeated'])
+        self.c.begin('b'*32)
+        self.assertEqual(self.c.economy['cash'],0)
+        self.assertEqual(self.c.enemy['cash'],red-100000)
+        self.assertGreater(self.cut(600)['economy']['cash'],0)
+
     def test_guaranteed_cargo_and_policy(self):
         cost=CONFIG['catalog']['mk82']['price'];key='d'*32
         market03.prepare(self.b,CONFIG,dict(revision=0,kind='C-130',basket={'mk82':1}),key)

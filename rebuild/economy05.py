@@ -22,43 +22,49 @@ def charged(order):
         order['action'] == 'supplier' and state == 'restart')
 
 
-def balance(orders, earned, config):
-    return config['starting_cash'] + earned - sum(o['cost'] for o in orders if charged(o))
+def balance(orders, earned, config, adjustment=0):
+    return config['starting_cash'] + earned + adjustment - sum(o['cost'] for o in orders if charged(o))
 
 
 def validate(economy, orders, config):
-    if not isinstance(economy, dict) or set(economy) != {'earned','carry','cash','defeated'}:
+    fields={'earned','carry','cash','defeated'}
+    if not isinstance(economy, dict) or set(economy) not in (fields,fields|{'adjustment'}):
         raise ValueError('Invalid economy')
     earned, carry, cash = (economy[k] for k in ('earned','carry','cash'))
     if any(type(n) is not int for n in (earned,carry,cash)) or not (
             0 <= earned < 10**12 and 0 <= carry < PERIOD and 0 <= cash < 10**12):
         raise ValueError('Invalid economy amounts')
-    if type(economy['defeated']) is not bool or economy['defeated'] != (cash == 0):
-        raise ValueError('Invalid defeat state')
-    if cash != balance(orders, earned, config):
+    adjustment=economy.get('adjustment',0)
+    if type(adjustment) is not int or not -10**12<adjustment<10**12:
+        raise ValueError('Invalid treasury adjustment')
+    if type(economy['defeated']) is not bool or (economy['defeated'] and cash!=0):
+        raise ValueError('Invalid legacy defeat state')
+    if cash != balance(orders, earned, config, adjustment):
         raise ValueError('Treasury does not match confirmed orders')
-    if sum(o['cost'] for o in orders if o['status']!='rejected') > config['starting_cash']+earned:
+    if sum(o['cost'] for o in orders if o['status']!='rejected') > config['starting_cash']+earned+adjustment:
         raise ValueError('Committed and reserved costs exceed available funds')
     return economy
 
 
 def initial(data, config):
     if 'economy' in data:
-        return validate(data['economy'], data['orders'], config).copy()
+        return dict(validate(data['economy'], data['orders'], config),defeated=False)
     # Existing saves do not get retroactive territory earnings.
     cash = balance(data['orders'], 0, config)
-    return validate(dict(earned=0, carry=0, cash=cash, defeated=cash==0), data['orders'], config)
+    return validate(dict(earned=0, carry=0, cash=cash, defeated=False), data['orders'], config)
 
 
 def advance(previous, old_seconds, seconds, orders, config, territory=None):
-    if previous['defeated']:
-        raise ValueError('Defeated campaigns are terminal')
     if type(seconds) is not int or seconds < old_seconds:
         raise ValueError('Invalid campaign clock')
     periods, carry = divmod(previous['carry'] + seconds-old_seconds, PERIOD)
     earned = previous['earned'] + periods*policy(config,territory)['rate']
-    cash = balance(orders, earned, config)
-    return validate(dict(earned=earned, carry=carry, cash=cash, defeated=cash==0), orders, config)
+    adjustment=previous.get('adjustment',0)
+    cash = balance(orders, earned, config, adjustment)
+    state=dict(earned=earned, carry=carry, cash=cash, defeated=False)
+    if adjustment:
+        state['adjustment']=adjustment
+    return validate(state, orders, config)
 
 
 def projection(economy, saved_orders, live_orders, config, seconds_since_save=0, territory=None):
@@ -68,7 +74,7 @@ def projection(economy, saved_orders, live_orders, config, seconds_since_save=0,
     merged = {**live, **confirmed}
     reserved = sum(o['cost'] for key,o in merged.items()
                    if o['status'] != 'rejected' and not charged(confirmed.get(key, {'status':'submitted','action':o['action']})))
-    return dict(**economy, reserved=reserved,
-                availableCash=0 if economy['defeated'] else max(0, economy['cash']-reserved-config['cash_reserve']),
-                nextIncome=None if economy['defeated'] else max(0, PERIOD-economy['carry']-max(0,seconds_since_save)),
+    return dict(**dict(economy,defeated=False), reserved=reserved,
+                availableCash=max(0, economy['cash']-reserved-config['cash_reserve']),
+                nextIncome=max(0, PERIOD-economy['carry']-max(0,seconds_since_save)),
                 **policy(config,territory))

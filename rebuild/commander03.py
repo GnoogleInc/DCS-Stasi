@@ -228,7 +228,7 @@ def handler(reader,debug=None):
             body=json.dumps(data,allow_nan=False).encode()
             self.send_response(code);self.send_header('Content-Type','application/json');self.send_header('Content-Length',str(len(body)));self.send_header('Cache-Control','no-store');self.end_headers();self.wfile.write(body)
         def do_POST(self):
-            if not debug or self.path not in ('/api/debug','/api/market','/api/debug-market','/api/campaign','/api/enemy-settings'):
+            if not debug or self.path not in ('/api/debug','/api/market','/api/debug-market','/api/campaign','/api/enemy-settings','/api/debug-money'):
                 self.send_error(405,'Read only');return
             host=self.headers.get('Host','')
             port=self.server.server_port
@@ -247,6 +247,10 @@ def handler(reader,debug=None):
                         raise RuntimeError('Campaign manager unavailable')
                     result=debug.campaign.describe() if q=={'action':'status'} else debug.campaign.command(q)
                     self.reply_json(200,result)
+                elif self.path=='/api/debug-money':
+                    if not hasattr(debug,'campaign'):
+                        raise RuntimeError('Campaign manager unavailable')
+                    self.reply_json(200,debug.campaign.adjust_money(q,session))
                 elif self.path=='/api/enemy-settings':
                     if not hasattr(debug,'campaign'):
                         raise RuntimeError('Campaign manager unavailable')

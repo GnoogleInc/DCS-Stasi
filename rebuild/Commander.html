@@ -73,7 +73,7 @@ function header(){
   }
   $('status').className=live?'live':'';
   $('status').textContent=s.status==='preview'?'Offline preview · read only':networkError?'Commander connection lost — showing last report':live?'Recent mission heartbeat · '+number(Math.floor(s.age||0))+'s ago':historical?'Historical report — waiting for a new heartbeat':stale?'Stale report · '+number(Math.floor(s.age||0))+'s ago':s.message||'Waiting for DCS';
-  $('notice').textContent=s.defeated?'CAMPAIGN DEFEATED · Treasury exhausted. Start a new campaign or load an earlier save.':(live?'Recent session data':networkError||stale||historical?'Last reported data — not live':'No current session data')+' · '+(s.autosave||'Waiting for campaign storage');
+  $('notice').textContent=(live?'Recent session data':networkError||stale||historical?'Last reported data — not live':'No current session data')+' · '+(s.autosave||'Waiting for campaign storage');
   $('topMetrics').innerHTML=[['Treasury',money(s.cash)],['Headquarters',s.hq||'—'],['Available aircraft',number(s.available)],['Aircraft on ramp',number(s.parked)]].map(([k,v])=>'<div class="metric"><small>'+esc(k)+'</small><strong>'+esc(v)+'</strong></div>').join('');
 }
 const pendingStates=new Set(['submitted','queued','dispatched','applied','inbound','parked','landed','retiring','restart','delivered']);
@@ -226,7 +226,7 @@ function marketData(){
 function marketView(){
  const s=marketData();
  return '<h3>'+(s.free?'Free debug deliveries to Rayak':'Delivery to Rayak')+'</h3>'+(s.free?'<p>Same catalogue, ferry grouping, cargo flights and verified handoff as Market. All orders cost $0 and are saved in the campaign.</p>':'')+'<div class="notice">Existing parked aircraft stay in place unless a compatible arrival stand must be freed. Cargo suppliers use a direct native landing by default and a model-specific transit speed. Paid cargo arrives on landing or automatically if transport fails. Maximum wait is 15 minutes of mission time. General supplies are credited on the verified delivery checkpoint. Legacy CTLD receipts remain historical. Purchased fixed-wing aircraft fly to Rayak and enter stock only after verified handoff. Helicopter deliveries are not yet supported. The selected release restores only its own verified campaign saves.</div>'+
- '<p role="status">'+esc(marketMessage)+'</p>'+(state?.defeated?'<p class="notice">Campaign defeated. Purchases are disabled.</p>':!s.connected?'<p>Orders paused. Host the current mission, unpause and wait for an active hook and a free command queue.</p>':'')+
+ '<p role="status">'+esc(marketMessage)+'</p>'+(!s.connected?'<p>Orders paused. Host the current mission, unpause and wait for an active hook and a free command queue.</p>':'')+
  (!state?.depot||state.depot==='blocked'?'<p>Waiting for a verified native warehouse report. Freight dispatch is paused.</p>':'')+
  ('<p class="stock-source">'+esc(stockContext().source)+'</p><p>Pending deliveries · '+s.inbound+' · Track cargo in Orders. Suppliers use native DCS ATC.</p>')+
  '<div id="freight"></div><p>'+(s.free?'Debug pricing: <strong>Free</strong>':'Spendable funds <strong>'+money(s.availableCash)+'</strong>')+'</p>'+
@@ -426,9 +426,8 @@ function aircraftList(s,locked){
 function treasury(){
  const s=state||{};
  const m=s.market||{};
- return metrics([['Cash',money(s.cash)],['Reserved',money(m.reserved)],['Spendable',money(m.availableCash)],['Next income',m.defeated?'Stopped':Number.isFinite(m.nextIncome)?playtime(m.nextIncome):'—']])+
- (m.defeated?'<p class="notice">Campaign defeated: cash exhausted. Final save preserved; no further earnings or spending.</p>':
- '<p>Rayak income: '+money(m.rate)+' every ten advancing simulation minutes. No income while paused or offline. Purchases reserve funds until confirmed; rejected orders release their reservations.</p>')+
+ return metrics([['Cash',money(s.cash)],['Reserved',money(m.reserved)],['Spendable',money(m.availableCash)],['Next income',Number.isFinite(m.nextIncome)?playtime(m.nextIncome):'—']])+
+ '<p>Rayak income: '+money(m.rate)+' every ten advancing simulation minutes. No income while paused or offline. Purchases reserve funds until confirmed; rejected orders release their reservations. Zero cash does not end the campaign.</p>'+
  '<p>Captured sites increase recurring income; oil sites pay double. Factory discount policy is reported, but purchase-price integration remains pending. No loans or emergency grants.</p>';
 }
 let siteCatalogue=[],mapError='',mapKind='all',mapOwner='all',mapSearch='',mapCenter=null,mapLayer='both',mapGroup='',mapUnit='',mapRefundBusy=false,mapRefundMessage='',mapDragging=false;
@@ -573,6 +572,7 @@ function debugView(){
  const enabled=Boolean(debugToken&&debugState?.enabled&&!debugBusy);
  const disabled=enabled?'':' disabled';
  return '<p>Host development controls · Rayak only. These bypass the campaign economy and are included in campaign saves. Normal players do not have access.</p>'+marketView()+ '<hr><h3>Advanced debug controls</h3>'+
+ '<div class="subpanel"><h3>Treasury adjustment</h3><p>Host-only cash changes are saved immediately. Removal protects reserved purchase funds. Zero cash does not end the campaign.</p><div class="toolbar"><label>Faction<select id="moneyFaction"><option value="blue">Blue — players</option><option value="red">Red — enemy</option></select></label><label>Amount<input id="moneyAmount" type="number" min="1" max="1000000000" step="1" value="100000"></label><button data-money="add"'+disabled+'>Add money</button><button data-money="remove"'+disabled+'>Take money</button></div><p id="moneyReport" role="status"></p></div>'+
  '<div class="subpanel"><h3>Aircraft stock</h3><div class="toolbar"><label>Aircraft<select id="debugModel">'+kinds.map(k=>option(k,airName(k)+' ('+k+')',debugModel)).join('')+'</select></label>'+
  '<label>Quantity<input id="debugQty" type="number" min="1" max="10" step="1" value="'+esc(debugQty)+'"></label>'+
  '<button data-debug="add"'+disabled+'>Add stock</button><button data-debug="remove"'+disabled+'>Remove stock</button></div>'+
@@ -586,6 +586,8 @@ function reportDebug(){
  if(tab!=='Debug'||!$('debugReport'))return;
  const d=debugState||{},last=d.last;
  $('debugAvailable').textContent=number(state?.stock?.[debugModel]);
+ if($('moneyReport'))$('moneyReport').textContent='Blue: '+money(state?.cash)+' · Red: '+money(state?.enemy?.cash)+(moneyNote?' · '+moneyNote:'');
+ document.querySelectorAll('[data-money]').forEach(b=>b.disabled=!(debugToken&&d.live&&d.session&&!debugBusy&&!busy));
  $('debugReport').innerHTML='<p>'+esc(debugError||d.message||'Waiting for debug bridge')+'</p>'+
  (last?table(['Action','Aircraft','Qty','Result','Detail'],[[last.action,last.kind,last.quantity,last.result,last.detail]]):'<p>No command submitted.</p>')+
  '<h3>Supplier status</h3>'+table(['Transport','State'],(d.flights||[]).map(f=>[f.type,f.state]));
@@ -599,8 +601,24 @@ function reportDebug(){
  const enabled=Boolean(debugToken&&d.enabled&&!debugBusy&&!busy);
  document.querySelectorAll('[data-debug]').forEach(b=>b.disabled=b.dataset.debug==='airfield'?!(debugToken&&d.control_enabled&&!debugBusy&&!busy):!enabled||(b.dataset.debug==='landing_tests'&&['running','review','clearing'].includes(d.landing_tests?.state))||(b.dataset.debug==='reload'&&b.dataset.kind==='Rollback'&&!mod.rollback));
 }
+let moneyNote='';
+async function sendMoney(direction){
+ if(debugBusy||busy||!debugState?.live||!debugToken)return;
+ const amount=Number($('moneyAmount').value),faction=$('moneyFaction').value;
+ if(!Number.isSafeInteger(amount)||amount<1||amount>1000000000){moneyNote='Enter a whole amount from 1 to 1,000,000,000.';reportDebug();return}
+ const delta=direction==='add'?amount:-amount;
+ debugBusy=true;moneyNote='Saving treasury adjustment…';reportDebug();
+ try{
+  const res=await fetch('/api/debug-money',{method:'POST',headers:{'Content-Type':'application/json','X-Stasi-Debug':debugToken,'X-Stasi-Session':debugState.session},body:JSON.stringify({faction,delta})});
+  const result=await res.json();if(!res.ok)throw Error(result.error||'Treasury adjustment rejected');
+  if(faction==='blue'){state.cash=result.cash;if(state.market)state.market.cash=result.cash}else if(state.enemy)state.enemy.cash=result.cash;
+  moneyNote='Saved '+(delta>0?'+':'−')+money(amount)+' · '+money(result.cash)+' remaining';header();
+ }catch(e){moneyNote=e.message+' — verify the balance before retrying.'}
+ finally{debugBusy=false;reportDebug()}
+}
 function bindDebug(){
  bindMarket();
+ document.querySelectorAll('[data-money]').forEach(b=>b.onclick=()=>sendMoney(b.dataset.money));
  $('debugModel').onchange=e=>{debugModel=e.target.value;render()};
  $('debugQty').oninput=e=>{debugQty=e.target.value};
  document.querySelectorAll('[data-debug]').forEach(b=>b.onclick=()=>sendDebug(b.dataset.debug,b.dataset.kind));
@@ -641,14 +659,14 @@ function drawCampaign(){
  const button=(action,label,disabled=false,id='')=>'<button type="button" data-operation="'+action+'" data-key="'+esc(id)+'" '+(blocked||disabled?'disabled':'')+'>'+label+'</button>';
  const history=rows=>marketTable(['Release / saved locally','Playtime','Cash','Available','Stands','Orders','Integrity','Actions'],rows.map(r=>[
   esc(r.release||c.release)+' · '+esc(saveDate(r.time))+'<br><small>'+esc(r.id)+'</small>',
-  playtime(r.seconds),money(r.cash)+(r.defeated?' · Defeated':''),number(r.available),number(r.stands),number(r.orders)+(r.airborne?' · in flight':''),r.valid?'<span class="live">Verified</span>':'<span class="badSave">Unreadable</span>',
+  playtime(r.seconds),money(r.cash),number(r.available),number(r.stands),number(r.orders)+(r.airborne?' · in flight':''),r.valid?'<span class="live">Verified</span>':'<span class="badSave">Unreadable</span>',
   button('load','Load',!r.valid||r.older||r.pending,r.id)+' '+button('export','Export',!r.valid||r.pending,r.id)+' '+button('delete','Delete',!!r.protected,r.id)+(r.protected?'<br><small>'+esc(r.protected)+'</small>':'')]));
  const staged=c.history.filter(r=>r.pending);
  const archive=c.history.filter(r=>!r.active&&!r.pending&&!r.older);
  const older=c.history.filter(r=>r.older);
  const el=$('campaignDetail');
  const html=metrics([['Campaign playtime',playtime(live?state.elapsed:latest?.seconds)],['Mission clock',esc((live?state.worldTime:state?.nextTime)||'—')],['Last verified save',latest?esc(saveDate(latest.time)):'No saves yet'],['Autosave','60 s'],['Valid backups',active.filter(r=>r.valid).length+' / '+active.length]])+
- '<div class="toolbar">'+button('save',c.waiting?'Saving…':'Save now',!live||!!c.waiting||state?.hook!=='active'||state?.defeated)+button('new','New campaign')+button('import','Import save')+'</div>'+
+ '<div class="toolbar">'+button('save',c.waiting?'Saving…':'Save now',!live||!!c.waiting||state?.hook!=='active' )+button('new','New campaign')+button('import','Import save')+'</div>'+
  '<h3>Time of day · next host</h3><p>Next mission: <strong>'+esc(state?.nextTime||'Preparing…')+'</strong></p>'+
  '<div class="toolbar">'+button('time','Midnight',false,'00:00')+button('time','Dawn',false,'06:00')+button('time','Noon',false,'12:00')+button('time','Night',false,'22:00')+button('time','Set time…',false,'custom')+'</div>'+
  '<p>Changes apply on rehost only. Aircraft, cash, orders, weather and campaign playtime remain unchanged.</p>'+

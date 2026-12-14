@@ -254,8 +254,6 @@ class Management:
                 self.stage_clock(q.get('seconds'))
                 return dict(message='Mission time set for next host. Save before leaving the current mission, then rehost the displayed file.')
             if action=='save':
-                if getattr(self,'economy',{}).get('defeated'):
-                    raise RuntimeError('Campaign defeated; final save is preserved.')
                 if not self.loaded or self.waiting:
                     raise RuntimeError('Wait for the active mission and any outstanding save.')
                 token=secrets.token_hex(16)

@@ -214,18 +214,13 @@ class Campaign(Management,world04.HostWorld):
         self.enemy=enemy06.initial(dict(data,economy=self.economy),CONFIG)
         self.enemy_grants={}
         self.enemy_settings=self.read_enemy_settings()
-        # Preserve the original save; a migrated bankrupt campaign gets an explicit terminal snapshot.
-        if self.economy['defeated'] and data.get('version')!=5:
-            data=validate(dict(data,version=5,territory=self.territory,economy=self.economy,inventory=inventory05.stock_for(data),
-                               theatre='Syria',world=data.get('world',world04.snapshot([],data['orders'])),enemy=self.enemy))
-            self.store(data)
         flight='|'.join(o['id']+':'+o['kind'] for o in data['orders'] if o['status']=='restart') or 'none' 
         wire=';'.join([boot,session,str(data['seconds']),data['fleet'],flight])
         ammo,manifest=inventory05.restore(data)
         credit=supply06.construction_credit(self.supplies,self.ground)
         wire+=';'+';'.join(world04.wire(data)+[ammo+'/'+str(credit)+'/'+ground06.wire(self.ground)+'~'+transport07.wire(self.transfers),manifest])
         wire+=';'+territory06.loss_wire(data)+';'+territory06.capture_wire(self.territory)
-        wire+=';%d:%d'%(self.economy['carry'],self.economy['defeated'])
+        wire+=';%d:0'%self.economy['carry']
         with self.b.lock:
             self.defeat_file.unlink(missing_ok=True)
             self.ground_budget.unlink(missing_ok=True)
@@ -248,12 +243,11 @@ class Campaign(Management,world04.HostWorld):
         self.parts={}
         self.latest=0
         self.saved_seconds=data['seconds']
-        self.message='Campaign defeated · bankruptcy · final save preserved' if self.economy['defeated'] else 'Loading campaign at %ds'%data['seconds']
+        self.checkpoint_data=data if data.get('version')==5 else None
+        self.message='Loading campaign at %ds'%data['seconds']
         logging.info(self.message)
 
     def commit(self,seconds,raw):
-        if self.economy.get('defeated'):
-            return
         rows,results,*extra=raw.split(';')
         flight_wire=extra.pop() if len(extra)==8 else None
         outcomes={}
@@ -330,6 +324,7 @@ class Campaign(Management,world04.HostWorld):
                            world=next_world,economy=next_economy,enemy=next_enemy,airbase_inventory=secondary,supply_ledger=next_supplies,ground=next_ground))
         with self.b.lock:
             self.store(data)
+            self.checkpoint_data=data
             self.economy=next_economy
             self.supplies=next_supplies
             self.ground=next_ground
@@ -359,16 +354,51 @@ class Campaign(Management,world04.HostWorld):
             logging.exception('Red aircraft manifest sync deferred until next checkpoint')
         self.saved_seconds=seconds
         self.world_dirty=True
-        self.message='Campaign defeated · bankruptcy · final save verified' if self.economy['defeated'] else 'Saved at %ds · %s'%(seconds,time.strftime('%H:%M:%S'))
-        if self.economy['defeated']:
-            self.signal_defeat()
+        self.message='Saved at %ds · %s'%(seconds,time.strftime('%H:%M:%S'))
         logging.info('%s',self.message)
 
-    def signal_defeat(self):
-        if self.economy.get('defeated') and self.session:
-            token=('%s|%d'%(self.session,self.saved_seconds)).encode('ascii')
-            if not self.defeat_file.exists() or self.defeat_file.read_bytes()!=token:
-                atomic(self.defeat_file,token)
+    def adjust_money(self,q,session):
+        """Host-only signed adjustment saved before reporting success."""
+        if (not isinstance(q,dict) or set(q)!={'faction','delta'} or q['faction'] not in ('blue','red')
+                or type(q['delta']) is not int or not 0<abs(q['delta'])<=10**9):
+            raise ValueError('Invalid treasury adjustment')
+        with self.guard:
+            if not self.loaded or self.blocked or not session or session!=self.session:
+                raise RuntimeError('Wait for the active campaign before adjusting cash.')
+            if self.checkpoint_data is None:
+                raise RuntimeError('Save the campaign once before adjusting cash.')
+            with self.b.lock:
+                status=self.b._status()
+                if not status['live'] or status['session']!=session:
+                    raise RuntimeError('Wait for the current mission heartbeat.')
+                faction,delta=q['faction'],q['delta']
+                current=self.economy if faction=='blue' else self.enemy
+                if faction=='blue':
+                    from market03 import summary
+                    spendable=summary(self.b,CONFIG)['availableCash']
+                else:
+                    spendable=current['cash']
+                if delta<0 and -delta>spendable:
+                    raise RuntimeError('Cannot remove more than unreserved available cash.')
+                updated=dict(current,cash=current['cash']+delta,adjustment=current.get('adjustment',0)+delta)
+                if not 0<=updated['cash']<10**12 or not -10**12<updated['adjustment']<10**12:
+                    raise RuntimeError('Treasury adjustment exceeds supported balance.')
+                if faction=='blue':
+                    updated['defeated']=False
+                data=dict(self.checkpoint_data,economy=self.economy,enemy=self.enemy)
+                data['economy' if faction=='blue' else 'enemy']=updated
+                validate(data)
+                self.store(data)
+                self.checkpoint_data=data
+                if faction=='blue':
+                    self.economy=updated
+                    self.b.economy_view=(session,updated.copy(),data['orders'],data['seconds'])
+                else:
+                    self.enemy=updated
+                    self.b.enemy_view=(session,enemy06.summary(updated,data['seconds'],self.territory,data['world'].get('garrisonLosses',[]),CONFIG,self.enemy_settings))
+                self.world_dirty=True
+                logging.info('Debug %s treasury adjustment %+d; balance %d',faction,delta,updated['cash'])
+                return dict(faction=faction,delta=delta,cash=updated['cash'])
 
     def store(self,data):
         files=self.files(self.root)
@@ -405,9 +435,9 @@ class Campaign(Management,world04.HostWorld):
         if text.startswith('restored '+self.session+' '):
             self.packet.unlink(missing_ok=True)
             self.loaded=True
-            self.message='Campaign defeated · bankruptcy · final save preserved' if self.economy.get('defeated') else 'Campaign ready · '+text.split('seconds=')[-1]+'s · autosave every 60s'
+            self.message='Campaign ready · '+text.split('seconds=')[-1]+'s · autosave every 60s'
             logging.info(self.message)
-        if self.economy.get('defeated') or not text.startswith('save '+self.session+' '):
+        if not text.startswith('save '+self.session+' '):
             return
         _,_,seq,part,rest=text.split(' ',4)
         seq=int(seq)
@@ -468,7 +498,6 @@ class Campaign(Management,world04.HostWorld):
                 self.poll()
                 with self.guard:
                     self.refresh_world()
-                    self.signal_defeat()
                     if self.waiting and time.monotonic()-self.issued>45:
                         self.waiting=None
                         self.request.unlink(missing_ok=True)

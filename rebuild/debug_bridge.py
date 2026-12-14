@@ -260,7 +260,6 @@ class DebugBridge:
         live=bool(session and snapshot.get('release')==release.CURRENT and snapshot.get('status')=='recent')
         view=getattr(self,'economy_view',None)
         ready=bool(view and view[0]==session and getattr(getattr(self,'campaign',None),'loaded',False))
-        defeated=bool(ready and view[1]['defeated'])
         overdue=bool(self.pending and self.clock()-self.pending['sent']>90)
         last=self.last
         if self.pending and last['result']!='review':
@@ -274,12 +273,11 @@ class DebugBridge:
         if observation and observation != getattr(self, '_observed', None):
             logging.info('Debug id=%s result=%s detail=%s', *observation)
             self._observed = observation
-        return {'session':session,'enabled':live and ready and not defeated and self.pending is None and not self.request_cleanup,'live':live,'pending':self.pending is not None,
-                'control_enabled':live and ready and not defeated and self.pending is None and not self.request_cleanup,'airfield':airfield,'arrival_module':arrival,'runway_manifest':runway,
+        return {'session':session,'enabled':live and ready and self.pending is None and not self.request_cleanup,'live':live,'pending':self.pending is not None,
+                'control_enabled':live and ready and self.pending is None and not self.request_cleanup,'airfield':airfield,'arrival_module':arrival,'runway_manifest':runway,
                 'last':last,'flights':list(self.flights.values())[-10:],
                 'suppliers':list(SUPPLIERS),'landing_tests':landing,
-                'message':('Campaign defeated · bankruptcy. Start a new campaign or load an earlier save.' if defeated else
-                    'Waiting for the verified campaign handshake.' if live and not ready else
+                'message':('Waiting for the verified campaign handshake.' if live and not ready else
                     'Outcome uncertain. Inspect logs before restarting the mission.' if self.pending and last['result']=='review' else
                     'Waiting for DCS to release the previous request file. Orders temporarily disabled.' if self.request_cleanup else
                     'Awaiting mission acknowledgement' if self.pending else
