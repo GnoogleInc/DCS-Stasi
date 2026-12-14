@@ -63,7 +63,8 @@
       "label": "AIM-9M",
       "quantity": 64,
       "aircraft": [
-        "A-10A"
+        "A-10A",
+        "F-15C"
       ],
       "native_id": "weapons.missiles.AIM_9",
       "sku": "aim9m"
@@ -219,6 +220,7 @@
     "Opening supplies allocation approved in principle; actual supply ledger remains pending. Do not grant duplicate CTLD crates.",
     "Only new campaigns use this preset once activated; existing saves retain stock.",
     "Owner approved preceding five-player stock preset and requested two Mi-24P. Additional Hind quantities are balancing defaults, pending native validation.",
-    "Expanded catalogue uses native resource-map checks per item. Missing IDs preserve intended stock for future restoration but are not sellable or reported as live available. FAB-500 and S-8 OFP2 mappings are candidates, not verified by a live installation."
+    "Expanded catalogue uses native resource-map checks per item. Missing IDs preserve intended stock for future restoration but are not sellable or reported as live available. FAB-500 and S-8 OFP2 mappings are candidates, not verified by a live installation.",
+    "Four F-15Cs added to fresh campaign; existing shared AIM-9M stock stays at 64. No extra missile grant pending balance decision."
   ]
 }
