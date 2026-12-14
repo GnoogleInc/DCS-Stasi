@@ -3,6 +3,7 @@ import hashlib
 import world04
 import inventory05
 import economy05
+import enemy06
 import territory06
 import release
 from manage04 import Management,verify_orders,MAX,CONFIG
@@ -63,6 +64,8 @@ def validate(data):
         world04.valid_world(data)
     if data['version']==5:
         territory06.validate_capture_losses(data['territory'],data['world'].get('garrisonLosses',[]))
+    if 'enemy' in data:
+        enemy06.validate(data['enemy'],CONFIG,data['seconds'],data.get('world',{}).get('garrisonLosses',[]))
     return data
 
 
@@ -98,6 +101,7 @@ class Campaign(Management,world04.HostWorld):
         self.defeat_file=bridge.root/'defeat.txt'
         self.defeat_file.unlink(missing_ok=True)
         self.economy={}
+        self.enemy={}
         self.territory=territory06.opening()
         self.boot=self.session=None
         self.message='Damaged selection. Choose a backup or start fresh.' if self.blocked else 'Waiting for Foundation '+release.CURRENT
@@ -128,10 +132,11 @@ class Campaign(Management,world04.HostWorld):
         session=secrets.token_hex(16)
         self.territory=territory06.initial(data)
         self.economy=economy05.initial(data,CONFIG)
+        self.enemy=enemy06.initial(dict(data,economy=self.economy),CONFIG)
         # Preserve the original save; a migrated bankrupt campaign gets an explicit terminal snapshot.
         if self.economy['defeated'] and data.get('version')!=5:
             data=validate(dict(data,version=5,territory=self.territory,economy=self.economy,inventory=inventory05.stock_for(data),
-                               theatre='Syria',world=data.get('world',world04.snapshot([],data['orders']))))
+                               theatre='Syria',world=data.get('world',world04.snapshot([],data['orders'])),enemy=self.enemy))
             self.store(data)
         flight='|'.join(o['id']+':'+o['kind'] for o in data['orders'] if o['status']=='restart') or 'none' 
         wire=';'.join([boot,session,str(data['seconds']),data['fleet'],flight])
@@ -141,6 +146,7 @@ class Campaign(Management,world04.HostWorld):
         with self.b.lock:
             self.defeat_file.unlink(missing_ok=True)
             self.b.territory_view=(session,self.territory.copy())
+            self.b.enemy_view=(session,enemy06.summary(self.enemy,data['seconds'],self.territory,data.get('world',{}).get('garrisonLosses',[]),CONFIG))
             self.b.economy_view=(session,self.economy.copy(),data['orders'],data['seconds'])
             self.b.saved_orders=(session,{o['id']:o['status'] for o in data['orders']})
             atomic(self.b.root/('market-'+session+'.json'),encode(dict(session=session,orders=data['orders'])))
@@ -196,11 +202,16 @@ class Campaign(Management,world04.HostWorld):
             raise ValueError('Blue territory cannot silently revert')
         # New territory applies only after the verified checkpoint.
         next_economy=economy05.advance(self.economy,self.saved_seconds,seconds,orders,CONFIG,self.territory)
+        next_enemy=enemy06.advance(self.enemy,self.saved_seconds,seconds,self.territory,
+                                   getattr(self,'garrison_losses',[]),next_world.get('garrisonLosses',[]),CONFIG)
+        enemy_view=enemy06.summary(next_enemy,seconds,next_territory,next_world.get('garrisonLosses',[]),CONFIG)
         data=validate(dict(version=5,territory=next_territory,inventory=stock,theatre='Syria',seconds=seconds,fleet=rows,orders=orders,
-                           world=next_world,economy=next_economy))
+                           world=next_world,economy=next_economy,enemy=next_enemy))
         with self.b.lock:
             self.store(data)
             self.economy=next_economy
+            self.enemy=next_enemy
+            self.b.enemy_view=(self.session,enemy_view)
             self.territory=next_territory
             self.b.territory_view=(self.session,next_territory.copy())
             self.b.economy_view=(self.session,next_economy.copy(),orders,seconds)

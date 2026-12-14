@@ -165,6 +165,9 @@ def connection(reader, debug):
             data['territoryReady']=bool(status['session'] and territory_view[0]==status['session'] and data.get('release')==release.CURRENT and data.get('status')=='recent')
             if data['territoryReady']:
                 data['territory']=territory_view[1].copy()
+                enemy_view=getattr(debug,'enemy_view',(None,None))
+                if enemy_view[0]==status['session']:
+                    data['enemy']=enemy_view[1]
             if data.get('release') in release.MARKET and status['session']:
                 data['market']={**market03.summary(debug,CONFIG),'session':status['session'],'transports':dict(debug.transports),'ferryGroups':dict(debug.ferry_groups),
                                 'enabled':status['enabled'] and data['hook']=='active'}
