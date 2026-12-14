@@ -140,9 +140,9 @@ local nextRamp=started+5
 local warned={}
 local retryAt={}
 local lastRampReport=""
-local function log(s) env.info("[STASI-06a1] "..s) end
+local function log(s) env.info("[STASI-06a2] "..s) end
 local function warn(s)
-    if not warned[s] then warned[s]=true;env.warning("[STASI-06a1] "..s) end
+    if not warned[s] then warned[s]=true;env.warning("[STASI-06a2] "..s) end
 end
 -- Generated from sites06.json; legacy Crossfire circle/quad rendering.
 local territoryMap={sites={
@@ -662,7 +662,7 @@ local function status(event)
     local parts={}
     for k,n in pairs(stock) do parts[#parts+1]=k..":"..n end
     table.sort(parts)
-    local line=string.format("[STASI-06a1] elapsed=%.1f %s Rayak | stock=%s | occupied=%d | parked=%d | held=%d | lost=%d",
+    local line=string.format("[STASI-06a2] elapsed=%.1f %s Rayak | stock=%s | occupied=%d | parked=%d | held=%d | lost=%d",
         (terminalTime or timer.getTime()-started+campaignOffset),event,table.concat(parts,","),sum.occupied,sum.parked,sum.held,sum.lost)
     env.info(line);return line
 end
@@ -955,6 +955,8 @@ local function prepareArrival(b,now,q)
 end
 
 local compactEnabled=false
+-- Direct native landing is the default; the old round trip is a diagnostic option.
+local supplierOptions={roundtrip=false}
 -- Cinematic game effects only. No new controller calls or threat simulation.
 local visualArrivalFlares=true
 local function startSupplier(b,q,now)
@@ -972,9 +974,13 @@ local function startSupplier(b,q,now)
     local surface=land.getSurfaceType({x=start.x,y=start.z})
     if surface~=3 and surface~=2 then return false,"offshore supplier origin not water" end
     local speed=155
-    -- Clamp the inherited game route to the model's declared flight envelope.
+    -- Use the simulator model's speed descriptor when available. Do not force
+    -- this transit speed onto the native landing waypoint or purchased fighters.
     local vmax=tonumber(info.desc and info.desc.speedMax)
-    if vmax and vmax>0 then speed=math.min(speed,vmax*0.7) end
+    if vmax and finite(vmax) and vmax>0 then
+        if delivery then speed=math.min(speed,vmax*0.7)
+        else speed=vmax*0.95 end
+    end
     local candidate=q.resumePoint
     if candidate then
         -- Only resume an observed airborne transport in the arrival region.
@@ -1005,6 +1011,7 @@ local function startSupplier(b,q,now)
     end
     local name="STASI-DEBUG-SUPPLY-"..debugFlightSerial
     local first=flightPoint(start);first.speed=speed
+    if not delivery then first.speed_locked=true;first.ETA_locked=false end
     for n,cmd in ipairs({"SetImmortal","SetInvisible","SetUnlimitedFuel"}) do
         first.task.params.tasks[n]={enabled=true,auto=false,id="WrappedAction",number=n,params={action={id=cmd,params={value=true}}}}
     end
@@ -1032,15 +1039,17 @@ local function startSupplier(b,q,now)
     for _,wp in ipairs(route) do
         wp.speed=math.min(wp.speed,speed)
     end
-    if q.cargo then
+    local roundtrip=q.cargo and supplierOptions.roundtrip
+    if roundtrip then
         stop.type="LandReFuAr";stop.action="LandingReFuAr";stop.timeReFuAr=2
         route[#route+1]=flightPoint(origin)
     end
-    log("supplier approach "..(compact and "compact" or "standard"))
+    log("supplier approach "..(compact and "compact" or "standard").." landing="..stop.type.." transit="..string.format("%.1f",speed))
     local f={id=q.id,kind=q.kind,cargo=q.cargo,aircraft=delivery,name=name,started=now,deadline=now+math.ceil(length/110)+2700,state="spawning"}
     f.resumePoint=start==candidate and candidate or nil
     f.slot=slot
-    if q.cargo then f.origin=origin end
+    if roundtrip then f.origin=origin end
+    f.maxSpeed=0;f.goArounds=0
     debugFlights[name]=f
     if paid[q.id] then paid[q.id].flight=f end
     log(string.format("supplier %s x=%.0f z=%.0f altitude=%.0f route=%.1fkm",name,start.x,start.z,start.y,length/1000))
@@ -1150,6 +1159,12 @@ local function trackFlight(b,now,safe,busy)
                     f.wasAirborne=true;f.groundSince=nil
                     local pos,velocity=u:getPoint(),u:getVelocity()
                     f.resumePoint={x=pos.x,y=pos.y,z=pos.z,speed=math.sqrt(velocity.x^2+velocity.z^2)}
+                    f.maxSpeed=math.max(f.maxSpeed or 0,f.resumePoint.speed)
+                    if f.touchAtBase and not f.landed and not f.airAfterTouch then
+                        f.airAfterTouch=now
+                        f.goArounds=(f.goArounds or 0)+1
+                        log("supplier airborne after touchdown "..f.name.." count="..f.goArounds)
+                    end
                     -- Signal flares are cosmetic simulator effects, not aircraft
                     -- countermeasures. Bound them to four per inbound cargo flight.
                     if not f.aircraft and not f.landed and visualArrivalFlares and (f.flareCount or 0)<4 and
@@ -1160,7 +1175,7 @@ local function trackFlight(b,now,safe,busy)
                         end
                     end
                 else
-                    f.resumePoint=nil
+                    f.resumePoint=nil;f.airAfterTouch=nil
                     if not f.landed and (f.wasAirborne or f.touchAtBase) then
                         local p,v=u:getPoint(),u:getVelocity()
                         local terrain=land.getHeight({x=p.x,y=p.z})
@@ -1170,6 +1185,7 @@ local function trackFlight(b,now,safe,busy)
                             if now-f.groundSince>=4 then
                                 f.landed=true;f.touched=true
                                 log("landing confirmed by ground observations "..f.name)
+                                if not f.touchTime then f.touchTime=now;log(string.format("supplier touchdown %s elapsed=%.1f maxObserved=%.1f source=poll",f.name,now-f.started,f.maxSpeed or 0)) end
                             end
                         else f.groundSince=nil end
                     end
@@ -1196,17 +1212,18 @@ local function trackFlight(b,now,safe,busy)
                 -- Stock-only handoff is permitted only after confirmed landing,
                 -- a stationary observation outside the runway, and a verified
                 -- clear local position. Never credit a vanished inbound unit.
-                local reserveStop=f.aircraft and f.landed and not airborne and (why=="off stand" or why=="runway stop") and point and
+                local reserveStop=(f.aircraft or not f.origin) and f.landed and not airborne and (why=="off stand" or why=="runway stop") and point and
                     distance(point,b:getPoint())<4000^2 and clear(point,spec(f.kind).rad,u:getName())
                 if stand or reserveStop then
                     if not f.stopped or stand~=f.standId or distance(point,f.anchor)>2^2 then
                         f.stopped=now;f.standId=stand;f.anchor=point
                     end
                     if f.state~="parked" then flightReport(f,"parked") end
-                    local dwell=f.origin and 600 or (why=="runway stop" and 90 or 20)
+                    local dwell=f.origin and 600 or (why=="runway stop" and 90 or (f.aircraft and 20 or 10))
                     if now-f.stopped>=dwell and safe and not busy then
                         if f.aircraft then f.handoff=true end
                         f.retireAt=now;flightReport(f,"retiring")
+                        log(string.format("supplier ground handoff %s elapsed=%.1f",f.name,now-f.started))
                         log("BEFORE debug supplier retire "..f.name)
                         g:destroy()
                         log("AFTER debug supplier retire "..f.name)
@@ -1319,6 +1336,10 @@ world.addEventHandler({onEvent=function(_,e)
             local known,place=pcall(function() return e.place:getName() end)
             if known and place=="Rayak" then
                 f.touchAtBase=true;f.touched=true
+                if not f.touchTime then
+                    f.touchTime=timer.getTime()
+                    log(string.format("supplier touchdown %s elapsed=%.1f maxObserved=%.1f source=event",f.name,f.touchTime-f.started,f.maxSpeed or 0))
+                end
                 if not touch then f.landed=true end
             elseif touch and not e.place then f.touched=true end
             return
@@ -1560,6 +1581,10 @@ end
 missionCommands.addCommandForCoalition(BLUE,"Stasi | Toggle supplier approach",nil,function()
     compactEnabled=not compactEnabled
     trigger.action.outTextForCoalition(BLUE,"Next supplier approach: "..(compactEnabled and "Compact" or "Standard"),10)
+end)
+missionCommands.addCommandForCoalition(BLUE,"Stasi | Toggle supplier round trip",nil,function()
+    supplierOptions.roundtrip=not supplierOptions.roundtrip
+    trigger.action.outTextForCoalition(BLUE,"Next paid cargo route: "..(supplierOptions.roundtrip and "Round trip" or "Direct landing"),10)
 end)
 missionCommands.addCommandForCoalition(BLUE,"Stasi | Toggle visual arrival flares",nil,function()
     visualArrivalFlares=not visualArrivalFlares

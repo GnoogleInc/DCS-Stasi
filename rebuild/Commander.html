@@ -112,7 +112,7 @@ function marketData(){
 }
 function marketView(){
  const s=marketData();
- return '<h3>Delivery to Rayak</h3><div class="notice">Existing parked aircraft stay in place unless a compatible arrival stand must be freed. Paid cargo arrives on landing or automatically if transport fails. Maximum wait is 15 minutes of mission time. CTLD cargo stays in the campaign ledger. Purchased fixed-wing aircraft fly to Rayak and enter stock only after verified handoff. Helicopter deliveries are not yet supported. The selected release restores only its own verified campaign saves.</div>'+
+ return '<h3>Delivery to Rayak</h3><div class="notice">Existing parked aircraft stay in place unless a compatible arrival stand must be freed. Cargo suppliers use a direct native landing by default and a model-specific transit speed. Paid cargo arrives on landing or automatically if transport fails. Maximum wait is 15 minutes of mission time. CTLD cargo stays in the campaign ledger. Purchased fixed-wing aircraft fly to Rayak and enter stock only after verified handoff. Helicopter deliveries are not yet supported. The selected release restores only its own verified campaign saves.</div>'+
  '<p role="status">'+esc(marketMessage)+'</p>'+(state?.defeated?'<p class="notice">Campaign defeated. Purchases are disabled.</p>':!s.connected?'<p>Orders paused. Host the current mission, unpause and wait for an active hook and a free command queue.</p>':'')+
  (state?.depot==='blocked'?'<p>Warehouse checks failed. Freight dispatch is paused.</p>':'')+
  ('<p>Pending deliveries · '+s.inbound+' / 3 · Track cargo in Orders. Transports return offshore after unloading when possible.</p>')+

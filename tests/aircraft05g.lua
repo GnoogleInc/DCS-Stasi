@@ -52,7 +52,21 @@ assert(debugPoll(b,122,true,false))
 local second=debugFlights[created[2].name];second.destroyed=true
 debugPoll(b,124,true,false)
 assert(outcomes[id2]=='lost' and #fleet.records==initial+1)
-print('PASS: queued flight, duplicate rejection, unsupported model, native handoff, loss without credit')
+-- Cargo and debug transports request fast transit without locking final speed.
+local ok=startSupplier(b,{id=string.rep('d',32),quantity=1,kind='C-130',cargo={1,0,0,0},action='supplier'},126)
+assert(ok)
+local fast=created[#created]
+assert(#fast.route.points==2 and fast.route.points[2].type=='Land')
+assert(fast.route.points[1].speed==285 and fast.route.points[1].speed_locked==true)
+assert(fast.units[1].speed==285 and fast.route.points[2].speed==85)
+assert(not debugFlights[fast.name].origin)
+debugFlights[fast.name].finished=true
+supplierOptions.roundtrip=true
+assert(startSupplier(b,{id=string.rep('e',32),quantity=1,kind='C-130',cargo={1,0,0,0},action='supplier'},128))
+local rt=created[#created]
+assert(#rt.route.points==3 and rt.route.points[2].type=='LandReFuAr')
+assert(debugFlights[rt.name].origin)
+print('PASS: aircraft handoff and loss, fast cargo route, optional round trip')
 ]]
 local f=assert(io.open('rebuild/lua/foundation.lua','r'));local src=f:read('*a');f:close()
 assert((loadstring or load)(header..'\n'..src..'\n'..test))()
