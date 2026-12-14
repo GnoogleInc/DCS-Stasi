@@ -1,7 +1,7 @@
 """Red strategic foundation. Only verified checkpoint events enter intelligence.
 
-This is a treasury, purchased air reserve and decision preview, not a native
-mission dispatcher. Reserve records do not create physical units yet.
+Treasury and reserve decisions feed the bounded native DCS dispatcher.
+Unsupported aircraft models remain reserve-only.
 """
 import hashlib
 import math
@@ -190,14 +190,21 @@ def procure(state, seconds, territory, config, settings=None):
     eligible=[r for r in priority if counts[r]<targets[r] and r in stage['preferred']]
     supported={p['model'] for p in enemy_loadout09.PROFILES.values()}
     live_models=supported|set(UAV_MODELS)|{'Mi-8MT'}
+    def options(role):
+        preferred=stage['preferred'][role]
+        # Retain an already unlocked operational model as an option after
+        # escalation; preserve explicitly customised tier model lists.
+        if settings==default_settings():
+            return tuple(dict.fromkeys(preferred+tuple(m for m in stage['unlocked'][role] if m in live_models)))
+        return preferred
     def executable(role):
         return any(m in live_models and type(config.get('aircraft_prices',{}).get(m)) is int
-                   and 0<config['aircraft_prices'][m]<=budget for m in stage['preferred'][role])
+                   and 0<config['aircraft_prices'][m]<=budget for m in options(role))
     eligible.sort(key=lambda r:(0 if r in ('transport','fighter') and counts[r]==0 and executable(r) else
                                 1 if executable(r) else 2,counts[r]/targets[r],priority.index(r)))
     choice=None
     for role in eligible:
-        models=stage['preferred'][role]
+        models=options(role)
         affordable=[k for k in models if type(config.get('aircraft_prices',{}).get(k)) is int
                     and 0<config['aircraft_prices'][k]<=budget]
         if not affordable:

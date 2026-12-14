@@ -1,6 +1,6 @@
 -- Native DCS flights; prepaid and verified aircraft can conduct local CAP.
 local enemyAir={manifest={},states={},flights={},cooldown={},next=0,serial=0,synced=false,blocked=false,
-    requests={},grants={},requestSerial=0,profiles=__RED_LOADOUT_PROFILES__,reconTargets={},reconCursor=0,qrfQueue={},qrfServed={},qrfCooldown={},
+    requests={},grants={},requestStarted={},requestSerial=0,profiles=__RED_LOADOUT_PROFILES__,reconTargets={},reconCursor=0,qrfQueue={},qrfServed={},qrfCooldown={},
     drones={['RQ-1A Predator']=true,['MQ-9 Reaper']=true,['WingLoong-I']=true}}
 -- __RED_PATROL_TASKS__
 -- __RED_RECON_TASKS__
@@ -235,6 +235,7 @@ function enemyAir.launch(r,now,grant,reconTarget,qrf)
     enemyAir.blocked=true;enemyAir.change(r.id,"h")
     if grant then
         enemyAir.requests[r.id]=nil
+        enemyAir.requestStarted[r.id]=nil
         enemyAir.grants[r.id]=nil
         checkpointRequested=true
     end
@@ -270,7 +271,7 @@ function enemyAir.launch(r,now,grant,reconTarget,qrf)
         end
         log("red reconnaissance UAV "..r.id.." site "..reconTarget.id)
     end
-    enemyAir.flights[r.id]={id=r.id,base=r.base,name=name,group=groupName,unitId=u:getID(),started=now,recon=reconTarget~=nil,qrf=qrf and qrf.site}
+    enemyAir.flights[r.id]={id=r.id,base=r.base,name=name,group=groupName,unitId=u:getID(),started=now,recon=reconTarget~=nil,reconSite=reconTarget and reconTarget.id,qrf=qrf and qrf.site}
     if qrf then
         enemyAir.qrfServed[qrf.site]=qrf.at
         enemyAir.qrfCooldown[qrf.site]=now+600
@@ -302,12 +303,17 @@ function enemyAir.poll(players,now,mutate)
         for _,flight in pairs(enemyAir.flights) do if flight.recon then drones=drones+1 elseif not flight.delivery then n=n+1 end end
         for id in pairs(enemyAir.requests) do
             local r=enemyAir.manifest[id]
-            if not r or r.status=="x" or r.status=="h" or r.status=="l" then
-                enemyAir.requests[id]=nil;checkpointRequested=true
+            local age=now-(enemyAir.requestStarted[id] or now)
+            local limit=enemyAir.grants[id] and 300 or 180
+            if not r or r.status=="x" or r.status=="h" or r.status=="l" or age>=limit then
+                enemyAir.requests[id]=nil;enemyAir.requestStarted[id]=nil
+                enemyAir.grants[id]=nil;checkpointRequested=true
+                if r then enemyAir.cooldown[id]=math.max(enemyAir.cooldown[id] or 0,now+120) end
+                log("red sortie request released "..id)
             else pending=pending+1 end
         end
         if n>=2 and drones>=2 then return false end
-        enemyAir.next=now+120
+        enemyAir.next=now+30
         local ids={}
         for id in pairs(enemyAir.manifest) do ids[#ids+1]=id end
         table.sort(ids,function(a,b)return tonumber(a)<tonumber(b)end)
@@ -315,9 +321,19 @@ function enemyAir.poll(players,now,mutate)
             local r=enemyAir.manifest[id]
             if (r.status=="a" or r.status=="f" or r.status=="p" or r.status=="r" or r.status=="q") and not enemyAir.states[id] and now>=(enemyAir.cooldown[id] or 0) then
                 if enemyAir.drones[r.model] and drones<2 and #enemyAir.reconTargets>0 then
-                    enemyAir.reconCursor=enemyAir.reconCursor%#enemyAir.reconTargets+1
-                    local target=territoryCapture.byId[enemyAir.reconTargets[enemyAir.reconCursor]]
-                    if target and enemyAir.launch(r,now,nil,target) then return true end
+                    -- Avoid duplicate game reconnaissance assignments.
+                    local assigned={}
+                    for _,flight in pairs(enemyAir.flights) do
+                        if flight.reconSite then assigned[flight.reconSite]=true end
+                    end
+                    for i=1,#enemyAir.reconTargets do
+                        enemyAir.reconCursor=enemyAir.reconCursor%#enemyAir.reconTargets+1
+                        local target=territoryCapture.byId[enemyAir.reconTargets[enemyAir.reconCursor]]
+                        if target and not assigned[target.id] then
+                            if enemyAir.launch(r,now,nil,target) then return true end
+                            break
+                        end
+                    end
                 elseif n<2 and enemyAir.supports(r.model) then
                     local grant=enemyAir.grants[id]
                     if grant and enemyAir.requests[id]==grant.nonce then
@@ -325,6 +341,7 @@ function enemyAir.poll(players,now,mutate)
                     elseif not enemyAir.requests[id] and n+pending<2 then
                         enemyAir.requestSerial=enemyAir.requestSerial+1
                         enemyAir.requests[id]=tostring(enemyAir.requestSerial)
+                        enemyAir.requestStarted[id]=now
                         checkpointRequested=true;pending=pending+1
                     end
                 end

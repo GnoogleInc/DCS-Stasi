@@ -153,6 +153,15 @@ class EnemyTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             enemy06.validate_settings(settings)
 
+    def test_escalation_keeps_operational_fighter_option(self):
+        territory=dict(self.territory)
+        for key in [k for k,v in territory.items() if v=='neutral'][:15]:
+            territory[key]='blue'
+        state=dict(self.enemy,cash=1000000,airframes=[
+            dict(at=60,base=next(iter(enemy06.AIRBASES)),model='Mi-8MT',role='transport',cost=65000,tier=1)])
+        bought=enemy06.procure(state,120,territory,CONFIG)
+        self.assertEqual(bought['airframes'][-1]['model'],'MiG-21Bis')
+
     def test_default_procurement_upgrade(self):
         self.assertEqual(enemy06.validate_settings(enemy06.default_settings(legacy=True)),enemy06.default_settings())
         self.assertEqual(enemy06.progression(self.territory)['target'],18)
