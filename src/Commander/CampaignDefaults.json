@@ -219,6 +219,328 @@
       "label": "Ammo truck crate",
       "mass": 1000,
       "price": 6000
+    },
+    "w_betab_500": {
+      "item": "weapons.bombs.BetAB_500",
+      "kind": "weapon",
+      "label": "BetAB-500",
+      "mass": 500,
+      "price": 500
+    },
+    "w_fab_100sv": {
+      "item": "weapons.bombs.FAB_100SV",
+      "kind": "weapon",
+      "label": "FAB-100SV",
+      "mass": 125,
+      "price": 250
+    },
+    "fab500": {
+      "item": "weapons.bombs.FAB_500",
+      "kind": "weapon",
+      "label": "FAB-500",
+      "mass": 500,
+      "price": 500
+    },
+    "fab250m62": {
+      "item": "weapons.bombs.FAB-250-M62",
+      "kind": "weapon",
+      "label": "FAB-250-M62",
+      "mass": 500,
+      "price": 500
+    },
+    "fab250m54tu": {
+      "item": "weapons.bombs.FAB-250M54TU",
+      "kind": "weapon",
+      "label": "FAB-250M54TU",
+      "mass": 500,
+      "price": 500
+    },
+    "w_gbu_10": {
+      "item": "weapons.bombs.GBU_10",
+      "kind": "weapon",
+      "label": "GBU-10",
+      "mass": 1000,
+      "price": 1500
+    },
+    "w_gbu_16": {
+      "item": "weapons.bombs.GBU_16",
+      "kind": "weapon",
+      "label": "GBU-16",
+      "mass": 1000,
+      "price": 1500
+    },
+    "w_gbu_24": {
+      "item": "weapons.bombs.GBU_24",
+      "kind": "weapon",
+      "label": "GBU-24",
+      "mass": 1000,
+      "price": 1500
+    },
+    "w_gbu_31": {
+      "item": "weapons.bombs.GBU_31",
+      "kind": "weapon",
+      "label": "GBU-31(V)1/B",
+      "mass": 1000,
+      "price": 2000
+    },
+    "w_gbu_38": {
+      "item": "weapons.bombs.GBU_38",
+      "kind": "weapon",
+      "label": "GBU-38",
+      "mass": 1000,
+      "price": 2000
+    },
+    "w_gbu_54_v_1b": {
+      "item": "weapons.bombs.GBU_54_V_1B",
+      "kind": "weapon",
+      "label": "GBU-54-V-1B",
+      "mass": 1000,
+      "price": 2000
+    },
+    "w_kab_500kr": {
+      "item": "weapons.bombs.KAB_500Kr",
+      "kind": "weapon",
+      "label": "KAB-500Kr",
+      "mass": 1000,
+      "price": 1500
+    },
+    "w_mk_81": {
+      "item": "weapons.bombs.Mk_81",
+      "kind": "weapon",
+      "label": "Mk-81",
+      "mass": 125,
+      "price": 250
+    },
+    "mk82air": {
+      "item": "weapons.bombs.MK_82AIR",
+      "kind": "weapon",
+      "label": "Mk-82 AIR",
+      "mass": 250,
+      "price": 500
+    },
+    "w_mk_83": {
+      "item": "weapons.bombs.Mk_83",
+      "kind": "weapon",
+      "label": "Mk-83",
+      "mass": 500,
+      "price": 500
+    },
+    "mk84": {
+      "item": "weapons.bombs.Mk_84",
+      "kind": "weapon",
+      "label": "Mk-84",
+      "mass": 1000,
+      "price": 900
+    },
+    "ofab100": {
+      "item": "weapons.bombs.OFAB-100-120TU",
+      "kind": "weapon",
+      "label": "OFAB-100-120TU",
+      "mass": 125,
+      "price": 250
+    },
+    "hellfire": {
+      "item": "weapons.missiles.AGM_114K",
+      "kind": "weapon",
+      "label": "AGM-114K",
+      "mass": 300,
+      "price": 3000
+    },
+    "w_agm_65a": {
+      "item": "weapons.missiles.AGM_65A",
+      "kind": "weapon",
+      "label": "AGM-65A",
+      "mass": 300,
+      "price": 3000
+    },
+    "w_agm_65b": {
+      "item": "weapons.missiles.AGM_65B",
+      "kind": "weapon",
+      "label": "AGM-65B",
+      "mass": 300,
+      "price": 3000
+    },
+    "agm65d": {
+      "item": "weapons.missiles.AGM_65D",
+      "kind": "weapon",
+      "label": "AGM-65D",
+      "mass": 300,
+      "price": 3000
+    },
+    "w_agm_65g": {
+      "item": "weapons.missiles.AGM_65G",
+      "kind": "weapon",
+      "label": "AGM-65G",
+      "mass": 300,
+      "price": 3000
+    },
+    "w_aim_120": {
+      "item": "weapons.missiles.AIM_120",
+      "kind": "weapon",
+      "label": "AIM-120B",
+      "mass": 200,
+      "price": 2000
+    },
+    "w_aim_7": {
+      "item": "weapons.missiles.AIM_7",
+      "kind": "weapon",
+      "label": "AIM-7M",
+      "mass": 200,
+      "price": 2000
+    },
+    "aim9m": {
+      "item": "weapons.missiles.AIM_9",
+      "kind": "weapon",
+      "label": "AIM-9M",
+      "mass": 100,
+      "price": 750
+    },
+    "w_aim_9l": {
+      "item": "weapons.missiles.AIM-9L",
+      "kind": "weapon",
+      "label": "AIM-9L",
+      "mass": 100,
+      "price": 750
+    },
+    "shturm": {
+      "item": "weapons.missiles.AT_6",
+      "kind": "weapon",
+      "label": "AT-6 Shturm",
+      "mass": 80,
+      "price": 3000
+    },
+    "w_p_27p": {
+      "item": "weapons.missiles.P_27P",
+      "kind": "weapon",
+      "label": "R-27R",
+      "mass": 200,
+      "price": 2000
+    },
+    "w_p_27pe": {
+      "item": "weapons.missiles.P_27PE",
+      "kind": "weapon",
+      "label": "R-27ER",
+      "mass": 300,
+      "price": 3500
+    },
+    "w_p_27t": {
+      "item": "weapons.missiles.P_27T",
+      "kind": "weapon",
+      "label": "R-27T",
+      "mass": 200,
+      "price": 2000
+    },
+    "w_p_27te": {
+      "item": "weapons.missiles.P_27TE",
+      "kind": "weapon",
+      "label": "R-27ET",
+      "mass": 300,
+      "price": 3500
+    },
+    "r73": {
+      "item": "weapons.missiles.P_73",
+      "kind": "weapon",
+      "label": "R-73",
+      "mass": 100,
+      "price": 1500
+    },
+    "r13m": {
+      "item": "weapons.missiles.R-13M",
+      "kind": "weapon",
+      "label": "R-13M",
+      "mass": 100,
+      "price": 750
+    },
+    "w_r_13m1": {
+      "item": "weapons.missiles.R-13M1",
+      "kind": "weapon",
+      "label": "R-13M1",
+      "mass": 100,
+      "price": 750
+    },
+    "r3r": {
+      "item": "weapons.missiles.R-3R",
+      "kind": "weapon",
+      "label": "R-3R",
+      "mass": 100,
+      "price": 750
+    },
+    "r3s": {
+      "item": "weapons.missiles.R-3S",
+      "kind": "weapon",
+      "label": "R-3S",
+      "mass": 100,
+      "price": 400
+    },
+    "r60": {
+      "item": "weapons.missiles.R-60",
+      "kind": "weapon",
+      "label": "R-60",
+      "mass": 100,
+      "price": 400
+    },
+    "w_s_25l": {
+      "item": "weapons.missiles.S_25L",
+      "kind": "weapon",
+      "label": "S-25L",
+      "mass": 300,
+      "price": 3000
+    },
+    "vikhr": {
+      "item": "weapons.missiles.Vikhr_M",
+      "kind": "weapon",
+      "label": "Vikhr",
+      "mass": 300,
+      "price": 3000
+    },
+    "w_x_25ml": {
+      "item": "weapons.missiles.X_25ML",
+      "kind": "weapon",
+      "label": "Kh-25ML",
+      "mass": 300,
+      "price": 3000
+    },
+    "w_x_25mp": {
+      "item": "weapons.missiles.X_25MP",
+      "kind": "weapon",
+      "label": "Kh-25MP",
+      "mass": 300,
+      "price": 3000
+    },
+    "w_x_29l": {
+      "item": "weapons.missiles.X_29L",
+      "kind": "weapon",
+      "label": "Kh-29L",
+      "mass": 300,
+      "price": 3000
+    },
+    "w_x_29t": {
+      "item": "weapons.missiles.X_29T",
+      "kind": "weapon",
+      "label": "Kh-29T",
+      "mass": 300,
+      "price": 3000
+    },
+    "s8ofp2": {
+      "item": "weapons.nurs.C_8OFP2",
+      "kind": "weapon",
+      "label": "S-8 (OFP2)",
+      "mass": 20,
+      "price": 15
+    },
+    "hydra151": {
+      "item": "weapons.nurs.HYDRA_70_M151",
+      "kind": "weapon",
+      "label": "Hydra 70 M151",
+      "mass": 15,
+      "price": 15
+    },
+    "hydra229": {
+      "item": "weapons.nurs.HYDRA_70_M229",
+      "kind": "weapon",
+      "label": "Hydra 70 M229",
+      "mass": 15,
+      "price": 15
     }
   },
   "delivery_limit": 2,
@@ -262,10 +584,56 @@
     "truck": 2
   },
   "starting_weapons": {
-    "aim120": 16,
-    "aim9x": 16,
-    "gbu12": 12,
-    "mk82": 24
+    "aim120": 0,
+    "aim9x": 0,
+    "gbu12": 0,
+    "mk82": 160,
+    "w_betab_500": 0,
+    "w_fab_100sv": 0,
+    "fab500": 48,
+    "fab250m62": 200,
+    "fab250m54tu": 48,
+    "w_gbu_10": 0,
+    "w_gbu_16": 0,
+    "w_gbu_24": 0,
+    "w_gbu_31": 0,
+    "w_gbu_38": 0,
+    "w_gbu_54_v_1b": 0,
+    "w_kab_500kr": 0,
+    "w_mk_81": 0,
+    "mk82air": 48,
+    "w_mk_83": 0,
+    "mk84": 32,
+    "ofab100": 64,
+    "hellfire": 160,
+    "w_agm_65a": 0,
+    "w_agm_65b": 0,
+    "agm65d": 96,
+    "w_agm_65g": 0,
+    "w_aim_120": 0,
+    "w_aim_7": 0,
+    "aim9m": 64,
+    "w_aim_9l": 0,
+    "shturm": 96,
+    "w_p_27p": 0,
+    "w_p_27pe": 0,
+    "w_p_27t": 0,
+    "w_p_27te": 0,
+    "r73": 16,
+    "r13m": 48,
+    "w_r_13m1": 0,
+    "r3r": 32,
+    "r3s": 48,
+    "r60": 96,
+    "w_s_25l": 0,
+    "vikhr": 240,
+    "w_x_25ml": 0,
+    "w_x_25mp": 0,
+    "w_x_29l": 0,
+    "w_x_29t": 0,
+    "s8ofp2": 2400,
+    "hydra151": 1200,
+    "hydra229": 400
   },
   "territory_rate": 5000,
   "opening_fleet": {
@@ -276,5 +644,11 @@
     "Mi-24P": 2,
     "MiG-21Bis": 4,
     "Su-25T": 4
+  },
+  "legacy_starting_weapons": {
+    "aim120": 16,
+    "aim9x": 16,
+    "gbu12": 12,
+    "mk82": 24
   }
 }

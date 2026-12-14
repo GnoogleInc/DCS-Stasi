@@ -1,5 +1,5 @@
 {
-  "status": "approved_pending_native_validation",
+  "status": "configured_pending_live_native_verification",
   "location": "Rayak",
   "players": 5,
   "opening_cash": 250000,
@@ -20,7 +20,8 @@
         "Su-25T",
         "MiG-21Bis"
       ],
-      "native_id": "weapons.missiles.R-60"
+      "native_id": "weapons.missiles.R-60",
+      "sku": "r60"
     },
     {
       "label": "R-73",
@@ -28,7 +29,8 @@
       "aircraft": [
         "Su-25T"
       ],
-      "native_id": "weapons.missiles.P_73"
+      "native_id": "weapons.missiles.P_73",
+      "sku": "r73"
     },
     {
       "label": "R-3S",
@@ -36,7 +38,8 @@
       "aircraft": [
         "MiG-21Bis"
       ],
-      "native_id": "weapons.missiles.R-3S"
+      "native_id": "weapons.missiles.R-3S",
+      "sku": "r3s"
     },
     {
       "label": "R-3R",
@@ -44,7 +47,8 @@
       "aircraft": [
         "MiG-21Bis"
       ],
-      "native_id": "weapons.missiles.R-3R"
+      "native_id": "weapons.missiles.R-3R",
+      "sku": "r3r"
     },
     {
       "label": "R-13M",
@@ -52,7 +56,8 @@
       "aircraft": [
         "MiG-21Bis"
       ],
-      "native_id": "weapons.missiles.R-13M"
+      "native_id": "weapons.missiles.R-13M",
+      "sku": "r13m"
     },
     {
       "label": "AIM-9M",
@@ -60,7 +65,8 @@
       "aircraft": [
         "A-10A"
       ],
-      "native_id": "weapons.missiles.AIM_9"
+      "native_id": "weapons.missiles.AIM_9",
+      "sku": "aim9m"
     },
     {
       "label": "Vikhr",
@@ -69,7 +75,8 @@
         "Su-25T",
         "Ka-50"
       ],
-      "native_id": "weapons.missiles.Vikhr_M"
+      "native_id": "weapons.missiles.Vikhr_M",
+      "sku": "vikhr"
     },
     {
       "label": "AGM-65D",
@@ -77,7 +84,8 @@
       "aircraft": [
         "A-10A"
       ],
-      "native_id": "weapons.missiles.AGM_65D"
+      "native_id": "weapons.missiles.AGM_65D",
+      "sku": "agm65d"
     },
     {
       "label": "AGM-114K",
@@ -85,7 +93,8 @@
       "aircraft": [
         "AH-64D_BLK_II"
       ],
-      "native_id": "weapons.missiles.AGM_114K"
+      "native_id": "weapons.missiles.AGM_114K",
+      "sku": "hellfire"
     },
     {
       "label": "FAB-250-M62",
@@ -95,7 +104,8 @@
         "Ka-50",
         "Mi-24P"
       ],
-      "native_id": "weapons.bombs.FAB-250-M62"
+      "native_id": "weapons.bombs.FAB-250-M62",
+      "sku": "fab250m62"
     },
     {
       "label": "FAB-250M54TU",
@@ -103,7 +113,8 @@
       "aircraft": [
         "MiG-21Bis"
       ],
-      "native_id": "weapons.bombs.FAB-250M54TU"
+      "native_id": "weapons.bombs.FAB-250M54TU",
+      "sku": "fab250m54tu"
     },
     {
       "label": "FAB-500",
@@ -111,7 +122,8 @@
       "aircraft": [
         "Su-25T"
       ],
-      "native_id": null
+      "native_id": "weapons.bombs.FAB_500",
+      "sku": "fab500"
     },
     {
       "label": "OFAB-100-120TU",
@@ -119,7 +131,8 @@
       "aircraft": [
         "MiG-21Bis"
       ],
-      "native_id": "weapons.bombs.OFAB-100-120TU"
+      "native_id": "weapons.bombs.OFAB-100-120TU",
+      "sku": "ofab100"
     },
     {
       "label": "Mk-82",
@@ -127,7 +140,8 @@
       "aircraft": [
         "A-10A"
       ],
-      "native_id": "weapons.bombs.Mk_82"
+      "native_id": "weapons.bombs.Mk_82",
+      "sku": "mk82"
     },
     {
       "label": "Mk-82 AIR",
@@ -135,7 +149,8 @@
       "aircraft": [
         "A-10A"
       ],
-      "native_id": "weapons.bombs.MK_82AIR"
+      "native_id": "weapons.bombs.MK_82AIR",
+      "sku": "mk82air"
     },
     {
       "label": "Mk-84",
@@ -143,7 +158,8 @@
       "aircraft": [
         "A-10A"
       ],
-      "native_id": "weapons.bombs.Mk_84"
+      "native_id": "weapons.bombs.Mk_84",
+      "sku": "mk84"
     },
     {
       "label": "S-8 basic",
@@ -154,7 +170,8 @@
         "Ka-50",
         "Mi-24P"
       ],
-      "native_id": null
+      "native_id": "weapons.nurs.C_8OFP2",
+      "sku": "s8ofp2"
     },
     {
       "label": "Hydra 70 M151",
@@ -164,7 +181,8 @@
         "A-10A",
         "AH-64D_BLK_II"
       ],
-      "native_id": "weapons.nurs.HYDRA_70_M151"
+      "native_id": "weapons.nurs.HYDRA_70_M151",
+      "sku": "hydra151"
     },
     {
       "label": "Hydra 70 M229",
@@ -173,7 +191,8 @@
       "aircraft": [
         "AH-64D_BLK_II"
       ],
-      "native_id": "weapons.nurs.HYDRA_70_M229"
+      "native_id": "weapons.nurs.HYDRA_70_M229",
+      "sku": "hydra229"
     },
     {
       "label": "AT-6 Shturm",
@@ -181,7 +200,8 @@
       "aircraft": [
         "Mi-24P"
       ],
-      "native_id": "weapons.missiles.AT_6"
+      "native_id": "weapons.missiles.AT_6",
+      "sku": "shturm"
     }
   ],
   "zero_initial": [
@@ -198,6 +218,7 @@
     "All counts shared, not per aircraft or player. Native compatibility and round accounting must be verified, including candidates absent from existing pylon mapping.",
     "Opening supplies allocation approved in principle; actual supply ledger remains pending. Do not grant duplicate CTLD crates.",
     "Only new campaigns use this preset once activated; existing saves retain stock.",
-    "Owner approved preceding five-player stock preset and requested two Mi-24P. Additional Hind quantities are balancing defaults, pending native validation."
+    "Owner approved preceding five-player stock preset and requested two Mi-24P. Additional Hind quantities are balancing defaults, pending native validation.",
+    "Expanded catalogue uses native resource-map checks per item. Missing IDs preserve intended stock for future restoration but are not sellable or reported as live available. FAB-500 and S-8 OFP2 mappings are candidates, not verified by a live installation."
   ]
 }

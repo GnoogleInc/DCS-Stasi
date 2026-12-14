@@ -204,6 +204,7 @@ class DebugBridge:
                     self.pending=None
                     self.clear_request()
         self.depot=None
+        self.depot_unavailable=set()
         if getattr(self,'candidate_session',None)!=session:
             self.candidate_session=session
             self.warehouse_candidates=None
@@ -214,7 +215,7 @@ class DebugBridge:
                 if prefix:
                     raw=line.split(prefix,1)[1]
                     try:
-                        self.depot=inventory05.parse(raw.decode('ascii'))
+                        self.depot,self.depot_unavailable=inventory05.parse_report(raw.decode('ascii'))
                     except ValueError:
                         self.depot='blocked'
                     break
@@ -316,7 +317,7 @@ class DebugBridge:
                 if self.reader.snapshot().get('release') != release.CURRENT:
                     raise RuntimeError('Host Foundation '+release.CURRENT+' for Market orders.')
                 if isinstance(order,dict) and order.get('basket'):
-                    warehouse_catalog.require_ready(self.depot)
+                    warehouse_catalog.require_ready(self.depot,self.depot_unavailable,order['basket'])
                 action,kind=market03.prepare(self,config,order,request_id,free=free)
             if action=='reload' and kind=='Arrival':
                 payload=arrival_source()

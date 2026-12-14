@@ -23,15 +23,16 @@ def validate_catalog(config):
         raise ValueError('Invalid starting warehouse stock')
 
 
-def require_ready(stock):
+def require_ready(stock, unavailable=(), basket=None):
     if not isinstance(stock, dict) or set(stock) != set(KEYS) or any(
             type(n) is not int or not 0 <= n <= 1000000 for n in stock.values()):
         raise RuntimeError('Waiting for verified native warehouse stock; freight dispatch paused.')
+    if set(basket or {}) & set(unavailable):
+        raise RuntimeError('Selected ammunition is not supported by the current native warehouse.')
 
 
 TEMPLATE_BLOCK = "-- Four configured DCS warehouse entries. Keep the wire order stable.\nlocal depot={items={\"weapons.missiles.AIM_120C\",\"weapons.missiles.AIM_9X\",\"weapons.bombs.GBU_12\",\"weapons.bombs.Mk_82\"},mass={160,90,280,250},ready=false,blocked=false,last=-100}\nfunction depot.parse(raw,carrier)\n    local a,b,c,d=raw:match(\"^(%d+):(%d+):(%d+):(%d+)$\")\n    if not a then return nil end\n    local result={tonumber(a),tonumber(b),tonumber(c),tonumber(d)}\n    local weight=0\n    for i,n in ipairs(result) do\n        if n>1000000 then return nil end\n        weight=weight+depot.mass[i]*n\n    end\n    if carrier and weight>(carrier==\"C-130\" and 18000 or carrier==\"IL-76MD\" and 40000 or 0) then return nil end\n    return result\nend\n"
-AUDIT_ANCHOR = '        local w=assert(b:getWarehouse())\n        local current=depot.read(w)'
-AUDIT_PATCH = '        local w=assert(b:getWarehouse())\n        depot.audit(w)\n        local current=depot.read(w)'
+NATIVE_BLOCK = "function depot.read(w)\n    local stock={}\n    for i,item in ipairs(depot.items) do\n        local n=w:getItemCount(item)\n        assert(type(n)==\"number\" and n>=0 and n<=1000000 and n==math.floor(n),\"invalid warehouse count\")\n        stock[i]=n\n    end\n    return stock\nend\nfunction depot.sync(b,now,force)\n    if not depot.desired or depot.blocked or (not force and now-depot.last<10) then return end\n    depot.last=now\n    local ok,err=pcall(function()\n        local w=assert(b:getWarehouse())\n        local current=depot.read(w)\n        if not depot.ready then\n            for i,n in ipairs(depot.desired) do\n                if current[i]~=n then\n                    w:setItem(depot.items[i],n)\n                    assert(w:getItemCount(depot.items[i])==n,\"restore read-back mismatch\")\n                end\n            end\n            current=depot.read(w)\n            depot.ready=true\n        end\n        depot.stock=current\n        log(\"depot \"..debugSession..\" \"..table.concat(current,\":\"))\n    end)\n    if not ok then\n        depot.blocked=true\n        log(\"depot \"..debugSession..\" blocked\")\n        warn(\"warehouse paused: \"..tostring(err))\n    end\nend\nfunction depot.deliver(b,f,now)\n    if not f.cargo then return true end\n    if f.checked then return false end\n    f.checked=true\n    if not depot.ready or depot.blocked then return false end\n    local ok,err=pcall(function()\n        local w=assert(b:getWarehouse())\n        local before=depot.read(w)\n        for i,n in ipairs(f.cargo) do\n            if n>0 then\n                w:addItem(depot.items[i],n)\n                assert(w:getItemCount(depot.items[i])==before[i]+n,\"delivery read-back mismatch\")\n            end\n        end\n    end)\n    depot.sync(b,now,true)\n    if not ok then warn(\"warehouse receipt under review \"..f.id..\" \"..tostring(err)) end\n    return ok and not depot.blocked\nend\n\n"
 
 
 def lua_array(values):
@@ -47,15 +48,15 @@ def runtime_block():
 
 
 def fingerprint():
-    return hashlib.sha256((runtime_block() + AUDIT_PATCH).encode('ascii')).hexdigest()
+    return hashlib.sha256(runtime_block().encode('ascii')).hexdigest()
 
 
 def patch_runtime(raw):
     text = raw.decode('utf8')
-    if text.count(TEMPLATE_BLOCK) != 1 or text.count(AUDIT_ANCHOR) != 1:
+    old=TEMPLATE_BLOCK+NATIVE_BLOCK
+    if text.count(old) != 1:
         raise ValueError('Warehouse template changed; refusing an ambiguous patch')
-    return text.replace(TEMPLATE_BLOCK, runtime_block()).replace(
-        AUDIT_ANCHOR, AUDIT_PATCH).encode('utf8')
+    return text.replace(old, runtime_block()+'\n').encode('utf8')
 
 
 def parse_audit(raw):

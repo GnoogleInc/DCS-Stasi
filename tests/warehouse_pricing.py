@@ -24,7 +24,7 @@ class WarehousePricing(unittest.TestCase):
             market03.prepare(b,CONFIG,dict(revision=0,kind='C-130',
                 basket={'gbu12':2,'mk82':1}),'b'*32)
             order = dict(b.book['orders'][0],status='complete')
-            self.assertEqual((order['cost'],order['mass'],order['price_version']),(3500,810,2))
+            self.assertEqual((order['cost'],order['mass'],order['price_version']),(3500,810,3))
             def verify(o):
                 verify_orders(dict(version=1,theatre='Syria',seconds=0,
                     fleet='a:Su-25T',orders=[o]))
@@ -36,13 +36,19 @@ class WarehousePricing(unittest.TestCase):
                 verify(dict(order,cost=2900))
             with self.assertRaises(ValueError):
                 verify(dict(order,price_version=999))
-            self.assertEqual(inventory05.counts(order['basket']),'0:0:2:1')
+            self.assertEqual(inventory05.counts(order['basket']).split(':')[:4],['0','0','2','1'])
+            verify(dict(order,price_version=2))
 
     def test_verified_stock_required(self):
         for stock in (None,'blocked',{'gbu12':3}):
             with self.assertRaises(RuntimeError):
                 warehouse_catalog.require_ready(stock)
-        stock=inventory05.parse('16:16:10:24')
+        from warehouse_catalog import KEYS
+        wire=':'.join(['16','16','10','24']+['0']*(len(KEYS)-4))
+        stock,missing=inventory05.parse_report(wire+'|'+'1'*len(KEYS))
+        self.assertEqual(missing,set())
+        with self.assertRaises(RuntimeError):
+            warehouse_catalog.require_ready(stock,{'gbu12'},{'gbu12':1})
         warehouse_catalog.require_ready(stock)
         order=dict(status='complete',basket={'gbu12':2})
         self.assertEqual(inventory05.stock_for(dict(inventory=stock,orders=[order]))['gbu12'],10)

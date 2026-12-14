@@ -1,6 +1,6 @@
 {
-  "status": "staged_not_orderable",
-  "note": "Game prices only; IDs present in existing compatibility reference. Native warehouse and delivery support must be tested before activation.",
+  "status": "configured_native_validation_required",
+  "note": "Game catalogue entries are orderable only if the current native warehouse reports support. Packed mass values are rounded gameplay balance, not engineering data.",
   "items": {
     "weapons.missiles.AIM_120": {
       "label": "AIM-120B",
@@ -161,6 +161,36 @@
     "weapons.bombs.OFAB-100-120TU": {
       "label": "OFAB-100-120TU",
       "price": 250
+    },
+    "weapons.bombs.FAB_500": {
+      "label": "FAB-500",
+      "price": 500,
+      "mass": 500
+    },
+    "weapons.bombs.MK_82AIR": {
+      "label": "Mk-82 AIR",
+      "price": 500,
+      "mass": 250
+    },
+    "weapons.nurs.C_8OFP2": {
+      "label": "S-8 (OFP2)",
+      "price": 15,
+      "mass": 20
+    },
+    "weapons.nurs.HYDRA_70_M151": {
+      "label": "Hydra 70 M151",
+      "price": 15,
+      "mass": 15
+    },
+    "weapons.nurs.HYDRA_70_M229": {
+      "label": "Hydra 70 M229",
+      "price": 15,
+      "mass": 15
+    },
+    "weapons.missiles.AT_6": {
+      "label": "AT-6 Shturm",
+      "price": 3000,
+      "mass": 80
     }
   }
 }

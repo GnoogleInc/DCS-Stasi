@@ -344,3 +344,19 @@ ammunition quantities; extend the shared staged stock with 96 AT-6 Shturm,
 in the opening allocation. Gun ammunition and servicing follow D83. Opening
 configuration and preview use 19 aircraft. Native ammunition remains staged,
 not active, and no existing campaign stock is overwritten. See D86.
+
+## Expanded native aircraft ammunition — implementation
+
+Activate the approved 5,496-item opening preset for new campaigns only. Legacy
+four-entry saves are expanded by SKU with zero new stock; pre-inventory saves
+use the original four quantities. Catalogue price edition 3 includes all
+50 configured game ammunition types, with earlier freight price editions preserved.
+Packed masses are rounded gameplay classes. FAB-500 and S-8 OFP2 are candidate
+native IDs, not verified on the owner's installation. Native resource map and
+count checks produce an availability mask: unsupported items keep intended
+checkpoint counts but cannot be ordered or displayed as live available. All
+manifest entries are preflighted before additive credit; the existing
+absolute-restore fallback for paid deliveries is retained. Mission preparation
+sets finite munitions, never global unlimited weapons. Current implementation
+covers Rayak; secondary base persistence and the explicit free servicing-item
+allowlist remain to be completed and tested. Do not claim live DCS validation.

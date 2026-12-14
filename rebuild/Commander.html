@@ -283,7 +283,7 @@ function warehouseAudit(){
  if(!a)return '<p>Waiting for the read-only native candidate audit from the prepared mission.</p>';
  if(a.status!=='reported')return '<p>Candidate audit unavailable. Current warehouse entries are unaffected.</p>';
  const items=a.items||[],readable=items.filter(x=>x.state==='readable').length;
- return '<details><summary>Expansion candidates · '+readable+'/'+items.length+' readable in DCS (not orderable)</summary><p>Readability is not a delivery or rearming test. Prices are proposed game prices.</p>'+table(['Item','Proposed price','Native read'],items.map(x=>[x.label,money(x.price),x.state]))+'</details>';
+ return '<details><summary>Native catalogue audit · '+readable+'/'+items.length+' readable in DCS</summary><p>Items missing from the simulator resource map cannot be ordered. Readability alone is not a live delivery or rearming test.</p>'+table(['Item','Proposed price','Native read'],items.map(x=>[x.label,money(x.price),x.state]))+'</details>';
 }
 function warehouseView(){
  const ctx=stockContext(),stock=ctx.ammo;
@@ -292,7 +292,7 @@ function warehouseView(){
  return warning+'<h3>Rayak · Native ammunition</h3><p class="stock-source">'+esc(ctx.source)+'</p>'+
  '<p>Counts are sampled every 10 simulation seconds and after delivery. Ground crew use can reduce available stock. Delivered totals are historical.</p>'+
  table(['Supply','Available','Incoming','Delivered historically','Unit price'],entries(stock).map(([sku,n])=>[reference?.goods?.[sku]?.label||sku,number(n),number(incoming('supplier',sku)),number(partReceived(sku)),money(reference?.goods?.[sku]?.price)]))+
- '<p>The current native protocol entries are tracked. Other weapons are not yet orderable. New freight uses revised prices; previously placed orders retain their original cost. CTLD components are listed separately.</p>'+warehouseAudit();
+ '<p>The expanded native catalogue is tracked. Unsupported items are not available or orderable. New freight uses revised prices; previously placed orders retain their original cost. CTLD components are listed separately.</p>'+warehouseAudit();
 }
 function ordersView(){
  const m=state?.market;
@@ -323,8 +323,9 @@ function freight(){
  const chooser=procureMode==='aircraft'?'<div style="display:flex;flex-wrap:wrap;gap:12px;margin:12px 0"><label>Aircraft<br><select id="procureAir">'+options(airIds,procureAir,a=>airName(a)+(owned.has(a)?' · '+owned.get(a)+' available':'')+(airItems(a).length?' · '+airItems(a).length+' variants':' · no mapped stock'))+'</select></label><label>Weapon family<br><select id="procureFamily" '+(!families.length?'disabled':'')+'>'+options(families,procureFamily,x=>x)+'</select></label><label>Variant<br><select id="procureVariant" '+(!variants.length?'disabled':'')+'>'+options(variants,procureVariant,k=>displayName(k,s.catalog[k]))+'</select></label></div><p><small>Reference compatibility is based on DCS simulator pylon data and configured item IDs. Not exhaustive; an unmapped aircraft or weapon is not proof of incompatibility. </small></p>':'';
  const sum=field=>items.reduce((a,[k,n])=>a+n*s.catalog[k][field],0);
  const mass=sum('mass'),price=s.free?0:sum('price'),left=cap-mass,cash=s.availableCash-price;
+ const unsupported=k=>(state?.depotUnavailable||[]).includes(k);
  const max=c=>Math.max(0,Math.floor(s.free?left/c.mass:Math.min(left/c.mass,cash/c.price)));
- const valid=!!state?.depot&&state.depot!=='blocked'&&items.length&&left>=0&&cash>=0&&!s.moving&&!busy&&s.connected;
+ const valid=!!state?.depot&&state.depot!=='blocked'&&items.length&&!items.some(([k])=>unsupported(k))&&left>=0&&cash>=0&&!s.moving&&!busy&&s.connected;
  box.innerHTML='<p>Catalogue · '+goods.filter(([,c])=>c.kind==="weapon").length+' warehouse entries · '+goods.filter(([,c])=>c.kind==="part").length+' CTLD supplies. Complete prefab layouts are unavailable.</p><select id="carrier">'+entries(limits).map(([k,v])=>'<option value="'+k+'" '+(k===carrier?'selected':'')+'>'+k+' · '+v/1000+' t</option>').join('')+'</select> &nbsp; <b>'+mass.toLocaleString()+' / '+cap.toLocaleString()+' kg</b> · '+left.toLocaleString()+' kg free · '+money(price)+' · '+(s.free?'No charge':money(cash)+' left')+'<progress style="display:block;width:100%;margin:12px 0" max="'+cap+'" value="'+mass+'"></progress>'+
  (items.length?marketTable(['Manifest','Qty','Weight','Cost',''],items.map(([k,n])=>{const c=s.catalog[k];return [esc(displayName(k,c)),n,n*c.mass+' kg',money(s.free?0:n*c.price),'<button data-less="'+k+'">−1</button> <button data-drop="'+k+'">Remove</button>']})):'')+
  '<p><button id="dispatch" '+(valid?'':'disabled')+'>Dispatch one flight</button> <button id="empty">Clear</button> '+(left<0?'Over capacity':cash<0?'Over budget':left===0?'Fully loaded':'')+'</p><h3>Procurement catalogue</h3><label>Catalogue view <select id="procureMode">'+options(['aircraft','part','all'],procureMode,x=>({aircraft:'Aircraft weapons',part:'CTLD supplies',all:'All warehouse supplies (unfiltered)'})[x])+'</select></label>'+chooser+(procureMode==='aircraft'?'':'<p><input type="search" id="lookup" style="width:65%" placeholder="Search supplies by name or DCS ID" value="'+esc(searchTerm)+'"></p>')+'<small>Fill uses remaining space and funds</small><div id="matches"></div>';
@@ -334,8 +335,8 @@ function freight(){
  page=Math.max(0,Math.min(page,Math.ceil(all.length/10)-1));
  const at=page*10;
  $('matches').innerHTML='<p>'+all.length+' matches &nbsp; <button id="prev" '+(!page?'disabled':'')+'>Previous</button> '+(page+1)+' / '+Math.max(1,Math.ceil(all.length/10))+' <button id="next" '+(at+10>=all.length?'disabled':'')+'>Next</button></p>'+marketTable(['Supply','Available at Rayak','Incoming','Unit price','Packed','Qty','Load'],all.slice(at,at+10).map(([k,c])=>{
- const m=max(c),d=m?'':' disabled';
- return [esc(displayName(k,c))+'<br><small>'+esc(c.item)+'</small>',c.kind==='weapon'?number(stockCount(k)):'Not connected',number(incoming('supplier',k)),money(s.free?0:c.price),c.mass+' kg','<input type="number" style="width:72px" min="1" max="'+m+'" value="1" id="num'+k+'"'+d+'>','<button data-add="'+k+'"'+d+'>Add</button> <button data-fill="'+k+'"'+d+'>Fill '+m+'</button>']
+ const m=unsupported(k)?0:max(c),d=m?'':' disabled';
+ return [esc(displayName(k,c))+'<br><small>'+esc(c.item)+'</small>',c.kind==='weapon'?(unsupported(k)?'Unavailable in DCS':number(stockCount(k))):'Not connected',number(incoming('supplier',k)),money(s.free?0:c.price),c.mass+' kg','<input type="number" style="width:72px" min="1" max="'+m+'" value="1" id="num'+k+'"'+d+'>','<button data-add="'+k+'"'+d+'>Add</button> <button data-fill="'+k+'"'+d+'>Fill '+m+'</button>']
  }));
  $('prev').onclick=()=>{page--;list()};$('next').onclick=()=>{page++;list()};
  }
@@ -351,7 +352,7 @@ function freight(){
  box.onclick=e=>{
  const d=e.target.dataset,k=d.add||d.fill||d.drop||d.less;if(!k||busy)return;
  if(d.drop||d.less){if(d.drop||--cart[k]<=0)delete cart[k]}
- else {if(!Object.hasOwn(s.catalog,k)||!$('num'+k)||(procureMode==='aircraft'&&k!==procureVariant))return;const m=max(s.catalog[k]),n=d.fill?m:Number($('num'+k).value);if(!Number.isInteger(n)||n<1||n>m)return alert('Choose a quantity from 1 to '+m);cart[k]=(cart[k]||0)+n}
+ else {if(!Object.hasOwn(s.catalog,k)||!$('num'+k)||(procureMode==='aircraft'&&k!==procureVariant))return;const m=unsupported(k)?0:max(s.catalog[k]),n=d.fill?m:Number($('num'+k).value);if(!Number.isInteger(n)||n<1||n>m)return alert('Choose a quantity from 1 to '+m);cart[k]=(cart[k]||0)+n}
  freight()
  };
 }
@@ -694,7 +695,7 @@ async function poll(){
    state=next;networkError=false;
    if(marketChanged&&['Market','Debug','Orders','CTLD stock','Treasury'].includes(tab)&&!debugBusy&&!busy)render();
    // Ignore changing age when deciding whether to redraw a view; do not reset filters.
-   const signature=JSON.stringify([state.status,state.hq,state.depot,state.warehouseCandidates,state.checkpointInventory,state.stock,state.available,state.parked,state.occupied,state.held,state.lost,state.cash,state.territoryReady,state.territory,state.garrisons,Math.floor((state.elapsed||0)/60)]);
+   const signature=JSON.stringify([state.status,state.hq,state.depot,state.depotUnavailable,state.warehouseCandidates,state.checkpointInventory,state.stock,state.available,state.parked,state.occupied,state.held,state.lost,state.cash,state.territoryReady,state.territory,state.garrisons,Math.floor((state.elapsed||0)/60)]);
    if(signature!==lastSignature){lastSignature=signature;if(!['Market','Debug','Campaign','Enemy'].includes(tab))render()}
  }catch{const wasOnline=!networkError;networkError=true;if(wasOnline&&!busy&&!debugBusy&&['Market','Inventory','Warehouse','Overview','Aircraft','Orders'].includes(tab))render()}
  finally{

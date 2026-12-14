@@ -170,6 +170,7 @@ def prepare(dest,data,identity=None,offset=0,liveries=None):
                 raw=patch(raw.decode('utf8'),data,offset).encode('utf8')
             if info.filename=='warehouses':
                 raw=scrub_aircraft_warehouses(raw)
+                raw=re.sub(rb'(\\["unlimitedMunitions"\\]\\s*=\\s*)(?:true|false)',rb'\\g<1>false',raw)
             if info.filename==SCRIPT:
                 raw=warehouse_catalog.patch_runtime(raw)
                 raw=opening_stock.patch_runtime(raw)

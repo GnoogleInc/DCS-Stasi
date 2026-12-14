@@ -160,7 +160,9 @@ def connection(reader, debug):
         with debug.lock:
             status = debug._status()
             last = status['last']
-            data['depot']=debug.depot
+            data['depot']=({k:None if k in debug.depot_unavailable else v for k,v in debug.depot.items()}
+                           if isinstance(debug.depot,dict) else debug.depot)
+            data['depotUnavailable']=sorted(debug.depot_unavailable)
             data['checkpointInventory']=getattr(getattr(debug,'campaign',None),'inventory_view',None)
             data['warehouseCandidates']=getattr(debug,'warehouse_candidates',None)
             data['garrisons']=debug.garrison_status(status['session'])

@@ -12,7 +12,8 @@ def validate_stock(stock):
 def stock_for(data):
     if 'inventory' in data:
         return validate_stock(data['inventory'])
-    stock={key:CONFIG['starting_weapons'].get(key,0) for key in KEYS}
+    opening=CONFIG['starting_weapons'] if data.get('fleet')=='new' else CONFIG['legacy_starting_weapons']
+    stock={key:opening.get(key,0) for key in KEYS}
     for order in data['orders']:
         if order['status']=='complete':
             for key in KEYS:
@@ -29,6 +30,15 @@ def parse(raw):
     if len(values)!=len(KEYS):
         raise ValueError('Incomplete warehouse report')
     return validate_stock(dict(zip(KEYS,values)))
+
+
+def parse_report(raw):
+    # Live reports have an explicit per-item support mask. Checkpoints retain
+    # intended counts even for native items not available in this installation.
+    counts_raw,sep,mask=raw.partition('|')
+    if not sep or len(mask)!=len(KEYS) or set(mask)-{'0','1'}:
+        raise ValueError('Missing native warehouse support mask')
+    return parse(counts_raw),{key for key,flag in zip(KEYS,mask) if flag=='0'}
 
 
 def restore(data):
