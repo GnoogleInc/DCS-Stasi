@@ -74,6 +74,123 @@ source or documentation; **pending** means the proposed fix still needs a live r
   Keep previous checkpoints, never silently delete or migrate them into a
   new feature test. Explicitly load an older save only for a restore test.
 
+## Landing, routing and aircraft groups
+
+- **Observed — runway preference is not a clearance.** Aircraft routed
+  toward 04 circled and landed on 22 at Rayak. Request 22 where appropriate;
+  native ATC retains final authority. [06a6](docs/native06a6.md)
+- **Observed — silent ATC did not solve landing behaviour.** The owner
+  reported no observable effect. Radio silence is not a runway occupancy
+  bypass. [06a17](docs/native06a17.md)
+- **Code/API — learn actual touchdown direction.** Use runway geometry and
+  rolling velocity or landing observations, not the requested waypoint.
+  Expire learned direction after 900 s or wind change above 1.5 m/s; these
+  are Stasi heuristics, not DCS ATC rules. [06a18](docs/native06a18.md)
+- **Observed — do not remove the lead while the wingman is airborne.**
+  The owner reported lost waypoints after one group member was removed.
+  Retain the group until every surviving member is independently eligible
+  for handoff; keep individual receipts. Live fix pending.
+  [06a30](docs/native06a30.md)
+- **Code/API — paired landing is a request.** Native landing option 36
+  requests straight-in (0) or paired (1); it cannot guarantee simultaneous
+  touchdown. Never merge already airborne groups by deleting and respawning
+  them. [06a29](docs/native06a29.md)
+- **Code/API — waypoint speed applies to the incoming leg.** Requesting
+  approach speed at both slowdown and alignment points caused an early
+  requested brake. Retain transit speed at the preceding point and request
+  the cap at alignment. Native AI may still brake earlier.
+  [06a21](docs/native06a21.md)
+- **Code/API — direct controller speed changes are risky.** Earlier
+  controller experiments were associated with crashes; Lua pcall cannot
+  catch a native process crash. Prefer spawn route tasks; leave direct
+  setSpeed and airborne rerouting off by default.
+  [06a9](docs/native06a9.md), [06a18](docs/native06a18.md)
+- **Code/API — short arrivals still require valid terrain.** Keep the
+  final alignment on the runway centreline, sample the entire route and
+  reject an unsafe route. Offset feeders can shorten the flight without
+  requiring every earlier leg to align with the runway.
+  [06a20](docs/native06a20.md)
+- **Code/API — offshore spawn search is approximate.** Sample water and
+  separation, reject inland lakes and share reservations across concurrent
+  flights. Do not silently fall back to land when no valid position is
+  found. [06a20](docs/native06a20.md), [06a28](docs/native06a28.md)
+- **Code/API — parking shortage is not necessarily a departure failure.**
+  For inbound deliveries, a missing compatible destination stand need not
+  reject departure. Observe native landing and handoff; do not force an
+  occupied runway clear. Live concurrency remains unverified.
+  [06a28](docs/native06a28.md)
+
+## Persistence, command handling and diagnosis
+
+- **Observed — Windows sharing violations are transient.** DCS held
+  request.txt open and host unlink raised error 32. Defer deletion, retain
+  the acknowledged result, retry cleanup, and block new submissions until
+  the spool is clear. Do not swallow unrelated permission errors.
+  [Details](docs/request-sharing.md)
+- **Code/API — queued is not completed.** A matching queued acknowledgement
+  can free the single request spool; it must not grant the order's final
+  inventory credit. Keep each order ID, debit and receipt independent.
+  [06a22](docs/native06a22.md)
+- **Code/API — uncertain receipt must not be replayed.** A partial native
+  warehouse write may already have credited some items. Keep the order
+  under review and inspect log/read-back rather than repeat the manifest.
+  [05a](docs/native05a.md)
+- **Code/API — no guaranteed shutdown save.** Checkpoints run every 60
+  advancing simulation seconds. Pausing stops progress; request a save
+  while unpaused and confirm its timestamp before exit. A crash may lose
+  changes since the last verified checkpoint. [04a](docs/native04a.md)
+- **Code/API — recover a verified generation, not a partial file.** Check
+  chunk count, checksum, schema and saved-file digest before committing.
+  Keep several generations and reject wholly damaged history; don't
+  silently start over on corruption. [04a](docs/native04a.md)
+- **Code/API — hot reload is narrow.** The arrival policy can reload at
+  idle with bounded trusted source, schema/geometry checks and rollback.
+  Do not rerun core mission Lua, duplicate timers/event handlers or assume
+  other systems support live reload. [06a16](docs/native06a16.md)
+- **Observed — removing one suspected subsystem did not prove a crash fix.**
+  Legacy B still stopped at 135.100 s without purchases or repeated parking;
+  E still failed with journalling disabled. Test spectator, slot entry and
+  deliveries separately. The final log marker is a time boundary, not proof
+  of the crashing instruction. [Investigation](docs/investigation.md)
+- **Code/API — diagnostics must not change paid inventory.** Keep test
+  identities separate; cancel only registered test groups, never player
+  or paid aircraft. A parallel stress test is not an isolated comparison.
+  [06a13](docs/native06a13.md), [06a17](docs/native06a17.md)
+
+## Stock, ownership and content boundaries
+
+- **Observed — inherited aircraft stock leaks into player slots.** The
+  template had 100 F-14BU entries with no owned F-14BU. Clear all native
+  aircraft warehouse keys, including unknown types, before restoring the
+  verified fleet. Host the prepared mission, not the raw template.
+  [06a27](docs/native06a27.md)
+- **Code/API — native ammunition is the runtime authority.** Restore
+  quantities once, then read actual usage. Reapplying the saved counts on
+  every poll would undo consumption. Cumulative receipts are not stock.
+  [05a](docs/native05a.md)
+- **Code/API — streaming removal is not a casualty.** Require confirmed
+  native identity and repeated missing/dead observations before recording
+  a loss; preserve stable slot IDs. A failed placement is not a destroyed
+  unit. Exact surviving damage/ammunition is not established as persistent.
+  [06a25](docs/native06a25.md)
+- **Code/API — ownership needs physical evidence.** In the Blue capture
+  implementation, living grounded friendly ground units must hold the zone;
+  aircraft do not count, and unresolved defenders block capture. Income
+  starts prospectively after verified ownership, not retroactively.
+  [06a26](docs/native06a26.md)
+- **Code/API — CTLD and construction share one ledger.** Do not initialise
+  legacy CTLD beside the rebuild and create two spendable supply pools.
+  Current native cargo menus are not a full physical-crate/troop port.
+  [Player menus](docs/player-radio-menus.md)
+- **Code/API — free debug orders are still validated.** Only the
+  authenticated host debug endpoint may set zero cost; keep ordinary Market
+  prices server-controlled and retain manifest and receipt checks.
+  [06a23](docs/native06a23.md)
+- **Code/API — installed liveries are host-dependent.** Discover folder IDs
+  and read descriptions as data, not executable Lua. Omit unknown skins and
+  use native defaults; custom skins require matching client installations.
+  [06a7](docs/native06a7.md)
+
 ## How to add a lesson
 
 Add one short bullet under the relevant section when a test exposes a
