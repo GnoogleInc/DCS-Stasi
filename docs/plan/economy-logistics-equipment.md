@@ -388,3 +388,27 @@ Correct the current live checkpoint envelope to seven semicolons, matching
 fleet, receipts, weather/flight/stands, loss/capture ledgers and inventory.
 
 Follow-up: explicit warehouse flag substitution is fixture-testable; no unbounded munitions flag. Free round reserves are 100,000 per recognised native key, reusable items 1,000. Native submission repeats the host unsupported-item check. Added expanded warehouse mock, wire/price migration, and cross-base aggregation tests; full DCS and repository regression remain outstanding.
+
+## Player supply ledger — implementation
+
+Opening grant 2,000 points at Rayak for fresh campaigns, zero retroactive grant
+for existing saves. Capacity: HQ 10,000, other airbases 5,000, factories
+3,000, outposts 1,000, SAM/oil sites 500. New captured zones have zero supply
+points until enemy supply and capture conversion are connected. No automatic
+production. A point costs $100 and uses 5 kg abstract freight weight. Orders
+use existing paid supplier flight and treasury journal; credit only after
+verified completion checkpoint, once per order ID. Outstanding orders reserve
+HQ storage capacity. Price edition 4 retains older receipts. New paid legacy
+component orders are replaced by supply purchases; historical receipts remain
+valid. Debug legacy orders are retained for test fixtures.
+
+Optional version-5 supply_ledger stores the original grant and owned-zone
+balances; validated against completed supply receipts. Commander Inventory,
+Supplies and Prefabs expose stock, incoming, capacity, and construction-cost
+preview. GroundCatalogue.json contains 30 proposed game recipes and capacities.
+No physical construction, transfer, conversion, repair or Red supply ledger
+is activated yet. Native composition and deployment/recovery transactions
+must be verified before allowing supply expenditure. No new MIZ protocol
+required for supply freight: host validates total cargo mass, native mission
+uses the existing guaranteed shipment acknowledgement with zero ammunition
+for supply-only orders. Live integration not yet verified.

@@ -5,6 +5,7 @@ import inventory05
 import economy05
 import enemy06
 import territory06
+import supply06
 import release
 from manage04 import Management,verify_orders,MAX,CONFIG
 import json
@@ -64,6 +65,12 @@ def validate(data):
         if data['version']!=5:
             raise ValueError('Secondary stock requires a territory checkpoint')
         inventory05.validate_sites(data['airbase_inventory'],data['territory'])
+    if 'supply_ledger' in data:
+        if data['version']!=5:
+            raise ValueError('Supply ledger requires a version-5 checkpoint')
+        supply06.validate(data['supply_ledger'],data['territory'],data['orders'])
+    elif any(supply06.quantity(o) for o in data['orders']):
+        raise ValueError('Missing supply ledger')
     if data["version"]>=2:
         world04.valid_world(data)
     if data['version']==5:
@@ -109,7 +116,8 @@ def inventory_view(data):
                 received[key]=received.get(key,0)+count
     return dict(seconds=data['seconds'],fleet=fleet,ammo=inventory05.stock_for(data),
                 territory=territory06.initial(data),orders=data['orders'],received=received,
-                airbaseAmmo=inventory05.validate_sites(data.get('airbase_inventory',{}),territory06.initial(data)))
+                airbaseAmmo=inventory05.validate_sites(data.get('airbase_inventory',{}),territory06.initial(data)),
+                supplies=supply06.projection(supply06.initial(data),data['orders'],data['orders']))
 
 
 class Campaign(Management,world04.HostWorld):
@@ -138,6 +146,7 @@ class Campaign(Management,world04.HostWorld):
         self.saved_seconds=None
         self.inventory_view=None
         self.secondary_inventory={}
+        self.supplies=None
         self.fallback=False
 
     def read_enemy_settings(self):
@@ -183,6 +192,7 @@ class Campaign(Management,world04.HostWorld):
         data=self.load()
         session=secrets.token_hex(16)
         self.territory=territory06.initial(data)
+        self.supplies=supply06.initial(data)
         self.economy=economy05.initial(data,CONFIG)
         self.enemy=enemy06.initial(dict(data,economy=self.economy),CONFIG)
         self.enemy_settings=self.read_enemy_settings()
@@ -202,6 +212,7 @@ class Campaign(Management,world04.HostWorld):
             self.b.enemy_view=(session,enemy06.summary(self.enemy,data['seconds'],self.territory,data.get('world',{}).get('garrisonLosses',[]),CONFIG,self.enemy_settings))
             self.b.economy_view=(session,self.economy.copy(),data['orders'],data['seconds'])
             self.b.saved_orders=(session,{o['id']:o['status'] for o in data['orders']})
+            self.b.supply_view=(session,self.supplies,data['orders'])
             self.inventory_view=inventory_view(data)
             self.secondary_inventory=self.inventory_view['airbaseAmmo']
             atomic(self.b.root/('market-'+session+'.json'),encode(dict(session=session,orders=data['orders'])))
@@ -268,11 +279,14 @@ class Campaign(Management,world04.HostWorld):
         if seconds>self.saved_seconds:
             next_enemy=enemy06.procure(next_enemy,seconds,next_territory,CONFIG,self.enemy_settings)
         enemy_view=enemy06.summary(next_enemy,seconds,next_territory,next_world.get('garrisonLosses',[]),CONFIG,self.enemy_settings)
+        next_supplies=supply06.advance(self.supplies,next_territory,orders)
         data=validate(dict(version=5,territory=next_territory,inventory=stock,theatre='Syria',seconds=seconds,fleet=rows,orders=orders,
-                           world=next_world,economy=next_economy,enemy=next_enemy,airbase_inventory=secondary))
+                           world=next_world,economy=next_economy,enemy=next_enemy,airbase_inventory=secondary,supply_ledger=next_supplies))
         with self.b.lock:
             self.store(data)
             self.economy=next_economy
+            self.supplies=next_supplies
+            self.b.supply_view=(self.session,next_supplies,orders)
             self.enemy=next_enemy
             self.b.enemy_view=(self.session,enemy_view)
             self.territory=next_territory

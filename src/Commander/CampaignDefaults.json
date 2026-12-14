@@ -541,6 +541,13 @@
       "label": "Hydra 70 M229",
       "mass": 15,
       "price": 15
+    },
+    "supplies": {
+      "item": "General supply points",
+      "kind": "supply",
+      "label": "General supplies",
+      "mass": 5,
+      "price": 100
     }
   },
   "delivery_limit": 2,

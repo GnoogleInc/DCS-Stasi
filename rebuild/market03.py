@@ -5,6 +5,7 @@ import economy05
 import release
 import freight_prices
 import warehouse_catalog
+import supply06
 
 LIMITS = {'C-130':18000, 'IL-76MD':40000}
 FINAL = {'complete','lost','rejected','collected','review'}
@@ -76,7 +77,9 @@ def summary(bridge,config):
     else:
         # Earlier reports can still be displayed, but cannot authorise spending.
         totals=dict(cash=available,availableCash=available,reserved=0,defeated=False,nextIncome=None,rate=0,factory_discount=0)
-    return dict(orders=orders,stock=stock,revision=len(orders),**totals)
+    supply=getattr(bridge,'supply_view',None)
+    supplies=supply06.projection(supply[1],supply[2],orders) if supply and supply[0]==bridge.session else None
+    return dict(orders=orders,stock=stock,revision=len(orders),supplies=supplies,**totals)
 
 
 def prepare(bridge,config,q,key,free=False):
@@ -102,10 +105,18 @@ def prepare(bridge,config,q,key,free=False):
             c=config['catalog'].get(sku)
             if not c or type(n) is not int or n<1:
                 raise ValueError('Invalid cargo')
+            if c['kind']=='part' and not free:
+                raise ValueError('Legacy component purchases replaced by general supplies')
             mass+=c['mass']*n
         cost=freight_prices.quote(items,freight_prices.CURRENT)
         if mass>LIMITS[kind]:
             raise ValueError('Over capacity')
+        if supply06.SKU in items:
+            view=totals['supplies']
+            if view is None:
+                raise RuntimeError('Wait for the verified campaign supply ledger.')
+            if items[supply06.SKU]>view['free']:
+                raise RuntimeError('Insufficient HQ storage after pending supply deliveries.')
     else:
         action='aircraft'
         cost=config['aircraft_prices'].get(kind)

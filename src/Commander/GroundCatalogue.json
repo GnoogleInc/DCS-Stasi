@@ -1,0 +1,227 @@
+{
+  "version": 1,
+  "opening_points": 2000,
+  "point_price": 100,
+  "point_mass": 5,
+  "capacity": {
+    "hq": 10000,
+    "airbase": 5000,
+    "factory": 3000,
+    "outpost": 1000,
+    "sam": 500,
+    "oil": 500,
+    "farp": 500
+  },
+  "recipes": [
+    {
+      "id": "infantry",
+      "label": "Infantry",
+      "category": "Infantry",
+      "points": 10,
+      "status": "native_recipe_pending"
+    },
+    {
+      "id": "infantry_squad",
+      "label": "Infantry squad",
+      "category": "Infantry",
+      "points": 80,
+      "status": "native_recipe_pending"
+    },
+    {
+      "id": "m113",
+      "label": "M113 APC",
+      "category": "Armour",
+      "points": 120,
+      "status": "native_recipe_pending"
+    },
+    {
+      "id": "lav25",
+      "label": "LAV-25",
+      "category": "Armour",
+      "points": 180,
+      "status": "native_recipe_pending"
+    },
+    {
+      "id": "stryker",
+      "label": "Stryker",
+      "category": "Armour",
+      "points": 180,
+      "status": "native_recipe_pending"
+    },
+    {
+      "id": "marder",
+      "label": "Marder",
+      "category": "Armour",
+      "points": 250,
+      "status": "native_recipe_pending"
+    },
+    {
+      "id": "bradley",
+      "label": "Bradley",
+      "category": "Armour",
+      "points": 300,
+      "status": "native_recipe_pending"
+    },
+    {
+      "id": "m60",
+      "label": "M60",
+      "category": "Armour",
+      "points": 250,
+      "status": "native_recipe_pending"
+    },
+    {
+      "id": "leopard2",
+      "label": "Leopard 2",
+      "category": "Armour",
+      "points": 450,
+      "status": "native_recipe_pending"
+    },
+    {
+      "id": "challenger2",
+      "label": "Challenger 2",
+      "category": "Armour",
+      "points": 450,
+      "status": "native_recipe_pending"
+    },
+    {
+      "id": "abrams",
+      "label": "M1 Abrams",
+      "category": "Armour",
+      "points": 550,
+      "status": "native_recipe_pending"
+    },
+    {
+      "id": "stinger",
+      "label": "Stinger team",
+      "category": "Air defence",
+      "points": 50,
+      "status": "native_recipe_pending"
+    },
+    {
+      "id": "vulcan",
+      "label": "M163 Vulcan",
+      "category": "Air defence",
+      "points": 120,
+      "status": "native_recipe_pending"
+    },
+    {
+      "id": "gepard",
+      "label": "Gepard",
+      "category": "Air defence",
+      "points": 200,
+      "status": "native_recipe_pending"
+    },
+    {
+      "id": "avenger",
+      "label": "Avenger",
+      "category": "Air defence",
+      "points": 250,
+      "status": "native_recipe_pending"
+    },
+    {
+      "id": "chaparral",
+      "label": "Chaparral",
+      "category": "Air defence",
+      "points": 300,
+      "status": "native_recipe_pending"
+    },
+    {
+      "id": "linebacker",
+      "label": "M6 Linebacker",
+      "category": "Air defence",
+      "points": 350,
+      "status": "native_recipe_pending"
+    },
+    {
+      "id": "ciws",
+      "label": "C-RAM / CIWS",
+      "category": "Air defence",
+      "points": 450,
+      "status": "native_recipe_pending"
+    },
+    {
+      "id": "roland",
+      "label": "Roland",
+      "category": "Air defence",
+      "points": 500,
+      "status": "native_recipe_pending"
+    },
+    {
+      "id": "rapier",
+      "label": "Rapier",
+      "category": "Air defence",
+      "points": 600,
+      "status": "native_recipe_pending"
+    },
+    {
+      "id": "hawk",
+      "label": "Hawk battery",
+      "category": "Air defence",
+      "points": 1000,
+      "status": "native_recipe_pending"
+    },
+    {
+      "id": "nasams",
+      "label": "NASAMS battery",
+      "category": "Air defence",
+      "points": 1400,
+      "status": "native_recipe_pending"
+    },
+    {
+      "id": "iris_t",
+      "label": "IRIS-T SLM battery",
+      "category": "Air defence",
+      "points": 2000,
+      "status": "native_recipe_pending"
+    },
+    {
+      "id": "patriot",
+      "label": "Patriot battery",
+      "category": "Air defence",
+      "points": 3000,
+      "status": "native_recipe_pending"
+    },
+    {
+      "id": "ewr",
+      "label": "Early warning radar",
+      "category": "Air defence",
+      "points": 500,
+      "status": "native_recipe_pending"
+    },
+    {
+      "id": "farp",
+      "label": "FARP",
+      "category": "Construction",
+      "points": 250,
+      "status": "native_recipe_pending"
+    },
+    {
+      "id": "warehouse",
+      "label": "Field warehouse",
+      "category": "Construction",
+      "points": 150,
+      "status": "native_recipe_pending"
+    },
+    {
+      "id": "workshop",
+      "label": "Workshop",
+      "category": "Construction",
+      "points": 200,
+      "status": "native_recipe_pending"
+    },
+    {
+      "id": "depot",
+      "label": "Logistics depot",
+      "category": "Construction",
+      "points": 300,
+      "status": "native_recipe_pending"
+    },
+    {
+      "id": "fob",
+      "label": "FOB",
+      "category": "Construction",
+      "points": 650,
+      "status": "native_recipe_pending"
+    }
+  ]
+}

@@ -5,6 +5,7 @@ import logging
 import market03
 import world04
 import territory06
+import supply06
 import opening_stock
 from manage04 import MAX
 import release
@@ -133,7 +134,7 @@ def reference_catalog():
         for aircraft in row['aircraft']:
             ids=mapped['aircraft'].setdefault(aircraft,[])
             if k not in ids: ids.append(k)
-    return {'goods':CONFIG['catalog'],'mapped':mapped,'budget':CONFIG['starting_cash']-CONFIG['cash_reserve'],'weapons':sorted(weapons.values(),key=lambda w:w['label'].casefold()),
+    return {'goods':CONFIG['catalog'],'construction':supply06.reference(),'mapped':mapped,'budget':CONFIG['starting_cash']-CONFIG['cash_reserve'],'weapons':sorted(weapons.values(),key=lambda w:w['label'].casefold()),
             'equipment':sorted(equipment,key=lambda w:w['label'].casefold()),
             'compatibility':source['aircraft'],'source':source.get('source','Legacy simulator reference')}
 
@@ -282,7 +283,7 @@ def main():
                             hq='Rayak',stock=fleet,available=sum(fleet.values()),depot=view['ammo'],
                             elapsed=view['seconds'],territory=view['territory'],checkpointInventory=view,airbaseAmmo=view['airbaseAmmo'],
                             cash=data.get('economy',{}).get('cash',CONFIG['starting_cash']),
-                            market=dict(session='preview',enabled=False,orders=orders,stock=received,revision=len(orders),
+                            market=dict(session='preview',enabled=False,orders=orders,stock=received,revision=len(orders),supplies=view['supplies'],
                                         availableCash=data.get('economy',{}).get('cash',CONFIG['starting_cash'])),
                             autosave='Read only · no mission or save changes')
         reader=Preview()
