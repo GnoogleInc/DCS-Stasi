@@ -204,6 +204,13 @@ async function placeOrder(kind,basket){
  }catch(e){marketMessage=e.message+' Check Orders before retrying.'}
  finally{busy=false;render()}
 }
+function warehouseAudit(){
+ const a=state?.warehouseCandidates;
+ if(!a)return '<p>Waiting for the read-only native candidate audit from the prepared mission.</p>';
+ if(a.status!=='reported')return '<p>Candidate audit unavailable. Current warehouse entries are unaffected.</p>';
+ const items=a.items||[],readable=items.filter(x=>x.state==='readable').length;
+ return '<details><summary>Expansion candidates · '+readable+'/'+items.length+' readable in DCS (not orderable)</summary><p>Readability is not a delivery or rearming test. Prices are proposed game prices.</p>'+table(['Item','Proposed price','Native read'],items.map(x=>[x.label,money(x.price),x.state]))+'</details>';
+}
 function warehouseView(){
  const stock=state?.depot;
  const live=state?.status==='recent'&&!networkError;
@@ -212,7 +219,7 @@ function warehouseView(){
  return '<h3>Rayak · '+(live?'DCS inventory':'Last reported inventory')+'</h3>'+
  '<p>Counts are sampled every 10 simulation seconds and after delivery. Ground crew use can reduce available stock. Delivered totals are historical.</p>'+
  table(['Supply','Available','Delivered to date'],entries(stock).map(([sku,n])=>[reference?.goods?.[sku]?.label||sku,number(n),number(state?.market?.stock?.[sku]||0)]))+
- '<p>The four live-verified protocol entries are tracked. Other weapons are not yet orderable. New freight uses revised prices; previously placed orders retain their original cost. CTLD components are listed separately.</p>';
+ '<p>The current native protocol entries are tracked. Other weapons are not yet orderable. New freight uses revised prices; previously placed orders retain their original cost. CTLD components are listed separately.</p>'+warehouseAudit();
 }
 function ordersView(){
  const m=state?.market;
@@ -611,7 +618,7 @@ async function poll(){
    state=next;networkError=false;
    if(marketChanged&&['Market','Debug','Orders','CTLD stock','Treasury'].includes(tab)&&!debugBusy&&!busy)render();
    // Ignore changing age when deciding whether to redraw a view; do not reset filters.
-   const signature=JSON.stringify([state.status,state.hq,state.depot,state.stock,state.available,state.parked,state.occupied,state.held,state.lost,state.cash,state.territoryReady,state.territory,state.garrisons,Math.floor((state.elapsed||0)/60)]);
+   const signature=JSON.stringify([state.status,state.hq,state.depot,state.warehouseCandidates,state.stock,state.available,state.parked,state.occupied,state.held,state.lost,state.cash,state.territoryReady,state.territory,state.garrisons,Math.floor((state.elapsed||0)/60)]);
    if(signature!==lastSignature){lastSignature=signature;if(!['Market','Debug','Campaign','Enemy'].includes(tab))render()}
  }catch{networkError=true}
  finally{

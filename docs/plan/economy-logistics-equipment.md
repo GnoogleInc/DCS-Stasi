@@ -233,3 +233,15 @@ not purchasable yet. No change to MIZ or native delivery mechanism. The wider
 warehouse expansion, multi-base stock and live DCS rearm/restore validation
 remain pending. Regression: python -B tests/warehouse_pricing.py; existing
 native delivery harness: python -B tests/depot05.py.
+
+Warehouse generator follow-up: the launcher now derives the native depot wire
+from the configured catalogue when preparing the next host MIZ, fingerprinted
+in the existing world handshake. The packaged control remains unchanged. The
+current four items are still the only purchasable ammunition. The generated
+mission performs a read-only candidate audit via the native resource map and
+item counts; Commander Warehouse shows the results and staged prices for 40
+additional weapon IDs already present in our compatibility reference. This
+does not validate native credit, rearming, or restore for those items. New
+candidate IDs cannot consume money until explicitly activated in a tested
+price edition and catalogue. No new save or release directory is required.
+Tests: python -B tests/generated_warehouse.py and tests/warehouse_pricing.py.

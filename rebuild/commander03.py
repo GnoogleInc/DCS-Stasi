@@ -160,6 +160,7 @@ def connection(reader, debug):
             status = debug._status()
             last = status['last']
             data['depot']=debug.depot
+            data['warehouseCandidates']=getattr(debug,'warehouse_candidates',None)
             data['garrisons']=debug.garrison_status(status['session'])
             territory_view=getattr(debug,'territory_view',(None,None))
             data['territoryReady']=bool(status['session'] and territory_view[0]==status['session'] and data.get('release')==release.CURRENT and data.get('status')=='recent')

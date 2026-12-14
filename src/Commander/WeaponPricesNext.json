@@ -81,6 +81,86 @@
     "weapons.missiles.Vikhr_M": {
       "label": "Vikhr",
       "price": 3000
+    },
+    "weapons.missiles.P_73": {
+      "label": "R-73",
+      "price": 1500
+    },
+    "weapons.missiles.P_27P": {
+      "label": "R-27R",
+      "price": 2000
+    },
+    "weapons.missiles.P_27PE": {
+      "label": "R-27ER",
+      "price": 3500
+    },
+    "weapons.missiles.P_27T": {
+      "label": "R-27T",
+      "price": 2000
+    },
+    "weapons.missiles.P_27TE": {
+      "label": "R-27ET",
+      "price": 3500
+    },
+    "weapons.missiles.R-3S": {
+      "label": "R-3S",
+      "price": 400
+    },
+    "weapons.missiles.R-3R": {
+      "label": "R-3R",
+      "price": 750
+    },
+    "weapons.missiles.R-13M": {
+      "label": "R-13M",
+      "price": 750
+    },
+    "weapons.missiles.R-13M1": {
+      "label": "R-13M1",
+      "price": 750
+    },
+    "weapons.missiles.AIM-9L": {
+      "label": "AIM-9L",
+      "price": 750
+    },
+    "weapons.missiles.AGM_114K": {
+      "label": "AGM-114K",
+      "price": 3000
+    },
+    "weapons.missiles.X_25ML": {
+      "label": "Kh-25ML",
+      "price": 3000
+    },
+    "weapons.missiles.X_25MP": {
+      "label": "Kh-25MP",
+      "price": 3000
+    },
+    "weapons.missiles.X_29L": {
+      "label": "Kh-29L",
+      "price": 3000
+    },
+    "weapons.missiles.X_29T": {
+      "label": "Kh-29T",
+      "price": 3000
+    },
+    "weapons.missiles.S_25L": {
+      "label": "S-25L",
+      "price": 3000
+    },
+    "weapons.bombs.KAB_500Kr": {
+      "label": "KAB-500Kr",
+      "price": 1500
+    },
+    "weapons.bombs.BetAB_500": {
+      "label": "BetAB-500",
+      "price": 500
+    },
+    "weapons.bombs.FAB-250M54TU": {
+      "label": "FAB-250M54TU",
+      "price": 500
+    },
+    "weapons.bombs.OFAB-100-120TU": {
+      "label": "OFAB-100-120TU",
+      "price": 250
     }
   }
 }

@@ -54,9 +54,9 @@ function callbacks.onSimulationFrame()
     end
     local f=io.open(path,"rb")
     if not f then return end
-    local line=f:read(512);f:close()
-    if not line then return end
-    local cargo=line:match("|(%d+:%d+:%d+:%d+)\n$") or line:match("|(batch)\n$") or ""
+    local line=f:read(4096);f:close()
+    if not line or #line>=4096 then return end
+    local cargo=line:match("|(%d+:[%d:]+)\n$") or line:match("|(batch)\n$") or ""
     if cargo~="" then line=line:sub(1,-#cargo-3).."\n" end
     local session,id,action,kind,qty=line:match("^([a-f0-9]+)|([a-f0-9]+)|([a-z_]+)|([%w _/%-%.]+)|(%d+)\n$")
     qty=tonumber(qty)

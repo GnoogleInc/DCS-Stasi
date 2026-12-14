@@ -204,6 +204,9 @@ class DebugBridge:
                     self.pending=None
                     self.clear_request()
         self.depot=None
+        if getattr(self,'candidate_session',None)!=session:
+            self.candidate_session=session
+            self.warehouse_candidates=None
         if session:
             prefixes=[release.prefix(t)+b'depot '+session.encode()+b' ' for t in release.COMPATIBLE]
             for line in reversed(lines):
@@ -214,6 +217,16 @@ class DebugBridge:
                         self.depot=inventory05.parse(raw.decode('ascii'))
                     except ValueError:
                         self.depot='blocked'
+                    break
+        if session and getattr(self,'warehouse_candidates',None) is None:
+            candidate_prefix=release.prefix()+b'warehouse candidates '+session.encode()+b' '
+            for line in reversed(lines):
+                if candidate_prefix in line:
+                    try:
+                        self.warehouse_candidates=warehouse_catalog.parse_audit(
+                            line.split(candidate_prefix,1)[1].decode('ascii').strip())
+                    except ValueError:
+                        self.warehouse_candidates={'status':'invalid','items':[]}
                     break
         if snapshot.get("release") in release.MARKET:
             market03.refresh(self)

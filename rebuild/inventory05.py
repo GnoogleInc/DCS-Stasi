@@ -1,18 +1,18 @@
 """Ordered quantities for the four configured native game items."""
 from manage04 import CONFIG
-from warehouse_catalog import KEYS
+from warehouse_catalog import KEYS, CORE_KEYS
 
 
 def validate_stock(stock):
-    if not isinstance(stock,dict) or set(stock)!=set(KEYS) or any(type(n)!=int or not 0<=n<=1000000 for n in stock.values()):
+    if not isinstance(stock,dict) or set(stock) not in (set(CORE_KEYS),set(KEYS)) or any(type(n)!=int or not 0<=n<=1000000 for n in stock.values()):
         raise ValueError('Invalid Rayak stock')
-    return stock
+    return {key:stock.get(key,0) for key in KEYS}
 
 
 def stock_for(data):
     if 'inventory' in data:
         return validate_stock(data['inventory'])
-    stock=CONFIG['starting_weapons'].copy()
+    stock={key:CONFIG['starting_weapons'].get(key,0) for key in KEYS}
     for order in data['orders']:
         if order['status']=='complete':
             for key in KEYS:
