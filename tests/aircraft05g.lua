@@ -66,17 +66,20 @@ assert(created[1].units[1].livery_id==nil)
 assert(fast.units[1].name:match("^Freight Expectations 003$"))
 assert(fast.name==fast.units[1].name.." Flight")
 assert(debugFlights[fast.name].unitName==fast.units[1].name)
-assert(#fast.route.points==4 and fast.route.points[4].type=='Land')
+assert(#fast.route.points==5 and fast.route.points[5].type=='Land')
 local p=fast.route.points
-assert(p[1].alt==p[2].alt and p[1].alt>=2900 and p[2].alt>=p[3].alt)
-assert(p[1].speed_locked and p[1].ETA_locked and p[1].ETA==0 and p[2].speed_locked and p[3].speed_locked and not p[4].speed_locked)
-assert(p[2].x<p[3].x and p[3].x<0)
-assert(fast.units[1].alt==p[1].alt and fast.units[1].speed==300 and p[1].speed==300 and p[2].speed==300 and p[3].speed==300 and p[4].speed==85)
+assert(p[1].alt==p[2].alt and p[1].alt>=2900 and p[2].alt>=p[3].alt and p[3].alt>=p[4].alt)
+assert(p[1].speed_locked and p[1].ETA_locked and p[1].ETA==0 and p[2].speed_locked and p[3].speed_locked and p[4].speed_locked and not p[5].speed_locked)
+assert(p[2].x<p[3].x and p[3].x<p[4].x and p[4].x<0)
+assert(-1250-p[4].x>=6*1852 and p[4].x-p[3].x>=2*1852)
+assert(fast.units[1].alt==p[1].alt and fast.units[1].speed==300 and p[1].speed==300 and p[2].speed==300 and p[3].speed==125 and p[4].speed==125 and p[5].speed==85)
 assert(not startSupplier(b,{id=string.rep('f',32),quantity=1,kind='IL-78M',action='supplier'},127))
 atmosphere.getWind=function()return {x=5,y=0,z=0}end
 local other=assert(supplierOptions.plan(b,{x=0,y=3800,z=-64000},false))
 assert(other.transit.x>other.gate.x and other.gate.x>0)
-assert(other.start.y>=other.transit.y and other.transit.y>=other.gate.y)
+assert(other.start.y>=other.transit.y and other.transit.y>=other.slow.y and other.slow.y>=other.gate.y)
+local compact=assert(supplierOptions.plan(b,{x=0,y=3800,z=-64000},true))
+assert(compact.gate.x-1250>=6*1852 and compact.slow.x-compact.gate.x>=2*1852)
 -- Calm wind uses Rayak's observed preference; override predicts the other end.
 b.getRunways=function()return {{Name=4,course=-math.rad(40),position={x=0,y=800,z=0},length=2500,width=50}}end
 atmosphere.getWind=function()return {x=0,y=0,z=0}end
@@ -92,10 +95,10 @@ assert(low.start.y==low.transit.y and low.transit.y>=low.gate.y)
 assert(startSupplier(b,{id=string.rep('9',32),quantity=1,kind='F-16C_50',action='aircraft'},127))
 local fighter=created[#created]
 assert(fighter.units[1].livery_id=='Civilian Demo')
-assert(fighter.units[1].speed==300 and fighter.route.points[1].speed==300 and fighter.route.points[2].speed==300 and fighter.route.points[3].speed==300 and fighter.units[1].callsign.name)
+assert(fighter.units[1].speed==300 and fighter.route.points[1].speed==300 and fighter.route.points[2].speed==300 and fighter.route.points[3].speed==125 and fighter.route.points[4].speed==125 and fighter.units[1].callsign.name)
 local fp=fighter.route.points
-assert(#fp==4 and fp[4].type=="Land" and fp[4].airdromeId==32)
-assert(fp[1].alt==low.start.y and fp[2].alt==low.transit.y and fp[3].alt==low.gate.y)
+assert(#fp==5 and fp[5].type=="Land" and fp[5].airdromeId==32)
+assert(fp[1].alt==low.start.y and fp[2].alt==low.transit.y and fp[3].alt==low.slow.y and fp[4].alt==low.gate.y)
 assert(fighter.units[1].name:match("^Stasi Ferry "))
 debugFlights[fighter.name].finished=true
 assert(not debugFlights[fast.name].origin)
@@ -104,7 +107,7 @@ supplierOptions.roundtrip=true
 assert(startSupplier(b,{id=string.rep('e',32),quantity=1,kind='C-130',cargo={1,0,0,0},action='supplier'},128))
 local rt=created[#created]
 assert(rt.units[1].name~=fast.units[1].name and rt.name~=fast.name)
-assert(#rt.route.points==5 and rt.route.points[4].type=='LandReFuAr')
+assert(#rt.route.points==6 and rt.route.points[5].type=='LandReFuAr')
 assert(debugFlights[rt.name].origin)
 -- Active transport slots continue beyond three without reusing an active slot.
 local occupied={}

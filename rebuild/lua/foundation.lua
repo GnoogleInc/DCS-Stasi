@@ -140,9 +140,9 @@ local nextRamp=started+5
 local warned={}
 local retryAt={}
 local lastRampReport=""
-local function log(s) env.info("[STASI-06a10] "..s) end
+local function log(s) env.info("[STASI-06a11] "..s) end
 local function warn(s)
-    if not warned[s] then warned[s]=true;env.warning("[STASI-06a10] "..s) end
+    if not warned[s] then warned[s]=true;env.warning("[STASI-06a11] "..s) end
 end
 -- Generated from sites06.json; legacy Crossfire circle/quad rendering.
 local territoryMap={sites={
@@ -662,7 +662,7 @@ local function status(event)
     local parts={}
     for k,n in pairs(stock) do parts[#parts+1]=k..":"..n end
     table.sort(parts)
-    local line=string.format("[STASI-06a10] elapsed=%.1f %s Rayak | stock=%s | occupied=%d | parked=%d | held=%d | lost=%d",
+    local line=string.format("[STASI-06a11] elapsed=%.1f %s Rayak | stock=%s | occupied=%d | parked=%d | held=%d | lost=%d",
         (terminalTime or timer.getTime()-started+campaignOffset),event,table.concat(parts,","),sum.occupied,sum.parked,sum.held,sum.lost)
     env.info(line);return line
 end
@@ -1022,8 +1022,14 @@ function supplierOptions.plan(b,origin,compact,lowProfile)
         end
         return peak
     end
+    -- Distances are measured from the selected runway threshold, not
+    -- the airfield reference point. Both profiles exceed the requested
+    -- 6 NM final alignment and 2 NM additional slowdown separation.
+    local gateDistance=compact and 12000 or 13000
+    local slowDistance=gateDistance+4000
     local transit=along(compact and 18000 or 26000)
-    local gate=along(compact and 9000 or 13000)
+    local slow=along(slowDistance)
+    local gate=along(gateDistance)
     local threshold=along(0)
     -- Work backwards from final approach. Spawn and transit are the
     -- highest planned altitude; descent is requested only after transit.
@@ -1034,15 +1040,16 @@ function supplierOptions.plan(b,origin,compact,lowProfile)
     local finalClearance=lowProfile and 300 or 450
     local descentClearance=lowProfile and 350 or 500
     local transitClearance=lowProfile and 400 or 600
-    gate.y=math.ceil(math.max(r.position.y+finalHeight,finalPeak+finalClearance,highest(transit,gate,700)+descentClearance)/50)*50
-    transit.y=math.ceil(math.max(gate.y,highest(origin,transit,1000)+transitClearance)/50)*50
+    gate.y=math.ceil(math.max(r.position.y+finalHeight,finalPeak+finalClearance,highest(slow,gate,700)+descentClearance)/50)*50
+    slow.y=math.ceil(math.max(gate.y,highest(transit,slow,700)+descentClearance)/50)*50
+    transit.y=math.ceil(math.max(slow.y,highest(origin,transit,1000)+transitClearance)/50)*50
     local start={x=origin.x,y=transit.y,z=origin.z}
     if start.y>7500 then return nil,"terrain profile exceeds supplier altitude bound" end
     local function length(a,c)
         return math.sqrt((a.x-c.x)^2+(a.z-c.z)^2)
     end
-    return {start=start,transit=transit,gate=gate,
-        distance=length(start,transit)+length(transit,gate)+length(gate,bp),
+    return {start=start,transit=transit,slow=slow,gate=gate,
+        distance=length(start,transit)+length(transit,slow)+length(slow,gate)+length(gate,bp),
         heading=math.atan2(transit.z-start.z,transit.x-start.x),
         runway=target and preference or string.format("%.0f deg",math.deg(math.atan2(chosen.z,chosen.x))%360),
         headwind=chosen.headwind,source=source,
@@ -1186,13 +1193,14 @@ local function startSupplier(b,q,now)
     local stop=flightPoint(bp);stop.type="Land";stop.action="Landing";stop.airdromeId=b:getID();stop.speed=85
     stop.speed_locked=false;stop.ETA_locked=false
     local gate=flightPoint(approach)
+    local slowdown
     local route=compact and {first,gate,stop} or {first,stop}
     if plan then
         local transit=flightPoint(plan.transit)
         transit.speed=speed;transit.speed_locked=true;transit.ETA_locked=false
+        slowdown=flightPoint(plan.slow)
         gate=flightPoint(plan.gate)
-        gate.speed=speed;gate.speed_locked=true;gate.ETA_locked=false
-        route={first,transit,gate,stop}
+        route={first,transit,slowdown,gate,stop}
         log(string.format("supplier planned runway %s source=%s heading=%.0f profile=%s headwind=%.1f ceiling=%.0f gate=%.0f",
             plan.runway,plan.source,math.deg(math.atan2(plan.observation.z,plan.observation.x))%360,
             lowProfile and "fighter" or "standard",plan.headwind,start.y,plan.gate.y))
@@ -1214,11 +1222,13 @@ local function startSupplier(b,q,now)
         end
         if safeLow then first.alt=low.y;start=low;log("cinematic low offshore start") end
     end
-    -- All inbound airborne waypoints request the same full model speed.
-    -- Only the unlocked native landing task may schedule deceleration.
+    -- Keep the existing full-speed transit. Restore the earlier approach
+    -- speed request on the two final ordinary waypoints only. DCS owns
+    -- all actual braking, touchdown and runway occupancy.
     for _,wp in ipairs(route) do
         if wp.type=="Turning Point" then
-            wp.speed=speed;wp.speed_locked=true
+            wp.speed=(plan and (wp==slowdown or wp==gate)) and math.min(125,speed) or speed
+            wp.speed_locked=true
             if wp~=first then wp.ETA_locked=false end
         end
     end
@@ -1226,6 +1236,9 @@ local function startSupplier(b,q,now)
     if roundtrip then
         stop.type="LandReFuAr";stop.action="LandingReFuAr";stop.timeReFuAr=2
         route[#route+1]=flightPoint(origin)
+    end
+    if plan then
+        log(string.format("supplier final alignment and slowdown %s: gateSpeed=%.1f slowSpeed=%.1f",name,gate.speed,slowdown.speed))
     end
     log("supplier approach "..(plan and "terrain planned" or compact and "compact" or "standard").." landing="..stop.type.." transit="..string.format("%.1f",speed).." m/s spawn="..string.format("%.1f",spawnSpeed).." callsign="..callsign.name)
     local f={id=q.id,kind=q.kind,cargo=q.cargo,aircraft=delivery,name=name,unitName=unitName,started=now,deadline=now+math.ceil(length/110)+2700,state="spawning"}
