@@ -95,6 +95,9 @@ function transport.command(args)
         if args.action=="status" then
             transport.message(args.gid,cargo and (cargo.amount.." points loaded ("..(cargo.amount * 5) .. " kg)") or "No Stasi cargo");return
         end
+        if args.action=="stock" then
+            transport.message(args.gid,"HQ supply points available: "..math.max(0,ground.available()));return
+        end
         if not transport.stationary(u) then transport.message(args.gid,"Land and stop before handling supplies");return end
         local p=u:getPoint()
         if args.action=="load" then
@@ -162,15 +165,22 @@ function transport.poll(b,now)
                 if g then
                     local gid=g:getID()
                     seen[k]=true
+                    local old=transport.menus[k]
+                    if old and (old.gid~=gid or old.name~=u:getName()) then
+                        pcall(missionCommands.removeItemForGroup,old.gid,old.path)
+                        transport.menus[k]=nil
+                    end
                     if not transport.menus[k] then
-                        local path=missionCommands.addSubMenuForGroup(gid,"Stasi supplies")
-                        transport.menus[k]={gid=gid,path=path}
+                        local path=missionCommands.addSubMenuForGroup(gid,"CTLD - Stasi supplies")
+                        if not path then error("Supply menu registration failed") end
+                        transport.menus[k]={gid=gid,path=path,name=u:getName()}
                         for _,n in ipairs(transport.carriers[u:getTypeName()]) do
                             missionCommands.addCommandForGroup(gid,"Load "..n.." supply points",path,transport.command,{name=u:getName(),key=k,gid=gid,action="load",amount=n})
                         end
                         missionCommands.addCommandForGroup(gid,"Unload at FARP",path,transport.command,{name=u:getName(),key=k,gid=gid,action="unload"})
                         missionCommands.addCommandForGroup(gid,"Unload field supplies",path,transport.command,{name=u:getName(),key=k,gid=gid,action="field"})
                         missionCommands.addCommandForGroup(gid,"Cargo status",path,transport.command,{name=u:getName(),key=k,gid=gid,action="status"})
+                        missionCommands.addCommandForGroup(gid,"HQ supply stock",path,transport.command,{name=u:getName(),key=k,gid=gid,action="stock"})
                     end
                 end
             end
