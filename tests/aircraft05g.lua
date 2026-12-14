@@ -275,7 +275,51 @@ assert(observed.actualRunway=="22" and landingTests.currentDirection(runwayBase,
 assert(not landingTests.recordDirection(runwayBase,observed,"Mock ferry","F-16C_50","04",roll,{x=-80,z=0},"rollout"))
 assert(landingTests.runwayCounts["22"]==1)
 landingTests.runwayReport(runwayBase,timer.getTime())
-print('PASS: aircraft handoff, routes, cancellation and runway direction manifest')
+-- Purchasing batches share the native group but not the order ledger.
+do
+    debugFlights={};debugQueue={};aircraftPending={}
+    landingTests.active=nil;landingTests.requested=nil
+    timer.getTime=function()return 1000 end
+    Group.getByName=function()return nil end
+    local first,second=string.rep('a1',16),string.rep('b2',16)
+    local before=#created
+    assert(StasiDebug.submit(debugSession,first,'aircraft','F-16C_50',1,'batch')=='queued')
+    assert(StasiDebug.submit(debugSession,second,'aircraft','FA-18C_hornet',1,'batch')=='queued')
+    assert(aircraftCount()==2 and #supplierOptions.collectFerries(debugQueue[1])==1)
+    debugPoll(b,1010,true,false)
+    assert(#created==before and #debugQueue==2)
+    debugPoll(b,1030,true,false)
+    assert(#created==before+1 and #debugQueue==0)
+    local shared=created[#created]
+    assert(#shared.units==2 and shared.units[1].type=='F-16C_50' and shared.units[2].type=='FA-18C_hornet')
+    local lead=debugFlights[shared.name]
+    local wing=debugFlights[shared.units[2].name]
+    assert(lead.grouped and wing.grouped and lead.id==first and wing.id==second and lead.slot==wing.slot)
+    assert(lead.name==wing.name and lead.unitName~=wing.unitName and aircraftCount()==2)
+    local present=true
+    local wingUnit={isExist=function()return true end,getName=function()return wing.unitName end}
+    local pos={x=5,y=800,z=5}
+    local leadUnit={isExist=function()return present end,getName=function()return lead.unitName end,
+        getID=function()return 501 end,getTypeName=function()return lead.kind end,getPlayerName=function()end,
+        getLife=function()return 100 end,inAir=function()return false end,
+        getPoint=function()return pos end,getVelocity=function()return {x=0,y=0,z=0}end,
+        destroy=function()present=false end}
+    local group={isExist=function()return true end,getID=function()return 500 end,
+        getUnits=function()return present and {wingUnit,leadUnit} or {wingUnit} end,
+        destroy=function()error("must not remove whole ferry")end}
+    assert(supplierOptions.flightUnit(group,lead)==leadUnit and supplierOptions.flightUnit(group,wing)==wingUnit)
+    Group.getByName=function(n)if n==shared.name then return group end end
+    lead.landed=true;lead.runwayObserved=true;lead.stopped=1090;lead.standId=7;lead.anchor=pos
+    wing.started=1110
+    arrivalStand=function()return 7,pos,"stand 7"end
+    local stock=#fleet.records
+    trackFlight(b,1110,true,false)
+    assert(not present and lead.state=='retiring' and not wing.finished and #fleet.records==stock)
+    assert(supplierOptions.flightUnit(group,wing)==wingUnit)
+    trackFlight(b,1112,true,false)
+    assert(lead.finished and outcomes[first]=='complete' and not wing.finished and aircraftPending[second] and #fleet.records==stock+1)
+end
+print('PASS: aircraft handoff, routes, cancellation, runway direction and grouped purchases')
 ]]
 local f=assert(io.open('rebuild/lua/foundation.lua','r'));local src=f:read('*a');f:close()
 local moduleFixture=assert(src:match("%-%- STASI_ARRIVAL_MODULE_BEGIN\n(.-)%-%- STASI_ARRIVAL_MODULE_END"))

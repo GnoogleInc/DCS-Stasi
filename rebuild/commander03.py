@@ -163,7 +163,7 @@ def connection(reader, debug):
             territory_view=getattr(debug,'territory_view',(None,None))
             data['territoryReady']=bool(status['session'] and territory_view[0]==status['session'] and data.get('release')==release.CURRENT and data.get('status')=='recent')
             if data.get('release') in release.MARKET and status['session']:
-                data['market']={**market03.summary(debug,CONFIG),'session':status['session'],'transports':dict(debug.transports),
+                data['market']={**market03.summary(debug,CONFIG),'session':status['session'],'transports':dict(debug.transports),'ferryGroups':dict(debug.ferry_groups),
                                 'enabled':status['enabled'] and data['hook']=='active'}
                 data['cash']=data['market']['cash']
                 data['defeated']=data['market']['defeated']

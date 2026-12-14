@@ -14,6 +14,7 @@ READY=re.compile(rb'\[STASI-(?:'+_LIVE+rb')\] debug ready session=([a-f0-9]{32})
 ACK=re.compile(rb'\[STASI-(?:'+_LIVE+rb')\] debug ack session=([a-f0-9]{32}) id=([a-f0-9]{32}) result=(queued|applied|rejected|review) detail=([^\r\n]{0,180})\r?$')
 FLIGHT=re.compile(rb'\[STASI-(?:'+_LIVE+rb')\] debug flight session=([a-f0-9]{32}) id=([a-f0-9]{32}) type=([A-Za-z0-9_ /.\-]+) state=([a-z_]+)\r?$')
 TRANSPORT=re.compile(rb'\[STASI-(?:'+release.alt(release.COMPATIBLE).encode()+rb')\] transport ([a-f0-9]{32}) ([a-f0-9]{32}) ([A-Za-z0-9_ /.\-]+) ([a-z_]+)\r?$')
+FERRY_GROUP=re.compile(re.escape(release.prefix())+rb'ferry group ([a-f0-9]{32}) ([a-f0-9]{32}) (\d+) ([1-4])\r?$')
 KIND=re.compile(r'[A-Za-z0-9_ /.\-]{1,80}',re.ASCII)
 SUPPLIERS=('C-130','C-130J-30','C-17A','IL-76MD')
 ACTIONS=('add','remove','receipt','supplier','aircraft','landing_tests','airfield','reload')
@@ -102,6 +103,7 @@ class DebugBridge:
         self.last=None
         self.transports={}
         self.flights={}
+        self.ferry_groups={}
         self.root.mkdir(parents=True,exist_ok=True)
         self.request_cleanup=False
         self.clear_request()
@@ -168,6 +170,7 @@ class DebugBridge:
             self.pending=None
             self.transports={}
             self.flights={}
+            self.ferry_groups={}
             self.session=session
             self.clear_request()
         for line in lines:
@@ -178,12 +181,16 @@ class DebugBridge:
                 if result=='review':
                     # A mission exception may follow a partial mutation.
                     self.clear_request()
-                elif result!='queued':
+                elif result!='queued' or self.pending.get('batch'):
+                    # Release only the positively acknowledged purchase.
                     self.pending=None
                     self.clear_request()
             t=TRANSPORT.search(line)
             if t and session and t[1].decode()==session:
                 self.transports[t[2].decode()]=t[4].decode()
+            group=FERRY_GROUP.search(line)
+            if group and session and group[1].decode()==session:
+                self.ferry_groups[group[2].decode()]={'flight':int(group[3]),'size':int(group[4])}
             f=FLIGHT.search(line)
             if f and session and f[1].decode()==session:
                 self.flights[f[2].decode()]={'id':f[2].decode(),'type':f[3].decode(),'state':f[4].decode()}
@@ -298,6 +305,8 @@ class DebugBridge:
             tail=''
             if config is not None and action=='supplier':
                 tail='|'+inventory05.counts(order['basket'])
+            elif config is not None and action=='aircraft':
+                tail='|batch'
             wire=f'{self.session}|{request_id}|{action}|{kind}|{qty}{tail}\n'
             tmp=self.path.with_suffix('.tmp')
             try:
@@ -310,5 +319,7 @@ class DebugBridge:
                 raise
             logging.info('Debug submitted id=%s action=%s kind=%s qty=%s',request_id,action,kind,qty)
             self.pending={'id':request_id,'action':action,'kind':kind,'quantity':qty,'sent':self.clock()}
+            if tail=='|batch':
+                self.pending['batch']=True
             self.last={**self.pending,'result':'submitted','detail':'Awaiting DCS mission acknowledgement'}
             return self.last

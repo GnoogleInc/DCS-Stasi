@@ -140,9 +140,9 @@ local nextRamp=started+5
 local warned={}
 local retryAt={}
 local lastRampReport=""
-local function log(s) env.info("[STASI-06a21] "..s) end
+local function log(s) env.info("[STASI-06a22] "..s) end
 local function warn(s)
-    if not warned[s] then warned[s]=true;env.warning("[STASI-06a21] "..s) end
+    if not warned[s] then warned[s]=true;env.warning("[STASI-06a22] "..s) end
 end
 -- Generated from sites06.json; legacy Crossfire circle/quad rendering.
 local territoryMap={sites={
@@ -662,7 +662,7 @@ local function status(event)
     local parts={}
     for k,n in pairs(stock) do parts[#parts+1]=k..":"..n end
     table.sort(parts)
-    local line=string.format("[STASI-06a21] elapsed=%.1f %s Rayak | stock=%s | occupied=%d | parked=%d | held=%d | lost=%d",
+    local line=string.format("[STASI-06a22] elapsed=%.1f %s Rayak | stock=%s | occupied=%d | parked=%d | held=%d | lost=%d",
         (terminalTime or timer.getTime()-started+campaignOffset),event,table.concat(parts,","),sum.occupied,sum.parked,sum.held,sum.lost)
     env.info(line);return line
 end
@@ -845,13 +845,13 @@ function StasiDebug.submit(session,id,action,kind,quantity,manifest)
         debugAck(id,"rejected","isolated landing test active; retry after cleanup");return "limit"
     end
     if action=="aircraft" then
-        if quantity~=1 or (manifest and manifest~="") then return "invalid" end
+        if quantity~=1 or (manifest and manifest~="" and manifest~="batch") then return "invalid" end
         local info=spec(kind)
         if not info or info.mode=="helicopter" then debugAck(id,"rejected","fixed-wing delivery model unavailable");return "limit" end
         if #fleet.records+aircraftCount()>=250 then debugAck(id,"rejected","fleet limit");return "limit" end
     end
     local cargo=nil
-    if manifest and manifest~="" then
+    if manifest and manifest~="" and not (action=="aircraft" and manifest=="batch") then
         if action~="supplier" then return "invalid" end
 
         cargo=depot.parse(manifest,kind)
@@ -860,12 +860,14 @@ function StasiDebug.submit(session,id,action,kind,quantity,manifest)
     end
     if debugTotal>=500 or #debugQueue>=8 then debugAck(id,"rejected","debug command limit");return "limit" end
     debugSeen[id]=true;debugTotal=debugTotal+1
-    debugQueue[#debugQueue+1]={id=id,action=action,kind=kind,quantity=quantity,cargo=cargo}
+    debugQueue[#debugQueue+1]={id=id,action=action,kind=kind,quantity=quantity,cargo=cargo,
+        batchAt=action=="aircraft" and manifest=="batch" and timer.getTime() or nil}
     if cargo then promise(debugQueue[#debugQueue],timer.getTime()) end
     if action=="aircraft" then
         aircraftPending[id]=true;outcomes[id]="restart";checkpointRequested=true
+        if manifest=="batch" then log("debug flight session="..debugSession.." id="..id.." type="..kind.." state=queued") end
     end
-    debugAck(id,"queued","awaiting mission poll")
+    debugAck(id,"queued",manifest=="batch" and "Accepted; collecting compatible ferry orders" or "awaiting mission poll")
     return "queued"
 end
 local supplierTypes={["C-130"]=true,["C-130J-30"]=true,["C-17A"]=true,["IL-76MD"]=true}
@@ -1545,6 +1547,61 @@ function supplierOptions.offshoreOrigin(b,slot)
     if not openSea(p) then return nil,"cached ocean slot no longer verified" end
     return {x=p.x,y=3800,z=p.z}
 end
+-- Purchased ferries are assembled only before spawning. DCS does not
+-- provide a safe live merge of existing native air groups. Keep each order ID
+-- and member identity independent, even while sharing the same route.
+supplierOptions.batchWindow=30
+supplierOptions.batchLimit=4
+function supplierOptions.transitSpeed(info)
+    local d=info.desc or {}
+    local v=tonumber(d.speedMax0)
+    if not v or not finite(v) or v<=0 then v=tonumber(d.speedMax) end
+    return v and finite(v) and v>0 and v or 155
+end
+function supplierOptions.compatibleFerry(a,c)
+    if a==c or a.action~="aircraft" or c.action~="aircraft" or not a.batchAt or not c.batchAt or
+        a.resumePoint or c.resumePoint or math.abs(a.batchAt-c.batchAt)>supplierOptions.batchWindow then return false end
+    local x,y=spec(a.kind),spec(c.kind)
+    if not x or not y or x.mode~=y.mode or x.mode=="helicopter" then return false end
+    if a.kind==c.kind then return true end
+    if x.mode~="plane" or supplierTypes[a.kind] or supplierTypes[c.kind] then return false end
+    local u,v=supplierOptions.transitSpeed(x),supplierOptions.transitSpeed(y)
+    return math.min(u,v)>=0.75*math.max(u,v)
+end
+function supplierOptions.collectFerries(q)
+    local batch={}
+    if q.batchAt and not q.resumePoint then
+        for _,c in ipairs(debugQueue) do
+            if #batch>=supplierOptions.batchLimit-1 then break end
+            if supplierOptions.compatibleFerry(q,c) then
+                local fits=true
+                for _,other in ipairs(batch) do
+                    if not supplierOptions.compatibleFerry(other,c) then fits=false;break end
+                end
+                if fits then batch[#batch+1]=c end
+            end
+        end
+    end
+    return batch
+end
+function supplierOptions.flightUnit(g,f)
+    if not g or not g:isExist() then return nil end
+    if not f.grouped then return g:getUnit(1) end
+    -- Unit indexes may shift after individual retirement; resolve by name.
+    for _,u in pairs(g:getUnits() or {}) do
+        if u:isExist() and u:getName()==f.unitName then return u end
+    end
+end
+function supplierOptions.followingArrival(f,b,now)
+    for _,other in pairs(debugFlights) do
+        if other~=f and other.aircraft and not other.finished and other.state=="inbound" and
+            not other.touched and other.unitId and other.resumePoint and other.positionAt and now-other.positionAt<=8 and
+            (other.name==f.name or (f.plannedRunway and other.plannedRunway==f.plannedRunway)) then
+            if other.nearApproach or (other.name==f.name and distance(other.resumePoint,b:getPoint())<=25000^2) then return true end
+        end
+    end
+    return false
+end
 local function startSupplier(b,q,now)
     local delivery=q.action=="aircraft"
     if q.quantity~=1 or (not delivery and not supplierTypes[q.kind]) then return false,"invalid supplier type" end
@@ -1558,11 +1615,7 @@ local function startSupplier(b,q,now)
     local start=origin
     -- Ask for fast transit using the low-altitude simulator descriptor.
     -- Native DCS remains responsible for the actual flight envelope.
-    local speed=155
-    local d=info.desc or {}
-    local vmax=tonumber(d.speedMax0)
-    if not vmax or not finite(vmax) or vmax<=0 then vmax=tonumber(d.speedMax) end
-    if vmax and finite(vmax) and vmax>0 then speed=vmax end
+    local speed=supplierOptions.transitSpeed(info)
     local spawnSpeed=speed
     local candidate=q.resumePoint
     if candidate then
@@ -1697,29 +1750,74 @@ local function startSupplier(b,q,now)
         callsign=callsign,onboard_num=string.format("%03d",(debugFlightSerial-1)%999+1),
         payload={pylons={},fuel=math.min(18000,tonumber(info.desc and info.desc.fuelMassMax) or 18000),flare=0,chaff=0,gun=0}}}}
     if q.testCase then return landingTests.spawn(b,q,now,groupData,plan) end
-    local f={id=q.id,kind=q.kind,cargo=q.cargo,aircraft=delivery,name=name,unitName=unitName,started=now,deadline=now+math.ceil(length/110)+2700,state="spawning"}
-    f.resumePoint=start==candidate and candidate or nil
-    f.slot=slot
-    if roundtrip then f.origin=origin end
-    f.maxSpeed=0;f.goArounds=0
-    if plan then f.runwayPlan=plan.observation;f.plannedRunway=landingTests.runwayLabel(plan.observation.x,plan.observation.z) end
-    f.speed=speed;f.lowProfile=lowProfile;f.mode=landingTests.straightIn and 0 or nil
-    if supplierOptions.directSpeed and plan and not candidate then
-        f.directSpeed=speed;f.directStart=start;f.directEnd=plan.transit
+    local orders={q}
+    if delivery and plan and not candidate and q.batchOrders then
+        -- Keep unplaceable members queued. Check both sides of the leader.
+        local leader=groupData.units[1]
+        local used={}
+        for _,c in ipairs(q.batchOrders) do
+            local ci=spec(c.kind)
+            if ci then
+                for _,offset in ipairs({120,-120,240,-240,360,-360}) do
+                    if not used[offset] then
+                        local x,z=leader.x-math.sin(heading)*offset,leader.y+math.cos(heading)*offset
+                        local surface=land.getSurfaceType({x=x,y=z})
+                        if surface==2 or surface==3 then
+                            used[offset]=true
+                            local i=#orders+1
+                            local u={}
+                            for k,v in pairs(leader) do u[k]=v end
+                            u.name=unitName.." Wing "..i;u.type=c.kind;u.x=x;u.y=z
+                            u.callsign={call,flight,i,name=calls[call]..flight..i}
+                            u.onboard_num=string.format("%03d",(debugFlightSerial*4+i)%1000)
+                            local cd=ci.desc or {}
+                            u.payload={pylons={},fuel=math.min(18000,tonumber(cd.fuelMassMax) or 18000),flare=0,chaff=0,gun=0}
+                            local cs=supplierOptions.liveries[c.kind:lower()]
+                            u.livery_id=cs and #cs>0 and cs[(debugFlightSerial+i-2)%#cs+1] or nil
+                            speed=math.min(speed,supplierOptions.transitSpeed(ci))
+                            groupData.units[i]=u;orders[i]=c
+                            break
+                        end
+                    end
+                end
+            end
+        end
+        for _,u in ipairs(groupData.units) do u.speed=speed end
+        for _,wp in ipairs(route) do
+            if wp.type=="Turning Point" then wp.speed=math.min(wp.speed,speed) end
+        end
     end
-    debugFlights[name]=f
-    if paid[q.id] then paid[q.id].flight=f end
-    log(string.format("supplier %s x=%.0f z=%.0f altitude=%.0f route=%.1fkm",name,start.x,start.z,start.y,length/1000))
-    flightReport(f,"spawning")
+    local grouped=#orders>1
+    local records={}
+    q.dispatchedOrders=orders
+    for i,order in ipairs(orders) do
+        local u=groupData.units[i]
+        local f={id=order.id,kind=order.kind,cargo=order.cargo,aircraft=delivery,name=name,unitName=u.name,
+            started=now,deadline=now+math.ceil(length/110)+2700,state="spawning",grouped=grouped}
+        f.resumePoint=start==candidate and candidate or nil
+        f.slot=slot
+        if roundtrip then f.origin=origin end
+        f.maxSpeed=0;f.goArounds=0
+        if plan then f.runwayPlan=plan.observation;f.plannedRunway=landingTests.runwayLabel(plan.observation.x,plan.observation.z) end
+        f.speed=speed;f.lowProfile=lowProfile;f.mode=landingTests.straightIn and 0 or nil
+        if supplierOptions.directSpeed and plan and not candidate and not grouped then
+            f.directSpeed=speed;f.directStart=start;f.directEnd=plan.transit
+        end
+        debugFlights[i==1 and name or u.name]=f;records[i]=f
+        if paid[order.id] then paid[order.id].flight=f end
+        if delivery then log("ferry group "..debugSession.." "..order.id.." "..debugFlightSerial.." "..#orders) end
+        flightReport(f,"spawning")
+    end
+    log(string.format("supplier %s x=%.0f z=%.0f altitude=%.0f route=%.1fkm members=%d",name,start.x,start.z,start.y,length/1000,#orders))
     log("BEFORE debug supplier addGroup "..name)
     local ok,g=pcall(coalition.addGroup,country.id.CJTF_BLUE,Group.Category.AIRPLANE,groupData)
     log("AFTER debug supplier addGroup "..name.." returned="..tostring(ok and g~=nil))
     if not ok or not g then
-        -- Keep uncertain flights blocking another dispatch until mission restart.
-        flightReport(f,"uncertain_spawn");return false,"native spawn uncertain; restart before another supplier"
+        for _,f in ipairs(records) do flightReport(f,"uncertain_spawn") end
+        return false,"native spawn uncertain; restart before another supplier"
     end
-    flightReport(f,"inbound")
-    return true,delivery and "aircraft dispatched; awaiting verified handoff" or q.cargo and "supplier dispatched; cargo guaranteed" or "supplier dispatched; no stock credit"
+    for _,f in ipairs(records) do flightReport(f,"inbound") end
+    return true,delivery and ("aircraft dispatched; ferry size "..#orders.."; individual handoff") or q.cargo and "supplier dispatched; cargo guaranteed" or "supplier dispatched; no stock credit"
 end
 local function transition(f,state)
     if state~=f.state then flightReport(f,state) end
@@ -1755,14 +1853,15 @@ end
 function landingTests.countInbound(b,now)
     local n=0
     for _,f in pairs(debugFlights) do
+        f.nearApproach=false
         if not f.finished and f.state=="inbound" and not f.landed and f.unitId and now-f.started>=60 then
             local ok,near=pcall(function()
                 local g=Group.getByName(f.name)
-                local u=g and g:isExist() and g:getID()==f.groupId and g:getUnit(1)
+                local u=g and g:isExist() and g:getID()==f.groupId and supplierOptions.flightUnit(g,f)
                 return u and u:isExist() and u:getID()==f.unitId and not u:getPlayerName() and u:inAir() and
                     landingTests.approaching(b,u:getPoint(),u:getVelocity())
             end)
-            if ok and near then n=n+1 end
+            if ok and near then n=n+1;f.nearApproach=true end
         end
     end
     for _,t in pairs(landingTests.active or {}) do
@@ -2057,7 +2156,7 @@ end
 function landingTests.realignGroup(b,now,t,target,diagnostic)
     if not t or not t.name or not t.groupId or not t.plannedRunway or t.plannedRunway==target or
         t.realignAttempt or t.origin or now-t.started<60 or (diagnostic and t.phase~="inbound") or
-        (not diagnostic and (t.finished or t.state~="inbound" or t.touched or t.landed)) then return false end
+        (not diagnostic and (t.grouped or t.finished or t.state~="inbound" or t.touched or t.landed)) then return false end
     local g=Group.getByName(t.name)
     if not g or not g:isExist() or g:getID()~=t.groupId then return false end
     local units=g:getUnits()
@@ -2126,9 +2225,10 @@ local function trackFlight(b,now,safe,busy)
                     f.finished=true;flightReport(f,"lost");return
                 end
                 local g=Group.getByName(f.name)
-                local u=g and g:isExist() and g:getUnit(1)
+                local u=supplierOptions.flightUnit(g,f)
                 if f.state=="retiring" then
-                    if (f.aircraft and (not g or not g:isExist())) or (not f.aircraft and (not u or not u:isExist())) then
+                    if g and g:isExist() and g:getID()~=f.groupId then flightReport(f,"review");return end
+                    if (f.grouped and (not u or not u:isExist())) or (not f.grouped and f.aircraft and (not g or not g:isExist())) or (not f.aircraft and (not u or not u:isExist())) then
                         if busy or not safe then return end
                         f.finished=true
                         local credited
@@ -2170,7 +2270,8 @@ local function trackFlight(b,now,safe,busy)
                 end
                 f.missing=nil
                 if not f.unitId then f.unitId=u:getID();f.groupId=g:getID() end
-                if u:getID()~=f.unitId or g:getID()~=f.groupId or u:getPlayerName() then flightReport(f,"review");return end
+                if u:getID()~=f.unitId or g:getID()~=f.groupId or u:getPlayerName() or
+                    (f.grouped and (u:getName()~=f.unitName or u:getTypeName()~=f.kind)) then flightReport(f,"review");return end
                 if u:getLife()<=0 then
                     f.stopped=nil
                     f.zeroSince=f.zeroSince or now
@@ -2185,6 +2286,7 @@ local function trackFlight(b,now,safe,busy)
                     f.wasAirborne=true;f.groundSince=nil
                     local pos,velocity=u:getPoint(),u:getVelocity()
                     f.resumePoint={x=pos.x,y=pos.y,z=pos.z,speed=math.sqrt(velocity.x^2+velocity.z^2)}
+                    f.positionAt=now
                     f.maxSpeed=math.max(f.maxSpeed or 0,f.resumePoint.speed)
                     if supplierOptions.directSpeed and supplierOptions.applyDirectSpeed(f,g,pos,safe,busy) then busy=true end
                     if f.touchAtBase and not f.landed and not f.airAfterTouch then
@@ -2252,16 +2354,18 @@ local function trackFlight(b,now,safe,busy)
                     end
                     if f.state~="parked" then flightReport(f,"parked") end
                     local dwell=f.origin and 600 or (why=="runway stop" and arrivalModule.normalRunwayDwell or (f.aircraft and arrivalModule.airframeDwell or arrivalModule.cargoDwell))
-                    local early=landingTests.rapid and not f.origin and why=="runway stop" and (landingTests.inbound or 0)>0
+                    local early=not f.origin and why=="runway stop" and
+                        ((landingTests.rapid and (landingTests.inbound or 0)>0) or
+                         (f.aircraft and supplierOptions.followingArrival(f,b,now)))
                     if early then dwell=arrivalModule.earlyDwell end
                     if now-f.stopped>=dwell and safe and not busy then
                         if early then landingTests.cleared=landingTests.cleared+1;log("early runway handoff "..f.name) end
                         if f.aircraft then f.handoff=true end
                         f.retireAt=now;flightReport(f,"retiring")
                         log(string.format("supplier ground handoff %s elapsed=%.1f",f.name,now-f.started))
-                        log("BEFORE debug supplier retire "..f.name)
-                        g:destroy()
-                        log("AFTER debug supplier retire "..f.name)
+                        log("BEFORE debug supplier retire "..f.unitName)
+                        if f.grouped then u:destroy() else g:destroy() end
+                        log("AFTER debug supplier retire "..f.unitName)
                         busy=true
                     end
                 else
@@ -2281,12 +2385,18 @@ local function trackFlight(b,now,safe,busy)
         debugLastReport=now
     end
     if #debugQueue==0 or not safe or busy then return busy end
+    local head=debugQueue[1]
+    if head.action=="aircraft" and head.batchAt and not head.resumePoint then
+        head.batchOrders=supplierOptions.collectFerries(head)
+        if now-head.batchAt<supplierOptions.batchWindow and #head.batchOrders<supplierOptions.batchLimit-1 then return busy end
+    end
     if debugQueue[1].action=="supplier" or debugQueue[1].action=="aircraft" then
         local ok,ready,why=pcall(prepareArrival,b,now,debugQueue[1])
         if not ok or ready==false then
             local rejected=table.remove(debugQueue,1)
             aircraftPending[rejected.id]=nil
             debugAck(rejected.id,"rejected",ok and why or "parking check failed")
+            if rejected.action=="aircraft" then log("debug flight session="..debugSession.." id="..rejected.id.." type="..rejected.kind.." state=rejected") end
             if not ok then warn("arrival preflight "..tostring(ready)) end
             return true
         end
@@ -2317,10 +2427,20 @@ local function trackFlight(b,now,safe,busy)
         end
         return true,(q.action=="receipt" and "simulated delivery receipt: " or "debug stock added: ")..q.quantity
     end)
-    if q.action=="aircraft" and (not ok or not success) then
-        aircraftPending[q.id]=nil
-        if not ok or outcomes[q.id]=="review" then debugAck(q.id,"review",why or success)
-        else debugAck(q.id,"rejected",why) end
+    if q.action=="aircraft" then
+        for _,order in ipairs(q.dispatchedOrders or {q}) do
+            if order~=q then
+                for i=#debugQueue,1,-1 do
+                    if debugQueue[i]==order then table.remove(debugQueue,i);break end
+                end
+            end
+            if not ok or not success then
+                aircraftPending[order.id]=nil
+                local state=(not ok or outcomes[order.id]=="review") and "review" or "rejected"
+                debugAck(order.id,state,why or success)
+                log("debug flight session="..debugSession.." id="..order.id.." type="..order.kind.." state="..state)
+            else debugAck(order.id,"applied",why) end
+        end
     elseif not ok then debugAck(q.id,"review",success)
     else debugAck(q.id,success and "applied" or "rejected",why) end
     return true
@@ -2481,6 +2601,7 @@ function StasiDebug.restore(packet)
         for _,q in ipairs(queue) do
             debugSeen[q.id]=true
             if q.action=="aircraft" then
+                if not q.resumePoint then q.batchAt=timer.getTime() end
                 debugQueue[#debugQueue+1]=q;aircraftPending[q.id]=true
             else
                 -- Paid cargo is guaranteed. Restore the ledger and settle once;

@@ -140,7 +140,7 @@ async function placeOrder(kind,basket){
   const r=await fetch('/api/market',{method:'POST',headers:{'Content-Type':'application/json','X-Stasi-Debug':debugToken,'X-Stasi-Session':m.session},body:JSON.stringify({kind,basket,revision:m.revision})});
   const result=await r.json();
   if(!r.ok)throw Error(result.error||'Order declined');
-  marketMessage='Request submitted. Check Orders for the mission result.';
+  marketMessage=Object.keys(basket).length?'Request submitted. Check Orders for the mission result.':'Aircraft order submitted. Order another after the queue acknowledgement; compatible aircraft will share a ferry flight.';
   if(Object.keys(basket).length)cart={};
   m.enabled=false;
  }catch(e){marketMessage=e.message+' Check Orders before retrying.'}
@@ -159,7 +159,7 @@ function warehouseView(){
 function ordersView(){
  const m=state?.market;
  const cargo=b=>entries(b).map(([k,n])=>n+' × '+(reference?.goods?.[k]?.label||k)).join(', ');
- return table(['Model','Manifest','Destination','Cost','Order','Transport'],(m?.orders||[]).slice().reverse().map(o=>[o.kind,cargo(o.basket)||(o.action==='aircraft'?'Aircraft delivery':'Aircraft collection'),'Rayak',money(o.cost),o.status,m.transports?.[o.id]||'—']))+
+ return '<p>Aircraft purchases wait up to 30 simulation seconds for compatible orders. Flights carry up to four aircraft; each aircraft is credited separately after landing.</p>'+table(['Model','Manifest','Destination','Cost','Order','Transport','Ferry flight'],(m?.orders||[]).slice().reverse().map(o=>{const f=m?.ferryGroups?.[o.id];return [o.kind,cargo(o.basket)||(o.action==='aircraft'?'Aircraft delivery':'Aircraft collection'),'Rayak',money(o.cost),o.status,m.transports?.[o.id]||'—',f?'Ferry '+f.flight+' · '+f.size+' aircraft':o.action==='aircraft'&&o.status==='queued'?'Collecting orders':'—']}))+
  '<h3>Delivered to Rayak · cumulative totals</h3>'+table(['Supply','Qty'],entries(m?.stock||{}).map(([k,n])=>[reference?.goods?.[k]?.label||k,n]));
 }
 let cart={},carrier='C-130',searchTerm='',page=0,sessionKey='',procureMode='aircraft',procureAir='',procureFamily='',procureVariant='';

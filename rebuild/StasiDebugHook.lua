@@ -56,13 +56,14 @@ function callbacks.onSimulationFrame()
     if not f then return end
     local line=f:read(512);f:close()
     if not line then return end
-    local cargo=line:match("|(%d+:%d+:%d+:%d+)\n$") or ""
+    local cargo=line:match("|(%d+:%d+:%d+:%d+)\n$") or line:match("|(batch)\n$") or ""
     if cargo~="" then line=line:sub(1,-#cargo-3).."\n" end
     local session,id,action,kind,qty=line:match("^([a-f0-9]+)|([a-f0-9]+)|([a-z_]+)|([%w _/%-%.]+)|(%d+)\n$")
     qty=tonumber(qty)
     if not session or #session~=32 or #id~=32 or #kind>80 or not qty or qty<1 or qty>10 or
         (action~="add" and action~="remove" and action~="receipt" and action~="supplier" and action~="aircraft" and action~="landing_tests" and action~="airfield" and action~="reload") then return end
     if (action=="supplier" or action=="aircraft") and qty~=1 then return end
+    if cargo=="batch" and action~="aircraft" then return end
     if action=="landing_tests" and (not ({All=true,AllNormal=true,AllSilent=true,OccupiedNormal=true,OccupiedSilent=true})[kind] or qty~=1 or cargo~="") then return end
     if action=="airfield" and (not ({Normal=true,Silent=true,RapidOn=true,RapidOff=true,ClearBlocker=true,Runway04=true,Runway22=true,CancelTests=true,RunwayAuto=true,AlignOn=true,AlignOff=true})[kind] or qty~=1 or cargo~="") then return end
     if action=="reload" and ((kind~="Arrival" and kind~="Rollback") or qty~=1 or cargo~="") then return end
