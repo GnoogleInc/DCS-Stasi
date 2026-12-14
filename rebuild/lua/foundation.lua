@@ -140,10 +140,246 @@ local nextRamp=started+5
 local warned={}
 local retryAt={}
 local lastRampReport=""
-local function log(s) env.info("[STASI-05h] "..s) end
+local function log(s) env.info("[STASI-06a] "..s) end
 local function warn(s)
-    if not warned[s] then warned[s]=true;env.warning("[STASI-05h] "..s) end
+    if not warned[s] then warned[s]=true;env.warning("[STASI-06a] "..s) end
 end
+-- Generated from sites06.json; legacy Crossfire circle/quad rendering.
+local territoryMap={sites={
+{id=120,name="KHALKHALAH",kind="airbase",owner="red",x=-216914.45843713,z=54856.6472954,radius=3000,vertices={{x=-219930.93082918,y=0,z=53831.317217743},{x=-218405.10981652,y=0,z=58354.673127616},{x=-214271.32522903,y=0,z=55811.638106515},{x=-215050.46787379,y=0,z=51428.960729725}}},
+{id=121,name="JABAB",kind="oil",owner="neutral",x=-214055.57094,z=26041.892413505,radius=1000,vertices={}},
+{id=122,name="ALPHA",kind="factory",owner="neutral",x=-197330.62563007,z=8334.5935050835,radius=1000,vertices={}},
+{id=123,name="BURAQ",kind="sam",owner="neutral",x=-204025.20471819,z=49900.114738666,radius=1000,vertices={}},
+{id=124,name="CHARLIE",kind="outpost",owner="neutral",x=-205776.95948358,z=56404.562075934,radius=600,vertices={}},
+{id=125,name="DELTA",kind="outpost",owner="neutral",x=-189504.91461753,z=62801.279224517,radius=1000,vertices={}},
+{id=126,name="SOUTHPOINT",kind="outpost",owner="neutral",x=-224688.07570716,z=48976.440157881,radius=1000,vertices={}},
+{id=127,name="MARJ-RUHAYYIL",kind="airbase",owner="red",x=-194068.83232379,z=46182.453983049,radius=3000,vertices={{x=-196415.49597458,y=0,z=45058.813241357},{x=-194308.830952,y=0,z=48892.453660358},{x=-191817.82988207,y=0,z=47311.982608519},{x=-193733.17248653,y=0,z=43466.566421963}}},
+{id=128,name="BRAVO",kind="outpost",owner="neutral",x=-200848.97388062,z=37377.182940625,radius=1000,vertices={}},
+{id=129,name="AL-DUMAYR",kind="airbase",owner="red",x=-158305.54828401,z=74037.214325438,radius=3000,vertices={{x=-160652.2119348,y=0,z=72913.573583746},{x=-158545.54691221,y=0,z=76747.214002747},{x=-156054.54584229,y=0,z=75166.742950908},{x=-157969.88844674,y=0,z=71321.326764352}}},
+{id=130,name="SAYQAL",kind="airbase",owner="red",x=-151420.42999175,z=117454.343445,radius=3000,vertices={{x=-153649.54020329,y=0,z=116012.53598902},{x=-152103.39141826,y=0,z=120537.15543968},{x=-148982.6371221,y=0,z=118753.86727045},{x=-150946.15122333,y=0,z=114513.81508084}}},
+{id=131,name="RAYAK",kind="airbase",owner="blue",x=-130183.76114275,z=4225.8159983118,radius=3000,vertices={{x=-131817.21663138,y=0,z=3452.0739247482},{x=-129478.79614239,y=0,z=6093.1135358455},{x=-128625.96043464,y=0,z=4806.9822668997},{x=-130813.07136258,y=0,z=2551.094265754}}},
+{id=132,name="MEZZEH",kind="airbase",owner="red",x=-172194.35301458,z=24832.038735731,radius=3000,vertices={{x=-173655.49337929,y=0,z=23411.094804713},{x=-172079.79317856,y=0,z=27173.480998301},{x=-170664.8787126,y=0,z=26232.884449904},{x=-172377.24678788,y=0,z=22510.694690008}}},
+{id=252,name="ECHO",kind="outpost",owner="neutral",x=-187793.55105269,z=22326.877485836,radius=1000,vertices={}},
+{id=253,name="FOXTROT",kind="outpost",owner="neutral",x=-177507.05386509,z=39118.256764451,radius=1000,vertices={}},
+{id=373,name="GOLF",kind="outpost",owner="neutral",x=-198898.23603834,z=17074.223270178,radius=1000,vertices={}},
+{id=493,name="RESORT",kind="outpost",owner="neutral",x=-164404.51659862,z=45755.599404641,radius=1000,vertices={}},
+{id=494,name="HOTEL",kind="outpost",owner="neutral",x=-163258.38423893,z=59050.002145097,radius=1000,vertices={}},
+{id=495,name="INDIA",kind="outpost",owner="neutral",x=-167033.36001746,z=69891.76619623,radius=1000,vertices={}},
+{id=615,name="SAND",kind="outpost",owner="neutral",x=-224413.09039253,z=36867.348199083,radius=1000,vertices={}},
+{id=616,name="EASTPOINT",kind="outpost",owner="red",x=-215989.31574816,z=70201.632550222,radius=1000,vertices={}},
+{id=736,name="SHAYRAT",kind="airbase",owner="red",x=-60967.153997345,z=91219.065948575,radius=3000,vertices={{x=-62883.318720169,y=0,z=92805.472091192},{x=-60976.066391405,y=0,z=94151.243594199},{x=-58810.35463491,y=0,z=89677.221776256},{x=-61198.876242896,y=0,z=88242.326332653}}},
+{id=737,name="AN NASIRIYAH",kind="airbase",owner="red",x=-124263.35196753,z=85622.868739403,radius=3000,vertices={{x=-126256.09826217,y=0,z=84661.440699138},{x=-123127.88149276,y=0,z=87866.791580664},{x=-122330.36874159,y=0,z=86441.672746701},{x=-125339.0593736,y=0,z=83521.569931109}}},
+{id=738,name="JULIETT",kind="outpost",owner="neutral",x=-89385.657755866,z=122637.71398387,radius=1000,vertices={}},
+{id=739,name="GREEN",kind="outpost",owner="neutral",x=-106084.3615121,z=75133.726398947,radius=1000,vertices={}},
+{id=740,name="KILO",kind="outpost",owner="neutral",x=-121341.56655245,z=61759.541496414,radius=1000,vertices={}},
+{id=741,name="LIMA",kind="outpost",owner="neutral",x=-115772.18871136,z=40330.828320312,radius=1000,vertices={}},
+{id=742,name="MIKE",kind="outpost",owner="red",x=-68806.056766703,z=79175.077521773,radius=1000,vertices={}},
+{id=743,name="NOVEMBER",kind="outpost",owner="neutral",x=-57959.404275479,z=51086.289310361,radius=1000,vertices={}},
+{id=744,name="OSCAR",kind="outpost",owner="neutral",x=-86707.367780114,z=40104.796003973,radius=1000,vertices={}},
+{id=745,name="PAPA",kind="sam",owner="neutral",x=-108595.44073465,z=112925.17066007,radius=1000,vertices={}},
+{id=746,name="STREAM",kind="outpost",owner="neutral",x=-119475.77805307,z=11827.271522542,radius=1000,vertices={}},
+{id=747,name="MAQNE",kind="outpost",owner="neutral",x=-104567.49707565,z=20240.456291355,radius=1000,vertices={}},
+{id=749,name="QUEBEC",kind="outpost",owner="neutral",x=-147656.04899627,z=67142.66682324,radius=1000,vertices={}},
+{id=869,name="HOMS",kind="outpost",owner="neutral",x=-43165.156726986,z=68367.158958188,radius=1000,vertices={}},
+{id=870,name="ROMEO",kind="outpost",owner="neutral",x=-85415.416724409,z=18732.238043231,radius=1000,vertices={}},
+{id=871,name="SEASIDE",kind="outpost",owner="neutral",x=-94809.773148604,z=-26584.680562676,radius=1000,vertices={}},
+{id=991,name="OUTPOST",kind="outpost",owner="neutral",x=-49781.897168922,z=92702.66348012,radius=1000,vertices={}},
+{id=1111,name="STRONGHOLD",kind="outpost",owner="neutral",x=-57811.612456885,z=111422.6172971,radius=1000,vertices={}},
+{id=1263,name="TIYAS",kind="airbase",owner="red",x=-58876.31095685,z=157012.63181359,radius=3000,vertices={{x=-60751.793149631,y=0,z=159744.17093158},{x=-57033.821267945,y=0,z=159984.39228485},{x=-57073.124411064,y=0,z=154044.00293907},{x=-60646.50499876,y=0,z=154277.96109886}}},
+{id=1264,name="PALMYRA",kind="airbase",owner="red",x=-55504.814523135,z=219993.24915047,radius=3000,vertices={{x=-55916.540576754,y=0,z=222535.47038336},{x=-54700.82582934,y=0,z=222271.96570905},{x=-54958.341761058,y=0,z=217558.82528435},{x=-56443.549925386,y=0,z=217606.73522513}}},
+{id=1265,name="THALAH",kind="airbase",owner="red",x=-258313.19706964,z=40331.953071046,radius=3000,vertices={{x=-257763.48779299,y=0,z=42661.91024708},{x=-256637.89537669,y=0,z=41840.50317249},{x=-258748.45511712,y=0,z=37965.319007933},{x=-260102.94999174,y=0,z=38860.079856682}}},
+{id=1266,name="KING HUSSEIN",kind="airbase",owner="red",x=-296758.68980157,z=24998.467800856,radius=3000,vertices={{x=-298549.39695241,y=0,z=25795.892078964},{x=-297213.36153909,y=0,z=27369.755785756},{x=-294772.12405611,y=0,z=23879.275831582},{x=-295940.28067404,y=0,z=22641.169715572}}},
+{id=1267,name="KING ABDULLAH II",kind="airbase",owner="red",x=-335535.91734539,z=20549.416310357,radius=3000,vertices={{x=-337336.92403445,y=0,z=20810.012006372},{x=-336102.45524501,y=0,z=22453.298381928},{x=-333977.31605445,y=0,z=20003.753442418},{x=-334726.97404767,y=0,z=18930.601410712}}},
+{id=1268,name="MARKA",kind="airbase",owner="red",x=-338465.51425507,z=-1650.357560005,radius=3000,vertices={{x=-338086.45237372,y=0,z=481.29002378818},{x=-337337.53659194,y=0,z=106.83213289866},{x=-338571.40603569,y=0,z=-3932.4021655489},{x=-339866.66201893,y=0,z=-3257.150231158}}},
+{id=1269,name="NEVATIM",kind="airbase",owner="red",x=-421244.44148264,z=-96246.094671732,radius=3000,vertices={{x=-422807.55525361,y=0,z=-92492.941770742},{x=-418686.38591643,y=0,z=-93989.389426319},{x=-419676.26459991,y=0,z=-99730.345329326},{x=-423807.56016062,y=0,z=-98771.702160541}}},
+{id=1270,name="HATZERIM",kind="airbase",owner="red",x=-415907.2062431,z=-130530.44135703,radius=3000,vertices={{x=-418124.73972083,y=0,z=-128394.65034648},{x=-415277.05154909,y=0,z=-127534.97089841},{x=-413901.56443218,y=0,z=-132768.26953854},{x=-416325.46927031,y=0,z=-133423.87464467}}},
+{id=1271,name="HATZOR",kind="airbase",owner="red",x=-358150.04619024,z=-121746.5187108,radius=3000,vertices={{x=-359887.18743589,y=0,z=-120415.49934814},{x=-357731.67773925,y=0,z=-119105.34284845},{x=-356277.6081774,y=0,z=-123113.83873942},{x=-358703.71140842,y=0,z=-124351.3939072}}},
+{id=1272,name="PRINCE HASSAN",kind="airbase",owner="red",x=-319892.65881987,z=108436.55081502,radius=3000,vertices={{x=-322644.97648097,y=0,z=109915.48775415},{x=-321043.23972379,y=0,z=111319.67697795},{x=-317311.19307954,y=0,z=107027.0224687},{x=-318571.2259952,y=0,z=105484.01605928}}},
+{id=1273,name="RUWAYSHID",kind="airbase",owner="red",x=-294654.40220253,z=294948.26080384,radius=3000,vertices={{x=-295433.75342228,y=0,z=296914.25525178},{x=-294225.55375413,y=0,z=296833.9602427},{x=-293750.96036784,y=0,z=293083.60633514},{x=-295207.34126586,y=0,z=292961.22138572}}},
+{id=1274,name="TEL NOF",kind="airbase",owner="red",x=-349993.10703194,z=-112905.79747883,radius=3000,vertices={{x=-351353.21676237,y=0,z=-110219.98007077},{x=-348006.38848262,y=0,z=-112151.40960667},{x=-348625.62543306,y=0,z=-115173.87567429},{x=-351987.19744973,y=0,z=-114077.92456359}}},
+{id=1275,name="PALMACHIM",kind="airbase",owner="red",x=-341883.04692701,z=-124160.91170033,radius=3000,vertices={{x=-343940.87896221,y=0,z=-124019.16061609},{x=-340239.69374424,y=0,z=-122475.23763945},{x=-340124.12468541,y=0,z=-124349.56460829},{x=-343227.49031619,y=0,z=-125799.6839375}}},
+{id=1276,name="HERZLIYA",kind="airbase",owner="red",x=-311917.54037741,z=-109861.19115629,radius=3000,vertices={{x=-312432.4502712,y=0,z=-108999.95733599},{x=-312093.1090516,y=0,z=-108863.33944238},{x=-311287.33389903,y=0,z=-110658.0094767},{x=-311857.26828779,y=0,z=-110923.4583701}}},
+{id=1277,name="RAMAT DAVID",kind="airbase",owner="red",x=-259021.47856312,z=-75472.613598069,radius=3000,vertices={{x=-260956.88892867,y=0,z=-73876.445389659},{x=-258745.749456,y=0,z=-72925.796253323},{x=-256997.37712992,y=0,z=-76826.658652846},{x=-259385.89873791,y=0,z=-78261.554096449}}},
+{id=1278,name="KIRYAT SHMONA",kind="airbase",owner="red",x=-199353.23412067,z=-34572.384543825,radius=3000,vertices={{x=-200179.98361166,y=0,z=-34868.982714769},{x=-198724.21674364,y=0,z=-33751.366418458},{x=-198592.39533434,y=0,z=-34278.652055692},{x=-199916.34079304,y=0,z=-35390.536986381}}},
+{id=1279,name="RENE MOUAWAD",kind="airbase",owner="red",x=-48143.398060818,z=8674.8580202963,radius=3000,vertices={{x=-47696.019185148,y=0,z=10634.445344061},{x=-47065.255735846,y=0,z=10119.875161735},{x=-48572.58759015,y=0,z=6868.393405904},{x=-49239.729732126,y=0,z=7076.7181694859}}},
+{id=1280,name="AL QUSAYR",kind="airbase",owner="red",x=-51858.211600528,z=60034.078436876,radius=3000,vertices={{x=-53161.736999997,y=0,z=61832.479247415},{x=-51547.97810201,y=0,z=62144.205787336},{x=-50658.114076382,y=0,z=58304.143401524},{x=-52065.017223723,y=0,z=57855.48531123}}},
+{id=1281,name="HAMA",kind="airbase",owner="red",x=8965.4525281942,z=74273.40071596,radius=3000,vertices={{x=8233.9073464744,y=0,z=76045.899808668},{x=9277.6048328662,y=0,z=76090.850017939},{x=9644.5562829026,y=0,z=72603.753714685},{x=8705.7416505335,y=0,z=72353.099322547}}},
+{id=1433,name="BASSEL AL-ASSAD",kind="airbase",owner="red",x=41906.193530683,z=5776.4897285019,radius=3000,vertices={{x=40067.027080113,y=0,z=6611.1380910605},{x=43634.29131461,y=0,z=6604.6046400816},{x=43666.958569505,y=0,z=4814.4390718542},{x=40256.497158502,y=0,z=5075.7771110114}}},
+{id=1434,name="INCIRLIK",kind="airbase",owner="red",x=221642.83842735,z=-35356.795163069,radius=3000,vertices={{x=222137.33424267,y=0,z=-32185.928631638},{x=223890.3336259,y=0,z=-33676.446823797},{x=221434.25962373,y=0,z=-38551.097515131},{x=219109.4262171,y=0,z=-37013.70768171}}},
+{id=1435,name="KONYA",kind="airbase",owner="red",x=343213.01933809,z=-282753.28574298,radius=3000,vertices={{x=340662.70911722,y=0,z=-282537.23157143},{x=345194.53350411,y=0,z=-280712.60858717},{x=345561.60373882,y=0,z=-282959.1906449},{x=341433.2309922,y=0,z=-284804.11216843}}},
+{id=1436,name="GAZIPASA",kind="airbase",owner="red",x=158094.97929173,z=-319430.06273683,radius=3000,vertices={{x=157990.52687069,y=0,z=-317917.53741914},{x=158451.74535321,y=0,z=-317971.79841709},{x=158283.53625959,y=0,z=-320858.48350771},{x=157654.10868344,y=0,z=-320972.43160339}}},
+{id=1437,name="LARNACA",kind="airbase",owner="red",x=-7355.6779118405,z=-209227.26932924,radius=3000,vertices={{x=-6612.7147618921,y=0,z=-207407.27909225},{x=-5671.7656246524,y=0,z=-208180.38698831},{x=-7997.6942961143,y=0,z=-211118.45711719},{x=-9140.5369647032,y=0,z=-210202.95411923}}},
+{id=1438,name="AKROTIRI",kind="airbase",owner="red",x=-36042.284236923,z=-269084.94099947,radius=3000,vertices={{x=-37233.667169767,y=0,z=-267347.4946465},{x=-36012.666182419,y=0,z=-267202.92433232},{x=-34782.638948373,y=0,z=-270653.13077483},{x=-36140.164647136,y=0,z=-271136.21424421}}},
+{id=1439,name="ERCAN",kind="airbase",owner="red",x=23679.186542155,z=-217357.1793904,radius=3000,vertices={{x=22349.912938535,y=0,z=-215690.27545808},{x=23592.120112737,y=0,z=-214641.21900777},{x=25502.711409012,y=0,z=-219606.82422274},{x=23272.001708335,y=0,z=-219490.39887302}}},
+{id=1440,name="KAHRAMANMARAS",kind="airbase",owner="red",x=276622.58148852,z=101929.72383954,radius=3000,vertices={{x=276682.56011284,y=0,z=103524.94624851},{x=277192.41851362,y=0,z=103202.19184802},{x=276695.23601594,y=0,z=100488.54061773},{x=275920.11131167,y=0,z=100503.21664389}}},
+{id=1441,name="ADIYAMAN",kind="airbase",owner="red",x=296350.92508124,z=235960.57476547,radius=3000,vertices={{x=297051.36113004,y=0,z=237432.12901536},{x=297640.46403379,y=0,z=236850.40549734},{x=295755.45322886,y=0,z=234484.44213131},{x=294956.42193227,y=0,z=235075.32241786}}},
+{id=1442,name="SANLIURFA",kind="airbase",owner="red",x=264733.30373907,z=273983.08890504,radius=3000,vertices={{x=266183.64835803,y=0,z=275981.50254559},{x=266771.07903499,y=0,z=275211.96835878},{x=263469.44810364,y=0,z=271865.8134348},{x=262509.03945961,y=0,z=272873.07128098}}},
+{id=1443,name="DIYARBAKIR",kind="airbase",owner="red",x=314769.36050031,z=388269.75562226,radius=3000,vertices={{x=312856.48198048,y=0,z=389993.36897132},{x=317069.43799545,y=0,z=388490.80578354},{x=316711.13446606,y=0,z=386537.47363942},{x=312440.38755925,y=0,z=388057.37409476}}},
+{id=1444,name="HATAY",kind="airbase",owner="red",x=147829.33356235,z=39282.794952467,radius=3000,vertices={{x=148831.9228132,y=0,z=41048.837351378},{x=149182.45772165,y=0,z=40240.824681061},{x=147269.36889928,y=0,z=37460.310492027},{x=146033.58481526,y=0,z=38381.207285404}}},
+{id=1445,name="ALEPPO",kind="airbase",owner="red",x=125794.90458897,z=123206.59166617,radius=3000,vertices={{x=125087.34728373,y=0,z=124945.8028201},{x=126210.45411744,y=0,z=124900.87854675},{x=126479.99975754,y=0,z=121518.72253893},{x=125401.81719717,y=0,z=121460.96275891}}},
+{id=1446,name="ABU AL-DUHUR",kind="airbase",owner="red",x=76227.493111261,z=111295.45265393,radius=3000,vertices={{x=75310.82410674,y=0,z=113584.16816844},{x=76901.688379103,y=0,z=113637.39411064},{x=77102.76416074,y=0,z=108923.94122933},{x=75594.695798463,y=0,z=109036.3071073}}},
+{id=1447,name="TABQA",kind="airbase",owner="red",x=77287.051017883,z=243763.52510451,radius=3000,vertices={{x=76383.626233511,y=0,z=245857.81662685},{x=77857.603822939,y=0,z=245786.70367297},{x=78174.552965401,y=0,z=241829.91621062},{x=76732.421049682,y=0,z=241579.6639076}}},
+{id=1448,name="DEIR EZ-ZOR",kind="airbase",owner="red",x=25601.014050873,z=389549.77518643,radius=3000,vertices={{x=24050.732814598,y=0,z=391095.70495223},{x=25764.248944837,y=0,z=391939.25384531},{x=27015.978030468,y=0,z=387967.76432937},{x=25573.096413588,y=0,z=387196.37761881}}},
+{id=1600,name="A1",kind="outpost",owner="neutral",x=287000.37129948,z=-286968.35113502,radius=1000,vertices={}},
+{id=1601,name="A2",kind="outpost",owner="neutral",x=78043.980958207,z=166921.2427115,radius=1000,vertices={}},
+{id=1602,name="A3",kind="outpost",owner="neutral",x=60413.115225571,z=122063.47617916,radius=1000,vertices={}},
+{id=1603,name="A4",kind="sam",owner="neutral",x=253438.19416598,z=-232405.79312881,radius=1000,vertices={}},
+{id=1604,name="A5",kind="outpost",owner="red",x=276910.82516949,z=-199763.10055532,radius=1000,vertices={}},
+{id=1605,name="A6",kind="outpost",owner="neutral",x=319908.51054368,z=-211423.81181489,radius=1000,vertices={}},
+{id=1606,name="A7",kind="oil",owner="red",x=364269.78282703,z=-274432.36860749,radius=1000,vertices={}},
+{id=1607,name="A8",kind="factory",owner="neutral",x=330817.60239676,z=-263472.19768013,radius=1000,vertices={}},
+{id=1608,name="A9",kind="sam",owner="neutral",x=308350.19941632,z=-146748.81977027,radius=1000,vertices={}},
+{id=1609,name="A10",kind="oil",owner="red",x=268044.3614561,z=-81137.797093972,radius=1000,vertices={}},
+{id=1610,name="AKSIFAT DAM",kind="outpost",owner="neutral",x=207381.38976481,z=-174193.1973676,radius=1000,vertices={}},
+{id=1611,name="A11",kind="oil",owner="red",x=201348.56645161,z=-314886.86810405,radius=1000,vertices={}},
+{id=1612,name="A12",kind="sam",owner="neutral",x=275708.81711705,z=-338955.44506808,radius=1000,vertices={}},
+{id=1613,name="A13",kind="factory",owner="neutral",x=130168.36412629,z=-268640.11898287,radius=1000,vertices={}},
+{id=1614,name="A14",kind="sam",owner="red",x=140315.50047067,z=-248743.40959218,radius=1000,vertices={}},
+{id=1615,name="A15",kind="factory",owner="red",x=181376.30567328,z=-138945.75074455,radius=1000,vertices={}},
+{id=1616,name="B1",kind="sam",owner="neutral",x=257082.97535117,z=18362.115315394,radius=1000,vertices={}},
+{id=1617,name="B2",kind="outpost",owner="neutral",x=250964.89463498,z=110524.1406394,radius=1000,vertices={}},
+{id=1618,name="B3",kind="outpost",owner="neutral",x=202626.17900253,z=32824.359621646,radius=1000,vertices={}},
+{id=1619,name="B4",kind="factory",owner="red",x=208022.21793772,z=70358.459954908,radius=1000,vertices={}},
+{id=1620,name="B5",kind="outpost",owner="neutral",x=234643.28671877,z=81019.556680375,radius=1000,vertices={}},
+{id=1621,name="B6",kind="outpost",owner="neutral",x=165679.15483741,z=119298.91033202,radius=1000,vertices={}},
+{id=1622,name="MINAKH",kind="airbase",owner="red",x=163915.55629881,z=106991.18514952,radius=1300,vertices={}},
+{id=1623,name="B7",kind="outpost",owner="neutral",x=263956.67355731,z=162292.95610018,radius=1000,vertices={}},
+{id=1624,name="B8",kind="sam",owner="red",x=298047.03330466,z=155700.91865936,radius=1000,vertices={}},
+{id=1625,name="B9",kind="oil",owner="neutral",x=294167.2192524,z=204768.48058945,radius=1000,vertices={}},
+{id=1626,name="B10",kind="outpost",owner="red",x=292726.69197192,z=251429.83160507,radius=1000,vertices={}},
+{id=1627,name="B11",kind="outpost",owner="neutral",x=255931.96693457,z=207418.18265533,radius=1000,vertices={}},
+{id=1628,name="C1",kind="outpost",owner="neutral",x=283623.54127661,z=272678.35617508,radius=1000,vertices={}},
+{id=1629,name="C2",kind="factory",owner="neutral",x=233175.61305983,z=232502.86987315,radius=1000,vertices={}},
+{id=1630,name="C3",kind="sam",owner="neutral",x=240578.29551363,z=374746.74127855,radius=1000,vertices={}},
+{id=1631,name="C4",kind="oil",owner="red",x=309876.48913184,z=414912.34340091,radius=1000,vertices={}},
+{id=1632,name="C5",kind="factory",owner="neutral",x=321777.862909,z=391517.35866986,radius=1000,vertices={}},
+{id=1633,name="C6",kind="sam",owner="neutral",x=317976.07056515,z=321286.83637416,radius=1000,vertices={}},
+{id=1785,name="D1",kind="outpost",owner="neutral",x=171317.04268191,z=149898.19691222,radius=1000,vertices={}},
+{id=1786,name="D2",kind="sam",owner="neutral",x=157578.79540694,z=187955.05921391,radius=1000,vertices={}},
+{id=1787,name="D3",kind="outpost",owner="red",x=141619.45070359,z=162790.5958128,radius=1000,vertices={}},
+{id=1788,name="D4",kind="oil",owner="neutral",x=173193.92474008,z=58373.117200878,radius=1000,vertices={}},
+{id=1789,name="D5",kind="sam",owner="neutral",x=137302.83770696,z=66129.993639671,radius=1000,vertices={}},
+{id=1790,name="D6",kind="factory",owner="neutral",x=71614.539188433,z=-8976.2150345705,radius=1000,vertices={}},
+{id=1791,name="D7",kind="outpost",owner="red",x=7188.5251288828,z=225499.35392521,radius=1000,vertices={}},
+{id=1792,name="E1",kind="outpost",owner="neutral",x=59220.749335771,z=287064.67912683,radius=1000,vertices={}},
+{id=1793,name="E2",kind="factory",owner="neutral",x=101861.59228261,z=282472.54000498,radius=1000,vertices={}},
+{id=1794,name="E3",kind="oil",owner="red",x=131301.91151698,z=254048.67823677,radius=1000,vertices={}},
+{id=1795,name="E4",kind="sam",owner="neutral",x=128771.94011173,z=307362.99794135,radius=1000,vertices={}},
+{id=1796,name="E5",kind="sam",owner="neutral",x=15447.671279869,z=376538.01700442,radius=1000,vertices={}},
+{id=1797,name="E6",kind="outpost",owner="neutral",x=30015.183038193,z=404950.14708064,radius=1000,vertices={}},
+{id=1798,name="E7",kind="factory",owner="neutral",x=11360.353993579,z=401816.84639908,radius=1000,vertices={}},
+{id=1799,name="E8",kind="outpost",owner="red",x=63234.479329487,z=356461.70234666,radius=1000,vertices={}},
+{id=1800,name="E9",kind="oil",owner="red",x=-51093.828515925,z=315827.39566075,radius=1000,vertices={}},
+{id=1801,name="F1",kind="outpost",owner="neutral",x=59599.790371152,z=84383.295871251,radius=1000,vertices={}},
+{id=1802,name="F2",kind="outpost",owner="neutral",x=89528.882278142,z=81141.277758441,radius=1000,vertices={}},
+{id=1803,name="F3",kind="outpost",owner="red",x=89094.371706835,z=53605.272541865,radius=1000,vertices={}},
+{id=1804,name="F4",kind="outpost",owner="neutral",x=41112.481235607,z=39474.895380283,radius=1000,vertices={}},
+{id=1805,name="F5",kind="outpost",owner="neutral",x=-30185.247758428,z=38291.543838812,radius=1000,vertices={}},
+{id=1806,name="F6",kind="sam",owner="neutral",x=-37192.95616939,z=7877.88393877,radius=1000,vertices={}},
+{id=1807,name="F7",kind="outpost",owner="red",x=-10483.759729352,z=898.65188949039,radius=1000,vertices={}},
+{id=1808,name="F8",kind="oil",owner="neutral",x=-25207.797645268,z=80506.157432917,radius=1000,vertices={}},
+{id=1809,name="G1",kind="outpost",owner="neutral",x=-9760.5646018374,z=76190.768051888,radius=1000,vertices={}},
+{id=1810,name="G2",kind="outpost",owner="neutral",x=16508.125424055,z=51146.269364855,radius=1000,vertices={}},
+{id=1811,name="G3",kind="factory",owner="red",x=9280.0721242373,z=124681.28352832,radius=1000,vertices={}},
+{id=1812,name="G4",kind="sam",owner="neutral",x=41179.166985582,z=172223.86450923,radius=1000,vertices={}},
+{id=1813,name="G5",kind="outpost",owner="neutral",x=-21333.872423777,z=270356.6358533,radius=1000,vertices={}},
+{id=1814,name="G6",kind="sam",owner="neutral",x=-72602.89516401,z=209122.01309757,radius=1000,vertices={}},
+{id=1815,name="G7",kind="oil",owner="red",x=-136231.49820482,z=180365.55885437,radius=1000,vertices={}},
+{id=1816,name="H1",kind="outpost",owner="neutral",x=-189139.77065653,z=107933.80705365,radius=1000,vertices={}},
+{id=1968,name="H2",kind="outpost",owner="neutral",x=-152714.64175078,z=-16776.648807237,radius=1000,vertices={}},
+{id=1969,name="H3",kind="outpost",owner="neutral",x=-134987.59326147,z=-9417.495610577,radius=1000,vertices={}},
+{id=1970,name="J1",kind="outpost",owner="neutral",x=-188750.72236676,z=-34514.838910486,radius=1000,vertices={}},
+{id=1971,name="J2",kind="sam",owner="neutral",x=-168825.82463217,z=-58291.558124183,radius=1000,vertices={}},
+{id=1972,name="J3",kind="outpost",owner="neutral",x=-149138.74428451,z=-32388.950151622,radius=1000,vertices={}},
+{id=1973,name="J4",kind="outpost",owner="neutral",x=-5250.7815561278,z=40027.46930598,radius=1000,vertices={}},
+{id=1974,name="K1",kind="sam",owner="neutral",x=-336270.61965918,z=88547.361091022,radius=1000,vertices={}},
+{id=1975,name="K2",kind="outpost",owner="neutral",x=-324999.06339017,z=91618.8680141,radius=1000,vertices={}},
+{id=1976,name="K3",kind="factory",owner="neutral",x=-324575.57031175,z=117241.87311688,radius=1000,vertices={}},
+{id=1977,name="K4",kind="outpost",owner="neutral",x=-314383.54079396,z=108837.5122947,radius=1000,vertices={}},
+{id=1978,name="K5",kind="outpost",owner="red",x=-276685.50904622,z=155386.05774258,radius=1000,vertices={}},
+{id=1979,name="K6",kind="oil",owner="neutral",x=-391427.95301043,z=89532.562892186,radius=1000,vertices={}},
+{id=1980,name="K7",kind="outpost",owner="red",x=-349209.2034349,z=-46310.359847272,radius=1000,vertices={}},
+{id=1981,name="K8",kind="outpost",owner="neutral",x=-411620.02390488,z=-59457.634250189,radius=1000,vertices={}},
+{id=1982,name="K9",kind="sam",owner="red",x=-438011.69144867,z=-55598.6799964,radius=1000,vertices={}},
+{id=1983,name="K10",kind="outpost",owner="neutral",x=-417137.61984571,z=-82998.067258952,radius=1000,vertices={}},
+{id=1984,name="L1",kind="outpost",owner="neutral",x=-407653.59412132,z=-114003.89978873,radius=1000,vertices={}},
+{id=1985,name="L2",kind="sam",owner="neutral",x=-411012.32277046,z=-141192.35616223,radius=1000,vertices={}},
+{id=1986,name="L3",kind="factory",owner="red",x=-421407.30534825,z=-138175.58292696,radius=1000,vertices={}},
+{id=1987,name="L4",kind="outpost",owner="neutral",x=-422836.73406809,z=-122063.4123452,radius=1000,vertices={}},
+{id=1988,name="L5",kind="outpost",owner="neutral",x=-386060.85242956,z=-140558.33705237,radius=1000,vertices={}},
+{id=1989,name="L6",kind="oil",owner="neutral",x=-404394.68929652,z=-168343.76995884,radius=1000,vertices={}},
+{id=1990,name="L7",kind="outpost",owner="neutral",x=-387867.96362767,z=-154264.61608297,radius=1000,vertices={}},
+{id=1991,name="L8",kind="outpost",owner="neutral",x=-378248.68857658,z=-131119.36261071,radius=1000,vertices={}},
+{id=1992,name="L9",kind="outpost",owner="neutral",x=-362344.95089931,z=-112746.55114692,radius=1000,vertices={}},
+{id=1993,name="N1",kind="factory",owner="neutral",x=-284331.9094551,z=-93383.968552838,radius=1000,vertices={}},
+{id=1994,name="N2",kind="outpost",owner="neutral",x=-286039.71402346,z=-39427.131456015,radius=1000,vertices={}},
+{id=1995,name="N3",kind="outpost",owner="neutral",x=-267505.92872429,z=-51973.80732937,radius=1000,vertices={}},
+{id=1996,name="N4",kind="outpost",owner="red",x=-247278.13767922,z=-82764.959100567,radius=1000,vertices={}},
+{id=1997,name="N5",kind="outpost",owner="neutral",x=-228266.62868694,z=-79132.152494956,radius=1000,vertices={}},
+{id=1998,name="N6",kind="outpost",owner="neutral",x=-233742.42848245,z=-41600.488571679,radius=1000,vertices={}},
+{id=1999,name="N7",kind="outpost",owner="neutral",x=-246337.734357,z=-21977.147932971,radius=1000,vertices={}},
+{id=2000,name="N8",kind="outpost",owner="neutral",x=-248882.84616008,z=14010.038787487,radius=1000,vertices={}},
+{id=2001,name="N9",kind="sam",owner="neutral",x=-312339.70493583,z=-39994.758952814,radius=1000,vertices={}},
+{id=2002,name="N10",kind="outpost",owner="neutral",x=-350303.2067348,z=-79058.748432991,radius=1000,vertices={}},
+{id=2003,name="O1",kind="outpost",owner="neutral",x=-347676.49397736,z=-93049.236950012,radius=1000,vertices={}},
+{id=2004,name="O2",kind="outpost",owner="neutral",x=-327173.37273829,z=-93471.144353496,radius=1000,vertices={}},
+{id=2005,name="O3",kind="outpost",owner="neutral",x=-308890.03417375,z=-107505.25226793,radius=1000,vertices={}},
+{id=2006,name="O4",kind="outpost",owner="red",x=-322239.81150752,z=56362.956222085,radius=1000,vertices={}},
+{id=2007,name="O5",kind="outpost",owner="neutral",x=-274108.19794341,z=-684.35220288728,radius=1000,vertices={}},
+{id=2008,name="P1",kind="oil",owner="red",x=-302578.22881126,z=266964.91053757,radius=1000,vertices={}},
+{id=2009,name="P2",kind="factory",owner="neutral",x=-239813.75599478,z=287452.00540184,radius=1000,vertices={}},
+{id=2010,name="P3",kind="outpost",owner="neutral",x=-23774.015373635,z=-288231.69867932,radius=1000,vertices={}},
+{id=2011,name="P4",kind="oil",owner="neutral",x=-14854.335158053,z=-318156.35642403,radius=1000,vertices={}},
+{id=2012,name="P5",kind="outpost",owner="neutral",x=24863.648694914,z=-268547.28912753,radius=1000,vertices={}},
+{id=2013,name="Q1",kind="outpost",owner="neutral",x=-14642.585246132,z=-243825.07067429,radius=1000,vertices={}},
+{id=2014,name="Q2",kind="sam",owner="neutral",x=-20572.743806889,z=-246135.30230309,radius=1000,vertices={}},
+{id=2015,name="Q3",kind="outpost",owner="neutral",x=-26280.619621897,z=-282531.12693706,radius=1000,vertices={}},
+{id=2016,name="Q4",kind="outpost",owner="neutral",x=11035.352920256,z=-197117.94103179,radius=1000,vertices={}},
+{id=2017,name="Q5",kind="outpost",owner="neutral",x=26977.788700373,z=-189326.01986497,radius=1000,vertices={}},
+{id=2018,name="Q6",kind="sam",owner="neutral",x=51347.137603127,z=-167867.73829786,radius=1000,vertices={}},
+{id=2019,name="Q7",kind="oil",owner="red",x=74347.977394659,z=-121094.31829002,radius=1000,vertices={}},
+{id=2020,name="Q8",kind="outpost",owner="neutral",x=38483.988119399,z=-242342.76972539,radius=1000,vertices={}},
+{id=2021,name="Q9",kind="outpost",owner="neutral",x=45045.227746472,z=-267963.07315269,radius=1000,vertices={}},
+{id=2022,name="Q10",kind="outpost",owner="red",x=16906.474886513,z=-324825.34749682,radius=1000,vertices={}},
+{id=2023,name="R1",kind="factory",owner="neutral",x=-21778.101987945,z=-296864.70679416,radius=1000,vertices={}},
+{id=2024,name="R2",kind="outpost",owner="neutral",x=7182.4118409127,z=-309501.90670578,radius=1000,vertices={}},
+{id=2025,name="R3",kind="outpost",owner="neutral",x=-16692.40213803,z=-265592.62539279,radius=1000,vertices={}},
+{id=2026,name="R4",kind="outpost",owner="neutral",x=11342.993165397,z=-221540.67648762,radius=1000,vertices={}},
+{id=2027,name="R5",kind="outpost",owner="neutral",x=21174.176166175,z=-245538.49482233,radius=1000,vertices={}},
+{id=2028,name="R6",kind="outpost",owner="red",x=36534.803597172,z=-218494.52178039,radius=1000,vertices={}}
+},index=1}
+function territoryMap.draw(_,now)
+    local colors={blue={0.25,0.55,1,0.9},red={1,0.30,0.30,0.9},neutral={0.6,0.6,0.6,0.75}}
+    for i=territoryMap.index,math.min(#territoryMap.sites,territoryMap.index+7) do
+        local s=territoryMap.sites[i]
+        local ok,err=pcall(function()
+            local p={x=s.x,y=0,z=s.z}
+            local c=colors[s.owner]
+            local fill={c[1],c[2],c[3],0.12}
+            local id=700000+s.id*2
+            if #s.vertices==4 then
+                trigger.action.quadToAll(BLUE,id,s.vertices[4],s.vertices[3],s.vertices[2],s.vertices[1],c,fill,1,true)
+            else
+                trigger.action.circleToAll(BLUE,id,p,s.radius,c,fill,1,true)
+            end
+            trigger.action.textToAll(BLUE,id+1,p,c,{0,0,0,0.55},11,true,s.name.." / "..s.kind)
+        end)
+        if not ok then
+            warn("territory map disabled: "..tostring(err))
+            return nil
+        end
+        territoryMap.index=i+1
+    end
+    if territoryMap.index<=#territoryMap.sites then return now+0.25 end
+    log("territory map ready sites="..#territoryMap.sites)
+    return nil
+end
+function territoryMap.start()
+    if territoryMap.started then return end
+    territoryMap.started=true
+    timer.scheduleFunction(territoryMap.draw,{},timer.getTime()+1)
+end
+
 local function base()
     local b=Airbase.getByName("Rayak")
     if b and b:getID()==32 and b:getCoalition()==BLUE then return b end
@@ -422,7 +658,7 @@ local function status(event)
     local parts={}
     for k,n in pairs(stock) do parts[#parts+1]=k..":"..n end
     table.sort(parts)
-    local line=string.format("[STASI-05h] elapsed=%.1f %s Rayak | stock=%s | occupied=%d | parked=%d | held=%d | lost=%d",
+    local line=string.format("[STASI-06a] elapsed=%.1f %s Rayak | stock=%s | occupied=%d | parked=%d | held=%d | lost=%d",
         (terminalTime or timer.getTime()-started+campaignOffset),event,table.concat(parts,","),sum.occupied,sum.parked,sum.held,sum.lost)
     env.info(line);return line
 end
@@ -1154,6 +1390,7 @@ function StasiDebug.restore(packet)
     end
     nextRamp=started+5
     ready=true
+    territoryMap.start()
     log("restored "..session.." seconds="..seconds)
     return "loaded"
 end

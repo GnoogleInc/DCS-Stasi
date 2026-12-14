@@ -41,7 +41,7 @@ progress{accent-color:var(--accent)}#freight select{max-width:100%}#freight labe
 <div id="worldHost" class="subpanel" style="margin-bottom:12px;overflow-wrap:anywhere" hidden></div>
 <div id="notice" class="notice" role="status">Waiting for the current session.</div>
 <section id="body" class="panel" role="tabpanel" tabindex="0"></section>
-<footer>Local host interface · Polls DCS every two seconds · Foundation 05h saves fleet and Market changes, including debug edits.</footer>
+<footer>Local host interface · Polls DCS every two seconds · Foundation 06a saves fleet and Market changes, including debug edits.</footer>
 </main>
 <script>
 'use strict';
@@ -112,7 +112,7 @@ function marketData(){
 }
 function marketView(){
  const s=marketData();
- return '<h3>Delivery to Rayak</h3><div class="notice">Parked fleet displays clear temporarily to make room for deliveries. Paid cargo arrives on landing or automatically if transport fails. Maximum wait is 15 minutes of mission time. CTLD cargo stays in the campaign ledger. Purchased fixed-wing aircraft fly to Rayak and enter stock only after verified handoff. Helicopter deliveries are not yet supported. 05h restores the latest verified campaign save.</div>'+
+ return '<h3>Delivery to Rayak</h3><div class="notice">Parked fleet displays clear temporarily to make room for deliveries. Paid cargo arrives on landing or automatically if transport fails. Maximum wait is 15 minutes of mission time. CTLD cargo stays in the campaign ledger. Purchased fixed-wing aircraft fly to Rayak and enter stock only after verified handoff. Helicopter deliveries are not yet supported. 06a restores the latest verified campaign save.</div>'+
  '<p role="status">'+esc(marketMessage)+'</p>'+(state?.defeated?'<p class="notice">Campaign defeated. Purchases are disabled.</p>':!s.connected?'<p>Orders paused. Host the current mission, unpause and wait for an active hook and a free command queue.</p>':'')+
  (state?.depot==='blocked'?'<p>Warehouse checks failed. Freight dispatch is paused.</p>':'')+
  ('<p>Pending deliveries · '+s.inbound+' / 3 · Track cargo in Orders. Transports return offshore after unloading when possible.</p>')+
@@ -150,7 +150,7 @@ function warehouseView(){
  const stock=state?.depot;
  const live=state?.status==='recent'&&!networkError;
  if(stock==='blocked')return '<div class="notice">Warehouse checks failed. Check the campaign save and rehost to restore stock before dispatching more freight.</div>';
- if(!stock)return '<p>Waiting for a Rayak warehouse report. Host 05h and unpause.</p>';
+ if(!stock)return '<p>Waiting for a Rayak warehouse report. Host 06a and unpause.</p>';
  return '<h3>Rayak · '+(live?'DCS inventory':'Last reported inventory')+'</h3>'+
  '<p>Counts are sampled every 10 simulation seconds and after delivery. Ground crew use can reduce available stock. Delivered totals are historical.</p>'+
  table(['Supply','Available','Delivered to date'],entries(stock).map(([sku,n])=>[reference?.goods?.[sku]?.label||sku,number(n),number(state?.market?.stock?.[sku]||0)]))+
@@ -236,24 +236,51 @@ function treasury(){
  return metrics([['Cash',money(s.cash)],['Reserved',money(m.reserved)],['Spendable',money(m.availableCash)],['Next income',m.defeated?'Stopped':Number.isFinite(m.nextIncome)?playtime(m.nextIncome):'—']])+
  (m.defeated?'<p class="notice">Campaign defeated: cash exhausted. Final save preserved; no further earnings or spending.</p>':
  '<p>Rayak income: '+money(m.rate)+' every ten advancing simulation minutes. No income while paused or offline. Purchases reserve funds until confirmed; rejected orders release their reservations.</p>')+
- '<p>Oil and factory effects await the territory system. No loans or emergency grants.</p>';
+ '<p>Oil sites will pay double and factories will unlock weapon discounts when capture is enabled. No loans or emergency grants.</p>';
+}
+let siteCatalogue=[],mapError='',mapKind='all',mapOwner='all',mapSearch='',mapCenter=null;
+const siteColors={blue:'#609ad5',red:'#d87979',neutral:'#a6adb2'};
+const kindNames={airbase:'Airbase',outpost:'Outpost',sam:'SAM site',oil:'Oil field',factory:'Factory'};
+function mapTransform(){
+ const xs=siteCatalogue.map(s=>s.x),zs=siteCatalogue.map(s=>s.z),xmin=Math.min(...xs)-15000,xmax=Math.max(...xs)+15000,zmin=Math.min(...zs)-15000,zmax=Math.max(...zs)+15000;
+ const scale=Math.min(760/(zmax-zmin),480/(xmax-xmin));
+ return {scale,xy:(x,z)=>[400+(z-(zmin+zmax)/2)*scale,260-(x-(xmin+xmax)/2)*scale]};
 }
 function mapView(){
- const s=state||{},w=800/zoom,h=420/zoom;
- return '<p>Schematic site map. Only the currently reported headquarters is available; unreported territory is not shown as neutral or enemy.</p>'+
- '<div class="toolbar"><button id="zoomOut" '+(zoom<=1?'disabled':'')+'>− Zoom</button><button id="zoomIn" '+(zoom>=4?'disabled':'')+'>+ Zoom</button><button id="zoomReset">Reset</button><small>'+Math.round(zoom*100)+'%</small></div>'+
- '<div class="grid2"><div><svg id="theatre" viewBox="'+[400-w/2,210-h/2,w,h].join(' ')+'" role="group" aria-label="Reported site locations">'+(s.hq?'<g id="mapSite" class="map-site" role="button" tabindex="0" aria-label="Select '+esc(s.hq)+'" transform="translate(400 210)"><rect x="-7" y="-7" width="14" height="14" fill="#a6d2ac" stroke="'+(siteSelected?'#e3bc79':'#111719')+'"/><text x="12" y="-10" fill="#e6eded" font-size="12">'+esc(s.hq)+'</text><title>Reported headquarters</title></g>':'<text x="400" y="210" text-anchor="middle" fill="#a4b2b7" font-size="15">Awaiting site report</text>')+'</svg><p>Green · Friendly headquarters</p></div>'+
- '<aside class="subpanel" id="siteDetails"><h3>Site details</h3>'+(siteSelected&&s.hq?table(['Field','Value'],[['Site',s.hq],['Type','Airbase'],['Role','Headquarters'],['Available aircraft',number(s.available)]])+'<button id="openHQ">View headquarters</button>':'<p>Select the reported airbase on the map.</p>')+'</aside></div>';
+ if(!siteCatalogue.length)return '<p>'+esc(mapError||'Loading the Syria site catalogue…')+'</p>';
+ const selected=siteCatalogue.find(s=>s.id===siteSelected),visible=siteCatalogue.filter(s=>(mapKind==='all'||s.kind===mapKind)&&(mapOwner==='all'||s.owner===mapOwner)&&s.name.toLowerCase().includes(mapSearch.toLowerCase()));
+ const {scale,xy}=mapTransform();
+ const center=mapCenter||[400,260],w=800/zoom,h=520/zoom;
+ const marks=visible.map(s=>{
+   const [x,y]=xy(s.x,s.z),color=siteColors[s.owner],active=s.id===siteSelected;
+   const boundary=s.shape===2?'<polygon points="'+s.vertices.map(p=>xy(p[0],p[1]).join(',')).join(' ')+'" fill="'+color+'" fill-opacity=".13" stroke="'+color+'" stroke-width=".5"/>':'<circle cx="'+x+'" cy="'+y+'" r="'+s.radius*scale+'" fill="'+color+'" fill-opacity=".13" stroke="'+color+'" stroke-width=".5"/>';
+   const size=(active?5:s.kind==='airbase'?3.8:2.6)/Math.sqrt(zoom);
+   const mark=s.kind==='airbase'?'<rect x="'+(x-size)+'" y="'+(y-size)+'" width="'+2*size+'" height="'+2*size+'" fill="'+color+'" stroke="'+(active?'#f9d98a':'#111719')+'"/>':'<circle cx="'+x+'" cy="'+y+'" r="'+size+'" fill="'+color+'" stroke="'+(active?'#f9d98a':'#111719')+'"/>';
+   return '<g class="map-site" role="button" tabindex="0" data-site="'+s.id+'" aria-label="'+esc(s.name)+'">'+boundary+mark+'<title>'+esc(s.name+' · '+kindNames[s.kind]+' · '+s.owner)+'</title>'+((active||s.name==='RAYAK')?'<text x="'+(x+6)+'" y="'+(y-5)+'" fill="#e6eded" font-size="'+10/Math.sqrt(zoom)+'">'+esc(s.name)+'</text>':'')+'</g>';
+ }).join('');
+ const totals=['blue','red','neutral'].map(o=>[o[0].toUpperCase()+o.slice(1),siteCatalogue.filter(s=>s.owner===o).length]);
+ return '<p>'+(state?.territoryReady?'Current campaign opening ownership (capture not enabled yet).':'Opening scenario preview — no current territory session.')+' All roles are fictional campaign locations.</p>'+
+ metrics(totals.map(([k,n])=>[k,number(n)]))+
+ '<div class="toolbar"><label>Site type<select id="mapKind">'+[['all','All types'],...Object.entries(kindNames)].map(([k,v])=>option(k,v,mapKind)).join('')+'</select></label><label>Owner<select id="mapOwner">'+[['all','All owners'],['blue','Blue'],['red','Red'],['neutral','Neutral']].map(([k,v])=>option(k,v,mapOwner)).join('')+'</select></label><label>Search<input id="mapSearch" value="'+esc(mapSearch)+'" placeholder="Find site"></label><button id="zoomOut" '+(zoom<=1?'disabled':'')+'>− Zoom</button><button id="zoomIn" '+(zoom>=8?'disabled':'')+'>+ Zoom</button><button id="zoomReset">Reset</button><small>'+Math.round(zoom*100)+'% · '+visible.length+' sites</small></div>'+
+ '<div class="grid2"><div><svg id="theatre" viewBox="'+[center[0]-w/2,center[1]-h/2,w,h].join(' ')+'" role="group" aria-label="Syria campaign site map" style="max-height:650px">'+marks+'</svg><p>Blue · Friendly &nbsp; Red · Enemy &nbsp; Grey · Neutral. Squares are airbases. Click a site, then zoom to inspect.</p></div>'+
+ '<aside class="subpanel"><h3>Site details</h3>'+(selected?table(['Field','Value'],[['Site',selected.name],['Type',kindNames[selected.kind]],['Owner',selected.owner],['Role',selected.name==='RAYAK'?'Headquarters':'Campaign site'],['Income if owned',money((selected.kind==='oil'?2:1)*5000)+' / 10 min']])+(selected.name==='RAYAK'?'<button id="openHQ">View headquarters</button>':'<p>Capture and logistics are not enabled for this site yet.</p>'):'<p>Select a site on the map or in the list.</p>')+'<label>Visible sites<select id="siteList" size="10" style="width:100%">'+visible.map(s=>option(String(s.id),s.name+' · '+kindNames[s.kind],String(siteSelected))).join('')+'</select></label></aside></div>';
 }
 function bindMap(){
- $('zoomIn').onclick=()=>{zoom=Math.min(4,zoom*1.5);render()};
- $('zoomOut').onclick=()=>{zoom=Math.max(1,zoom/1.5);render()};
- $('zoomReset').onclick=()=>{zoom=1;render()};
- if($('mapSite')){
-   const choose=()=>{siteSelected=true;render()};
-   $('mapSite').onclick=choose;
-   $('mapSite').onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();choose()}};
- }
+ if(!siteCatalogue.length)return;
+ const centerSite=id=>{
+   siteSelected=Number(id);
+   const s=siteCatalogue.find(v=>v.id===siteSelected);
+   if(s)mapCenter=mapTransform().xy(s.x,s.z);
+   render();
+ };
+ $('zoomIn').onclick=()=>{zoom=Math.min(8,zoom*1.5);render()};
+ $('zoomOut').onclick=()=>{zoom=Math.max(1,zoom/1.5);if(zoom===1)mapCenter=null;render()};
+ $('zoomReset').onclick=()=>{zoom=1;mapCenter=null;render()};
+ $('mapKind').onchange=e=>{mapKind=e.target.value;render()};
+ $('mapOwner').onchange=e=>{mapOwner=e.target.value;render()};
+ $('mapSearch').onchange=e=>{mapSearch=e.target.value;render()};
+ $('siteList').onchange=e=>centerSite(e.target.value);
+ document.querySelectorAll('[data-site]').forEach(el=>{el.onclick=()=>centerSite(el.dataset.site);el.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();centerSite(el.dataset.site)}}});
  if($('openHQ'))$('openHQ').onclick=()=>{tab='Headquarters';nav();render()};
 }
 const debugToken=document.querySelector('meta[name="stasi-debug-token"]').content;
@@ -263,7 +290,7 @@ function debugView(){
  const kinds=[...new Set([...catalog.map(a=>a.model),...Object.keys(state?.stock||{}),debugModel])].sort((a,b)=>airName(a).localeCompare(airName(b)));
  const enabled=Boolean(debugToken&&debugState?.enabled&&!debugBusy);
  const disabled=enabled?'':' disabled';
- return '<p>Host development controls · Rayak only. These bypass the campaign economy and are included in 05h saves. Normal players do not have access.</p>'+
+ return '<p>Host development controls · Rayak only. These bypass the campaign economy and are included in 06a saves. Normal players do not have access.</p>'+
  '<div class="subpanel"><h3>Aircraft stock</h3><div class="toolbar"><label>Aircraft<select id="debugModel">'+kinds.map(k=>option(k,airName(k)+' ('+k+')',debugModel)).join('')+'</select></label>'+
  '<label>Quantity<input id="debugQty" type="number" min="1" max="10" step="1" value="'+esc(debugQty)+'"></label>'+
  '<button data-debug="add"'+disabled+'>Add stock</button><button data-debug="remove"'+disabled+'>Remove stock</button><button data-debug="receipt"'+disabled+'>Simulate completed delivery</button><button data-debug="aircraft"'+disabled+'>Fly in one aircraft (free)</button></div>'+
@@ -333,7 +360,7 @@ function drawCampaign(){
  '<p role="status">'+esc(campaignError||campaignNote||c.message)+'</p>'+
  (c.pending?'<div class="notice">Next mission · '+esc(c.pending.reason)+' '+button('cancel','Cancel selection')+'</div>':'')+
  '<p>Load, import and new campaign take effect when you host the file shown under Next host. Your current mission continues saving separately.</p>'+
- '<h3>Current campaign</h3>'+(active.length?history(active):'<p>Unpause 05h to generate your first save.</p>')+
+ '<h3>Current campaign</h3>'+(active.length?history(active):'<p>Unpause 06a to generate your first save.</p>')+
  (archive.length?'<details id="olderRuns" '+(expanded?'open':'')+'><summary>Earlier campaigns · '+archive.length+' saves</summary>'+history(archive)+'</details>':'');
  if(el.dataset.previous!==html){el.innerHTML=html;el.dataset.previous=html}
 }
@@ -424,7 +451,7 @@ async function poll(){
    state=next;networkError=false;
    if(marketChanged&&['Market','Orders','CTLD stock','Treasury'].includes(tab))render();
    // Ignore changing age when deciding whether to redraw a view; do not reset filters.
-   const signature=JSON.stringify([state.status,state.hq,state.depot,state.stock,state.available,state.parked,state.occupied,state.held,state.lost,state.cash,Math.floor((state.elapsed||0)/60)]);
+   const signature=JSON.stringify([state.status,state.hq,state.depot,state.stock,state.available,state.parked,state.occupied,state.held,state.lost,state.cash,state.territoryReady,Math.floor((state.elapsed||0)/60)]);
    if(signature!==lastSignature){lastSignature=signature;if(!['Market','Debug','Campaign'].includes(tab))render()}
  }catch{networkError=true}
  finally{
@@ -435,7 +462,8 @@ async function poll(){
 async function loadReferences(){
  try{catalog=await get('/api/catalog');if(!Array.isArray(catalog))catalog=[]}catch{catalog=[]}
  try{reference=await get('/api/reference')}catch{referenceError=true}
- if(tab==='Market'||tab==='Debug'||tab==='Warehouse')render();
+ try{const c=await get('/api/sites');if(!Array.isArray(c.sites))throw Error('Invalid catalogue');siteCatalogue=c.sites}catch{mapError='Site catalogue unavailable'}
+ if(tab==='Market'||tab==='Debug'||tab==='Warehouse'||tab==='Map')render();
 }
 nav();header();render();loadReferences();poll();
 </script>

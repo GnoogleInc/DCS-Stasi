@@ -68,7 +68,9 @@ def summary(bridge,config):
         reader=getattr(bridge,'reader',None)
         snapshot=reader.snapshot() if reader else {}
         elapsed=int(snapshot.get('elapsed',seconds)) if snapshot.get('release')==release.CURRENT and snapshot.get('status')=='recent' else seconds
-        totals=economy05.projection(economy,saved,orders,config,elapsed-seconds)
+        territory_view=getattr(bridge,'territory_view',(None,None))
+        territory=territory_view[1] if territory_view[0]==bridge.session else None
+        totals=economy05.projection(economy,saved,orders,config,elapsed-seconds,territory)
     else:
         # Earlier reports can still be displayed, but cannot authorise spending.
         totals=dict(cash=available,availableCash=available,reserved=0,defeated=False,nextIncome=None,rate=0,factory_discount=0)

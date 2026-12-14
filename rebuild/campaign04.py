@@ -3,6 +3,7 @@ import hashlib
 import world04
 import inventory05
 import economy05
+import territory06
 import release
 from manage04 import Management,verify_orders,MAX,CONFIG
 import json
@@ -36,7 +37,7 @@ def atomic(path, data):
 
 
 def validate(data):
-    if type(data['version']) is not int or data['version'] not in (1,2,3,4):
+    if type(data['version']) is not int or data['version'] not in (1,2,3,4,5):
         raise RuntimeError('Unsupported campaign version. Existing saves preserved.')
     if data['theatre']!='Syria' or type(data['seconds']) is not int or not 0<=data['seconds']<10**9:
         raise ValueError('Invalid campaign header')
@@ -95,6 +96,7 @@ class Campaign(Management,world04.HostWorld):
         self.defeat_file=bridge.root/'defeat.txt'
         self.defeat_file.unlink(missing_ok=True)
         self.economy={}
+        self.territory=territory06.opening()
         self.boot=self.session=None
         self.message='Damaged selection. Choose a backup or start fresh.' if self.blocked else 'Waiting for Foundation '+release.CURRENT
         self.pos=0
@@ -122,10 +124,11 @@ class Campaign(Management,world04.HostWorld):
         self.activate()
         data=self.load()
         session=secrets.token_hex(16)
+        self.territory=territory06.initial(data)
         self.economy=economy05.initial(data,CONFIG)
         # Preserve the original save; a migrated bankrupt campaign gets an explicit terminal snapshot.
-        if self.economy['defeated'] and data.get('version')!=4:
-            data=validate(dict(data,version=4,economy=self.economy,inventory=inventory05.stock_for(data),
+        if self.economy['defeated'] and data.get('version')!=5:
+            data=validate(dict(data,version=5,territory=self.territory,economy=self.economy,inventory=inventory05.stock_for(data),
                                theatre='Syria',world=data.get('world',world04.snapshot([],data['orders']))))
             self.store(data)
         flight='|'.join(o['id']+':'+o['kind'] for o in data['orders'] if o['status']=='restart') or 'none' 
@@ -134,6 +137,7 @@ class Campaign(Management,world04.HostWorld):
         wire+=';%d:%d'%(self.economy['carry'],self.economy['defeated'])
         with self.b.lock:
             self.defeat_file.unlink(missing_ok=True)
+            self.b.territory_view=(session,self.territory.copy())
             self.b.economy_view=(session,self.economy.copy(),data['orders'],data['seconds'])
             self.b.saved_orders=(session,{o['id']:o['status'] for o in data['orders']})
             atomic(self.b.root/('market-'+session+'.json'),encode(dict(session=session,orders=data['orders'])))
@@ -179,8 +183,8 @@ class Campaign(Management,world04.HostWorld):
                 state=('collected' if o['action']=='receipt' else 'restart') if result=='applied' else result
             orders.append(dict(o,status=state))
         stock=inventory05.parse(extra.pop()) if len(extra)==4 else inventory05.stock_for(dict(orders=orders))
-        next_economy=economy05.advance(self.economy,self.saved_seconds,seconds,orders,CONFIG)
-        data=validate(dict(version=4,inventory=stock,theatre='Syria',seconds=seconds,fleet=rows,orders=orders,
+        next_economy=economy05.advance(self.economy,self.saved_seconds,seconds,orders,CONFIG,self.territory)
+        data=validate(dict(version=5,territory=self.territory.copy(),inventory=stock,theatre='Syria',seconds=seconds,fleet=rows,orders=orders,
                            world=world04.snapshot(extra,orders),economy=next_economy))
         with self.b.lock:
             self.store(data)

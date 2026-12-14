@@ -40,6 +40,7 @@ DCS is the authority for anything physical. Python never touches a running missi
 | Release files | `releases/DCS_Stasi_Foundation_<tag>.miz` + `.sha256` | Built by `tools/pack_release.py`. Older ones kept as fallbacks. |
 | Historical build chain | `rebuild/build04a.py … build05e.py` | Provenance only: each patched the previous MIZ by string replacement. From 05f the plain-text file above is the source and `git diff` shows what a release changed. |
 | DCS hook | `rebuild/StasiDebugHook.lua` | Whitelist forwarder. No arbitrary Lua, sockets or `MissionScripting.lua` change. |
+| Territory catalogue | `rebuild/sites06.json`, `rebuild/territory06.py` | 201 imported site definitions; schema 5 verified opening ownership, income by owned types, Commander/F10 maps. Capture deferred. |
 | Treasury | `rebuild/economy05.py` | Integer cash from verified order states and income from saved advancing simulation seconds. Schema 4 persists the remainder and terminal defeat. |
 | Campaign saves | `Saved Games/DCS/StasiCampaign/Syria/` | `save-NNNNNNNNNNNN.json`, newest five kept; `selection.json`; per-session `market-<session>.json`. |
 | Prepared missions | `Saved Games/DCS/Missions/Stasi/Stasi_<tag>_A.miz` / `_B.miz` | Alternates so the file being hosted is never overwritten. |

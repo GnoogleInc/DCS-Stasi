@@ -8,6 +8,7 @@ import time
 from pathlib import Path
 from market03 import LIMITS
 import economy05
+import territory06
 import release
 
 CONFIG=json.loads((Path(__file__).resolve().parents[1]/'src/Commander/CampaignDefaults.json').read_text(encoding='utf8'))
@@ -17,7 +18,7 @@ NAME=re.compile(r'save-[0-9]{12}\.json')
 
 
 def verify_orders(data):
-    if set(data)!=({'version','theatre','seconds','fleet','orders'} | ({'world'} if data['version']>=2 else set()) | ({'inventory'} if data['version']>=3 else set()) | ({'economy'} if data['version']==4 else set())) or type(data['version']) is not int or not isinstance(data['orders'],list):
+    if set(data)!=({'version','theatre','seconds','fleet','orders'} | ({'world'} if data['version']>=2 else set()) | ({'inventory'} if data['version']>=3 else set()) | ({'economy'} if data['version']>=4 else set()) | ({'territory'} if data['version']==5 else set())) or type(data['version']) is not int or not isinstance(data['orders'],list):
         raise ValueError('Invalid campaign structure')
     funds=CONFIG['starting_cash']-CONFIG['cash_reserve']
     for row in data['fleet'].split('|'):
@@ -49,7 +50,9 @@ def verify_orders(data):
             raise ValueError('Incorrect order total')
         if o['status']!='rejected':
             funds-=cost
-    if data['version']==4:
+    if data['version']==5:
+        territory06.validate(data['territory'])
+    if data['version']>=4:
         economy05.validate(data['economy'], data['orders'], CONFIG)
     elif funds<0:
         raise ValueError('Negative campaign balance')

@@ -4,6 +4,7 @@ from pathlib import Path
 import logging
 import market03
 import world04
+import territory06
 from manage04 import MAX
 import release
 import argparse, json, re, time, threading, os, hmac
@@ -146,6 +147,7 @@ def connection(reader, debug):
         if (data.get('release') in release.COMPATIBLE and data.get('status')=='recent'
             and c.saved_seconds is not None and data['elapsed']>c.saved_seconds+75):
             data['autosave']='Autosave overdue · '+data['autosave']
+    data['territoryReady'] = False
     data['ack'] = 'none'
     if debug:
         try:
@@ -158,6 +160,8 @@ def connection(reader, debug):
             status = debug._status()
             last = status['last']
             data['depot']=debug.depot
+            territory_view=getattr(debug,'territory_view',(None,None))
+            data['territoryReady']=bool(status['session'] and territory_view[0]==status['session'] and data.get('release')==release.CURRENT and data.get('status')=='recent')
             if data.get('release') in release.MARKET and status['session']:
                 data['market']={**market03.summary(debug,CONFIG),'session':status['session'],'transports':dict(debug.transports),
                                 'enabled':status['enabled'] and data['hook']=='active'}
@@ -180,6 +184,7 @@ def handler(reader,debug=None):
             if self.path=='/': body=HTML.replace('__STASI_DEBUG_TOKEN__',debug.token if debug else '').encode();kind='text/html; charset=utf-8'
             elif self.path=='/api/state': body=json.dumps(connection(reader,debug),allow_nan=False).encode();kind='application/json'
             elif self.path=='/api/catalog': body=json.dumps(catalog()).encode();kind='application/json'
+            elif self.path=='/api/sites': body=json.dumps(territory06.CATALOGUE,allow_nan=False).encode();kind='application/json'
             elif self.path=='/api/reference': body=json.dumps(REFERENCE,allow_nan=False).encode();kind='application/json'
             elif self.path=='/api/debug': body=json.dumps(debug.status() if debug else {'enabled':False,'message':'Launch Commander with Start Stasi.cmd to enable host debug.'},allow_nan=False).encode();kind='application/json'
             else: self.send_error(404);return

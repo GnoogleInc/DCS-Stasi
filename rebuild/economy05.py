@@ -1,15 +1,17 @@
 """Verified checkpoint economy. Integer money, simulation seconds, no credit."""
+import territory06
+
 PERIOD = 600
 
 
 def site_policy(sites, base_rate):
-    """Owned sites only; Rayak is the sole live site until territory is implemented."""
+    """Owned sites only; oil counts twice and a factory unlocks a flat discount."""
     return dict(rate=sum(base_rate * (2 if kind == 'oil' else 1) for kind in sites),
                 factory_discount=10 if 'factory' in sites else 0)
 
 
-def policy(config):
-    return site_policy(('airbase',), config['territory_rate'])
+def policy(config, territory=None):
+    return site_policy(territory06.owned_kinds(territory if territory is not None else territory06.opening()), config['territory_rate'])
 
 
 def charged(order):
@@ -48,18 +50,18 @@ def initial(data, config):
     return validate(dict(earned=0, carry=0, cash=cash, defeated=cash==0), data['orders'], config)
 
 
-def advance(previous, old_seconds, seconds, orders, config):
+def advance(previous, old_seconds, seconds, orders, config, territory=None):
     if previous['defeated']:
         raise ValueError('Defeated campaigns are terminal')
     if type(seconds) is not int or seconds < old_seconds:
         raise ValueError('Invalid campaign clock')
     periods, carry = divmod(previous['carry'] + seconds-old_seconds, PERIOD)
-    earned = previous['earned'] + periods*policy(config)['rate']
+    earned = previous['earned'] + periods*policy(config,territory)['rate']
     cash = balance(orders, earned, config)
     return validate(dict(earned=earned, carry=carry, cash=cash, defeated=cash==0), orders, config)
 
 
-def projection(economy, saved_orders, live_orders, config, seconds_since_save=0):
+def projection(economy, saved_orders, live_orders, config, seconds_since_save=0, territory=None):
     confirmed = {o['id']: o for o in saved_orders}
     live = {o['id']: o for o in live_orders}
     # A saved pending receipt remains reserved even if the live tail rolls over.
@@ -69,4 +71,4 @@ def projection(economy, saved_orders, live_orders, config, seconds_since_save=0)
     return dict(**economy, reserved=reserved,
                 availableCash=0 if economy['defeated'] else max(0, economy['cash']-reserved-config['cash_reserve']),
                 nextIncome=None if economy['defeated'] else max(0, PERIOD-economy['carry']-max(0,seconds_since_save)),
-                **policy(config))
+                **policy(config,territory))
