@@ -192,7 +192,34 @@ landingTests.reloadPending={id=string.rep('2',32),kind="Arrival",source="return 
 assert(landingTests.applyReload() and arrivalModule.revision=="arrival-2")
 landingTests.reloadPending={id=string.rep('3',32),kind="Rollback",source=""}
 assert(landingTests.applyReload() and arrivalModule==oldModule and #fleet.records==originalCount)
-print('PASS: aircraft handoff, routes, parallel groups and atomic arrival reload')
+-- Cancellation handles active, failed and not-yet-spawned cases, including
+-- airborne AI and an owned blocker; it never searches arbitrary groups.
+local name="Stasi Landing Test cancellation"
+local unitName=name.." 1"
+local blockerName="Stasi Runway Blocker cancellation"
+local present={ [name]=true,[blockerName]=true, unrelated=true }
+local destroyed={}
+local occupied=false
+Group.getByName=function(n)
+    if not present[n] then return nil end
+    local unit={isExist=function()return true end,getName=function()return n.." 1"end,
+        getPlayerName=function()return occupied and "Player" or nil end,getID=function()return 123 end}
+    return {isExist=function()return true end,getID=function()return 99 end,getUnits=function()return {unit}end,
+        destroy=function()present[n]=false;destroyed[#destroyed+1]=n end}
+end
+landingTests.active={[1]={name=name,phase="review",expected={[unitName]={id=123}},started=0}}
+landingTests.blocker={name=blockerName,unit=blockerName.." 1",started=0,unitId=123}
+landingTests.requested=2
+assert(landingTests.beginCancel() and not landingTests.requested and landingTests.cancelling)
+occupied=true
+landingTests.cancelPoll(100,true,false)
+assert(present[name] and #destroyed==0 and landingTests.active[1].phase=="review")
+occupied=false
+assert(landingTests.beginCancel())
+for now=102,120,2 do if landingTests.cancelling then landingTests.cancelPoll(now,true,false) end end
+assert(landingTests.cancelled and not landingTests.active and not landingTests.blocker)
+assert(#destroyed==2 and present.unrelated and #fleet.records==originalCount)
+print('PASS: aircraft handoff, routes, parallel groups, arrival reload and verified cancellation')
 ]]
 local f=assert(io.open('rebuild/lua/foundation.lua','r'));local src=f:read('*a');f:close()
 local moduleFixture=assert(src:match("%-%- STASI_ARRIVAL_MODULE_BEGIN\n(.-)%-%- STASI_ARRIVAL_MODULE_END"))

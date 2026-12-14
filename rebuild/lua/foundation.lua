@@ -140,9 +140,9 @@ local nextRamp=started+5
 local warned={}
 local retryAt={}
 local lastRampReport=""
-local function log(s) env.info("[STASI-06a16] "..s) end
+local function log(s) env.info("[STASI-06a17] "..s) end
 local function warn(s)
-    if not warned[s] then warned[s]=true;env.warning("[STASI-06a16] "..s) end
+    if not warned[s] then warned[s]=true;env.warning("[STASI-06a17] "..s) end
 end
 -- Generated from sites06.json; legacy Crossfire circle/quad rendering.
 local territoryMap={sites={
@@ -662,7 +662,7 @@ local function status(event)
     local parts={}
     for k,n in pairs(stock) do parts[#parts+1]=k..":"..n end
     table.sort(parts)
-    local line=string.format("[STASI-06a16] elapsed=%.1f %s Rayak | stock=%s | occupied=%d | parked=%d | held=%d | lost=%d",
+    local line=string.format("[STASI-06a17] elapsed=%.1f %s Rayak | stock=%s | occupied=%d | parked=%d | held=%d | lost=%d",
         (terminalTime or timer.getTime()-started+campaignOffset),event,table.concat(parts,","),sum.occupied,sum.parked,sum.held,sum.lost)
     env.info(line);return line
 end
@@ -1302,7 +1302,7 @@ end
 function landingTests.publish()
     local rows={}
     local groups=landingTests.active or landingTests.results or {}
-    local state=landingTests.active and "running" or landingTests.run and "complete" or "idle"
+    local state=landingTests.cancelling and "clearing" or landingTests.active and "running" or landingTests.cancelled and "cancelled" or landingTests.run and "complete" or "idle"
     for i,case in ipairs(landingTests.cases) do
         local t=groups[i]
         local phase=t and t.phase or (landingTests.active and "queued" or "idle")
@@ -1314,7 +1314,7 @@ function landingTests.publish()
         table.sort(times)
         local gaps={}
         for j=2,#times do gaps[#gaps+1]=string.format("%.1f",times[j]-times[j-1]) end
-        if phase=="review" and landingTests.active then state="review" end
+        if phase=="review" and landingTests.active and not landingTests.cancelling then state="review" end
         rows[i]=table.concat({phase,verified,#times,#case.types,#gaps>0 and table.concat(gaps,",") or "-",approx and 1 or 0},":")
     end
     log("landing suite "..debugSession.." "..(landingTests.run or "-").." "..state.." "..table.concat(rows,"|"))
@@ -1325,7 +1325,7 @@ function landingTests.event(e,name,touch,death)
         if row.expected and row.expected[name] then t=row;u=row.expected[name];break end
     end
     if not u then return false end
-    if t.phase~="inbound" then return true end
+    if landingTests.cancelling or t.phase~="inbound" then return true end
     if death then
         t.phase="review";landingTests.say(name.." lost; restart before further tests.")
         return true
@@ -1649,6 +1649,108 @@ end
 function landingTests.ack(id,state,detail)
     log("debug ack session="..debugSession.." id="..id.." result="..state.." detail="..tostring(detail):gsub("[\r\n|]"," "):sub(1,180))
 end
+-- Cancellation is separate from successful landing retirement. Only exact
+-- registered diagnostic names may be touched; no wildcard or world sweeps.
+-- Unlike delivery handoff, cancelling a disposable test may remove airborne AI.
+function landingTests.beginCancel()
+    if not landingTests.active and not landingTests.blocker then return true,"No test aircraft to remove" end
+    landingTests.active=landingTests.active or {}
+    landingTests.requested=nil;landingTests.setup=nil;landingTests.waitBlocker=nil
+    landingTests.cancelling=true
+    for i=1,#landingTests.cases do
+        local t=landingTests.active[i]
+        if not t then landingTests.active[i]={phase="skipped"}
+        elseif t.phase~="complete" and t.phase~="cancelled" and t.phase~="skipped" then
+            t.phase="clearing";t.cancelError=nil;t.cancelSent=nil;t.cancelAbsent=nil
+        end
+    end
+    local blocker=landingTests.blocker
+    if blocker then
+        blocker.expected={[blocker.unit]={kind="F-16C_50",id=blocker.unitId}}
+        blocker.phase="clearing";blocker.cancelError=nil;blocker.cancelSent=nil;blocker.cancelAbsent=nil
+    end
+    landingTests.publish()
+    return true,"Test launches cancelled; verifying diagnostic cleanup"
+end
+function landingTests.cancelGroup(t,now)
+    -- Returns true only if a native mutation was attempted.
+    if t.phase~="clearing" then return false end
+    if not t.name then t.phase="cancelled";return false end
+    if now-t.started<60 then return false end
+    local g=Group.getByName(t.name)
+    if not g or not g:isExist() then
+        t.cancelAbsent=t.cancelAbsent or now
+        if now-t.cancelAbsent>=2 then t.phase="cancelled";landingTests.say("Cancelled; absence confirmed "..t.name) end
+        return false
+    end
+    t.cancelAbsent=nil
+    if t.cancelSent then
+        if now-t.cancelSent>30 then error("Diagnostic group still present after retirement") end
+        return false
+    end
+    if t.groupId and g:getID()~=t.groupId then error("Diagnostic group ID changed") end
+    local units=g:getUnits()
+    if type(units)~="table" then error("Diagnostic units unavailable") end
+    local verified=0
+    for _,u in pairs(units) do
+        if u:isExist() then
+            local row=t.expected and t.expected[u:getName()]
+            -- Native mixed groups may normalize models or lose units. The
+            -- exact generated names and any previously observed IDs identify
+            -- this disposable group even when its test has failed.
+            if not row or u:getPlayerName() or (row.id and row.id~=u:getID()) then
+                error("Unexpected unit or player in diagnostic group")
+            end
+            verified=verified+1
+        end
+    end
+    if verified==0 then error("No live diagnostic unit identity to verify") end
+    t.groupId=g:getID()
+    t.cancelSent=now
+    landingTests.say("BEFORE cancel diagnostic "..t.name)
+    g:destroy()
+    landingTests.say("AFTER cancel diagnostic "..t.name)
+    return true
+end
+function landingTests.cancelPoll(now,safe,busy)
+    if not safe or busy then return true end
+    local targets={}
+    for i=1,#landingTests.cases do targets[#targets+1]=landingTests.active[i] end
+    if landingTests.blocker then targets[#targets+1]=landingTests.blocker end
+    local waiting,failed=false,false
+    for _,t in ipairs(targets) do
+        if t.phase=="clearing" then
+            local ok,mutated=pcall(landingTests.cancelGroup,t,now)
+            if not ok then
+                t.phase="review";t.cancelError=tostring(mutated)
+                landingTests.say("Cancel cleanup review: "..t.cancelError)
+                -- A failed native mutation has an uncertain outcome; stop
+                -- this tick and resume the remaining targets on later ticks.
+                return true
+            end
+            if mutated then return true end
+        end
+        if t.phase=="clearing" then waiting=true end
+        if t.phase=="review" then failed=true end
+    end
+    if landingTests.blocker then
+        local t=landingTests.blocker
+        if t.phase=="cancelled" then landingTests.blocker=nil;landingTests.blockerState="cleared"
+        elseif t.phase=="review" then landingTests.blockerState="review" end
+    end
+    if not waiting then
+        landingTests.cancelling=nil
+        if not failed then
+            landingTests.results=landingTests.active
+            landingTests.active=nil;landingTests.cancelled=true
+            landingTests.say("All test aircraft removed; new suite and module reload available")
+        else
+            landingTests.say("Cleanup incomplete; review log or retry cancellation")
+        end
+        landingTests.publish();landingTests.airfieldReport()
+    end
+    return true
+end
 function landingTests.applyControl(b,now)
     local c=landingTests.command
     if not c then return false end
@@ -1659,6 +1761,7 @@ function landingTests.applyControl(b,now)
         landingTests.rapid=c.kind=="RapidOn";ok=true;detail="Early runway handoff "..(landingTests.rapid and "enabled" or "disabled")
     elseif c.kind=="Runway04" or c.kind=="Runway22" then
         landingTests.runway=c.kind:sub(7);ok=true;detail="Next diagnostic approach: runway "..landingTests.runway
+    elseif c.kind=="CancelTests" then ok,detail=landingTests.beginCancel()
     else ok,detail=landingTests.clearBlocker(now) end
     landingTests.airfieldReport()
     landingTests.ack(c.id,ok and "applied" or "rejected",detail)
@@ -2189,7 +2292,7 @@ local function tick(_,now)
         local safe=reconcile(b,players)
         local busy=updateDisplays(now,players)
         landingTests.readATC(b)
-        if landingTests.blocker then
+        if landingTests.blocker and not landingTests.cancelling then
             local ok=pcall(landingTests.observeBlocker,b,now)
             if not ok then landingTests.blockerState="review" end
         end
@@ -2201,7 +2304,9 @@ local function tick(_,now)
         end
         -- Start one test group per safe tick, without waiting for any
         -- previous test to land. All groups are observed concurrently.
-        if landingTests.active then
+        if landingTests.cancelling then
+            busy=landingTests.cancelPoll(now,safe and now>=pauseSyncUntil,busy)
+        elseif landingTests.active then
             local safeNow=safe and now>=pauseSyncUntil
             if landingTests.setup and safeNow and not busy then
                 local mode=landingTests.setup;landingTests.setup=nil
@@ -2347,7 +2452,7 @@ function StasiDebug.reloadArrival(session,id,kind,source)
 end
 -- Only the existing authenticated host bridge can start diagnostics.
 function landingTests.control(id,kind,quantity,manifest)
-    if quantity~=1 or (manifest and manifest~="") or not ({Normal=true,Silent=true,RapidOn=true,RapidOff=true,ClearBlocker=true,Runway04=true,Runway22=true})[kind] then return "invalid" end
+    if quantity~=1 or (manifest and manifest~="") or not ({Normal=true,Silent=true,RapidOn=true,RapidOff=true,ClearBlocker=true,Runway04=true,Runway22=true,CancelTests=true})[kind] then return "invalid" end
     if not ready or terminal or landingTests.command or landingTests.reloadPending then
         landingTests.ack(id,"rejected","Airfield control unavailable");return "limit"
     end
@@ -2372,7 +2477,7 @@ function landingTests.submit(id,kind,quantity,manifest)
     end
     if debugTotal>=500 then return reject("debug command limit") end
     debugSeen[id]=true;debugTotal=debugTotal+1
-    landingTests.run=id;landingTests.active={};landingTests.results=nil;landingTests.requested=1
+    landingTests.run=id;landingTests.active={};landingTests.results=nil;landingTests.requested=1;landingTests.cancelled=nil
     landingTests.setup=kind~="All" and kind or nil
     landingTests.blockerState="none";landingTests.waitBlocker=nil
     landingTests.publish()

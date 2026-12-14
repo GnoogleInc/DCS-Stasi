@@ -48,7 +48,7 @@ def airfield_status(lines,session):
             return dict(atc=m[2].decode(),rapid=m[3]==b'on',blocker=m[4].decode(),inbound=int(m[5]),cleared=int(m[6]),runway=m[7].decode())
     return dict(atc='unknown',rapid=False,blocker='none',inbound=0,cleared=0,runway='22')
 LANDING_CASES=('Single F-16 straight-in','Two F-16s','F-16 + F/A-18','F-16 + MiG-29','Four mixed fighters')
-LANDING=re.compile(re.escape(release.prefix())+rb'landing suite ([a-f0-9]{32}) ([a-f0-9]{32}|-) (idle|running|review|complete) ([^\r\n]{1,700})$')
+LANDING=re.compile(re.escape(release.prefix())+rb'landing suite ([a-f0-9]{32}) ([a-f0-9]{32}|-) (idle|running|review|complete|clearing|cancelled) ([^\r\n]{1,700})$')
 
 def landing_status(lines,session):
     for line in reversed(lines):
@@ -59,7 +59,7 @@ def landing_status(lines,session):
             rows=[]
             for label,raw in zip(LANDING_CASES,m[4].decode('ascii').split('|'),strict=True):
                 phase,verified,touched,count,gaps,approx=raw.split(':')
-                if phase not in ('idle','queued','inbound','retiring','review','complete','skipped'):
+                if phase not in ('idle','queued','inbound','retiring','review','complete','skipped','clearing','cancelled'):
                     raise ValueError('invalid phase')
                 rows.append(dict(label=label,phase=phase,verified=int(verified),touched=int(touched),count=int(count),
                                  gaps=[] if gaps=='-' else [float(x) for x in gaps.split(',')],approximate=approx=='1'))
@@ -193,7 +193,7 @@ class DebugBridge:
         landing=landing_status(lines,session)
         airfield=airfield_status(lines,session)
         arrival=arrival_status(lines,session)
-        testing=landing['state'] in ('running','review')
+        testing=landing['state'] in ('running','review','clearing')
         live=bool(session and snapshot.get('release')==release.CURRENT and snapshot.get('status')=='recent')
         view=getattr(self,'economy_view',None)
         ready=bool(view and view[0]==session and getattr(getattr(self,'campaign',None),'loaded',False))
@@ -220,7 +220,7 @@ class DebugBridge:
                     'Outcome uncertain. Inspect logs before restarting the mission.' if self.pending and last['result']=='review' else
                     'Waiting for DCS to release the previous request file. Orders temporarily disabled.' if self.request_cleanup else
                     'Awaiting mission acknowledgement' if self.pending else
-                    'Landing diagnostics running; restart if review is required.' if testing else
+                    'Landing diagnostics active; use Remove all test aircraft to cancel or recover.' if testing else
                     'Mission reporting. Hook delivery is confirmed by the queued acknowledgement. '+release.CURRENT+' fleet edits are saved.' if live else
                     'Host '+release.CURRENT+' and unpause; waiting for a recent mission heartbeat.')}
 
@@ -238,7 +238,7 @@ class DebugBridge:
             if kind not in ('Arrival','Rollback') or qty!=1:
                 raise ValueError('Invalid module control')
         elif action=='airfield':
-            if kind not in ('Normal','Silent','RapidOn','RapidOff','ClearBlocker','Runway04','Runway22') or qty!=1:
+            if kind not in ('Normal','Silent','RapidOn','RapidOff','ClearBlocker','Runway04','Runway22','CancelTests') or qty!=1:
                 raise ValueError('Invalid airfield control')
         elif action=='landing_tests':
             if kind not in ('All','AllNormal','AllSilent','OccupiedNormal','OccupiedSilent') or qty!=1:
