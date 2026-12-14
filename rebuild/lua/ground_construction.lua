@@ -645,14 +645,83 @@ end
 ground.drafts={}
 ground.draftMarks={}
 ground.draftSerial=0
+-- A movement order only. The existing territory census owns the hold and transfer.
+function ground.captureOrder(b,q)
+    local target,best
+    for _,s in pairs(territoryCapture.byId) do
+        if garrison.inside(s,q) then
+            local d=distance(s,q)
+            if not best or d<best or (d==best and s.id<target.id) then target,best=s,d end
+        end
+    end
+    if not target then ground.say("Place capture inside a site boundary");return false end
+    if target.owner=="blue" then ground.say(target.name.." already belongs to Blue");return false end
+    local surface=land.getSurfaceType({x=q.x,y=q.z})
+    if surface~=1 and surface~=4 then ground.say("Choose open ground or a road inside "..target.name);return false end
+    local r
+    if q.vehicle then
+        r=ground.records[q.vehicle]
+        if not r or r.recipe~="m113" or not r.alive or not r.spawned or r.recovering then
+            ground.say("Select a live standalone M113 ID from Ground forces");return false
+        end
+    else
+        local cost=ground.recipes.m113.points
+        if ground.available()<cost or #ground.records>=ground.limit then
+            ground.say("Need "..cost.." Rayak supplies and a free ground slot, or use capture <ID>");return false
+        end
+        local p=b:getPoint()
+        local records
+        for i=0,3 do
+            local a=i*math.pi/2
+            records=ground.planPositions(b,{x=p.x+1200*math.cos(a),z=p.z+1200*math.sin(a),radius=60},ground.hq,ground.packages.m113)
+            if records then break end
+        end
+        if not records then ground.say("No clear departure at Rayak. Deploy an M113 manually and use capture <ID>");return false end
+        local ok,why=ground.spawn(b,records,false)
+        if not ok then ground.say("Dispatch failed: "..tostring(why));return true end
+        r=records[1];ground.records[r.id]=r;checkpointRequested=true
+        ground.say("Deployed M113 #"..r.id.." at Rayak for "..cost.." supplies")
+    end
+    local ok,err=pcall(function()
+        local u=Unit.getByName(ground.name(r.id).." 1")
+        if not u or not u:isExist() or u:getLife()<=0 or u:getCoalition()~=BLUE or
+            u:getTypeName()~=ground.recipes.m113.native or u:getPlayerName() then return false end
+        local group=u:getGroup()
+        if not group or group:getName()~=ground.name(r.id) or group:getSize()~=1 then return false end
+        local p=u:getPoint()
+        local points={}
+        local function add(x,z,action)
+            points[#points+1]={x=x,y=z,alt=land.getHeight({x=x,y=z}),speed=12,type="Turning Point",
+                action=action,task={id="ComboTask",params={tasks={}}}}
+        end
+        add(p.x,p.z,"Off Road")
+        if distance(p,q)>1000^2 and land.getClosestPointOnRoads then
+            local a,x,z=pcall(land.getClosestPointOnRoads,"roads",p.x,p.z)
+            local c,y,w=pcall(land.getClosestPointOnRoads,"roads",q.x,q.z)
+            if a and c and finite(x) and finite(z) and finite(y) and finite(w) and
+                (x-y)^2+(z-w)^2>100^2 and (x-p.x)^2+(z-p.z)^2<1500^2 and (y-q.x)^2+(w-q.z)^2<1500^2 then
+                add(x,z,"On Road");add(y,w,"On Road")
+            end
+        end
+        add(q.x,q.z,"Off Road")
+        return group:getController():setTask({id="Mission",params={route={points=points}}})~=false
+    end)
+    if ok and err then
+        ground.say("M113 #"..r.id.." ordered to "..target.name..". Hold clear ground for 20 seconds. Track on Map.")
+    else
+        if not ok then warn("capture route: "..tostring(err)) end
+        ground.say("No route issued. Check M113 #"..r.id.." is unoccupied, then retry with capture "..r.id)
+    end
+    return true
+end
+
 function ground.closeDraft(id)
     local draft=ground.drafts[id]
     if not draft then return end
     ground.drafts[id]=nil
     for _,mark in ipairs(draft.marks) do
         ground.draftMarks[mark]=nil
-        ground.seen[mark]=true
-        pcall(trigger.action.removeMark,mark)
+        ground.consume(mark)
     end
 end
 function ground.expireDrafts(now)
@@ -705,6 +774,7 @@ function ground.editDraft(id,text)
     ground.say("Plan "..id.." settings: spacing "..spacing.." m, search "..radius.." m, heading "..heading.." degrees")
 end
 function ground.poll(b,now,mutate)
+    ground.cleanMarkers(now)
     ground.expireDrafts(now)
     if #ground.guides>0 and now>=(ground.guideExpiry or 0) then
         if not ground.clearGuides() then ground.guideExpiry=now+10 end
@@ -750,6 +820,11 @@ function ground.poll(b,now,mutate)
     if ground.addFarpSupport(b,now) then return true end
     if #ground.queue==0 then return false end
     local q=table.remove(ground.queue,1)
+    if q.capture then
+        local ok,result=pcall(ground.captureOrder,b,q)
+        if not ok then warn("capture dispatch: "..tostring(result));ground.say("Dispatch error. Check Ground forces before retrying");return true end
+        return result
+    end
     if q.group then return ground.startGroupService(b,q) end
     if q.recover then
         if q.action=="repair" then return ground.repair(b,q) end
@@ -808,11 +883,36 @@ function ground.markerBlue(e)
     end
     return false
 end
+-- DCS can still be creating the marker during MARK_ADDED. Check again after the callback.
+function ground.consume(id)
+    ground.seen[id]=true
+    local ok=pcall(trigger.action.removeMark,id)
+    ground.cleanup=ground.cleanup or {}
+    ground.cleanup[id]={tries=0,failed=not ok}
+end
+function ground.cleanMarkers(now)
+    if not ground.cleanup or now<(ground.nextCleanup or 0) then return end
+    ground.nextCleanup=now+1
+    local ok,panels=pcall(world.getMarkPanels)
+    local visible={}
+    if ok and type(panels)=="table" then
+        for _,m in pairs(panels) do if m.idx then visible[m.idx]=true end end
+    end
+    for id,item in pairs(ground.cleanup) do
+        if visible[id] or item.failed then
+            item.failed=not pcall(trigger.action.removeMark,id)
+        end
+        item.tries=item.tries+1
+        if item.tries>=3 then ground.cleanup[id]=nil end
+    end
+    if not next(ground.cleanup) then ground.cleanup=nil end
+end
 function ground.marker(e)
     if not e or (e.id~=E.S_EVENT_MARK_ADDED and e.id~=E.S_EVENT_MARK_CHANGE) or type(e.text)~="string" then return end
     local text=e.text:lower():match("^%s*(.-)%s*$")
     local draftId,draftText=text:match("^build%s+(%d+)%s+(.+)$")
-    if not draftId and not text:match("^plan%f[%W]") and text~="plan" and not text:match("^deploy%f[%W]") and text~="deploy" and not text:match("^recover%f[%W]") and text~="recover" then return end
+    local capture=text=="capture" or text:match("^capture%s+%d+$")
+    if not capture and not draftId and not text:match("^plan%f[%W]") and text~="plan" and not text:match("^deploy%f[%W]") and text~="deploy" and not text:match("^recover%f[%W]") and text~="recover" then return end
     -- Our own scripted MARK_ADDED events are not user edits.
     if ground.draftMarks[e.idx] and e.id==E.S_EVENT_MARK_ADDED then return end
     if not ground.markerBlue(e) then
@@ -829,7 +929,7 @@ function ground.marker(e)
         if owner and owner~=id then ground.say("Do not change the plan ID");return end
         if not owner then
             if ground.seen[e.idx] then return end
-            ground.seen[e.idx]=true;pcall(trigger.action.removeMark,e.idx)
+            ground.consume(e.idx)
         end
         ground.editDraft(id,draftText);return
     end
@@ -837,11 +937,15 @@ function ground.marker(e)
     if ground.seen[e.idx] then return end
     -- Consume authorised command markers on both acceptance and rejection.
     -- Set seen first to prevent duplicate MARK_CHANGE events from deploying twice.
-    ground.seen[e.idx]=true
-    local ok,err=pcall(trigger.action.removeMark,e.idx)
-    if not ok then warn("construction command marker removal failed: "..tostring(err)) end
+    ground.consume(e.idx)
     if not ready or terminal then ground.say("Campaign not ready: wait for Campaign READY, then create a new marker");return end
     if not point(e.pos) then ground.say("Marker position unavailable; create a new F10 marker");return end
+    if capture then
+        if ground.blocked or #ground.queue>=8 then ground.say("Dispatch unavailable; retry later");return end
+        ground.queue[#ground.queue+1]={capture=true,vehicle=tonumber(text:match("%d+$") or ""),x=e.pos.x,z=e.pos.z}
+        ground.say("Queued capture order; awaiting safe mission tick")
+        return
+    end
     local recovery=tonumber(text:match("^recover%s+(%d+)$"))
     local configure=text:match("^plan%s+")~=nil
     if configure then text=text:gsub("^plan%s+","deploy ",1) end
@@ -850,7 +954,7 @@ function ground.marker(e)
     farp=tonumber(farp)
     if recipe=="help" and not farp then
         local keys={};for k in pairs(ground.build) do keys[#keys+1]=k end;table.sort(keys)
-        ground.say("deploy <recipe> [farp <ID>]: "..table.concat(keys,", ").."; recover <ID>")
+        ground.say("deploy <recipe> [farp <ID>]: "..table.concat(keys,", ").."; recover <ID>; capture [M113 ID]")
         ground.seen[e.idx]=true;return
     end
     if not recipe and not recovery then ground.say("Invalid marker: use deploy m113, deploy m113 farp 1, or deploy help");return end

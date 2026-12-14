@@ -92,6 +92,8 @@ summary{font-weight:600}
  .overview>div:first-child :is(td,th):nth-child(2){display:none}
  .toolbar>*{max-width:100%}
 }
+.guide{max-width:960px;line-height:1.5}.guide h3{margin:24px 0 8px}.command-list>div{display:grid;grid-template-columns:minmax(185px,32%) 1fr;gap:16px;padding:10px 0;border-bottom:1px solid var(--line)}.guide code{color:var(--accent);user-select:all;overflow-wrap:anywhere;white-space:normal;font-size:13px}
+@media(max-width:720px){.command-list>div{grid-template-columns:1fr;gap:4px}}
 </style>
 </head>
 <body>
@@ -119,7 +121,7 @@ const money=x=>Number.isFinite(x)?'$'+number(x):'—';
 const table=(cols,rows)=>rows.length?'<div class="tablewrap"><table><thead><tr>'+cols.map(c=>'<th>'+esc(c)+'</th>').join('')+'</tr></thead><tbody>'+rows.map(r=>'<tr>'+r.map(v=>'<td>'+esc(v)+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>':'<p>No records available.</p>';
 const metrics=items=>'<div class="metrics">'+items.map(([k,v])=>'<div class="metric"><small>'+esc(k)+'</small><strong>'+esc(v)+'</strong></div>').join('')+'</div>';
 const sections={
- 'Operations':['Overview','Map','Headquarters','Ground forces','Enemy'],
+ 'Operations':['Overview','Map','Headquarters','Ground forces','Enemy','Quick reference'],
  'Stock':['Inventory','Aircraft','Warehouse','Supplies','Prefabs','CTLD stock'],
  'Trade & transport':['Market','Orders','Logistics','Treasury'],
  'Management':['Campaign','Debug']
@@ -949,11 +951,25 @@ function prefabView(){
  table(['Equipment / prefab','Category','Components','Supply cost','Affordable quantity','Placement'],r.map(x=>[x.label,x.band||x.category,x.static_farp?'4 pads (target) + 3 service vehicles':x.components?number(x.components.length+(x.ammo_trucks||0))+(x.ammo_trucks?' ('+x.ammo_trucks+' ammo trucks)':''):x.native?'1':'—',number(x.points),prefabFaction==='blue'&&Number.isFinite(stock)?number(Math.floor(stock/x.points)):'—',prefabFaction==='red'?'Enemy integration pending':(x.native||x.components)&&prefabSite===v?.hq?'deploy '+x.id+(x.static_farp?' (foundation test only)':' (native check)'):(x.native||x.components)&&!x.static_farp&&prefabSite.startsWith('farp:')?'deploy '+x.id+' farp '+prefabSite.slice(5):'Pending']))+
  '<p>Fixed recipe costs. FARP construction uses local stock and a marker 150–1,000 m from the selected FARP. No points are consumed by viewing this catalogue. Deployment is charged only after native verification; a battery is purchased as a complete package, including its ammunition trucks. Individual air defence may automatically purchase one shared M818 for 80 additional supplies if no nearby supplier exists. Destroyed trucks do not regenerate. Recover individual surviving components using their Ground forces ID.</p>';
 }
+function quickReference(){
+ const commands=rows=>'<div class="command-list">'+rows.map(([command,detail])=>'<div><code>'+esc(command)+'</code><span>'+esc(detail)+'</span></div>').join('')+'</div>';
+ return '<div class="guide"><p class="notice">Wait for Campaign READY. On the DCS F10 map, place a Blue coalition marker and enter one command. Close the editor and watch the in-game reply. Command markers clear automatically, even if refused. Use a fresh marker to retry.</p>'+
+ '<h3>Capture a site</h3><p>Place the marker on open ground or a road inside the target boundary. The vehicle drives to your marker. Blue must hold the site for 20 seconds with its garrison cleared and no Red ground units inside.</p>'+
+ commands([['capture','Spend 120 Rayak supplies to dispatch a new M113. Each new marker orders another vehicle.'],['capture 12','Redirect your unoccupied M113 #12 at no extra cost. Find its ID in Ground forces.']])+
+ '<p>Track progress on Map. If the vehicle gets stuck, choose another point inside the site and reuse its ID. After rehosting, reissue unfinished routes by ID.</p>'+
+ '<h3>Build and recover</h3><p>Replace the example IDs and recipe names below. Prefabs lists costs and placement commands.</p>'+
+ commands([['deploy help','Show available recipe names in DCS.'],['deploy m113','Build within 2 km of Rayak using HQ supplies.'],['deploy farp','Build a helicopter base for 250 supplies. Outside Rayak, place the marker within 150 m of a field deposit.'],['deploy m113 farp 3','Use local supplies 150–1,000 m from FARP #3.'],['recover 12','Stop and exit unit #12 at Rayak. Place the marker within 100 m of it for a partial refund.']])+
+ '<h3>Adjust placement</h3><p>Plans leave two editable markers for three minutes. Edit them in place or use a new marker with the same plan ID. Confirming, cancelling or waiting for expiry removes both.</p>'+
+ commands([['plan m113','Preview settings at Rayak. Use deploy farp directly for a foundation.'],['plan m113 farp 3','Plan a build at FARP #3.'],['build 2 spacing=70 radius=300 heading=0','Edit plan #2. Keep this order. Spacing 20–200 m, search radius 0–500 m, heading 0–359°.'],['build 2 action=review','Keep plan #2 open without spending supplies.'],['build 2 action=confirm','Queue the build using your settings.'],['build 2 action=cancel','Discard the plan.']])+
+ '<h3>Move supplies</h3><p>In a claimed transport, open F10 Other → Stasi supplies. Load at Rayak, then land and choose Unload at FARP or Unload field supplies. Check Cargo status before leaving. For a new field base, deposit at least 250 points together and use <code>deploy farp</code>.</p>'+
+ '<h3>Between flights</h3><p>Buy replacements in Market and check deliveries in Orders. Check the latest checkpoint in Campaign before shutting down. When rehosting, use the file under Next host.</p></div>';
+}
 function render(){
  let body='';
  switch(tab){
  case 'Campaign':body='<input type="file" id="saveUpload" accept=".json,application/json" hidden><div id="campaignDetail"></div>';break;
  case 'Overview':body=overview();break;
+ case 'Quick reference':body=quickReference();break;
  case 'Inventory':body=inventoryView();break;
  case 'Aircraft':body=aircraft();break;
  case 'Headquarters':body=hq();break;
