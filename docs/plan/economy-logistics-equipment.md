@@ -414,3 +414,22 @@ uses the existing guaranteed shipment acknowledgement with zero ammunition
 for supply-only orders. Live integration not yet verified.
 
 Regression fixtures: `python -B tests/supply06.py`, `node tests/inventory_ui.js` and `python -B tests/warehouse_pricing.py`. The JS inventory and supply display assertions passed in isolation; Python and the complete native delivery suite still require execution in a checkout. Legacy component fixtures that submit paid orders must use the debug route or the new general supply SKU.
+
+## Initial native ground construction implementation
+
+Twelve single-unit game recipes have candidate native model IDs. Rayak only
+until supplies can be transferred: Blue coalition F10 marker `deploy <recipe>`
+(or `deploy help`), within 2 km of the native airbase position, subject to
+native descriptor, dry terrain, runway/parking exclusion and collision checks.
+One queued native mutation per safe poll; 300 persistent identities maximum.
+The host provides session-bound cumulative verified supply credit. The mission
+subtracts fixed recipe costs only after a native spawn is verified. Ground
+records and supply deductions are committed in the same checksummed snapshot;
+all destroyed records remain charged. Uncertain native spawn pauses further
+construction; no additional points are deducted. Positions, heading, observed
+condition and destruction persist; surviving native units are recreated on
+rehost with stable names and Combined Arms playerCanDrive enabled. Exact
+native damage restoration is not implemented; recorded damage never silently
+improves. Candidate types and runtime behaviour require live DCS validation.
+Recovery/refunds, multi-unit SAM recipes, CTLD, supply transfers, and cooldowns
+remain separate work. No changes to historical campaign grants or orders.

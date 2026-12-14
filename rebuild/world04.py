@@ -6,6 +6,7 @@ import territory06
 import liveries07
 import warehouse_catalog
 import opening_stock
+import ground06
 
 TEMPLATE=release.MISSION
 EPOCH=datetime(2020,6,4,11,10)
@@ -99,7 +100,7 @@ def stamp(data, slot='', offset=0, liveries=None):
     # Bind the prepared MIZ to its exact validated checkpoint and campaign.
     # Time/weather alone collide for unrelated saves and fresh campaigns.
     from campaign04 import encode
-    payload=dict(release=release.CURRENT,slot=slot,data=data,warehouse=warehouse_catalog.fingerprint(),opening=opening_stock.fleet())
+    payload=dict(release=release.CURRENT,slot=slot,data=data,warehouse=warehouse_catalog.fingerprint(),opening=opening_stock.fleet(),ground=ground06.fingerprint())
     if offset:
         payload['clock_offset']=offset
     if liveries:
@@ -183,6 +184,7 @@ def prepare(dest,data,identity=None,offset=0,liveries=None):
             if info.filename==SCRIPT:
                 raw=warehouse_catalog.patch_runtime(raw)
                 raw=opening_stock.patch_runtime(raw)
+                raw=ground06.patch_runtime(raw)
                 assert raw.count(b'local worldStamp="template"')==1
                 raw=raw.replace(b'local worldStamp="template"',b'local worldStamp="'+((identity or stamp(data,offset=offset,liveries=liveries))+":"+dest.stem[-1]).encode()+b'"')
                 marker=b'supplierOptions.liveries={}'

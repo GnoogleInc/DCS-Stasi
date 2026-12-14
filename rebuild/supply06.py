@@ -4,6 +4,7 @@ Native supplier receipts are the sole source of purchased supply credit.
 import json
 from pathlib import Path
 import territory06
+import ground06
 
 ROOT=Path(__file__).resolve().parents[1]
 RULES=json.loads((ROOT/'src/Commander/GroundCatalogue.json').read_text(encoding='utf8'))
@@ -26,21 +27,23 @@ def received(orders):
     return sum(quantity(o) for o in orders if o['status']=='complete')
 
 
-def build_ledger(grant,territory,orders):
+def build_ledger(grant,territory,orders,ground=()):
     territory06.validate(territory)
     if type(grant) is not int or grant not in (0,OPENING):
         raise ValueError('Invalid opening supply grant')
     sites={key:dict(stock=0,capacity=capacity(key)) for key,owner in territory.items() if owner=='blue'}
-    sites[HQ]['stock']=grant+received(orders)
+    sites[HQ]['stock']=grant+received(orders)-ground06.spent(ground)
+    if sites[HQ]['stock']<0:
+        raise ValueError('Construction exceeds verified supply credit')
     if sites[HQ]['stock']>sites[HQ]['capacity']:
         raise ValueError('Supply stock exceeds HQ storage capacity')
     return dict(version=1,grant=grant,sites=sites)
 
 
-def validate(ledger,territory,orders):
+def validate(ledger,territory,orders,ground=()):
     if not isinstance(ledger,dict) or set(ledger)!={'version','grant','sites'} or type(ledger['version']) is not int or ledger['version']!=1:
         raise ValueError('Invalid supply ledger')
-    expected=build_ledger(ledger['grant'],territory,orders)
+    expected=build_ledger(ledger['grant'],territory,orders,ground)
     if not isinstance(ledger['sites'],dict) or set(ledger['sites'])!=set(expected['sites']):
         raise ValueError('Supply sites do not match friendly ownership')
     for key,row in ledger['sites'].items():
@@ -53,17 +56,17 @@ def initial(data):
     territory=territory06.initial(data)
     orders=data['orders']
     if 'supply_ledger' in data:
-        return validate(data['supply_ledger'],territory,orders)
+        return validate(data['supply_ledger'],territory,orders,data.get('ground',[]))
     if any(quantity(o) for o in orders):
         raise ValueError('Supply orders require a supply ledger')
     # No retroactive opening grant to existing campaigns.
     return build_ledger(OPENING if data.get('fleet')=='new' else 0,territory,orders)
 
 
-def advance(previous,territory,orders):
+def advance(previous,territory,orders,ground=()):
     # Derive credited points from the immutable final order IDs, rather than
     # incrementing on a log message; duplicate receipts cannot mint stock.
-    return build_ledger(previous['grant'],territory,orders)
+    return build_ledger(previous['grant'],territory,orders,ground)
 
 
 def pending(saved,live):

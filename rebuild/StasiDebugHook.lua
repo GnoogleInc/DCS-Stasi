@@ -4,6 +4,7 @@ local lfs=require("lfs")
 local path=lfs.writedir().."StasiDebug/request.txt"
 local lastId=nil
 local defeatApplied=nil
+local groundBudgetApplied=nil
 local retryId,attempts=nil,0
 local lastPoll,lastPulse=-10,-10
 local callbacks={}
@@ -41,6 +42,18 @@ function callbacks.onSimulationFrame()
             if ok and result=="defeated" then defeatApplied=raw end
         end
         return
+    end
+    local budget=io.open(lfs.writedir().."StasiDebug/ground-budget.txt","rb")
+    if budget then
+        local raw=budget:read(64);budget:close()
+        local session,credit=(raw or ""):match("^([a-f0-9]+)|(%d+)$")
+        credit=tonumber(credit)
+        if raw~=groundBudgetApplied and session and #session==32 and credit and credit<=1000000000 then
+            local code=string.format("if StasiDebug and StasiDebug.groundBudget then return StasiDebug.groundBudget(%q,%d) end return 'unavailable'",session,credit)
+            local dispatch="if StasiDebug then "..code.." end if a_do_script then return a_do_script("..string.format("%q",code)..") end return 'unavailable'"
+            local ok,result=pcall(net.dostring_in,"mission",dispatch)
+            if ok and result=="accepted" then groundBudgetApplied=raw end
+        end
     end
     local save=io.open(lfs.writedir().."StasiDebug/save-now.txt","rb")
     if save then

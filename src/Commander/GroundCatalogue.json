@@ -32,7 +32,8 @@
       "label": "M113 APC",
       "category": "Armour",
       "points": 120,
-      "status": "native_recipe_pending"
+      "status": "single_unit_runtime_candidate",
+      "native": "M-113"
     },
     {
       "id": "lav25",
@@ -53,42 +54,48 @@
       "label": "Marder",
       "category": "Armour",
       "points": 250,
-      "status": "native_recipe_pending"
+      "status": "single_unit_runtime_candidate",
+      "native": "Marder"
     },
     {
       "id": "bradley",
       "label": "Bradley",
       "category": "Armour",
       "points": 300,
-      "status": "native_recipe_pending"
+      "status": "single_unit_runtime_candidate",
+      "native": "M-2 Bradley"
     },
     {
       "id": "m60",
       "label": "M60",
       "category": "Armour",
       "points": 250,
-      "status": "native_recipe_pending"
+      "status": "single_unit_runtime_candidate",
+      "native": "M-60"
     },
     {
       "id": "leopard2",
       "label": "Leopard 2",
       "category": "Armour",
       "points": 450,
-      "status": "native_recipe_pending"
+      "status": "single_unit_runtime_candidate",
+      "native": "Leopard-2"
     },
     {
       "id": "challenger2",
       "label": "Challenger 2",
       "category": "Armour",
       "points": 450,
-      "status": "native_recipe_pending"
+      "status": "single_unit_runtime_candidate",
+      "native": "Challenger2"
     },
     {
       "id": "abrams",
       "label": "M1 Abrams",
       "category": "Armour",
       "points": 550,
-      "status": "native_recipe_pending"
+      "status": "single_unit_runtime_candidate",
+      "native": "M-1 Abrams"
     },
     {
       "id": "stinger",
@@ -102,28 +109,32 @@
       "label": "M163 Vulcan",
       "category": "Air defence",
       "points": 120,
-      "status": "native_recipe_pending"
+      "status": "single_unit_runtime_candidate",
+      "native": "Vulcan"
     },
     {
       "id": "gepard",
       "label": "Gepard",
       "category": "Air defence",
       "points": 200,
-      "status": "native_recipe_pending"
+      "status": "single_unit_runtime_candidate",
+      "native": "Gepard"
     },
     {
       "id": "avenger",
       "label": "Avenger",
       "category": "Air defence",
       "points": 250,
-      "status": "native_recipe_pending"
+      "status": "single_unit_runtime_candidate",
+      "native": "M1097 Avenger"
     },
     {
       "id": "chaparral",
       "label": "Chaparral",
       "category": "Air defence",
       "points": 300,
-      "status": "native_recipe_pending"
+      "status": "single_unit_runtime_candidate",
+      "native": "M48 Chaparral"
     },
     {
       "id": "linebacker",
@@ -137,7 +148,8 @@
       "label": "C-RAM / CIWS",
       "category": "Air defence",
       "points": 450,
-      "status": "native_recipe_pending"
+      "status": "single_unit_runtime_candidate",
+      "native": "HEMTT_C-RAM_Phalanx"
     },
     {
       "id": "roland",
@@ -223,5 +235,11 @@
       "points": 650,
       "status": "native_recipe_pending"
     }
-  ]
+  ],
+  "deployment": {
+    "radius_m": 2000,
+    "max_records": 300,
+    "scope": "friendly_airbase_stock",
+    "version": 1
+  }
 }

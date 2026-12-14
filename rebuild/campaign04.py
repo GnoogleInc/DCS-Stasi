@@ -6,6 +6,7 @@ import economy05
 import enemy06
 import territory06
 import supply06
+import ground06
 import release
 from manage04 import Management,verify_orders,MAX,CONFIG
 import json
@@ -68,7 +69,10 @@ def validate(data):
     if 'supply_ledger' in data:
         if data['version']!=5:
             raise ValueError('Supply ledger requires a version-5 checkpoint')
-        supply06.validate(data['supply_ledger'],data['territory'],data['orders'])
+        ground=ground06.validate(data.get('ground',[]),data['territory'])
+        supply06.validate(data['supply_ledger'],data['territory'],data['orders'],ground)
+    elif 'ground' in data:
+        raise ValueError('Ground records require a supply ledger')
     elif any(supply06.quantity(o) for o in data['orders']):
         raise ValueError('Missing supply ledger')
     if data["version"]>=2:
@@ -117,7 +121,7 @@ def inventory_view(data):
     return dict(seconds=data['seconds'],fleet=fleet,ammo=inventory05.stock_for(data),
                 territory=territory06.initial(data),orders=data['orders'],received=received,
                 airbaseAmmo=inventory05.validate_sites(data.get('airbase_inventory',{}),territory06.initial(data)),
-                supplies=supply06.projection(supply06.initial(data),data['orders'],data['orders']))
+                supplies=supply06.projection(supply06.initial(data),data['orders'],data['orders']),ground=data.get('ground',[]))
 
 
 class Campaign(Management,world04.HostWorld):
@@ -147,6 +151,9 @@ class Campaign(Management,world04.HostWorld):
         self.inventory_view=None
         self.secondary_inventory={}
         self.supplies=None
+        self.ground=[]
+        self.ground_budget=bridge.root/'ground-budget.txt'
+        self.ground_budget.unlink(missing_ok=True)
         self.fallback=False
 
     def read_enemy_settings(self):
@@ -193,6 +200,7 @@ class Campaign(Management,world04.HostWorld):
         session=secrets.token_hex(16)
         self.territory=territory06.initial(data)
         self.supplies=supply06.initial(data)
+        self.ground=ground06.validate(data.get('ground',[]),self.territory)
         self.economy=economy05.initial(data,CONFIG)
         self.enemy=enemy06.initial(dict(data,economy=self.economy),CONFIG)
         self.enemy_settings=self.read_enemy_settings()
@@ -203,11 +211,14 @@ class Campaign(Management,world04.HostWorld):
             self.store(data)
         flight='|'.join(o['id']+':'+o['kind'] for o in data['orders'] if o['status']=='restart') or 'none' 
         wire=';'.join([boot,session,str(data['seconds']),data['fleet'],flight])
-        wire+=';'+';'.join(world04.wire(data)+inventory05.restore(data))
+        ammo,manifest=inventory05.restore(data)
+        credit=self.supplies['grant']+supply06.received(data['orders'])
+        wire+=';'+';'.join(world04.wire(data)+[ammo+'/'+str(credit)+'/'+ground06.wire(self.ground),manifest])
         wire+=';'+territory06.loss_wire(data)+';'+territory06.capture_wire(self.territory)
         wire+=';%d:%d'%(self.economy['carry'],self.economy['defeated'])
         with self.b.lock:
             self.defeat_file.unlink(missing_ok=True)
+            self.ground_budget.unlink(missing_ok=True)
             self.b.territory_view=(session,self.territory.copy())
             self.b.enemy_view=(session,enemy06.summary(self.enemy,data['seconds'],self.territory,data.get('world',{}).get('garrisonLosses',[]),CONFIG,self.enemy_settings))
             self.b.economy_view=(session,self.economy.copy(),data['orders'],data['seconds'])
@@ -258,6 +269,7 @@ class Campaign(Management,world04.HostWorld):
                         continue
                 state=('collected' if o['action']=='receipt' else 'restart') if result=='applied' else result
             orders.append(dict(o,status=state))
+        ground_wire=extra.pop() if len(extra)==7 else None
         if len(extra) in (4,5,6):
             stock,secondary=inventory05.parse_snapshot(extra.pop())
         else:
@@ -279,13 +291,17 @@ class Campaign(Management,world04.HostWorld):
         if seconds>self.saved_seconds:
             next_enemy=enemy06.procure(next_enemy,seconds,next_territory,CONFIG,self.enemy_settings)
         enemy_view=enemy06.summary(next_enemy,seconds,next_territory,next_world.get('garrisonLosses',[]),CONFIG,self.enemy_settings)
-        next_supplies=supply06.advance(self.supplies,next_territory,orders)
+        if ground_wire is None and self.ground:
+            raise ValueError('Ground snapshot missing')
+        next_ground=ground06.advance(self.ground,ground06.parse(ground_wire,next_territory) if ground_wire is not None else [],next_territory)
+        next_supplies=supply06.advance(self.supplies,next_territory,orders,next_ground)
         data=validate(dict(version=5,territory=next_territory,inventory=stock,theatre='Syria',seconds=seconds,fleet=rows,orders=orders,
-                           world=next_world,economy=next_economy,enemy=next_enemy,airbase_inventory=secondary,supply_ledger=next_supplies))
+                           world=next_world,economy=next_economy,enemy=next_enemy,airbase_inventory=secondary,supply_ledger=next_supplies,ground=next_ground))
         with self.b.lock:
             self.store(data)
             self.economy=next_economy
             self.supplies=next_supplies
+            self.ground=next_ground
             self.b.supply_view=(self.session,next_supplies,orders)
             self.enemy=next_enemy
             self.b.enemy_view=(self.session,enemy_view)
@@ -299,6 +315,11 @@ class Campaign(Management,world04.HostWorld):
             self.b.saved_orders=(self.session,self.baseline.copy())
             self.inventory_view=inventory_view(data)
             self.secondary_inventory=self.inventory_view['airbaseAmmo']
+        try:
+            credit=self.supplies['grant']+supply06.received(orders)
+            atomic(self.ground_budget,(self.session+'|'+str(credit)).encode('ascii'))
+        except OSError:
+            logging.exception('Ground supply budget sync deferred until next checkpoint')
         self.saved_seconds=seconds
         self.world_dirty=True
         self.message='Campaign defeated · bankruptcy · final save verified' if self.economy['defeated'] else 'Saved at %ds · %s'%(seconds,time.strftime('%H:%M:%S'))
@@ -371,7 +392,7 @@ class Campaign(Management,world04.HostWorld):
         if checksum(raw)!=digest:
             raise ValueError('Incomplete mission checkpoint')
         # Fleet, receipts, three world fields, losses, captures, warehouses.
-        if raw.count(';')!=7:
+        if raw.count(';')!=8:
             raise ValueError('Missing '+release.CURRENT+' warehouse snapshot')
         self.commit(int(seconds),raw)
         self.latest=seq
@@ -445,3 +466,4 @@ def autosave(bridge):
         campaign.packet.unlink(missing_ok=True)
         campaign.request.unlink(missing_ok=True)
         campaign.defeat_file.unlink(missing_ok=True)
+        campaign.ground_budget.unlink(missing_ok=True)

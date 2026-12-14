@@ -12,6 +12,7 @@ from launch03 import MISSION
 import release
 import warehouse_catalog
 import opening_stock
+import ground06
 
 class Checkpoints(unittest.TestCase):
     def setUp(self):
@@ -23,7 +24,7 @@ class Checkpoints(unittest.TestCase):
         self.log.parent.mkdir()
         self.c=Campaign(self.bridge)
         with zipfile.ZipFile(MISSION) as z:
-            self.src=opening_stock.patch_runtime(warehouse_catalog.patch_runtime(z.read(release.SCRIPT))).decode()
+            self.src=ground06.patch_runtime(opening_stock.patch_runtime(warehouse_catalog.patch_runtime(z.read(release.SCRIPT)))).decode()
         (self.home/'hook.lua').write_bytes((ROOT/'rebuild/StasiDebugHook.lua').read_bytes())
 
     def runlua(self,body):
