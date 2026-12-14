@@ -36,7 +36,7 @@ Use a fresh 02 session with the host and a friend. Both attempt the same single 
 | 05 ground crew | Stay seated for native service. Park, leave and re-enter. Repeat with a friend taking the released seat. | Same serial, verified stock changes and no external maintenance requirement |
 | 05 host and viewer | Host opens two tabs and a friend opens the viewer. Attempt one affordable order twice. | One debit, viewer cannot submit, no concealed information in viewer data |
 | 05 supplier | Follow one ordinary delivery from purchase to departure. Repeat with an interrupted delivery. | Arrival alone never grants stock. Quantity credited matches unloaded quantity. |
-| 05 loan | In a test campaign exhaust usable aircraft and available cash. Accept once, collect and earn. Restart. | One recovery purchase and exact outstanding balance after repayment |
+| 05h economy | Earn a payout, spend the confirmed balance down to zero and restart. | Exact income, persistent bankruptcy, no loans or resumed earnings after defeat |
 | 06 transport | Load owned goods, unload part and interrupt the journey. Resume from the saved state. | Origin, destination, remaining cargo and losses sum correctly |
 | 06 HQ | Move HQ with two aircraft and an outstanding delivery. Ferry one aircraft only. | One current HQ, two real aircraft locations and an explicit shipment destination |
 | Endurance | Two-hour run with ordinary joins, focus changes, activity and a normal stop. Repeat across evenings. | No unexplained exit, active-time drift, leaked ownership or duplicate receipts |

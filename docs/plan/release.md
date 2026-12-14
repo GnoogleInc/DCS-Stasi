@@ -49,7 +49,7 @@ For a normal logged end require the mission-end event and return to idle. Record
 | Save format or time | SAVE and TIME | Older compatible backup plus interrupted operation |
 | Service or inventory | CREW, STOCK and CARGO where supported | Confirmed native before and after counts |
 | Host or viewer | WEB and ORDER | Two tabs, direct viewer denial and stale page |
-| Supplier and treasury | ORDER, SHIP and LOAN | One partial delivery and a restart at an uncertain boundary |
+| Supplier and treasury | ORDER, SHIP and ECON | One partial delivery and a restart at an uncertain boundary |
 | World activity | MAP, GROUND, MOVE, WAR and PERF | Late join and matched density comparison |
 | Campaign release | Applicable PLAY and LONG plus prior failed cases | Fresh campaign and continued save on the same candidate |
 
@@ -74,4 +74,4 @@ A proposed stability gate is three matched normal ten-minute runs including a fo
 
 ## Rollback
 
-Stop the affected mission, preserve local data and record the failed hash. Select the previous known comparison MIZ. If persistent data exists, verify the reader supports that schema, otherwise use a separate copy of the matching backup. Never downgrade a save in place. Compare restored balance, debt, serials, outstanding orders and site ownership before allowing new mutations. Publish the rollback reason and the narrowest remaining test.
+Stop the affected mission, preserve local data and record the failed hash. Select the previous known comparison MIZ. If persistent data exists, verify the reader supports that schema, otherwise use a separate copy of the matching backup. Never downgrade a save in place. Compare restored balance, defeat status, serials, outstanding orders and site ownership before allowing new mutations. Publish the rollback reason and the narrowest remaining test.

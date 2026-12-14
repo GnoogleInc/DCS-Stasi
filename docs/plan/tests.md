@@ -13,7 +13,7 @@
 
 Start each independent scenario from a known clean fixture unless the case explicitly continues a sequence. Record the version, inputs, model time, actual result and evidence. Use PASS, FAIL, BLOCKED, INCONCLUSIVE or NOT RUN. Never count a skipped or unavailable feature as passing. Numeric examples for unconfirmed policy test the proposed rule only.
 
-[BUILD](#build) · [BASE](#base) · [CRASH](#crash) · [SLOT](#slot) · [LIFE](#life) · [CREW](#crew) · [RAMP](#ramp) · [SETUP](#setup) · [TIME](#time) · [SAVE](#save) · [WEB](#web) · [STOCK](#stock) · [ORDER](#order) · [SHIP](#ship) · [LOAN](#loan) · [MAP](#map) · [CARGO](#cargo) · [RAID](#raid) · [GROUND](#ground) · [MOVE](#move) · [HQ](#hq) · [WAR](#war) · [PLAY](#play) · [PERF](#perf) · [LONG](#long)
+[BUILD](#build) · [BASE](#base) · [CRASH](#crash) · [SLOT](#slot) · [LIFE](#life) · [CREW](#crew) · [RAMP](#ramp) · [SETUP](#setup) · [TIME](#time) · [SAVE](#save) · [WEB](#web) · [STOCK](#stock) · [ORDER](#order) · [SHIP](#ship) · [ECON](#econ) · [MAP](#map) · [CARGO](#cargo) · [RAID](#raid) · [GROUND](#ground) · [MOVE](#move) · [HQ](#hq) · [WAR](#war) · [PLAY](#play) · [PERF](#perf) · [LONG](#long)
 
 ## BUILD
 
@@ -178,8 +178,8 @@ Persistence, recovery and migration
 | SAVE-11 | R | Migrate a copied prior version twice | One migration receipt, conserved assets and untouched original |
 | SAVE-12 | R | Restore a backup to a new profile path | No dependency on the original absolute path or stale credentials |
 | SAVE-13 | R | Copy a receipt from a different campaign or stale session | Reject cross-campaign data and record reason |
-| SAVE-14 | R | Reload during a pending reservation, shipment, loan and site transition | Each subsystem reconciles before normal writes resume |
-| SAVE-15 | R | Confirm a save, then close and resume from the host menu | Revision, HQ, treasury, debt and serials agree with the saved report |
+| SAVE-14 | R | Reload during a pending reservation, shipment and site transition | Each subsystem reconciles before normal writes resume |
+| SAVE-15 | R | Confirm a save, then close and resume from the host menu | Revision, HQ, treasury, defeat status and serials agree with the saved report |
 
 ## WEB
 
@@ -251,24 +251,18 @@ Physical supply and aircraft collection
 | SHIP-12 | M | Two pilots attempt collection of the same purchased serial | One accepted pilot and one eventual destination record |
 | SHIP-13 | H | Inspect supplier aircraft and operational player roles | Logistics carriers cannot be claimed as player stock |
 
-## LOAN
+## ECON
 
-Emergency borrowing
+Income and bankruptcy
 
 | ID | Mode | Setup and action | Expected result |
 |---|---|---|---|
-| LOAN-01 | H | Lose the last usable aircraft with insufficient cash | Host can reach an offer from outside a cockpit |
-| LOAN-02 | O | Occupy all seats temporarily with healthy aircraft | No permanent-loss loan is generated |
-| LOAN-03 | O | Leave only an incompatible or unreachable serial | Eligibility uses agreed group rules and explains result |
-| LOAN-04 | O | Quote 100000 cost with 30000 available in a fixture | Proposed shortfall model offers 70000 and shows terms |
-| LOAN-05 | H | Accept from two host tabs and replay after restart | One linked acquisition, one debt and no loose extra cash |
-| LOAN-06 | O | Apply 10000 eligible earnings against 70000 debt at a test rate of 20 percent | 8000 net, 2000 repaid, 68000 remaining |
-| LOAN-07 | O | Repeat the same earning and then post a refund | No second deduction or repayment from refund |
-| LOAN-08 | O | Apply the same rate when only 500 debt remains | 9500 net, zero debt, no negative remainder |
-| LOAN-09 | R | Restore an unpaid loan after a week offline then simulate a technical order reversal | No offline accrual, linked unpaid draw and contribution reconciled once |
-| LOAN-10 | H | Lose the financed replacement before paying off the first agreement | Debt survives, host sees a bounded recovery path and no unlimited grant |
-| LOAN-11 | O | Compare a series of tiny payments with a single equivalent payment | Agreed rounding and carry applied deterministically |
-| LOAN-12 | M | Viewer tries accepting, refinancing or forgiving a loan | Host-only enforcement and unchanged balance |
+| ECON-01 | O | Advance 599 seconds then one second | Exactly one territory payout at 600 advancing seconds |
+| ECON-02 | R | Save partway through a payout period, rehost after a week offline | Preserve remaining interval; no offline income |
+| ECON-03 | H | Accept a purchase that commits the final cash | Persist terminal bankruptcy even if aircraft remain |
+| ECON-04 | O | Temporarily reserve all available funds, then reject the order | No defeat from the reservation; no duplicate refund |
+| ECON-05 | R | Rehost a bankrupt campaign | No further spending or earnings; no automatic rescue or reset |
+| ECON-06 | M | Request an unauthorised credit or purchase beyond funds | Rejected; no negative balance or grant |
 
 ## MAP
 
@@ -351,7 +345,7 @@ Relocation
 | HQ-04 | H | Move physical supplies separately from changing HQ designation | No duplication or relocation by flag alone |
 | HQ-05 | R | Restart before and after cutover | One HQ and stable destination on each outstanding order |
 | HQ-06 | H | Lose the destination partway through the move | Recoverable interruption, retained asset locations and clear host choices |
-| HQ-07 | H | Lose the last HQ and compatible aircraft with zero cash | Host can enter an explicit recovery flow without an existing cockpit |
+| HQ-07 | H | Lose the last HQ and compatible aircraft with zero cash | Defeat recorded; host can start a new campaign or load a previous save |
 
 ## WAR
 
@@ -367,7 +361,7 @@ Continuous objectives and game world
 | WAR-06 | O | Exhaust a source inventory and advance active time | No unrecorded regeneration of depleted groups or goods |
 | WAR-07 | H | Compare low and high configured activity at the same world state | Measurable difference within population limits and no prohibited friendly roles |
 | WAR-08 | H | Inspect optional native game effects through their lifecycle | Only supported in-game entities counted, caps respected and no synthetic outcomes |
-| WAR-09 | O | Attempt reward replay, friendly loss credit and unverified completion | No invalid reward or debt repayment |
+| WAR-09 | O | Attempt reward replay, friendly loss credit and unverified completion | No invalid reward or duplicate credit |
 | WAR-10 | R | Restart with jobs accepted, abandoned and completed | Assignment, remaining duration and receipts survive exactly |
 
 ## PLAY
@@ -380,7 +374,7 @@ End-to-end scenarios
 | PLAY-02 | M | Two friends join with different modules and swap roles after parking | Shared fleet and funds consistent across participants |
 | PLAY-03 | M | One late friend joins as a viewer while host continues flying | Current briefing and permitted information, no authority leak |
 | PLAY-04 | H | Host orders a replacement, receives stock, ferries an aircraft and services it | Physical and financial records agree at every step |
-| PLAY-05 | R | Close a session with pending debt and deliveries, pull a compatible update and resume | Campaign continues without lost work, surprise defaults or offline progress |
+| PLAY-05 | R | Close a session with pending deliveries, pull a compatible update and resume | Campaign continues without lost work, surprise defaults or offline progress |
 
 ## PERF
 
@@ -406,5 +400,5 @@ Long-running reliability
 | LONG-01 | H | Run a two-hour local session with periodic seat cycles, focus changes and completed work | No unexplained exit, stuck reservations or unbounded entity growth |
 | LONG-02 | M | Repeat with guest joins, departures and spectator time | No lost shared state or duplicated pilot ownership |
 | LONG-03 | R | Play across five shutdown and resume cycles including a compatible update | All balances, serials, active time and pending orders reconcile |
-| LONG-04 | O | Advance a long synthetic campaign through both control extremes and repeated emergency credit | No terminal deadlock, infinite balance, negative inventory or implicit reset |
+| LONG-04 | O | Advance a long synthetic campaign through both control extremes and bankruptcy | Explicit defeat, no infinite balance, negative inventory or implicit reset |
 | LONG-05 | R | Restore a verified older backup into a separate campaign copy | Recovery is explainable and the newer original remains intact |

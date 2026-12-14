@@ -16,7 +16,7 @@ Copy this form for a significant experiment. Use one row in [run history](../../
 |---|---|---|---|---|
 | Fill in | | | NOT RUN | |
 
-| Checkpoint | Active seconds | Revision | Available / total | Cash / reserved / debt | Order or manifest state |
+| Checkpoint | Active seconds | Revision | Available / total | Cash / reserved / defeat | Order or manifest state |
 |---|---|---|---|---|---|
 | Before | | | | | |
 | After | | | | | |

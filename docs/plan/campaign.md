@@ -58,7 +58,7 @@ Use the whole map. The campaign has local goals and lasting changes without a fo
 - **Growing presence.** Additional friendly fields create ferry and supply decisions. More holdings also require transport capacity. Losing a staging site matters without erasing the entire campaign.
 - **Established faction.** Players address shortages, defence, recovery and movement as they choose. A change in HQ affects future deliveries and planning. Existing assets remain physically where they were.
 - **Near total control.** With few remaining contested sites, offer recovery, resupply, repairs and optional new activity from valid remaining sources. If an opponent is exhausted, present an explicit host choice about external replenishment. Never silently recolour a friendly base or regenerate a destroyed garrison.
-- **Near collapse.** Preserve access to a recovery menu even with no playable slot. If HQ is lost but other airbases remain, automatically designate the nearest surviving airbase as HQ. Losing the last airbase ends the campaign in defeat; no emergency HQ or automatic reset.
+- **Near collapse.** Keep Commander available even with no playable slot; ordinary purchases require sufficient cash. If HQ is lost but other airbases remain, automatically designate the nearest surviving airbase as HQ. Losing the last airbase or exhausting the confirmed faction cash balance ends the campaign in defeat; no emergency HQ, loan or automatic reset.
 
 Track time from return to first useful task, how often all compatible aircraft are unavailable, time spent waiting on deliveries and the fraction of sessions with meaningful progress. Discuss results by group size before tuning numbers.
 
@@ -68,19 +68,13 @@ The host launches multiplayer from the local checkout, plays with friends or alo
 
 Autosave every 60 advancing simulation seconds using verified recoverable checkpoints. While the server is off, nothing advances. Save remaining durations in simulation seconds. Do not calculate elapsed campaign time from file dates, Windows time or the next login. A browser left open cannot keep the game alive. Resume from the newest verified state, identify pending actions and prevent stale sessions from writing. Make the last verified save visible before exit where possible. An unexpected exit uses the last valid checkpoint and journal even if no shutdown callback fired.
 
-## Money, debt and recovery
+## Money and defeat
 
-One faction balance, integer game money and one spendable currency. Inventory and debt are separate records. Intentional spending and loan acceptance belong to the host through Commander only. Every controlled site, including the starting airbase, earns a common base rate in simulation time. Oil fields add income; factories can discount weapons; outposts pay the base rate. Pay every 600 advancing simulation seconds. Exact rates, oil bonus and factory discounts are pending. Factories do not manufacture equipment. Start with sourced real-world prices, then balance separately; the opening budget should cover ammunition and approximately two medium-quality aircraft. No generated contracts or kill rewards. No commercial cargo income. Display the reason, actor, time, transaction and resulting available balance for each change.
+One faction balance, integer game money and one spendable currency. Inventory is a separate record. Intentional spending belongs to the host through Commander only. Every controlled site, including the starting airbase, earns a common base rate in simulation time. Oil fields add income; factories can discount weapons; outposts pay the base rate. Pay every 600 advancing simulation seconds. Exact rates, oil bonus and factory discounts are pending. Factories do not manufacture equipment. Start with sourced real-world prices, then balance separately; the opening budget should cover ammunition and approximately two medium-quality aircraft. No generated contracts or kill rewards. No commercial cargo income. Display the reason, actor, time, transaction and resulting available balance for each change.
 
-### Proposed emergency loan policy (only while at least one airbase remains)
+### Bankruptcy
 
-1. Detect no usable airframe for the configured group. Explain separately whether aircraft are temporarily occupied, repairable, awaiting delivery, unreachable or destroyed. A busy cockpit alone must not qualify. Recheck eligibility when the offer is accepted.
-2. Quote the cheapest compatible recoverable replacement, any unavoidable collection cost and the shortfall after unreserved cash. Show the proposed principal, repayment share, existing debt and the supplier location. One active rescue agreement per faction is the starting proposal.
-3. The host accepts once. Link the draw and replacement order so the loan cannot be spent twice or diverted into unrelated purchases. Use the existing money ledger. Do not introduce rescue tokens. The replacement follows the normal physical aircraft delivery route, subject to supplier and base compatibility.
-4. Repay from eligible future positive earnings. Cap each deduction at the remaining debt and show the gross reward, deduction, net credit and outstanding amount. Exclude refunds, transfers, repeated events and other loans. No interest or wall-clock costs by default.
-5. If an order fails technically before fulfilment, reverse the linked unpaid draw and return the faction contribution exactly once. If the replacement is genuinely lost, retain the debt. Repeated collapse requires a bounded recovery path such as an approved refinance with a recorded reason. Recovery applies only while the faction still owns an airbase; last-airbase loss is terminal.
-
-Example for testing only. A replacement costs 100,000. The faction has 30,000 available. Borrow 70,000 and purchase once. At a proposed 20% rate, a 10,000 reward reduces debt to 68,000 and credits 8,000. Replaying the reward changes nothing. If only 500 debt remains, the same reward credits 9,500 and clears the agreement. Decide rounding, exclusions and refinancing before enabling live loans.
+No borrowing, debt, grants or automatic rescue. A confirmed cash balance of zero ends the campaign, independently of surviving equipment and territory. A reservation alone or rejected purchase does not trigger defeat. Persist the terminal state; stop spending and income. Commander remains available to display the result and allow an explicit new campaign or loading a previous save. No automatic restart.
 
 ## Ground crew and quick re-entry
 
@@ -101,7 +95,7 @@ Use a simple square-cornered tabbed interface adapted from the legacy Commander.
 | Ground and logistics | Eligible groups, orders, surviving members, route status | Friendly movement and assigned work |
 | HQ | Move preview, stranded items, active change and confirmation | Current HQ and announced relocation |
 | Situation | Current relevant campaign information; no reconnaissance gating | Same shared current information |
-| Money | Current balance, income, loan terms and pending commitments | Agreed current summary |
+| Money | Current balance, income, pending commitments and defeat status | Agreed current summary |
 | Map | Zoomable site locations, ownership, click for details and valid actions | Same site locations and read-only details |
 | Status | Connection, save freshness, warnings | Shared status only |
 
@@ -111,7 +105,7 @@ Show the last confirmed state when a connection drops, mark it stale and disable
 
 **Ordinary purchases.** Host chooses an item, quantity and quote. Validate availability, transport compatibility, receiving capacity and route eligibility. Group compatible consignments under individual line IDs. Show queue position and assigned supplier. Credit only the lines confirmed unloaded at the current HQ (external orders only). C-130, C-17 and IL-78 supplier aircraft are invisible and invincible but physically fly and land. Maximum three simultaneous external supplier flights per side. Departure or verified terminal state frees a supplier slot. Fuel is unlimited; weapons and equipment remain finite. A technical failure, cancelled order and genuine in-game loss have different outcomes.
 
-**Purchased aircraft.** All aircraft and weapons are purchasable from the start with no purchase cooldown, using sourced real-world reference prices before later gameplay balancing. Purchased aircraft fly in and park at HQ; if no compatible stand exists, confirm landing and safely despawn into that airbase's stock. Credit the same serial once. Transfers of existing aircraft between owned bases remain player-operated. An aircraft bought with emergency credit follows the same delivery process.
+**Purchased aircraft.** All aircraft and weapons are purchasable from the start with no purchase cooldown, using sourced real-world reference prices before later gameplay balancing. Purchased aircraft fly in and park at HQ; if no compatible stand exists, confirm landing and safely despawn into that airbase's stock. Credit the same serial once. Transfers of existing aircraft between owned bases remain player-operated.
 
 **Owned cargo.** Use one manifest across CTLD and supported native cargo. Reserve the actual stock first. Confirm creation, loading, movement, unloading and unpacking separately. A destroyed carrier loses only its remaining load. Pilot actions using owned stock need no website. Document module-specific capabilities and make unsupported actions unavailable with a reason.
 

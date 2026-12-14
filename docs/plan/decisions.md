@@ -9,7 +9,7 @@ A decision is accepted only when the project owner chooses it. A suggested start
 | ID | Owner decision | Consequence | Tests |
 |---|---|---|---|
 | D01 | Small-group co-op that works solo | One person can run the meaningful loop without bought add-ons beyond the scenario requirements | PLAY-01, PLAY-02, PLAY-03 |
-| D02 | Emergency loan with repayment | A last-aircraft loss must be recoverable without an unlimited free supply | LOAN-01 to LOAN-10 |
+| D02 | Superseded by D69: no loans | Exhausting the faction's cash is defeat | ECON-03, ECON-04 |
 | D03 | Continuous war, no fixed ending | Design for both near-collapse and complete territorial dominance | WAR-04, WAR-05, LONG-04 |
 | D04 | No progress between sessions. Clarified as local hosting with server shutdown | No empty-server automation. Test stop, restore and zero offline progression | TIME-01 to TIME-10 |
 | D05 | Host alone commands, friends read only | Replaces earlier multi-commander proposal. Test two host tabs and a viewer. | WEB-01 to WEB-09 |
@@ -33,7 +33,7 @@ These decisions supersede older proposals where they conflict. They describe the
 | D14 | No generated missions; players decide what they need to do to progress. | Remove contract/job generator, objective offers and mission payouts from the playable scope; logistical order tracking and capture conditions remain. Supersedes Q18 and prior generated-job proposals. |
 | D15 | Host controls ground logistics through Commander, principally ordering equipment; previous implementation direction was correct. | Reuse audited existing procurement, depots, suppliers, route management, and CTLD integration. Do not assume fine-grained tactical ground control is required. |
 
-The owner left aircraft/equipment availability rules, logistics detail, total defeat handling and overall comparison to other games undecided. Previously agreed emergency loan principle (D02) remains on record, but do not treat its terms or the total-HQ-loss policy as resolved. Retain D01–D07 except where explicitly superseded above. Q16 is superseded as to income source, with rates still open.
+The owner left aircraft/equipment availability rules, logistics detail, total defeat handling and overall comparison to other games undecided. The former emergency loan principle D02 is superseded by D69; total-HQ-loss policy is resolved in D36. Retain D01–D07 except where explicitly superseded above. Q16 is superseded as to income source, with rates still open.
 
 ## Accepted territory and procurement direction — round 2, 13 December 2026
 
@@ -68,7 +68,7 @@ These decisions supersede conflicting earlier choices and proposals. They are ga
 | D33 | Factories do not manufacture equipment; they reduce weapon prices only. | No passive equipment production from factories. |
 | D34 | Enemy can buy replacement aircraft and weapons. | Finite enemy stock plus replenishment through its own purchase mechanism. Exact income, prices and deliveries remain to be decided. |
 | D35 | Maximum three simultaneous supplier flights per side. | Independent Blue and Red caps, counting live/pending dispatched supplier flights until verified terminal state; queue excess. Scope is external suppliers, not player flights or general internal transfers. |
-| D36 | Losing the last airbase means defeat. | End the playable campaign when no owned airbase remains after verified ownership changes. Do not spawn an emergency HQ or automatically reset. This supersedes prior guaranteed recovery from total HQ loss. Emergency loan principle D02 remains only for a faction that still owns an airbase. |
+| D36 | Losing the last airbase means defeat. | End the playable campaign when no owned airbase remains after verified ownership changes. Do not spawn an emergency HQ or automatically reset. This supersedes prior guaranteed recovery from total HQ loss. D69 adds bankruptcy as an independent defeat condition. |
 
 Open details: baseline income and discounts, actual opening budget and ammunition, exact delivery-stand reservation policy, stock-swap feasibility, HQ loss when other airbases remain, free-truck semantics, internal transport protection, and enemy replacement economy. No change to the pinned Foundation 02 build.
 
@@ -143,13 +143,9 @@ D68: Add four MiG-21s to the opening fleet (native DCS type `MiG-21Bis`, matchin
 
 | ID | Question | Suggested starting point | Why it matters |
 |---|---|---|---|
-| Q09 | Who qualifies for a rescue loan if an incompatible aircraft survives? | Use the configured group and physically accessible stock. Exclude merely busy slots. | A solo host must be able to recover. |
-| Q10 | How large is a loan? | Fund the smallest compatible replacement shortfall only. | Prevents taking a loan for unrelated expansion. |
-| Q11 | How quickly should debt be repaid? | Test 20% of eligible positive earnings, no interest, integer rounding with carry. | Compare affordable recovery against debt that never clears. |
-| Q12 | What happens after losing a second financed aircraft? | Require an explicit host refinance and combine balances into a single agreement. | Avoids a dead campaign and unrecorded free replacements. |
 | Q13 | Are routine field repairs free of cash charges? | Yes. Keep the native service flow and model only verified inventory changes. | Avoids an accidental new financial menu for pilots. |
 | Q14 | What should a shipment lost because of a native pathing fault cost? | Hold for review, then refund documented technical failures once. | Genuine gameplay losses remain consequential. |
-| Q15 | Should friends see exact balances and loan details? | Show shared readiness and available funds. Keep private audit data on the host. | Determines viewer payloads. |
+| Q15 | Should friends see exact balances and pending commitments? | Show shared readiness and available funds. Keep private audit data on the host. | Determines viewer payloads. |
 | Q16 | How much territory income should exist? | Start with verified activities. Compare capped active-time income separately. | Prevents idle farming and runaway wealth. |
 | Q17 | Should all controlled fields allow full service? | Use local stock and explicit field capabilities. | Creates a reason to move supplies. |
 | Q18 | What should the first short solo activity be? | A time-bounded observation or ferry job with a clear success condition and an alternative for incompatible modules. | Sets an early pacing target. |
@@ -181,3 +177,7 @@ Append the date, question ID, owner answer, rejected alternatives, affected stat
 **Before adopting direct access.** Compare src/Commander/LaunchCampaign.py and src/Tools/DirectBridge.lua with the current path. The [crash investigation](../investigation.md) records simultaneous changes to the 031x bridge, mission, warehouses, streaming and tracing. It does not isolate the bridge as the cause. Test the same mission with one variable changed. Check startup, slot entry, a delivery, SAVE, TIME, LONG and recovery after interruption.
 
 **Launcher behaviour when used.** Explain that other missions loaded into the same process share the access. Limit use to trusted hosting sessions. Before launch, verify DCS and the updater are closed, preserve the exact original bytes in a verified backup and record the original and temporary digests. Refuse unknown configurations. After DCS exits, restore the original bytes only if the temporary file still matches. Verify restoration. On the next start recover interrupted edits before launching. Preserve unexpected external edits and surface the backup location instead of overwriting them. Test an already customised file, a failed write, launcher interruption and an intervening DCS update.
+
+## Economy amendment — 14 December 2026
+
+D69: No loans, debt, refinancing, bailouts or emergency grants. The faction loses the campaign when its confirmed cash balance reaches zero, even if aircraft and airbases remain. A temporary reservation or a rejected purchase is not a confirmed debit. Record a terminal defeat, preserve the save, stop further purchases and income, and require an explicit new campaign or loading an earlier save. D36 (last airbase lost) remains an independent defeat condition. Supersedes D02 and all proposed loan terms. The precise zero-balance rule is the implementation interpretation of the owner's instruction that running out of money is a loss.

@@ -20,7 +20,7 @@ Build a continuous cooperative war across Syria. A small group shares one finite
 1. Small-group co-op comes first. A single player can host, fly and use Commander without a second account or simultaneous action from another player.
 2. There is no fixed victory ending; losing the last airbase is defeat. Changes in territory, supply and readiness create the next set of problems. Neither side should run out of meaningful decisions permanently.
 3. The host runs multiplayer locally and shuts the server down between sessions. A restart must never turn a night away into hours of simulated war.
-4. A faction that still holds an airbase but loses its last usable aircraft can take an emergency loan with repayment. It must still obtain a replacement through physical delivery. No routine free respawns.
+4. Running out of cash or losing the last owned airbase is defeat. No emergency loans, bailouts or routine free respawns.
 5. Only the host commands. Friends have read-only views. Pilots use native ground crew for repair and rearm, or park, release and re-enter the aircraft.
 6. Keep the [original campaign requirements](../DCS_Antistasi_Master_Development_Plan.txt) unless a later decision supersedes them. These choices supersede earlier open alternatives. Host updates now arrive by Git pull into the Missions folder. A ZIP is optional for distribution.
 

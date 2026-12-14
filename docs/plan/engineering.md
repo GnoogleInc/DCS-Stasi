@@ -37,7 +37,7 @@ Use the DCS-compatible Lua subset for shipped code. A desktop Lua pass cannot pr
 | Manifest | line ID, source, destination, holder, quantity, state | Each item has one current holder. Split quantities sum to the original. |
 | Order | order ID, committed quote, lines, supplier, destination revision, outcome | Debit and each line receipt are unique even after replay |
 | Transaction | transaction ID, signed integer amount, reason, related record, resulting balance | Opening balance plus posted movements equals balance. Reservations cannot be spent twice. |
-| Loan | agreement ID, linked order, principal, repaid, carry, status | Remaining debt is nonnegative. Each eligible earning has at most one repayment. |
+| Defeat | terminal status, reason, revision | Zero confirmed cash or no owned airbases ends the campaign; persist defeat and prohibit further spending and earnings |
 | Group | group key, member IDs, current task, location and survivors | A surviving member belongs to one group or one inventory location |
 | Objective | instance, eligibility, start revision, participants, outcome, reward receipt | One terminal payout per payable instance |
 | Receipt | request ID, normalised input, outcome, revision, relationship to physical action | The same request and inputs produce the same result without another effect |
@@ -86,7 +86,7 @@ Proposed layout under a private writable campaign directory outside versioned so
 
 **Time.** Persist accumulated simulation seconds plus remaining task durations. A new process establishes a new model-time origin. Clamp negative deltas and log a clock reset. Time while the server is shut down adds zero. Do not advance overdue tasks in a burst on startup. Store UTC only for human audit. No remote daemon is needed between sessions.
 
-**Migration.** Copy first, validate the old schema, transform one version at a time, recompute derived indices and compare balances, ownership, reservations, debt and unreceived quantities. Keep a migration receipt. Reject a newer unsupported save without writing. Reverting a MIZ does not automatically downgrade its save.
+**Migration.** Copy first, validate the old schema, transform one version at a time, recompute derived indices and compare balances, ownership, reservations, defeat status and unreceived quantities. Keep a migration receipt. Reject a newer unsupported save without writing. Reverting a MIZ does not automatically downgrade its save.
 
 ## Runtime limits and diagnostics
 
