@@ -11,9 +11,15 @@ function StasiDebug.startupStatus()
     if not ready then return "restore" end
     if depot.blocked then return "warehouse_error" end
     if not depot.ready then return "warehouse" end
-    if not enemyAir.synced then return "enemy" end
     if not enemyAir.startupPublished then return "slots" end
     return "ready"
+end
+function enemyAir.publishStartup()
+    if enemyAir.startupPublished then return end
+    enemyAir.startupPublished=true;depot.startupPublished=true
+    local message="Campaign READY - players may now select available aircraft and spawn."
+    log("startup ready "..debugSession)
+    pcall(function()trigger.action.outText("[STASI] "..message,30)end)
 end
 function enemyAir.supports(model)
     for _,p in pairs(enemyAir.profiles) do if p.model==model then return true end end

@@ -24,10 +24,33 @@ local startupMessages={
     slots="Publishing verified player aircraft slots. Please wait.",
     ready="Campaign READY - players may now select available aircraft and spawn."
 }
+local function sendStage(id)
+    local message="[STASI] "..startupMessages[startupStage]
+    if id then
+        return pcall(net.send_chat_to,message,id,1)
+    end
+    -- Explicitly address the host and every connected client. Broadcast is
+    -- retained as a fallback when the player census is unavailable.
+    local ok,ids=pcall(net.get_player_list)
+    if ok and type(ids)=="table" then
+        local sent={}
+        for _,player in pairs(ids) do
+            if type(player)=="number" then
+                local success=sendStage(player)
+                if success then sent[player]=true end
+            end
+        end
+        if not sent[1] then sendStage(1) end
+    else
+        pcall(net.send_chat,message,true)
+        sendStage(1)
+    end
+end
 local function announce(stage)
     if stage==startupStage or not startupMessages[stage] then return end
     startupStage=stage
-    pcall(net.send_chat,"[STASI] "..startupMessages[stage],true)
+    if log then log.write("STASI_DEBUG",log.INFO,"Startup stage: "..stage) end
+    sendStage()
 end
 function callbacks.onMissionLoadBegin()
     startupStage="loading";startupPoll=-10
@@ -38,10 +61,13 @@ function callbacks.onMissionLoadBegin()
 end
 function callbacks.onSimulationStart()
     startupPoll=-10
-    if DCS.isServer() then pcall(net.send_chat,"[STASI] "..startupMessages[startupStage],true) end
+    if DCS.isServer() then sendStage() end
 end
 function callbacks.onPlayerConnect(id)
-    if DCS.isServer() then pcall(net.send_chat_to,"[STASI] "..startupMessages[startupStage],id,1) end
+    if DCS.isServer() then sendStage(id) end
+end
+function callbacks.onPlayerChangeSlot(id)
+    if DCS.isServer() then sendStage(id) end
 end
 local function pollStartup(now)
     if startupStage=="ready" or (now-startupPoll<2 and now>=startupPoll) then return end

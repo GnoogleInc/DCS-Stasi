@@ -107,8 +107,14 @@ def patch_runtime(raw):
         (b'..ground.snapshot().."~"..transport.snapshot()',b'..ground.snapshot().."~"..transport.snapshot()..";"..enemyAir.snapshot()'),
         (b'        if garrison.poll(players,now,safe and not busy and now>=pauseSyncUntil and next(players)~=nil) then busy=true end',
          b'        if enemyAir.synced then\n            enemyAir.upgradePoll(players)\n            if garrison.poll(players,now,safe and not busy and now>=pauseSyncUntil and next(players)~=nil) then busy=true end\n        end'),
-        (b'        publish(b,stock,safe and now>=pauseSyncUntil)',b'        publish(b,stock,safe and now>=pauseSyncUntil)\n        if safe and now>=pauseSyncUntil and depot.ready and not depot.blocked and enemyAir.synced then enemyAir.startupPublished=true;depot.startupPublished=true end'),
+        (b'        publish(b,stock,safe and now>=pauseSyncUntil)',b'        publish(b,stock,safe and now>=pauseSyncUntil)\n        if safe and now>=pauseSyncUntil and depot.ready and not depot.blocked then enemyAir.publishStartup() end'),
         (b'        if territoryCapture.poll(players,now,safe and not busy and now>=pauseSyncUntil) then busy=true end',b'        if territoryCapture.poll(players,now,safe and not busy and now>=pauseSyncUntil) then busy=true end\n        if enemyAir.counterCapturePoll(players,now,safe and not busy and now>=pauseSyncUntil) then busy=true end'),
+        # Distant airfield ownership is lower priority than friendly restoration
+        # and ramp creation. Preserve the one-native-mutation-per-tick rule.
+        (b'        if safe and not busy and now>=pauseSyncUntil and territoryCapture.syncNative(now) then busy=true end\n',b''),
+        (b'if made then nextRamp=now+2;spawned=true;lastRampReport="";break end',b'if made then nextRamp=now+2;spawned=true;busy=true;lastRampReport="";break end'),
+        (b'        if checkpointRequested or math.floor(now-started)>=math.min(nextSave,nextIncome) then depot.sync(b,now,true) end',
+         b'        if safe and not busy and now>=pauseSyncUntil and territoryCapture.syncNative(now) then busy=true end\n        if checkpointRequested or math.floor(now-started)>=math.min(nextSave,nextIncome) then depot.sync(b,now,true) end'),
         (b'        ground.publishMap(now)',b'        if enemyAir.startupPublished then ground.publishMap(now) end\n        if enemyAir.poll(players,now,safe and not busy and now>=pauseSyncUntil) then busy=true end\n        if enemyAir.deliveryPoll(players,now,safe and not busy and now>=pauseSyncUntil) then busy=true end'),
     ):
         if raw.count(old)!=1:
