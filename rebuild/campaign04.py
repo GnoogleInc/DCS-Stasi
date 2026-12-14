@@ -319,8 +319,9 @@ class Campaign(Management,world04.HostWorld):
         if counter:
             next_enemy['counterattacks']=counter
         if seconds>self.saved_seconds:
-            next_enemy=enemy06.procure(next_enemy,seconds,next_territory,CONFIG,self.enemy_settings)
+            # Service existing airframe ammunition shortages before buying further reserves.
             next_enemy=enemy_ammo08.procure(next_enemy,seconds,next_territory,CONFIG,self.enemy_settings['reservePercent'])
+            next_enemy=enemy06.procure(next_enemy,seconds,next_territory,CONFIG,self.enemy_settings)
             next_enemy=enemy_counter18.procure(next_enemy,seconds,next_territory,CONFIG,self.enemy_settings['reservePercent'])
             next_enemy=enemy_upgrade16.procure(next_enemy,seconds,next_territory,next_world.get('garrisonLosses',[]),CONFIG,self.enemy_settings['reservePercent'])
         next_grants=self.enemy_grants

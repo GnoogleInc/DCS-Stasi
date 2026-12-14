@@ -8,10 +8,12 @@ import territory06
 ROOT=Path(__file__).resolve().parents[1]
 COMPAT=json.loads((ROOT/'src/Commander/WeaponCompatibility.json').read_text(encoding='utf8'))['aircraft']
 BASES={str(s['id']) for s in territory06.SITES if s['kind']=='airbase' and s['owner']=='red'}
-BUY_INTERVAL=120
-BATCH=4
-TARGET_PER_AIRFRAME=8
-MAX_STOCK=48
+BUY_INTERVAL=60
+BATCH=24
+TOTAL_BATCH=96
+TARGET_PER_AIRFRAME=24
+SECONDARY_PER_AIRFRAME=12
+MAX_STOCK=192
 MAX_COUNT=10**9
 
 
@@ -85,7 +87,7 @@ def validate(ledger,rows,config,seconds):
 
 
 def procure(state,seconds,territory,config,reserve_percent):
-    """One small instant purchase per interval, only at an eligible home base."""
+    """Buy bounded batches across needy home bases, respecting cash and compatibility."""
     ledger=state.get('ammo',empty())
     if seconds-ledger['lastBuy']<BUY_INTERVAL:
         return state
@@ -102,29 +104,42 @@ def procure(state,seconds,territory,config,reserve_percent):
         options=[k for k in compatible(aircraft['model'],config) if goods[k]['item'].startswith(category)]
         if not options:
             continue
-        # Conservative initial procurement preference: affordable catalogue
-        # entries. Combat loadouts and advanced commitment are a later layer.
-        sku=min(options,key=lambda k:(goods[k]['price'],k))
-        key=(base,sku)
-        demand[key]=min(MAX_STOCK,demand.get(key,0)+TARGET_PER_AIRFRAME)
+        # Buy up to two compatible catalogue items per aircraft role.
+        # Native supported MiG-21bis stores take priority over other equal-cost
+        # catalogue options; no compatibility or issue rule is relaxed.
+        options.sort(key=lambda k:(0 if aircraft['model']=='MiG-21Bis' and k in ('r3s','r60') else 1,goods[k]['price'],k))
+        for index,sku in enumerate(options[:2]):
+            key=(base,sku)
+            target=TARGET_PER_AIRFRAME if index==0 else SECONDARY_PER_AIRFRAME
+            demand[key]=min(MAX_STOCK,demand.get(key,0)+target)
     floor=max(config.get('cash_reserve',0),config['starting_cash']*reserve_percent//100)
     candidates=[]
     for (base,sku),target in demand.items():
         current=stock(ledger['bases'].get(base,{}).get(sku,{'bought':0,'issued':0}))
-        n=min(BATCH,target-current,max(0,state['cash']-floor)//goods[sku]['price'])
-        if n>0:
-            candidates.append((current/target,int(base),sku,n))
+        if current<target:
+            candidates.append((current/target,int(base),sku,target-current))
     if not candidates:
         return state
-    _,base_id,sku,n=min(candidates)
-    base=str(base_id)
     next_ledger=deepcopy(ledger)
-    row=next_ledger['bases'].setdefault(base,{}).setdefault(sku,dict(bought=0,issued=0))
-    if row['bought']+n>MAX_COUNT:
+    cash=state['cash']
+    remaining=TOTAL_BATCH
+    for _,base_id,sku,need in sorted(candidates):
+        if remaining<=0:
+            break
+        base=str(base_id)
+        previous=next_ledger['bases'].get(base,{}).get(sku,{'bought':0,'issued':0})
+        price=goods[sku]['price']
+        n=min(BATCH,remaining,need,MAX_COUNT-previous['bought'],max(0,cash-floor)//price)
+        if n<=0:
+            continue
+        row=next_ledger['bases'].setdefault(base,{}).setdefault(sku,dict(bought=0,issued=0))
+        row['bought']+=n
+        cash-=n*price
+        remaining-=n
+    if remaining==TOTAL_BATCH:
         return state
-    row['bought']+=n
     next_ledger['lastBuy']=seconds
-    return dict(state,ammo=next_ledger,cash=state['cash']-n*goods[sku]['price'])
+    return dict(state,ammo=next_ledger,cash=cash)
 
 
 def issue(state,airframe_id,serial,basket,territory,config):

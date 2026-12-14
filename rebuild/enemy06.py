@@ -20,7 +20,7 @@ SLOTS = territory06.GARRISON_SLOTS
 PERIOD = economy05.PERIOD
 LEGACY_FIELDS = {'earned', 'carry', 'cash', 'observations'}
 FIELDS = LEGACY_FIELDS | {'airframes'}
-BUY_INTERVAL = 300
+BUY_INTERVAL = 60
 # Campaign balancing only. These are existing shared-market model IDs.
 # Thresholds count Blue territory beyond its opening headquarters.
 TIERS = (
@@ -58,12 +58,16 @@ COMMITMENT_KEYS = ('advancedFighters', 'advancedWeapons', 'bombers')
 ADVANCED_FIGHTERS = frozenset(('MiG-29A', 'MiG-29S', 'Su-27', 'J-11A'))
 
 
-def default_settings():
-    return dict(buyInterval=BUY_INTERVAL, reservePercent=25,
+# Counts in order: transport, fighter, strike, attack helicopter, bomber, recon.
+RESERVE_TARGETS=((3,10,3,0,0,2),(4,14,5,3,0,2),(6,22,8,4,0,2),
+                 (8,30,12,7,3,2),(10,40,17,10,6,2))
+
+def default_settings(legacy=False):
+    return dict(buyInterval=300 if legacy else BUY_INTERVAL, reservePercent=25,
                 tiers=[dict(threshold=threshold, commitment=dict(zip(COMMITMENT_KEYS, COMMITMENT[i])), roles={
                     role: dict(models=(list(dict.fromkeys(models.get(role, ()) + ('MiG-29A', 'Su-27', 'MiG-29S', 'J-11A')))
                                       if role == 'fighter' else list(UAV_MODELS) if role=='recon' else list(models.get(role, ()))),
-                               count=(1 if i==0 else 2) if role=='recon' else ROLE_SEQUENCE[:4*(i+1)].count(role))
+                               count=((1 if i==0 else 2) if role=='recon' else ROLE_SEQUENCE[:4*(i+1)].count(role)) if legacy else RESERVE_TARGETS[i][ROLES.index(role)])
                     for role in ROLES})
                        for i, (threshold, _, models) in enumerate(TIERS)])
 
@@ -102,7 +106,9 @@ def validate_settings(settings):
             total += row['count']
         if total > 100:
             raise ValueError('Enemy reserve target exceeds 100')
-    return dict(settings, tiers=normalized)
+    checked=dict(settings, tiers=normalized)
+    # Migrate only untouched old defaults; preserve intentionally customised settings.
+    return default_settings() if checked==default_settings(legacy=True) else checked
 
 
 def progression(territory, settings=None):
@@ -150,7 +156,7 @@ def reserves(state, territory):
     # Captured airbases cannot supply operational aircraft. The existing
     # one-way capture protocol cannot return such a base to Red yet.
     return [r for r in state.get('airframes', []) if territory[r['base']] == 'red'
-            and state.get('operations',{}).get(str(r['at']))!='l']
+            and state.get('operations',{}).get(str(r['at'])) not in ('l','h')]
 
 
 def procure(state, seconds, territory, config, settings=None):
@@ -172,21 +178,35 @@ def procure(state, seconds, territory, config, settings=None):
     if len(active) >= stage['target']:
         return state
     targets = stage['targets']
-    priority=('transport','recon')+tuple(r for r in ROLES if r not in ('transport','recon'))
-    role = next((r for r in priority
-                 if sum(a['role'] == r for a in active) < targets[r]), None)
-    if role is None:
+    counts={r:sum(a['role']==r for a in active) for r in ROLES}
+    floor=max(config.get('cash_reserve',0),config['starting_cash']*settings['reservePercent']//100)
+    budget=state['cash']-floor
+    # First secure one transport and one fighter; then fill the largest
+    # proportional reserve shortfalls. Expensive or missing models must not
+    # stall purchases of other affordable roles.
+    priority=('transport','fighter','recon','strike','attack helicopter','bomber')
+    eligible=[r for r in priority if counts[r]<targets[r] and r in stage['preferred']]
+    eligible.sort(key=lambda r:(0 if r in ('transport','fighter') and counts[r]==0 else 1,
+                                counts[r]/targets[r],priority.index(r)))
+    choice=None
+    for role in eligible:
+        models=stage['preferred'][role]
+        affordable=[k for k in models if type(config.get('aircraft_prices',{}).get(k)) is int
+                    and 0<config['aircraft_prices'][k]<=budget]
+        if not affordable:
+            continue
+        model=min(affordable,key=lambda k:(sum(a['model']==k for a in active),models.index(k)))
+        price=config['aircraft_prices'][model]
+        choice=(role,model,price)
+        break
+    if choice is None:
         return state
-    models = stage['preferred'][role]
-    # Maintain the preferred list order as the tie breaker while diversifying
-    # purchased aircraft. Commitment is independent of purchase eligibility.
-    model = min(models, key=lambda k: (sum(a['model'] == k for a in active), models.index(k)))
-    price = config.get('aircraft_prices', {}).get(model)
-    # Leave some cash available for later ground purchases and ammunition.
-    floor = max(config.get('cash_reserve', 0), config['starting_cash']*settings['reservePercent']//100)
-    if type(price) is not int or price <= 0 or state['cash'] - price < floor:
-        return state
-    base = min(bases, key=lambda key: (sum(a['base'] == key for a in active), int(key)))
+    role,model,price=choice
+    # Concentrate reserve aircraft at up to eight operating bases before
+    # spreading further; ammunition can then be pooled at their home fields.
+    occupied={a['base'] for a in active}
+    pool=[b for b in bases if b in occupied] if len(occupied)>=8 else bases
+    base = min(pool, key=lambda key: (sum(a['base'] == key for a in active), int(key)))
     purchase = dict(at=seconds, base=base, model=model, role=role,
                     cost=price, tier=stage['tier'])
     return dict(state, cash=state['cash']-price, airframes=rows+[purchase])

@@ -32,7 +32,7 @@ class RedLoadout(unittest.TestCase):
         self.assertEqual((unchanged,new),(issued,{}))
         again,new=loadout.authorize(issued,{'300':'2'},{},self.territory,self.config)
         self.assertEqual(again['ammo']['issues']['300']['serial'],2)
-        self.assertEqual(ammo.summary(again,self.territory,self.config)['stock'],0)
+        self.assertEqual(ammo.summary(again,self.territory,self.config)['stock'],32)
 
     def test_no_grant_without_stock_or_owned_base(self):
         unstocked=dict(self.state);unstocked.pop('ammo')

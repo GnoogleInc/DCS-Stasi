@@ -83,7 +83,7 @@ class EnemyTests(unittest.TestCase):
         self.assertEqual(row['model'], 'Mi-8MT')
         self.assertEqual(first['cash'], CONFIG['starting_cash']-row['cost'])
         self.assertEqual(enemy06.procure(first, 300, self.territory, CONFIG), first)
-        self.assertEqual(enemy06.procure(first, 599, self.territory, CONFIG), first)
+        self.assertEqual(enemy06.procure(first, 359, self.territory, CONFIG), first)
         restored = enemy06.initial({'seconds': 300, 'enemy': first}, CONFIG)
         self.assertEqual(restored, first)
         second = self.advance(restored, 300, 600)
@@ -119,12 +119,13 @@ class EnemyTests(unittest.TestCase):
         for key in neutral[:30]:
             territory[key] = 'blue'
         stage = enemy06.progression(territory, settings)
-        self.assertEqual(stage['targets']['bomber'], 1)
+        self.assertEqual(stage['targets']['bomber'], 3)
         self.assertEqual(stage['preferred']['bomber'], ('Tu-95MS',))
         settings['tiers'][1]['threshold'] = 3
         settings['tiers'][0]['roles']['transport']['count'] = 0
         settings['tiers'][0]['roles']['fighter']['count'] = 0
         settings['tiers'][0]['roles']['strike']['count'] = 0
+        settings['tiers'][0]['roles']['recon']['count'] = 0
         settings['tiers'][0]['roles']['bomber'] = dict(count=1, models=['Tu-160'])
         settings['buyInterval'] = 60
         bought = enemy06.procure(self.enemy, 60, self.territory, CONFIG, settings)
@@ -150,6 +151,14 @@ class EnemyTests(unittest.TestCase):
         settings['tiers'][0]['commitment']['advancedWeapons'] = 101
         with self.assertRaises(ValueError):
             enemy06.validate_settings(settings)
+
+    def test_default_procurement_upgrade(self):
+        self.assertEqual(enemy06.validate_settings(enemy06.default_settings(legacy=True)),enemy06.default_settings())
+        self.assertEqual(enemy06.progression(self.territory)['target'],18)
+        self.assertEqual(enemy06.default_settings()['buyInterval'],60)
+        legacy=enemy06.default_settings(legacy=True)
+        legacy['buyInterval']=180
+        self.assertEqual(enemy06.validate_settings(legacy)['buyInterval'],180)
 
     def test_legacy_settings_keep_custom_models_and_gain_commitment(self):
         settings = enemy06.default_settings()
