@@ -181,3 +181,8 @@ Append the date, question ID, owner answer, rejected alternatives, affected stat
 ## Economy amendment — 14 December 2026
 
 D69: No loans, debt, refinancing, bailouts or emergency grants. The faction loses the campaign when its confirmed cash balance reaches zero, even if aircraft and airbases remain. A temporary reservation or a rejected purchase is not a confirmed debit. Record a terminal defeat, preserve the save, stop further purchases and income, and require an explicit new campaign or loading an earlier save. D36 (last airbase lost) remains an independent defeat condition. Supersedes D02 and all proposed loan terms. The precise zero-balance rule is the implementation interpretation of the owner's instruction that running out of money is a loss.
+
+
+## 14 December 2026 — subsequent discussion
+
+See [economy, logistics and equipment](economy-logistics-equipment.md). Owner specifically requested native DCS warehouses, local F10 deployment with remote CTLD transport, broad ground prefabs and movable assets, early advanced fighter availability with cautious commitment, and native early Scud/later Iskander game events. The generic supply-only model is recommended but remains a proposal for owner confirmation, as do new prices and income limits. D33 factory discount-only and D23 unlimited fuel remain in force. Do not mistake a planning entry for an implemented feature.

@@ -1,0 +1,172 @@
+# Campaign economy, logistics and equipment — 14 December 2026
+
+Current planning addendum for Foundation 06a30 and the host-side Red ledger.
+This is a DCS game design record, not a statement of live game functionality.
+Explicit owner requirements take precedence over earlier conflicting proposals.
+All prices and capacities below are provisional game balance values, not
+real-world equipment prices. Do not silently change existing saves.
+
+## Owner requirements and current status
+
+- Aircraft ammunition must be in native DCS warehouses so pilots can use the
+  ground crew rearm interface. The current implementation tracks only AIM-120C,
+  AIM-9X, GBU-12 and Mk-82 at Rayak. Expand to verified native items and bases;
+  the saved count is a persistence snapshot, not a second spendable inventory.
+- Host controls purchases in Commander. Players can use map markers for local
+  ground deployment near friendly supplied locations; remote deployment requires
+  physical CTLD transport. CIWS, NASAMS, Patriot and individual vehicles are
+  requested catalogue candidates. Player CTLD access must not require host UI
+  permission for each routine use of already purchased resources.
+- Owner raised the option of generic supplies instead of buying individual
+  ground equipment. Recommended design: adopt one finite supply stock per zone,
+  purchase bulk supplies, convert them to deployed ground assets exactly once.
+  This replaces the earlier proposed dual vehicle-stock-plus-construction-fee
+  scheme if accepted. No separate equipment charge. Aircraft remain individually
+  owned and ammunition remains native. Final supply model awaits confirmation.
+- Support moving existing ground assets, including compatible CTLD pickup and
+  redeployment. Preserve identity, condition and surviving components; no free
+  repair or refunds through repeated packing. Use verified game cargo limits.
+- Red uses shared income and prices, finite inventories and instantaneous
+  purchases at its bases. Site upgrades improve defences only. Where earlier
+  agreed proximity rules require physical delivery, use an actual helicopter
+  arrival. Red's advanced fighter purchasing is already available from tier 1;
+  higher tiers increase commitment rather than exclusively unlocking equipment.
+  Enemy settings UI and purchase ledger exist; native sorties do not.
+- Strategic missile game events: Scud early, Iskander later, native DCS weapon
+  entities only. Retain native dispersion; no scripted impacts or custom
+  missile guidance. Bomber purchase options Tu-95MS, Tu-160, Tu-22M3 already
+  exist; physical bomber sorties and all missile events remain unimplemented.
+- Keep all Blue deployed assets loaded; Red streaming is unit-dependent,
+  with weapon proximity and host force-load extensions pending. Save every
+  60 advancing simulation seconds, no offline progress.
+
+## Proposed general supplies
+
+One point costs $100 and weighs an abstract 5 kg when shipped as generic
+supplies; already constructed equipment has its own native cargo compatibility
+and mass. Example orders 50/200/500/2000 points cost $5,000/$20,000/$50,000/
+$200,000 respectively. These supersede the inconsistent earlier $10/point
+suggestion. Candidate capacities: HQ 10000, other airbase 5000, factory 3000,
+outpost 1000, SAM and oil site 500, FARP 500. Check capacity versus construction
+cost; a site with insufficient capacity needs an upgrade or a supported
+construction delivery, not a bypass. Factories discount weapons under D33;
+passive production of supplies was floated but is NOT approved. Fuel remains
+unlimited. General supplies are not native aircraft ammunition.
+
+Construction consumes the full recipe's points. Repair of surviving ground
+assets is provisionally 5/15/30% of replacement cost for light/moderate/heavy
+damage, only if a reliable native repair path exists. Destroyed components
+require replacement. Repacking and redeployment consume no new construction
+points and cannot change condition. Native aircraft repair remains unchanged
+unless owner approves a tested alternative.
+
+Default local placement radius proposed 2 km, configurable; validate owner,
+eligible supplying zone, available supplies, terrain and occupancy, and
+deduplicate commands. Same transaction handles CTLD, local construction and
+repair. Supply cargo is removed at load, persisted in transit and credited
+at verified unloading; lost cargo is lost. Existing receipts must migrate once
+under a documented conversion. Save inventory, cargo and deployed unit IDs
+atomically. No replay of ambiguous DCS changes.
+
+## Candidate deployable ground catalogue
+
+All names are game catalogue candidates; verify exact DCS model IDs, coalition
+availability, cargo support and native behavior before activating a recipe.
+Values are supply points (multiply by $100 for proposed game value).
+
+| Group | Blue candidates | Red candidates | Points |
+|---|---|---|---:|
+| Utility | Humvee | UAZ | 30 |
+| Transport | M818 | Ural | 40 |
+| Fuel/ammo support | HEMTT variants | ATZ-10/Ural support | 60 |
+| Armed light vehicle | Armed Humvee | Armed Tigr | 80 |
+| APC | M113 | BTR-80 | 120 |
+| Wheeled vehicle | Stryker/LAV-25 | BTR variants | 180 |
+| Basic IFV | Marder | BMP-1/2 | 250 |
+| Advanced IFV | Bradley | BMP-3 | 300 |
+| Older tank | M60 | T-55 | 250 |
+| Main tank | Leopard 2/Challenger 2 | T-72/T-80 | 450 |
+| Premium tank | Abrams | T-90 | 550 |
+| Infantry | Standard infantry | Standard infantry | 10 |
+| Infantry specialists | MG/AT/MANPADS/JTAC/engineer | Compatible equivalents | 15–80 |
+| Repair support | Verified support truck | Verified support truck | 100 |
+| Command vehicle | Compatible game unit | Compatible game unit | 150 |
+| Artillery | Native mortar/towed/self-propelled/rocket units | Native equivalents | 80–750 |
+| Strategic event assets | ATACMS candidate | Scud/Iskander candidates | TBD |
+| Basic AA | Stinger/Vulcan/Gepard/Avenger/Chaparral | Igla/ZU-23/Shilka/Strela | 50–300 |
+| CIWS/short-range AA | C-RAM/Roland/Rapier | Osa/Tunguska/Tor/Pantsir | 400–1000 |
+| Medium SAM prefab | Hawk/NASAMS/IRIS-T SLM | S-75/S-125/Kub/Buk | 750–2000 |
+| Long-range SAM prefab | Patriot | S-300/S-200 | 3000–3500 |
+| FARP | Campaign prefab | Campaign prefab | 250 |
+| Field warehouse/workshop | Campaign prefab | Campaign prefab | 150/200 |
+| Logistics depot | Campaign prefab | Campaign prefab | 300 |
+| FOB | Campaign prefab | Campaign prefab | 650 |
+| Early warning radar | Native candidate | Native candidate | 500 |
+
+Specific initial prefab prices: CIWS 450, Avenger 250, NASAMS 1400,
+IRIS-T SLM 2000, Patriot 3000, infantry squad 80. Prefab definitions must
+describe native components and validated placement; no free individual
+components in addition to the prefab. The proposed Prefabs tab edits
+allowlisted models, recipe membership, supply price, cargo compatibility,
+marker alias, coalition availability and deployment caps. Single vehicles
+are recipes too. No ground model is active simply because listed here.
+
+## Proposed economy balance (not approved or applied)
+
+Current 74 Red sites include 9 oil fields; Red earns $415,000 per 10 min
+vs Blue $5,000, both start $250,000. Consider shared diminishing returns:
+first 5 income-weighted sites $5000 each per 10 min, next 15 $2500 each,
+beyond 20 $1000 each, total cap $125000. Oil counts twice. Retain factory
+discount, review total purchasing power and loss recovery. No automatic
+maintenance fee for idle aircraft. Native repair charges not yet approved.
+
+Proposed game aircraft prices:
+- Older fighters MiG-15/F-86 20k, MiG-19 30k, MiG-21 40k, F-5 45k,
+  Mirage F1 55k, F-4 65k.
+- MiG-29A 80k, M-2000C 85k, MiG-29S 95k, Su-27/F-15C 100k,
+  J-11A/F-14 110k, Su-33 115k, JF-17 120k, F-16C 125k,
+  F/A-18C 135k, F-15E 150k.
+- L-39ZA/C-101CC 20k, MB-339 25k, Su-25 35k, A-10A 40k,
+  Su-25T 45k, Viggen 60k, A-10C 75k, Harrier 90k.
+- Gazelle 25k, Huey 35k, Kiowa 40k, Mi-8 45k, Mi-24P 60k,
+  Ka-50 80k, Apache 95k, Chinook 100k, C-130J 120k, IL-76 180k.
+- Existing Red bomber prices: Tu-22M3 150k, Tu-95MS 200k, Tu-160 250k.
+  B-52/B-1 were discussed as catalogue candidates only; no friendly AI
+  combat aviation and no new player slots for non-playable aircraft.
+
+Proposed game ammunition category prices (not native IDs):
+early/basic/modern IR 400/750/1500; standard/advanced/premium radar
+2000/3500/5000; cannon replenishment 200, basic/heavy rocket replenishment
+300/600; light/standard/heavy bomb 250/500/900; guided bomb 1500–2000;
+guided/specialised weapon 3000–5000; strategic ammunition price TBD.
+Candidate native weapon families discussed include R-3/R-60/R-73/R-27/R-77,
+S-series rockets, FAB and KAB bombs, Kh-series weapons, and helicopter
+weapons. Exact native IDs, compatible loadouts, ammunition accounting,
+and native DCS rearm tests are required. Do not duplicate native deductions
+with a second simulated deduction.
+
+Existing tier thresholds 0/5/15/30/50 additional Blue sites; fighter
+commitment 10/25/45/70/90, advanced weapon 5/15/35/65/90, bomber
+0/5/15/40/80. These are stored policy previews, not actual sortie rates.
+Default bomber purchasing begins at tier 4. Independent commitment is
+distinct from ownership and affordability.
+
+Economy tab proposal: shared price catalogue, income, starting balances,
+supply prices, capacities and repair policy. Preserve historical paid
+prices with a versioned ledger before any repricing. Do not invalidate
+old saves. Test economic balance in simulation hours, not wall time.
+
+## Implementation sequence
+
+1. Expand verified native DCS warehouses and version save/restore.
+2. Confirm generic supply model and introduce finite per-zone supply
+   transactions and migration from delivered historical crates.
+3. Add tested ground recipes, CTLD loading, movement and persistence.
+4. Add local map marker deployment, Commander inventory and Prefabs UI.
+5. Add repair and zone upgrade transactions, with no free replacement.
+6. Connect Red supply purchases, native dispatch and range-dependent streaming.
+7. Validate native strategic game events separately with performance caps.
+
+All new ground systems above are pending. Current source and native mission
+are unchanged by this planning addendum. Verify in a live DCS session before
+marking any feature playable.

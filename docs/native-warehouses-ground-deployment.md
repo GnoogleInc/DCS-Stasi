@@ -1,6 +1,6 @@
 # Native warehouse and player ground deployment design
 
-Status: agreed direction / implementation pending. All equipment and commands
+Status: agreed direction / implementation pending. **Update 14 December:** the [new supply-only proposal](plan/economy-logistics-equipment.md) would supersede the equipment-specific ground stock and component charge described below, pending owner confirmation. Native warehouse authority and local/remote deployment boundary remain unchanged. All equipment and commands
 refer solely to virtual DCS campaign assets.
 
 ## Inventory authority

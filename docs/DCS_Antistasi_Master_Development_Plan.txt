@@ -410,3 +410,12 @@ raid and recover equipment using the player C-130/CTLD, buy and receive physical
 military supplies through the commander website, deploy and command ground
 units, move headquarters without teleporting aircraft, and resume the same
 campaign later. No commercial business, no friendly AI combat aviation.
+
+
+14 DECEMBER 2026 ADDENDUM
+========================
+See docs/plan/economy-logistics-equipment.md for the newer requirements,
+proposed supply model, equipment catalogue and economic balancing. See
+ docs/plan/decisions.md for approval status. This original handover remains
+historical; do not implement conflicting older proposals without checking
+these successors.
