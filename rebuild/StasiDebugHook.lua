@@ -10,6 +10,11 @@ local lastPoll,lastPulse=-10,-10
 local callbacks={}
 local startupStage="loading"
 local startupPoll=-10
+local restoreAccepted=nil
+local restoreReportAt=-10
+local restoreLastResult=nil
+local enemyReportAt=-10
+local enemyLastResult=nil
 local startupMessages={
     loading="Loading mission. Please remain in spectators.",
     restore="Restoring saved campaign, fleet and territory. Please wait.",
@@ -26,6 +31,9 @@ local function announce(stage)
 end
 function callbacks.onMissionLoadBegin()
     startupStage="loading";startupPoll=-10
+    lastPoll=-10;lastPulse=-10;lastId=nil;retryId=nil;attempts=0
+    restoreAccepted=nil;restoreReportAt=-10;restoreLastResult=nil
+    enemyReportAt=-10;enemyLastResult=nil
     enemyManifestApplied=nil;groundBudgetApplied=nil
 end
 function callbacks.onSimulationStart()
@@ -54,15 +62,30 @@ function callbacks.onSimulationFrame()
         local pulse=io.open(lfs.writedir().."StasiDebug/hook.pulse","wb")
         if pulse then pulse:write("host");pulse:close() end
     end
+    local function reportRestore(result)
+        if result~=restoreLastResult or now-restoreReportAt>=10 then
+            restoreReportAt=now;restoreLastResult=result
+            if log then log.write("STASI_DEBUG",log.INFO,"Restore bridge: "..result) end
+        end
+    end
     local resume=io.open(lfs.writedir().."StasiDebug/restore.txt","rb")
     if resume then
         local packet=resume:read(131072);resume:close()
-        if packet and #packet<131072 and packet:match("^[%w _/%-%.:;|~]+$") then
+        if not packet or #packet>=131072 or not packet:match("^[%w _/%-%.:;|~]+$") then
+            reportRestore("invalid restore file")
+            return
+        end
+        if packet~=restoreAccepted then
             local call=string.format("if StasiDebug and StasiDebug.restore then return StasiDebug.restore(%q) end return 'unavailable'",packet)
             local dispatch="if StasiDebug then "..call.." end if a_do_script then return a_do_script("..string.format("%q",call)..") end return 'unavailable'"
-            pcall(net.dostring_in,"mission",dispatch)
+            local ok,result=pcall(net.dostring_in,"mission",dispatch)
+            local stage=ok and type(result)=="string" and result or "no scalar reply"
+            reportRestore(stage)
+            if ok and result=="loaded" then restoreAccepted=packet
+            else return end
         end
-        return
+        -- A confirmed restore can synchronise the enemy manifest in this
+        -- same frame; do not wait for the host log reader to remove the file.
     end
     local budget=io.open(lfs.writedir().."StasiDebug/ground-budget.txt","rb")
     if budget then
@@ -86,9 +109,16 @@ function callbacks.onSimulationFrame()
                 local dispatch="if StasiDebug then "..call.." end if a_do_script then return a_do_script("..string.format("%q",call)..") end return 'unavailable'"
                 local ok,result=pcall(net.dostring_in,"mission",dispatch)
                 if ok and result=="accepted" then enemyManifestApplied=raw end
+                local stage=ok and type(result)=="string" and result or "no scalar reply"
+                if stage~=enemyLastResult or now-enemyReportAt>=10 then
+                    enemyLastResult=stage;enemyReportAt=now
+                    if log then log.write("STASI_DEBUG",log.INFO,"Enemy manifest bridge: "..stage) end
+                end
             end
         end
     end
+    -- Ordinary orders remain gated on the host consuming its restore ack.
+    if resume then return end
     local save=io.open(lfs.writedir().."StasiDebug/save-now.txt","rb")
     if save then
         local line=save:read(66);save:close()

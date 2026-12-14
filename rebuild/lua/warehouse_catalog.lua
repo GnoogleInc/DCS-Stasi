@@ -96,13 +96,14 @@ function depot.serviceAll(now)
     if now<(depot.nextUtilitySweep or 0) then return end
     depot.nextUtilitySweep=now+2
     if not depot.utilityBases or now>=(depot.nextUtilityRefresh or 0) then
-        depot.nextUtilityRefresh=now+60
+        -- Preserve the cursor so large maps do not starve later warehouses.
+        depot.nextUtilityRefresh=now+300
         local ok,list=pcall(world.getAirbases)
-        if ok and type(list)=="table" then depot.utilityBases=list;depot.utilityIndex=0 end
+        if ok and type(list)=="table" then depot.utilityBases=list;depot.utilityIndex=depot.utilityIndex or 0 end
     end
     local bases=depot.utilityBases
     if not bases or #bases==0 then return end
-    for _=1,math.min(3,#bases) do
+    for _=1,math.min(1,#bases) do
         depot.utilityIndex=(depot.utilityIndex or 0)%#bases+1
         local base=bases[depot.utilityIndex]
         pcall(function()
@@ -146,7 +147,9 @@ function depot.sync(b,now,force)
         if now>=(depot.nextService or 0) then
             depot.service(w);depot.nextService=now+60
         end
-        depot.serviceAll(now)
+        -- The headquarters is serviced immediately. The theatre-wide
+        -- utility sweep must not delay verified initial slot publication.
+        if depot.startupPublished then depot.serviceAll(now) end
         log("depot "..debugSession.." "..table.concat(current,":").."|"..depot.mask)
     end)
     if ok then depot.syncSecondary(now) end
