@@ -1,16 +1,17 @@
 """Versioned native ammunition quantities and friendly airbase snapshots."""
 from manage04 import CONFIG
-from freight_prices import EDITION_5, EDITION_6
+from freight_prices import EDITION_5, EDITION_6, EDITION_7
 from warehouse_catalog import KEYS, CORE_KEYS
 import territory06
 
 
+EDITION_7_KEYS=set(KEYS).intersection(EDITION_7)
 EDITION_6_KEYS=set(KEYS).intersection(EDITION_6)
 PRE_EXPANSION_KEYS=set(KEYS).intersection(EDITION_5)
 PRE_F104_KEYS=PRE_EXPANSION_KEYS-{'w_aim_9j','w_mk_82snakeye'}
 
 def validate_stock(stock):
-    if not isinstance(stock,dict) or set(stock) not in (set(CORE_KEYS),PRE_F104_KEYS,PRE_EXPANSION_KEYS,EDITION_6_KEYS,set(KEYS)) or any(type(n)!=int or not 0<=n<=1000000 for n in stock.values()):
+    if not isinstance(stock,dict) or set(stock) not in (set(CORE_KEYS),PRE_F104_KEYS,PRE_EXPANSION_KEYS,EDITION_6_KEYS,EDITION_7_KEYS,set(KEYS)) or any(type(n)!=int or not 0<=n<=1000000 for n in stock.values()):
         raise ValueError('Invalid Rayak stock')
     return {key:stock.get(key,0) for key in KEYS}
 

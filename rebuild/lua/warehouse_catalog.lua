@@ -95,7 +95,7 @@ function depot.prepareWarehouse(w)
     -- Unpriced inherited expendables must not bypass finite campaign stock.
     for item in pairs(weapons) do
         if type(item)=="string" and not depot.managed[item] and
-            (item:match("^weapons%.missiles%.") or item:match("^weapons%.bombs%.") or item:match("^weapons%.nurs%.")) then
+            (item:match("^weapons%.missiles%.") or item:match("^weapons%.bombs%.") or item:match("^weapons%.nurs%.") or item:match("^weapons%.torpedoes%.") or item:match("^weapons%.jato_conts%.")) then
             local count=w:getItemCount(item)
             if count>0 then
                 w:setItem(item,0)
