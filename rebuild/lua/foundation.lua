@@ -140,9 +140,9 @@ local nextRamp=started+5
 local warned={}
 local retryAt={}
 local lastRampReport=""
-local function log(s) env.info("[STASI-06a9] "..s) end
+local function log(s) env.info("[STASI-06a10] "..s) end
 local function warn(s)
-    if not warned[s] then warned[s]=true;env.warning("[STASI-06a9] "..s) end
+    if not warned[s] then warned[s]=true;env.warning("[STASI-06a10] "..s) end
 end
 -- Generated from sites06.json; legacy Crossfire circle/quad rendering.
 local territoryMap={sites={
@@ -662,7 +662,7 @@ local function status(event)
     local parts={}
     for k,n in pairs(stock) do parts[#parts+1]=k..":"..n end
     table.sort(parts)
-    local line=string.format("[STASI-06a9] elapsed=%.1f %s Rayak | stock=%s | occupied=%d | parked=%d | held=%d | lost=%d",
+    local line=string.format("[STASI-06a10] elapsed=%.1f %s Rayak | stock=%s | occupied=%d | parked=%d | held=%d | lost=%d",
         (terminalTime or timer.getTime()-started+campaignOffset),event,table.concat(parts,","),sum.occupied,sum.parked,sum.held,sum.lost)
     env.info(line);return line
 end
@@ -965,9 +965,15 @@ function supplierOptions.plan(b,origin,compact,lowProfile)
     if wok and point(w) then wind=w end
     local chosen,best
     local preference=supplierOptions.runway
-    -- Rayak's observed DCS light-wind landing direction is 22. The
-    -- threshold is a heuristic, not a native ATC runway assignment.
-    if preference=="automatic" and math.sqrt(wind.x^2+wind.z^2)<4 then preference="22" end
+    local learned=supplierOptions.learned
+    -- Native landing observations take precedence over the heuristic,
+    -- but only in automatic mode and substantially unchanged wind.
+    local useLearned=preference=="automatic" and wok and point(w) and learned and
+        (wind.x-learned.windX)^2+(wind.z-learned.windZ)^2<=1.5^2
+    local source=preference~="automatic" and "manual" or useLearned and "observed" or "wind"
+    if preference=="automatic" and not useLearned and math.sqrt(wind.x^2+wind.z^2)<4 then
+        preference="22";source="light-wind-default"
+    end
     local target=tonumber(preference)
     for _,r in pairs(runways) do
         if point(r.position) and finite(r.position.y) and finite(r.course) and finite(r.length) and r.length>0 then
@@ -977,7 +983,9 @@ function supplierOptions.plan(b,origin,compact,lowProfile)
                 -- Use geometry to pick the matching end even if the
                 -- simulator's runway Name is stale or ambiguous.
                 local score=headwind
-                if target then
+                if useLearned then
+                    score=x*learned.x+z*learned.z
+                elseif target then
                     local bearing=math.rad(target*10)
                     score=x*math.cos(bearing)+z*math.sin(bearing)
                 end
@@ -1037,7 +1045,31 @@ function supplierOptions.plan(b,origin,compact,lowProfile)
         distance=length(start,transit)+length(transit,gate)+length(gate,bp),
         heading=math.atan2(transit.z-start.z,transit.x-start.x),
         runway=target and preference or string.format("%.0f deg",math.deg(math.atan2(chosen.z,chosen.x))%360),
-        headwind=chosen.headwind}
+        headwind=chosen.headwind,source=source,
+        observation={x=chosen.x,z=chosen.z,cx=r.position.x,cz=r.position.z,
+            length=r.length,width=finite(r.width) and math.max(0,r.width) or 50,
+            windX=wind.x,windZ=wind.z,windValid=wok and point(w)}}
+end
+-- Learn only from a verified native landing on the expected runway
+-- geometry, with sufficient rolling speed and alignment. Do not infer
+-- direction from taxiing, an overflight or a parking position.
+function supplierOptions.observeRunway(f,pos,velocity)
+    local r=f.runwayPlan
+    if f.runwayObserved or not r or not r.windValid or not point(pos) or not point(velocity) then return false end
+    local speed=math.sqrt(velocity.x^2+velocity.z^2)
+    if speed<25 then return false end
+    local dx,dz=pos.x-r.cx,pos.z-r.cz
+    if math.abs(dx*r.x+dz*r.z)>r.length/2+150 or
+       math.abs(-dx*r.z+dz*r.x)>r.width/2+35 then return false end
+    local alignment=(velocity.x*r.x+velocity.z*r.z)/speed
+    if math.abs(alignment)<0.90 then return false end
+    local sign=alignment>=0 and 1 or -1
+    f.runwayObserved=true
+    supplierOptions.learned={x=r.x*sign,z=r.z*sign,windX=r.windX,windZ=r.windZ}
+    log(string.format("supplier runway observed %s planned=%.0f actual=%.0f match=%s",f.name,
+        math.deg(math.atan2(r.z,r.x))%360,
+        math.deg(math.atan2(r.z*sign,r.x*sign))%360,tostring(sign==1)))
+    return true
 end
 -- Optional simulator-only experiment. Access only an observed, settled
 -- inbound group, once, on its first ordinary route leg. keep=false
@@ -1161,7 +1193,9 @@ local function startSupplier(b,q,now)
         gate=flightPoint(plan.gate)
         gate.speed=speed;gate.speed_locked=true;gate.ETA_locked=false
         route={first,transit,gate,stop}
-        log(string.format("supplier planned runway %s profile=%s headwind=%.1f ceiling=%.0f gate=%.0f",plan.runway,lowProfile and "fighter" or "standard",plan.headwind,start.y,plan.gate.y))
+        log(string.format("supplier planned runway %s source=%s heading=%.0f profile=%s headwind=%.1f ceiling=%.0f gate=%.0f",
+            plan.runway,plan.source,math.deg(math.atan2(plan.observation.z,plan.observation.x))%360,
+            lowProfile and "fighter" or "standard",plan.headwind,start.y,plan.gate.y))
     end
     -- A short, lower offshore visual segment is opt-in through the existing
     -- compact approach switch. Preserve the terrain-checked inland route.
@@ -1199,6 +1233,7 @@ local function startSupplier(b,q,now)
     f.slot=slot
     if roundtrip then f.origin=origin end
     f.maxSpeed=0;f.goArounds=0
+    if plan then f.runwayPlan=plan.observation end
     if supplierOptions.directSpeed and plan and not candidate then
         f.directSpeed=speed;f.directStart=start;f.directEnd=plan.transit
     end
@@ -1330,6 +1365,11 @@ local function trackFlight(b,now,safe,busy)
                     end
                 else
                     f.resumePoint=nil;f.airAfterTouch=nil
+                    if f.runwayPlan and not f.runwayObserved and (f.wasAirborne or f.touchAtBase) then
+                        -- Native grounded state plus the runway geometry and
+                        -- rolling-speed checks allow recovery if the event is late.
+                        supplierOptions.observeRunway(f,u:getPoint(),u:getVelocity())
+                    end
                     if not f.landed and (f.wasAirborne or f.touchAtBase) then
                         local p,v=u:getPoint(),u:getVelocity()
                         local terrain=land.getHeight({x=p.x,y=p.z})
@@ -1489,6 +1529,9 @@ world.addEventHandler({onEvent=function(_,e)
             local known,place=pcall(function() return e.place:getName() end)
             if known and place=="Rayak" then
                 f.touchAtBase=true;f.touched=true
+                if f.runwayPlan and not f.runwayObserved then
+                    pcall(function() supplierOptions.observeRunway(f,e.initiator:getPoint(),e.initiator:getVelocity()) end)
+                end
                 if not f.touchTime then
                     f.touchTime=timer.getTime()
                     log(string.format("supplier touchdown %s elapsed=%.1f maxObserved=%.1f source=event",f.name,f.touchTime-f.started,f.maxSpeed or 0))
