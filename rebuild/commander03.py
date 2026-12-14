@@ -126,6 +126,13 @@ def reference_catalog():
     sku={v['item']:k for k,v in CONFIG['catalog'].items() if v['kind']=='weapon'}
     mapped={'aircraft':{a:[sku[i] for i in ids if i in sku] for a,ids in source['aircraft'].items()},
             'items':{sku[i]:v for i,v in source['items'].items() if i in sku}}
+    preset=json.loads((ROOT/'src/Commander/OpeningStockNext.json').read_text(encoding='utf8'))
+    for row in preset['items']:
+        k=row['sku']
+        mapped['items'].setdefault(k,{'label':row['label'],'family':row['label']})
+        for aircraft in row['aircraft']:
+            ids=mapped['aircraft'].setdefault(aircraft,[])
+            if k not in ids: ids.append(k)
     return {'goods':CONFIG['catalog'],'mapped':mapped,'budget':CONFIG['starting_cash']-CONFIG['cash_reserve'],'weapons':sorted(weapons.values(),key=lambda w:w['label'].casefold()),
             'equipment':sorted(equipment,key=lambda w:w['label'].casefold()),
             'compatibility':source['aircraft'],'source':source.get('source','Legacy simulator reference')}

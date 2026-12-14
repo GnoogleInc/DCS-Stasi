@@ -108,7 +108,7 @@ function secondaryAmmo(location){
  if(!location)return null;
  const s=state||{},id=String(location.id);
  if(s.status==='preview')return s.airbaseAmmo?.[id]??null;
- if(!networkError&&s.status==='recent'&&s.hook==='active')return s.airbaseAmmo?.[id]??null;
+ if(!networkError&&s.status==='recent'&&s.hook==='active'&&s.depot!=='blocked')return s.airbaseAmmo?.[id]??null;
  return s.checkpointInventory?.airbaseAmmo?.[id]??null;
 }
 function inventoryRows(){
@@ -162,12 +162,12 @@ function inventoryTable(rows){
 function inventoryView(){
  const ctx=stockContext(),locations=stockLocations(),airbases=locations.filter(l=>l.kind==='airbase');
  if(inventoryLocation!=='all'&&!airbases.some(l=>l.name===inventoryLocation))inventoryLocation='all';
- const all=inventoryLocation==='all',selected=airbases.find(l=>l.name===inventoryLocation),partial=airbases.some(l=>l.name!=='Rayak'&&!secondaryAmmo(l)),unreported=!all&&inventoryLocation!=='Rayak'&&!secondaryAmmo(selected);
+ const all=inventoryLocation==='all',selected=airbases.find(l=>l.name===inventoryLocation),partial=airbases.some(l=>l.name!=='Rayak'&&!secondaryAmmo(l))||Object.values(ctx.ammo||{}).some(v=>v===null),unreported=!all&&inventoryLocation!=='Rayak'&&!secondaryAmmo(selected);
  const options=[['all','All locations — total stock'],...airbases.map(l=>[l.name,l.name+(l.name==='Rayak'?' · HQ':secondaryAmmo(l)?' · ammo tracked':' · stock not reported')])];
  return '<div class="inventory-layout"><aside class="inventory-sidebar"><h3>Airbases</h3><div class="inventory-locations" role="group" aria-label="Select inventory location">'+options.map(([k,v])=>'<button data-inventory-location="'+esc(k)+'" aria-pressed="'+(k===inventoryLocation)+'">'+esc(v)+'</button>').join('')+'</div><p>Friendly airbases · '+airbases.length+'</p></aside>'+
  '<div class="inventory-main"><div class="section-head"><h3>'+esc(all?'All locations — total inventory':inventoryLocation+' inventory')+'</h3><div class="stock-links"><button data-tab="Market">Market</button><button data-tab="Orders">Deliveries</button></div></div>'+
  '<p class="stock-source">'+esc(unreported?'No inventory feed for this airbase':inventoryLocation!=='all'&&inventoryLocation!=='Rayak'?'Secondary airbase ammunition · '+ctx.source:ctx.source)+' · Ordered = pending deliveries. Total stock = current stock across all locations, excluding orders. — = unknown.</p>'+
- (partial?'<p class="notice">Totals cover reported stock only. Some friendly airbases have no verified inventory feed.</p>':'')+
+ (partial?'<p class="notice">Totals cover reported stock only. Some items or friendly airbase inventories are unverified.</p>':'')+
  (unreported?'<p class="notice">Stock at this base is not reported. No quantities have been assumed.</p>':'')+
  '<div class="toolbar"><label>Find equipment<input id="inventorySearch" type="search" value="'+esc(inventorySearch)+'" placeholder="Search stock"></label></div><div id="inventoryRows">'+inventoryTable(filteredInventory())+'</div>'+
  '<p>Only equipment in stock or ordered is listed, plus general supplies. Historical CTLD receipts are excluded. Secondary bases track ammunition only; aircraft relocation, supplies and ground equipment are not connected yet.</p></div></div>';

@@ -371,3 +371,18 @@ Unverified bases retain saved quantities and do not report invented zeros.
 Commander aggregates known ammunition across bases. External deliveries
 still go to HQ only. Enemy stock is not exposed. Aircraft relocation and
 internal ammo transfers remain separate work. Native validation pending.
+
+## Free servicing and checkpoint corrections
+
+Mission preparation enables unlimited fuel while keeping munitions finite.
+Owned native warehouses clear inherited unpriced items in the missile, bomb
+and rocket namespaces on initialization, to prevent regenerated free paid
+expendables. Free servicing uses a renewable 1,000-unit reserve for recognised
+native shell/countermeasure/drop-tank namespaces and explicitly selected
+reusable pod IDs, refreshed every 60 simulation seconds. It is not a global
+unlimited-munitions switch. Actual installed-module identifiers and whether
+native DCS exposes gun ammo/countermeasures through those keys need live tests.
+Other loaded pods are not automatically granted. Older untracked external
+munition stocks were not persisted; only tracked catalogue stock is retained.
+Correct the current live checkpoint envelope to seven semicolons, matching
+fleet, receipts, weather/flight/stands, loss/capture ledgers and inventory.

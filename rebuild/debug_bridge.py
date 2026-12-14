@@ -221,7 +221,7 @@ class DebugBridge:
                     except ValueError:
                         self.depot='blocked'
                     break
-        if session:
+        if session and isinstance(self.depot,dict):
             site_prefix=release.prefix()+b'depot site '+session.encode()+b' '
             view=getattr(self,'territory_view',(None,{}))
             eligible={str(s['id']) for s in territory06.SITES if s['kind']=='airbase' and s['name']!='RAYAK' and view[0]==session and view[1].get(str(s['id']))=='blue'}

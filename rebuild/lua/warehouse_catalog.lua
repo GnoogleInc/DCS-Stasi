@@ -21,14 +21,32 @@ function depot.initSupport(w)
     local map=assert(Warehouse.getResourceMap(),"native resource map unavailable")
     assert(type(map)=="table","invalid resource map")
     depot.support={}
+    depot.managed={}
+    depot.free={}
+    depot.freeWarned={}
     local mask={}
     for i,item in ipairs(depot.items) do
+        depot.managed[item]=true
         local ok,n=false,nil
         if map[item]~=nil then ok,n=pcall(function() return w:getItemCount(item) end) end
         depot.support[i]=ok and type(n)=="number" and n>=0 and n<=1000000 and n==math.floor(n)
         mask[i]=depot.support[i] and "1" or "0"
     end
     depot.mask=table.concat(mask)
+    -- Only resource-map categories and explicitly selected reusable pods.
+    -- Never classify arbitrary loaded rocket/bomb containers as free.
+    local freePods={['weapons.containers.AN_AAQ_28']=true,
+        ['weapons.containers.AN_ALQ_131']=true,
+        ['weapons.containers.AN_ALQ_184']=true,
+        ['weapons.containers.L_081_Fantasmagoria']=true}
+    for item in pairs(map) do
+        if type(item)=='string' and not depot.managed[item] and
+            (item:match('^weapons%.droptanks%.') or item:match('^weapons%.shells%.') or
+             item:match('^weapons%.countermeasures%.') or freePods[item]) then
+            depot.free[#depot.free+1]=item
+        end
+    end
+    table.sort(depot.free)
     local states={}
     for i,item in ipairs(depot.candidates) do
         if map[item]==nil then states[i]="missing"
@@ -38,6 +56,38 @@ function depot.initSupport(w)
         end
     end
     log("warehouse candidates "..debugSession.." "..table.concat(states,":"))
+end
+function depot.prepareWarehouse(w)
+    local inventory=assert(w:getInventory(),"native inventory unavailable")
+    local weapons=assert(inventory.weapon,"weapon category unavailable")
+    assert(type(weapons)=="table","invalid weapon category")
+    -- Unpriced inherited expendables must not bypass finite campaign stock.
+    for item in pairs(weapons) do
+        if type(item)=="string" and not depot.managed[item] and
+            (item:match("^weapons%.missiles%.") or item:match("^weapons%.bombs%.") or item:match("^weapons%.nurs%.")) then
+            local count=w:getItemCount(item)
+            if count>0 then
+                w:setItem(item,0)
+                assert(w:getItemCount(item)==0,"unpriced ammo reset failed "..item)
+            end
+        end
+    end
+end
+function depot.service(w)
+    -- Renewable reserve, not the native global unlimited-munitions flag.
+    for _,item in ipairs(depot.free or {}) do
+        local ok=pcall(function()
+            local n=w:getItemCount(item)
+            if type(n)=="number" and n>=0 and n<1000 then
+                w:setItem(item,1000)
+                assert(w:getItemCount(item)==1000,"servicing read-back mismatch")
+            end
+        end)
+        if not ok and not depot.freeWarned[item] then
+            depot.freeWarned[item]=true
+            warn("free servicing unavailable "..item)
+        end
+    end
 end
 function depot.read(w)
     local stock={}
@@ -60,6 +110,7 @@ function depot.sync(b,now,force)
         if not depot.support then depot.initSupport(w) end
         local current=depot.read(w)
         if not depot.ready then
+            depot.prepareWarehouse(w)
             for i,n in ipairs(depot.desired) do
                 if depot.support[i] and current[i]~=n then
                     w:setItem(depot.items[i],n)
@@ -70,9 +121,12 @@ function depot.sync(b,now,force)
             depot.ready=true
         end
         depot.stock=current
+        if now>=(depot.nextService or 0) then
+            depot.service(w);depot.nextService=now+60
+        end
         log("depot "..debugSession.." "..table.concat(current,":").."|"..depot.mask)
     end)
-    if ok then depot.syncSecondary() end
+    if ok then depot.syncSecondary(now) end
     if not ok then
         depot.blocked=true
         log("depot "..debugSession.." blocked")
@@ -133,7 +187,7 @@ function depot.snapshot()
     for _,id in ipairs(ids) do parts[#parts+1]=id..":"..table.concat(depot.secondary[id].stock,":") end
     return table.concat(parts,"|")
 end
-function depot.syncSecondary()
+function depot.syncSecondary(now)
     for id in pairs(territoryCapture.captured) do
         local site=territoryCapture.byId[id]
         if site and site.kind=="airbase" then
@@ -143,6 +197,7 @@ function depot.syncSecondary()
                 local b=assert(Airbase.getByName(garrison.airbases[id]),"airbase unavailable")
                 assert(b:getCoalition()==BLUE,"not friendly")
                 local w=assert(b:getWarehouse(),"warehouse unavailable")
+                if not entry.ready then depot.prepareWarehouse(w) end
                 if not entry.ready and entry.stock then
                     for i,n in ipairs(entry.stock) do
                         if depot.support[i] then
@@ -161,6 +216,9 @@ function depot.syncSecondary()
                 end
                 entry.stock=stock
                 entry.ready=true
+                if now>=(entry.nextService or 0) then
+                    depot.service(w);entry.nextService=now+60
+                end
                 log("depot site "..debugSession.." "..id.." "..table.concat(stock,":").."|"..depot.mask)
             end)
             if not ok then

@@ -356,7 +356,8 @@ class Campaign(Management,world04.HostWorld):
         raw=''.join(pieces[seq,i] for i in range(1,int(count)+1))
         if checksum(raw)!=digest:
             raise ValueError('Incomplete mission checkpoint')
-        if raw.count(';')!=5:
+        # Fleet, receipts, three world fields, losses, captures, warehouses.
+        if raw.count(';')!=7:
             raise ValueError('Missing '+release.CURRENT+' warehouse snapshot')
         self.commit(int(seconds),raw)
         self.latest=seq
