@@ -1,0 +1,33 @@
+# Single startup admission gate
+
+Legacy src/mission/startup.lua announces successful startup after its coroutine
+completes but has no authoritative slot admission check. The rebuild previously
+called the campaign ready when the save was restored, then separately announced
+mission readiness after warehouse publication. The hook only sent chat advice.
+
+The normal launcher-installed hook now owns the READY announcement and gate.
+Stages: mission/host connection, restore, native ammo verification, enemy
+manifest and Red airfield ownership, player slot inventory verification and
+spectator clearance. Startup native work runs before ordinary reconciliation
+so an early player is not claimed against the ledger. A successful native
+warehouse publication uses existing readback. Decorative ramp displays and
+near-player garrisons continue streaming after admission. A failing required
+airfield or warehouse leaves admission closed and logs the reason.
+
+Reject non-spectator slot attempts via onPlayerTryChangeSlot; dynamic slots
+may bypass that callback, so onPlayerChangeSlot and a periodic player census
+use net.force_player_slot(id,0,"") to return players (including the host)
+to spectators. Do not disconnect clients. nil on permitted attempts leaves
+normal slot rules unchanged. Once open, the gate is latched for the session;
+mission stop/load resets it. Only the hook sends READY after a clean census.
+The hook is installed for the Stasi launcher session; do not host unrelated
+missions in that process with this hook installed.
+
+Commander uses the same session-bound startup.state with a fresh hook pulse.
+Restore status is no longer called ready; normal orders require open admission.
+No fake percentage or fixed countdown. Unpause the server and wait for READY.
+References: https://wiki.hoggitworld.com/view/DCS_func_force_player_slot ,
+https://forum.dcs.world/topic/353411-hookonplayertrychangeslotnumber-playerid-number-side-string-slotid-does-not-support-dynamic-slots/
+
+Mock tests added, not executed; live dynamic-slot and listen-server host
+enforcement must be verified. Rehost with a fully restarted DCS/hook.

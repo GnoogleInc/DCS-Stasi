@@ -200,6 +200,25 @@ class DebugBridge:
                 return 'Hook attempted delivery. Mission response was '+stage.decode()+'.'
         return 'No matching hook receipt. Check the hook indicator and DCS log.'
 
+    def startup_gate(self):
+        """Hook admission state, bound to the current campaign session."""
+        campaign=getattr(self,'campaign',None)
+        session=getattr(campaign,'session',None)
+        try:
+            pulse=self.root/'hook.pulse'
+            if not 0<=time.time()-pulse.stat().st_mtime<=15:
+                return 'loading'
+            raw=(self.root/'startup.state').read_bytes()
+            if len(raw)>80:
+                return 'loading'
+            identity,sep,stage=raw.decode('ascii').partition('|')
+            if not sep or not session or identity!=session or stage not in (
+                    'loading','restore','warehouse','warehouse_error','enemy','slots','ready'):
+                return 'loading'
+            return stage
+        except (OSError,UnicodeError):
+            return 'loading'
+
     def _status(self,lines=None,snapshot=None):
         if self.request_cleanup:
             self.clear_request()
@@ -320,7 +339,8 @@ class DebugBridge:
         testing=landing['state'] in ('running','review','clearing')
         live=bool(session and snapshot.get('release')==release.CURRENT and snapshot.get('status')=='recent')
         view=getattr(self,'economy_view',None)
-        ready=bool(view and view[0]==session and getattr(getattr(self,'campaign',None),'loaded',False))
+        gate=self.startup_gate()
+        ready=bool(view and view[0]==session and getattr(getattr(self,'campaign',None),'loaded',False) and gate=='ready')
         overdue=bool(self.pending and self.clock()-self.pending['sent']>90)
         last=self.last
         if self.pending and last['result']!='review':
@@ -334,11 +354,11 @@ class DebugBridge:
         if observation and observation != getattr(self, '_observed', None):
             logging.info('Debug id=%s result=%s detail=%s', *observation)
             self._observed = observation
-        return {'session':session,'enabled':live and ready and self.pending is None and not self.request_cleanup,'live':live,'pending':self.pending is not None,
+        return {'session':session,'startup':gate,'enabled':live and ready and self.pending is None and not self.request_cleanup,'live':live,'pending':self.pending is not None,
                 'control_enabled':live and ready and self.pending is None and not self.request_cleanup,'airfield':airfield,'arrival_module':arrival,'runway_manifest':runway,
                 'last':last,'flights':list(self.flights.values())[-10:],
                 'suppliers':list(SUPPLIERS),'landing_tests':landing,
-                'message':('Waiting for the verified campaign handshake.' if live and not ready else
+                'message':('Loading campaign — slots and orders locked until Campaign READY.' if live and not ready else
                     'Outcome uncertain. Inspect logs before restarting the mission.' if self.pending and last['result']=='review' else
                     'Waiting for DCS to release the previous request file. Orders temporarily disabled.' if self.request_cleanup else
                     'Awaiting mission acknowledgement' if self.pending else

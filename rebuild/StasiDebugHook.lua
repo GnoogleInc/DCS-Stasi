@@ -15,45 +15,73 @@ local restoreReportAt=-10
 local restoreLastResult=nil
 local enemyReportAt=-10
 local enemyLastResult=nil
+local startupSession="none"
+local gatePath=lfs.writedir().."StasiDebug/startup.state"
 local startupMessages={
-    loading="Loading mission. Please remain in spectators.",
-    restore="Restoring saved campaign, fleet and territory. Please wait.",
-    warehouse="Restoring and verifying ammunition warehouses. Please wait.",
-    warehouse_error="Warehouse verification failed. Host should check Commander/logs; do not select a slot.",
-    enemy="Synchronising enemy campaign state. Please wait.",
-    slots="Publishing verified player aircraft slots. Please wait.",
-    ready="Campaign READY - players may now select available aircraft and spawn."
+    loading="Stage 1/5: Loading mission and connecting to Commander. Remain in spectators; unpause the server.",
+    restore="Stage 2/5: Restoring campaign, fleet, territory and supply ledger. Slots locked.",
+    warehouse="Stage 3/5: Restoring and verifying native ammunition warehouses. Slots locked.",
+    warehouse_error="Loading blocked: native warehouse verification failed. Host: inspect dcs.log and Commander. Slots locked.",
+    enemy="Stage 4/5: Synchronising enemy campaign and native airfield ownership. Slots locked.",
+    slots="Stage 5/5: Verifying player aircraft warehouse and clearing premature slots. Slots locked.",
+    ready="Campaign READY - slots unlocked. Select an available aircraft and spawn."
 }
+local function writeGate()
+    local f=io.open(gatePath,"wb")
+    if f then f:write(startupSession.."|"..startupStage);f:close() end
+end
 local function sendStage(id)
     local message="[STASI] "..startupMessages[startupStage]
-    if id then
-        return pcall(net.send_chat_to,message,id,1)
-    end
-    -- Explicitly address the host and every connected client. Broadcast is
-    -- retained as a fallback when the player census is unavailable.
+    if id then return pcall(net.send_chat_to,message,id,1) end
     local ok,ids=pcall(net.get_player_list)
     if ok and type(ids)=="table" then
         local sent={}
         for _,player in pairs(ids) do
             if type(player)=="number" then
-                local success=sendStage(player)
-                if success then sent[player]=true end
+                sendStage(player);sent[player]=true
             end
         end
         if not sent[1] then sendStage(1) end
     else
-        pcall(net.send_chat,message,true)
-        sendStage(1)
+        pcall(net.send_chat,message,true);sendStage(1)
     end
 end
-local function announce(stage)
-    if stage==startupStage or not startupMessages[stage] then return end
-    startupStage=stage
-    if log then log.write("STASI_DEBUG",log.INFO,"Startup stage: "..stage) end
-    sendStage()
+local function announce(stage,session)
+    if not startupMessages[stage] then return end
+    local changed=stage~=startupStage or session~=startupSession
+    startupStage=stage;startupSession=session
+    writeGate()
+    if changed then
+        if log then log.write("STASI_DEBUG",log.INFO,"Startup gate: "..session.." "..stage) end
+        sendStage()
+    end
+end
+local forcing={}
+local function eject(id)
+    if forcing[id] then return false end
+    local ok,side=pcall(net.get_player_info,id,"side")
+    if not ok or type(side)~="number" then return false end
+    if side==0 then return true end
+    forcing[id]=true
+    local success,result=pcall(net.force_player_slot,id,0,"")
+    forcing[id]=nil
+    if log then log.write("STASI_DEBUG",log.INFO,"Startup spectator enforcement id="..id.." result="..tostring(success and result)) end
+    sendStage(id)
+    -- Wait for a subsequent census to verify spectator state.
+    return false
+end
+local function enforceSpectators()
+    local ok,ids=pcall(net.get_player_list)
+    if not ok or type(ids)~="table" then return false end
+    local clear=true
+    for _,id in pairs(ids) do
+        if type(id)=="number" and not eject(id) then clear=false end
+    end
+    return clear
 end
 function callbacks.onMissionLoadBegin()
-    startupStage="loading";startupPoll=-10
+    startupStage="loading";startupSession="none";startupPoll=-10
+    forcing={};writeGate()
     lastPoll=-10;lastPulse=-10;lastId=nil;retryId=nil;attempts=0
     restoreAccepted=nil;restoreReportAt=-10;restoreLastResult=nil
     enemyReportAt=-10;enemyLastResult=nil
@@ -61,21 +89,39 @@ function callbacks.onMissionLoadBegin()
 end
 function callbacks.onSimulationStart()
     startupPoll=-10
-    if DCS.isServer() then sendStage() end
+    if DCS.isServer() then writeGate();sendStage();enforceSpectators() end
+end
+function callbacks.onSimulationStop()
+    startupStage="loading";startupSession="none";writeGate()
 end
 function callbacks.onPlayerConnect(id)
     if DCS.isServer() then sendStage(id) end
 end
+function callbacks.onPlayerTryChangeSlot(id,side,slot)
+    if DCS.isServer() and startupStage~="ready" and side~=0 then
+        sendStage(id);return false
+    end
+    -- nil leaves normal DCS/other hook slot restrictions intact.
+end
 function callbacks.onPlayerChangeSlot(id)
-    if DCS.isServer() then sendStage(id) end
+    if DCS.isServer() and startupStage~="ready" then eject(id) end
 end
 local function pollStartup(now)
     if startupStage=="ready" or (now-startupPoll<2 and now>=startupPoll) then return end
     startupPoll=now
-    local code="if StasiDebug and StasiDebug.startupStatus then return StasiDebug.startupStatus() end return 'loading'"
-    local dispatch="if StasiDebug then "..code.." end if a_do_script then return a_do_script("..string.format("%q",code)..") end return 'loading'"
-    local ok,stage=pcall(net.dostring_in,"mission",dispatch)
-    if ok and startupMessages[stage] then announce(stage) end
+    local clear=enforceSpectators()
+    local code="if StasiDebug and StasiDebug.startupReport then return StasiDebug.startupReport() end return 'none|loading'"
+    local dispatch="if StasiDebug then "..code.." end if a_do_script then return a_do_script("..string.format("%q",code)..") end return 'none|loading'"
+    local ok,report=pcall(net.dostring_in,"mission",dispatch)
+    if ok and type(report)=="string" then
+        local session,stage=report:match("^([a-f0-9]+)|([a-z_]+)$")
+        if session and #session==32 and startupMessages[stage] then
+            if stage=="ready" and not clear then stage="slots" end
+            announce(stage,session);return
+        end
+    end
+    -- A missing or invalid report must never unlock the gate.
+    writeGate()
 end
 function callbacks.onSimulationFrame()
     if not DCS.isServer() then return end
@@ -83,6 +129,7 @@ function callbacks.onSimulationFrame()
     if now-lastPoll<0.5 and now>=lastPoll then return end
     lastPoll=now
     pollStartup(now)
+    if startupStage~="ready" then enforceSpectators() end
     if now-lastPulse>=5 or now<lastPulse then
         lastPulse=now
         local pulse=io.open(lfs.writedir().."StasiDebug/hook.pulse","wb")
@@ -143,8 +190,8 @@ function callbacks.onSimulationFrame()
             end
         end
     end
-    -- Ordinary orders remain gated on the host consuming its restore ack.
-    if resume then return end
+    -- Ordinary orders cannot reach the mission before slot admission.
+    if resume or startupStage~="ready" then return end
     local save=io.open(lfs.writedir().."StasiDebug/save-now.txt","rb")
     if save then
         local line=save:read(66);save:close()

@@ -176,6 +176,7 @@ def connection(reader, debug, include_debug=False):
         with debug.lock:
             lines = debug._read()
             status = debug._status(lines, snapshot=data)
+            data['startup']=status['startup']
             if include_debug:
                 data['debug']=status
             last = status['last']

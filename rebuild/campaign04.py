@@ -454,7 +454,7 @@ class Campaign(Management,world04.HostWorld):
         if text.startswith('restored '+self.session+' '):
             self.packet.unlink(missing_ok=True)
             self.loaded=True
-            self.message='Campaign ready · '+text.split('seconds=')[-1]+'s · autosave every 60s'
+            self.message='Campaign restored · '+text.split('seconds=')[-1]+'s · autosave every 60s'
             logging.info(self.message)
         if not text.startswith('save '+self.session+' '):
             return

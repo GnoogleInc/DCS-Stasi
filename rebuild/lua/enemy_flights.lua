@@ -9,18 +9,42 @@ local enemyAir={manifest={},states={},flights={},cooldown={},next=0,serial=0,syn
 -- __RED_COUNTER_TASKS__
 function StasiDebug.startupStatus()
     if not ready then return "restore" end
+    if enemyAir.startupPublished then return "ready" end
     if depot.blocked then return "warehouse_error" end
     if not depot.ready then return "warehouse" end
-    if not enemyAir.startupPublished then return "slots" end
-    return "ready"
+    if not enemyAir.synced or not enemyAir.startupAirfields then return "enemy" end
+    return "slots"
+end
+function StasiDebug.startupReport()
+    return debugSession.."|"..StasiDebug.startupStatus()
 end
 function enemyAir.publishStartup()
     if enemyAir.startupPublished then return end
     enemyAir.startupPublished=true;depot.startupPublished=true
     checkpointRequested=true
-    local message="Campaign READY - players may now select available aircraft and spawn."
-    log("startup ready "..debugSession)
-    pcall(function()trigger.action.outText("[STASI] "..message,30)end)
+    -- Only the server hook announces READY, after spectator enforcement.
+    log("startup native verified "..debugSession)
+end
+-- Run startup before normal fleet reconciliation, deliveries or enemy sorties.
+-- Never claim an early player aircraft in the ownership ledger.
+function enemyAir.startupTick(b,now)
+    if depot.blocked or not depot.ready or not enemyAir.synced then return false end
+    if not enemyAir.startupAirfields then
+        for _,s in ipairs(territoryMap.sites) do
+            if s.kind=="airbase" and s.openingOwner=="red" and not territoryCapture.nativeReady[s.id] then
+                territoryCapture.syncNative(now)
+                return false
+            end
+        end
+        enemyAir.startupAirfields=true
+    end
+    local players=roster(b)
+    if next(players) or now<pauseSyncUntil then return false end
+    -- publish performs exact native readback; an exception prevents readiness.
+    local stock=Fleet.counts(fleet)
+    publish(b,stock,true)
+    enemyAir.publishStartup()
+    return true
 end
 function enemyAir.supports(model)
     for _,p in pairs(enemyAir.profiles) do if p.model==model then return true end end

@@ -191,6 +191,13 @@ source or documentation; **pending** means the proposed fix still needs a live r
   use native defaults; custom skins require matching client installations.
   [06a7](docs/native06a7.md)
 
+- **Code/API — a restored save is not permission to spawn.** Commander
+  previously called restore ready, and the mission emitted a separate
+  READY while the hook only gave advice. Use one server-side admission
+  gate, reject premature slot attempts, and force bypassed dynamic slots
+  back to spectators. Confirm native stock and enemy/airfield sync first.
+  Live enforcement pending. [Startup](docs/startup-gate.md)
+
 ## How to add a lesson
 
 Add one short bullet under the relevant section when a test exposes a

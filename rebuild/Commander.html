@@ -230,7 +230,16 @@ function header(){
       (s.nextMission.endsWith('.miz')?'<div class="muted">'+esc(s.nextTime)+' · '+esc(w[0])+' °C · '+esc(w[1])+' mmHg · Visibility '+number(w[2]/1000)+' km</div>':'');
   }
   $('status').className=live?'live':'';
-  $('status').textContent=s.status==='preview'?'Offline preview · read only':networkError?'Commander connection lost — showing last report':live?'Recent mission heartbeat · '+number(Math.floor(s.age||0))+'s ago':historical?'Historical report — waiting for a new heartbeat':stale?'Stale report · '+number(Math.floor(s.age||0))+'s ago':s.message||'Waiting for DCS';
+  const startupText={
+    loading:'Stage 1/5 · Loading mission / Commander connection. Unpause server. Slots locked.',
+    restore:'Stage 2/5 · Restoring campaign, fleet, territory and supplies. Slots locked.',
+    warehouse:'Stage 3/5 · Restoring and verifying ammunition warehouses. Slots locked.',
+    warehouse_error:'Loading blocked · Warehouse verification failed. Check dcs.log. Slots locked.',
+    enemy:'Stage 4/5 · Synchronising enemy state and airfield ownership. Slots locked.',
+    slots:'Stage 5/5 · Verifying aircraft slots and spectator clearance. Slots locked.',
+    ready:'Campaign READY · Slots unlocked'
+  };
+  $('status').textContent=s.status==='preview'?'Offline preview · read only':networkError?'Commander connection lost — showing last report':s.startup?startupText[s.startup]+(s.startup==='ready'&&live?' · Heartbeat '+number(Math.floor(s.age||0))+'s ago':''):live?'Recent mission heartbeat · '+number(Math.floor(s.age||0))+'s ago':historical?'Historical report — waiting for a new heartbeat':stale?'Stale report · '+number(Math.floor(s.age||0))+'s ago':s.message||'Waiting for DCS';
   $('notice').textContent=(live?'Recent session data':networkError||stale||historical?'Last reported data — not live':'No current session data')+' · '+(s.autosave||'Waiting for campaign storage');
   $('topMetrics').innerHTML=[['Treasury',money(s.cash)],['Headquarters',s.hq||'—'],['Available aircraft',number(s.available)],['Aircraft on ramp',number(s.parked)]].map(([k,v])=>'<div class="metric"><small>'+esc(k)+'</small><strong>'+esc(v)+'</strong></div>').join('');
 }
@@ -973,7 +982,7 @@ function drawCampaign(){
  const c=campaign;
  if(!c){$('campaignDetail').textContent=campaignError||'Checking campaign saves…';return}
  const active=c.history.filter(r=>r.active), latest=active.find(r=>r.valid);
- const live=state?.status==='recent'&&state.release===c.release&&c.loaded&&!networkError;
+ const live=state?.status==='recent'&&state.release===c.release&&c.loaded&&state.startup==='ready'&&!networkError;
  const blocked=campaignBusy||!!campaignError;
  const button=(action,label,disabled=false,id='')=>'<button type="button" data-operation="'+action+'" data-key="'+esc(id)+'" '+(blocked||disabled?'disabled':'')+'>'+label+'</button>';
  const history=rows=>marketTable(['Release / saved locally','Playtime','Cash','Available','Stands','Orders','Integrity','Actions'],rows.map(r=>[
@@ -989,7 +998,7 @@ function drawCampaign(){
  '<h3>Time of day · next host</h3><p>Next mission: <strong>'+esc(state?.nextTime||'Preparing…')+'</strong></p>'+
  '<div class="toolbar">'+button('time','Midnight',false,'00:00')+button('time','Dawn',false,'06:00')+button('time','Noon',false,'12:00')+button('time','Night',false,'22:00')+button('time','Set time…',false,'custom')+'</div>'+
  '<p>Changes apply on rehost only. Aircraft, cash, orders, weather and campaign playtime remain unchanged.</p>'+
- '<p role="status">'+esc(campaignError||campaignNote||c.message)+'</p>'+
+ '<p role="status">'+esc(campaignError||campaignNote||(state?.startup==='ready'?'Campaign READY · '+c.message:c.message))+'</p>'+
  (c.pending?'<div class="notice">Next mission · '+esc(c.pending.reason)+' '+button('cancel','Cancel selection')+'</div>':'')+
  '<p>Load, import and new campaign take effect when you host the file shown under Next host. Your current mission continues saving separately.</p>'+
  '<h3>Save location</h3><p>Release <strong>'+esc(c.release)+'</strong> · Active campaign '+esc(c.active)+'</p><p><code style="overflow-wrap:anywhere">'+esc(c.saveDirectory)+'</code></p><p>Previous releases are not loaded automatically. To recover one, use Import save and browse <code style="overflow-wrap:anywhere">'+esc(c.archiveDirectory)+'</code>.</p>'+
