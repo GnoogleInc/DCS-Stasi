@@ -204,6 +204,8 @@ class Campaign(Management,world04.HostWorld):
         next_economy=economy05.advance(self.economy,self.saved_seconds,seconds,orders,CONFIG,self.territory)
         next_enemy=enemy06.advance(self.enemy,self.saved_seconds,seconds,self.territory,
                                    getattr(self,'garrison_losses',[]),next_world.get('garrisonLosses',[]),CONFIG)
+        if seconds>self.saved_seconds:
+            next_enemy=enemy06.procure(next_enemy,seconds,next_territory,CONFIG)
         enemy_view=enemy06.summary(next_enemy,seconds,next_territory,next_world.get('garrisonLosses',[]),CONFIG)
         data=validate(dict(version=5,territory=next_territory,inventory=stock,theatre='Syria',seconds=seconds,fleet=rows,orders=orders,
                            world=next_world,economy=next_economy,enemy=next_enemy))

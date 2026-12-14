@@ -1,5 +1,7 @@
 # Enemy commander — phase 1
 
+See [aircraft progression and reserves](enemy-aircraft.md) for the subsequent procurement implementation. The phase-1-only notes below describe the original foundation.
+
 Host-side foundation on the existing mission template. No new MIZ is required.
 The Red ledger lives in the same verified campaign checkpoint as the Blue ledger;
 older saves initialize Red with the shared starting cash and current income carry,

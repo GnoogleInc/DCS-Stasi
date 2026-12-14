@@ -1,7 +1,7 @@
 """Red strategic foundation. Only verified checkpoint events enter intelligence.
 
-This is a treasury and decision preview, not a native mission dispatcher.
-Neither a proposed action nor a reserve balance creates physical units.
+This is a treasury, purchased air reserve and decision preview, not a native
+mission dispatcher. Reserve records do not create physical units yet.
 """
 import hashlib
 import math
@@ -12,7 +12,106 @@ SITES = {str(s['id']): s for s in territory06.SITES}
 RED = {key for key, s in SITES.items() if s['owner'] == 'red'}
 SLOTS = territory06.GARRISON_SLOTS
 PERIOD = economy05.PERIOD
-FIELDS = {'earned', 'carry', 'cash', 'observations'}
+LEGACY_FIELDS = {'earned', 'carry', 'cash', 'observations'}
+FIELDS = LEGACY_FIELDS | {'airframes'}
+BUY_INTERVAL = 300
+# Campaign balancing only. These are existing shared-market model IDs.
+# Thresholds count Blue territory beyond its opening headquarters.
+TIERS = (
+    (0, 'Local defence', {'fighter': ('MiG-21Bis',), 'strike': ('L-39ZA',),
+                          'transport': ('Mi-8MT',)}),
+    (5, 'Regional response', {'fighter': ('MiG-21Bis',), 'strike': ('Su-25',),
+                              'transport': ('Mi-8MT',), 'attack helicopter': ('Mi-24P',)}),
+    (15, 'Escalation', {'fighter': ('MiG-29A',), 'strike': ('Su-25T',),
+                        'transport': ('Mi-8MT',), 'attack helicopter': ('Mi-24P',)}),
+    (30, 'Major conflict', {'fighter': ('Su-27', 'MiG-29S'), 'strike': ('Su-25T',),
+                            'transport': ('Mi-8MT',), 'attack helicopter': ('Ka-50',)}),
+    (50, 'Full-scale war', {'fighter': ('J-11A', 'Su-27', 'MiG-29S'), 'strike': ('Su-25T',),
+                             'transport': ('Mi-8MT',), 'attack helicopter': ('Ka-50',)}),
+)
+ROLE_SEQUENCE = ('transport', 'fighter', 'strike', 'fighter',
+                 'attack helicopter', 'fighter', 'strike', 'transport',
+                 'fighter', 'attack helicopter', 'fighter', 'strike',
+                 'fighter', 'transport', 'attack helicopter', 'fighter',
+                 'fighter', 'strike', 'attack helicopter', 'transport')
+AIRBASES = {key for key, site in SITES.items() if site['kind'] == 'airbase'
+            and site['owner'] == 'red'}
+
+
+def progression(territory):
+    territory06.validate(territory)
+    captured = sum(owner == 'blue' and SITES[key]['owner'] != 'blue'
+                   for key, owner in territory.items())
+    index = max(i for i, (threshold, _, _) in enumerate(TIERS) if captured >= threshold)
+    threshold, label, models = TIERS[index]
+    unlocked = {role: tuple(dict.fromkeys(model for _, _, choices in TIERS[:index+1]
+                                         for model in choices.get(role, ())))
+                for role in models}
+    return dict(tier=index+1, label=label, captured=captured,
+                nextThreshold=TIERS[index+1][0] if index+1 < len(TIERS) else None,
+                preferred=models, unlocked=unlocked, target=4*(index+1))
+
+
+def validate_airframes(rows, config, seconds):
+    if not isinstance(rows, list):
+        raise ValueError('Invalid Red airframe ledger')
+    total, previous = 0, -BUY_INTERVAL
+    for row in rows:
+        if (not isinstance(row, dict)
+                or set(row) != {'at', 'base', 'model', 'role', 'cost', 'tier'}
+                or type(row['at']) is not int or not 0 <= row['at'] <= seconds
+                or row['at'] - previous < BUY_INTERVAL or row['base'] not in AIRBASES
+                or type(row['tier']) is not int or not 1 <= row['tier'] <= len(TIERS)):
+            raise ValueError('Invalid Red airframe record')
+        choices = TIERS[row['tier']-1][2]
+        if (row['model'] not in choices.get(row['role'], ())
+                or type(row['cost']) is not int or row['cost'] <= 0
+                or row['cost'] != config.get('aircraft_prices', {}).get(row['model'])):
+            raise ValueError('Invalid Red aircraft purchase')
+        total += row['cost']
+        previous = row['at']
+    return total
+
+
+def reserves(state, territory):
+    # Captured airbases cannot supply operational aircraft. The existing
+    # one-way capture protocol cannot return such a base to Red yet.
+    return [r for r in state.get('airframes', []) if territory[r['base']] == 'red']
+
+
+def procure(state, seconds, territory, config):
+    """Buy at most one unspawned reserve aircraft per decision interval.
+
+    Purchased aircraft are charged immediately at shared list price. The
+    dispatcher must subsequently verify DCS availability before using them.
+    """
+    stage = progression(territory)
+    rows = state.get('airframes', [])
+    if seconds < BUY_INTERVAL or (rows and seconds - rows[-1]['at'] < BUY_INTERVAL):
+        return state
+    bases = sorted(key for key in AIRBASES if territory[key] == 'red')
+    if not bases:
+        return state
+    active = reserves(state, territory)
+    if len(active) >= stage['target']:
+        return state
+    targets = ROLE_SEQUENCE[:stage['target']]
+    role = next((r for r in dict.fromkeys(targets)
+                 if sum(a['role'] == r for a in active) < targets.count(r)), None)
+    if role is None:
+        return state
+    models = stage['preferred'][role]
+    # Prefer the new tier's models without discarding paid older airframes.
+    model = min(models, key=lambda k: (sum(a['model'] == k for a in active), models.index(k)))
+    price = config.get('aircraft_prices', {}).get(model)
+    # Leave some cash available for later ground purchases and ammunition.
+    floor = max(config.get('cash_reserve', 0), config['starting_cash']//4)
+    if type(price) is not int or price <= 0 or state['cash'] - price < floor:
+        return state
+    base = min(bases, key=lambda key: (sum(a['base'] == key for a in active), int(key)))
+    purchase = dict(at=seconds, base=base, model=model, role=role,
+                    cost=price, tier=stage['tier'])
+    return dict(state, cash=state['cash']-price, airframes=rows+[purchase])
 
 
 def policy(config, territory):
@@ -23,12 +122,13 @@ def policy(config, territory):
 
 
 def validate(state, config, seconds, losses):
-    if not isinstance(state, dict) or set(state) != FIELDS:
+    if not isinstance(state, dict) or set(state) not in (FIELDS, LEGACY_FIELDS):
         raise ValueError('Invalid Red treasury')
     earned, carry, cash = (state[k] for k in ('earned', 'carry', 'cash'))
+    spent = validate_airframes(state.get('airframes', []), config, seconds)
     if (any(type(n) is not int for n in (earned, carry, cash))
             or not 0 <= carry < PERIOD or not 0 <= earned < 10**12
-            or not 0 <= cash < 10**12 or cash != config['starting_cash'] + earned):
+            or not 0 <= cash < 10**12 or cash != config['starting_cash'] + earned - spent):
         raise ValueError('Invalid Red balance')
     observations = state['observations']
     if not isinstance(observations, dict):
@@ -51,10 +151,11 @@ def initial(data, config):
     losses = data.get('world', {}).get('garrisonLosses', [])
     if 'enemy' in data:
         state = validate(data['enemy'], config, seconds, losses)
-        return dict(state, observations={k: v.copy() for k, v in state['observations'].items()})
+        return dict(state, observations={k: v.copy() for k, v in state['observations'].items()},
+                    airframes=[r.copy() for r in state.get('airframes', [])])
     # No retroactive Red earnings or artificial recent activity on old saves.
     return dict(earned=0, carry=data.get('economy', {}).get('carry', 0),
-                cash=config['starting_cash'], observations={})
+                cash=config['starting_cash'], observations={}, airframes=[])
 
 
 def advance(previous, old_seconds, seconds, territory, old_losses, new_losses, config):
@@ -70,8 +171,10 @@ def advance(previous, old_seconds, seconds, territory, old_losses, new_losses, c
     for key in sorted({token.split(':')[0] for token in new - old}):
         observations[key] = dict(seconds=seconds,
                                  losses=sum(token.startswith(key + ':') for token in new))
-    return validate(dict(earned=earned, carry=carry, cash=config['starting_cash'] + earned,
-                         observations=observations), config, seconds, new_losses)
+    rows = [r.copy() for r in previous.get('airframes', [])]
+    spent = sum(r['cost'] for r in rows)
+    return validate(dict(earned=earned, carry=carry, cash=config['starting_cash'] + earned - spent,
+                         observations=observations, airframes=rows), config, seconds, new_losses)
 
 
 def candidates(state, seconds, territory):
@@ -112,7 +215,12 @@ def candidates(state, seconds, territory):
 def summary(state, seconds, territory, losses, config):
     lost = set(losses)
     slots = {token for token in SLOTS if territory[token.split(':')[0]] == 'red'}
+    rows = state.get('airframes', [])
+    airframes = [dict(row, baseName=SITES[row['base']]['name'],
+                      available=territory[row['base']] == 'red') for row in rows]
     return dict(cash=state['cash'], earned=state['earned'], rate=policy(config, territory)['rate'],
+                spent=sum(row['cost'] for row in rows), progression=progression(territory),
+                airframes=airframes, availableAircraft=len(reserves(state, territory)),
                 nextIncome=PERIOD - state['carry'], seconds=seconds,
                 sites=sum(owner == 'red' for owner in territory.values()),
                 survivingDefenders=len(slots - lost), confirmedLosses=len(lost),

@@ -7,7 +7,9 @@ import enemy06
 import economy05
 import territory06
 
-CONFIG = {'starting_cash': 250000, 'territory_rate': 5000}
+CONFIG = {'starting_cash': 250000, 'territory_rate': 5000,
+          'aircraft_prices': {model: 65000 for _, _, roles in enemy06.TIERS
+                              for models in roles.values() for model in models}}
 
 
 class EnemyTests(unittest.TestCase):
@@ -59,6 +61,54 @@ class EnemyTests(unittest.TestCase):
             enemy06.validate(dict(self.enemy, cash=-1), CONFIG, 0, [])
         with self.assertRaises(ValueError):
             enemy06.validate(dict(self.enemy, cash=250001), CONFIG, 0, [])
+
+
+    def test_progression_thresholds_and_old_aircraft_unlocks(self):
+        available = sorted(k for k, v in self.territory.items() if v == 'neutral')
+        for count, expected in [(0, 1), (4, 1), (5, 2), (14, 2), (15, 3),
+                                (29, 3), (30, 4), (49, 4), (50, 5)]:
+            territory = dict(self.territory)
+            for key in available[:count]:
+                territory[key] = 'blue'
+            stage = enemy06.progression(territory)
+            self.assertEqual(stage['tier'], expected)
+            self.assertEqual(stage['captured'], count)
+            self.assertIn('MiG-21Bis', stage['unlocked']['fighter'])
+        self.assertIn('J-11A', stage['preferred']['fighter'])
+
+    def test_purchase_debits_and_survives_checkpoint_restore(self):
+        first = enemy06.procure(self.enemy, 300, self.territory, CONFIG)
+        self.assertEqual(len(first['airframes']), 1)
+        row = first['airframes'][0]
+        self.assertEqual(row['model'], 'Mi-8MT')
+        self.assertEqual(first['cash'], CONFIG['starting_cash']-row['cost'])
+        self.assertEqual(enemy06.procure(first, 300, self.territory, CONFIG), first)
+        self.assertEqual(enemy06.procure(first, 599, self.territory, CONFIG), first)
+        restored = enemy06.initial({'seconds': 300, 'enemy': first}, CONFIG)
+        self.assertEqual(restored, first)
+        second = self.advance(restored, 300, 600)
+        self.assertEqual(second['cash'], first['cash']+enemy06.policy(CONFIG, self.territory)['rate'])
+        third = enemy06.procure(second, 600, self.territory, CONFIG)
+        self.assertEqual(len(third['airframes']), 2)
+        self.assertEqual(third['airframes'][0], row)
+        self.assertEqual(enemy06.validate(third, CONFIG, 600, []), third)
+
+    def test_captured_airbase_and_budget(self):
+        bought = enemy06.procure(self.enemy, 300, self.territory, CONFIG)
+        key = bought['airframes'][0]['base']
+        territory = dict(self.territory, **{key: 'blue'})
+        self.assertEqual(enemy06.reserves(bought, territory), [])
+        self.assertEqual(enemy06.procure(dict(bought, cash=0), 600, territory, CONFIG)['airframes'],
+                         bought['airframes'])
+        all_captured = dict(self.territory)
+        for key in enemy06.AIRBASES:
+            all_captured[key] = 'blue'
+        self.assertEqual(enemy06.procure(bought, 600, all_captured, CONFIG), bought)
+
+    def test_legacy_ledger_migration(self):
+        legacy = dict(self.enemy)
+        del legacy['airframes']
+        self.assertEqual(enemy06.initial({'seconds': 0, 'enemy': legacy}, CONFIG), self.enemy)
 
 
 if __name__ == '__main__':
