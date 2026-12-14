@@ -874,10 +874,12 @@ async function get(path){
 }
 async function poll(){
  try{
-   const next=await get('/api/state');
+   const wantDebug=tab==='Debug'&&!debugBusy;
+   const next=await get(wantDebug?'/api/state?debug=1':'/api/state');
    if(!next||typeof next.status!=='string')throw Error('Invalid state');
    const marketChanged=networkError||(!state?.depot||state.depot==='blocked')!==(!next.depot||next.depot==='blocked')||JSON.stringify(state?.market)!==JSON.stringify(next.market)||JSON.stringify(state?.depot)!==JSON.stringify(next.depot);
    if(next.recoveryControl?.last&&next.recoveryControl.last.result!=='submitted'&&next.recoveryControl.last.result!=='queued')mapRefundMessage='';
+   if(wantDebug&&!debugBusy)debugState=next.debug||null;
    state=next;networkError=false;
    if(marketChanged&&['Market','Debug','Orders','CTLD stock','Treasury','Inventory','Supplies','Prefabs'].includes(tab)&&!debugBusy&&!busy)render();
    // Ignore changing age when deciding whether to redraw a view; do not reset filters.
@@ -885,7 +887,7 @@ async function poll(){
    if(signature!==lastSignature){lastSignature=signature;if(!['Market','Debug','Campaign','Enemy'].includes(tab)&&!(tab==='Map'&&(mapDragging||mapRefundBusy)))render()}
  }catch{const wasOnline=!networkError;networkError=true;if(wasOnline&&!busy&&!debugBusy&&['Market','Inventory','Warehouse','Overview','Aircraft','Orders','Supplies','Prefabs','Ground forces','Map'].includes(tab))render()}
  finally{
-  if(tab==='Debug'&&!debugBusy){try{const fresh=await get('/api/debug');if(!debugBusy)debugState=fresh}catch{debugState={...debugState,enabled:false,message:'Debug status unavailable'}}reportDebug()}
+  if(tab==='Debug'&&!debugBusy){if(networkError)debugState={enabled:false,message:'Debug status unavailable'};reportDebug()}
   if(tab==='Enemy')drawEnemy();
   header();refreshCampaign();setTimeout(poll,2000)
  }

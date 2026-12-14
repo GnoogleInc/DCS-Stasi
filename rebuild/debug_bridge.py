@@ -13,6 +13,7 @@ import threading
 import time
 
 _LIVE=release.alt(release.LIVE).encode()
+DEPOT=re.compile(rb'\[STASI-(?:'+release.alt(release.COMPATIBLE).encode()+rb')\] depot ([a-f0-9]{32}) (.*)$')
 READY=re.compile(rb'\[STASI-(?:'+_LIVE+rb')\] debug ready session=([a-f0-9]{32})\r?$')
 ACK=re.compile(rb'\[STASI-(?:'+_LIVE+rb')\] debug ack session=([a-f0-9]{32}) id=([a-f0-9]{32}) result=(queued|applied|rejected|review) detail=([^\r\n]{0,180})\r?$')
 FLIGHT=re.compile(rb'\[STASI-(?:'+_LIVE+rb')\] debug flight session=([a-f0-9]{32}) id=([a-f0-9]{32}) type=([A-Za-z0-9_ /.\-]+) state=([a-z_]+)\r?$')
@@ -80,7 +81,10 @@ def landing_status(lines,session):
             continue
         try:
             rows=[]
-            for label,raw in zip(LANDING_CASES,m[4].decode('ascii').split('|'),strict=True):
+            cases=m[4].decode('ascii').split('|')
+            if len(cases)!=len(LANDING_CASES):
+                continue
+            for label,raw in zip(LANDING_CASES,cases):
                 phase,verified,touched,count,gaps,approx=raw.split(':')
                 if phase not in ('idle','queued','inbound','retiring','review','complete','skipped','clearing','cancelled'):
                     raise ValueError('invalid phase')
@@ -137,7 +141,10 @@ class DebugBridge:
         except OSError:
             return []
         end=raw.rfind(b'\n')
-        return raw[:end+1].splitlines() if end>=0 else []
+        if end<0:
+            return []
+        # Every report consumed by this bridge and the unit map is tagged.
+        return [line for line in raw[:end+1].splitlines() if b'[STASI-' in line]
 
     def _progress(self):
         if self.last['result'] == 'queued':
@@ -156,10 +163,11 @@ class DebugBridge:
                 return 'Hook attempted delivery. Mission response was '+stage.decode()+'.'
         return 'No matching hook receipt. Check the hook indicator and DCS log.'
 
-    def _status(self,lines=None):
+    def _status(self,lines=None,snapshot=None):
         if self.request_cleanup:
             self.clear_request()
-        snapshot=self.reader.snapshot()
+        if snapshot is None:
+            snapshot=self.reader.snapshot()
         if lines is None:
             lines=self._read()
         session=None
@@ -213,11 +221,10 @@ class DebugBridge:
             self.candidate_session=session
             self.warehouse_candidates=None
         if session:
-            prefixes=[release.prefix(t)+b'depot '+session.encode()+b' ' for t in release.COMPATIBLE]
             for line in reversed(lines):
-                prefix=next((p for p in prefixes if p in line),None)
-                if prefix:
-                    raw=line.split(prefix,1)[1]
+                report=DEPOT.search(line)
+                if report and report[1].decode()==session:
+                    raw=report[2]
                     try:
                         self.depot,self.depot_unavailable=inventory05.parse_report(raw.decode('ascii'))
                     except ValueError:

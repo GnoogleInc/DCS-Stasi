@@ -24,9 +24,14 @@ STALE=35
 def parse_tail(raw):
     # Never accept a partial line, unrelated legacy version, or private roster text.
     end=raw.rfind(b'\n')
-    if end<0: return None
-    for m in reversed(list(re.finditer(rb'[^\n]*\n',raw[:end+1]))):
-        fleet=FLEET.search(m.group())
+    # Walk backwards without building a match object for every log line.
+    while end>=0:
+        start=raw.rfind(b'\n',0,end)+1
+        line=raw[start:end]
+        end=start-1
+        if b'] elapsed=' not in line:
+            continue
+        fleet=FLEET.search(line)
         if fleet:
             tag,elapsed,event,rawstock,occupied,parked,held,lost=fleet.groups()
             elapsed=float(elapsed)
@@ -40,8 +45,8 @@ def parse_tail(raw):
                 continue
             occupied,parked,held,lost=map(int,(occupied,parked,held,lost))
             if not 0<=elapsed<1e9 or any(n>10000 for n in (*stock.values(),occupied,parked,held,lost)) or parked>sum(stock.values()): continue
-            return m.start(),dict(release=tag.decode(),elapsed=elapsed,event=event.decode(),hq='Rayak',native=True,stock=stock,available=sum(stock.values()),occupied=occupied,parked=parked,held=held,lost=lost)
-        native=NATIVE.search(m.group())
+            return start,dict(release=tag.decode(),elapsed=elapsed,event=event.decode(),hq='Rayak',native=True,stock=stock,available=sum(stock.values()),occupied=occupied,parked=parked,held=held,lost=lost)
+        native=NATIVE.search(line)
         if native:
             version,elapsed,event,a,apache,c,mig,su,occupied=native.groups()
             if (version==release.NATIVE[1].encode()) != (mig is not None): continue
@@ -50,14 +55,14 @@ def parse_tail(raw):
             if mig is not None: stock['MiG-21Bis']=int(mig)
             occupied=int(occupied)
             if not 0<=elapsed<1e9 or any(n>10000 for n in (*stock.values(),occupied)): continue
-            return m.start(),dict(elapsed=elapsed,event=event.decode(),hq='Rayak',native=True,stock=stock,available=sum(stock.values()),occupied=occupied)
-        match=FRAME.search(m.group())
+            return start,dict(elapsed=elapsed,event=event.decode(),hq='Rayak',native=True,stock=stock,available=sum(stock.values()),occupied=occupied)
+        match=FRAME.search(line)
         if not match: continue
         elapsed,event,cash,free,total,revision=match.groups()
         cash,free,total,revision=map(int,(cash,free,total,revision))
         elapsed=float(elapsed)
         if total!=sum(CONFIG['starting_aircraft'].values()) or not 0<=free<=total or not 0<=cash<2**53 or not 0<=revision<2**53 or not 0<=elapsed<1e9: continue
-        return m.start(),dict(elapsed=elapsed,event=event.split()[0].decode(),hq='Rayak',cash=cash,available=free,total=total,revision=revision)
+        return start,dict(elapsed=elapsed,event=event.split()[0].decode(),hq='Rayak',cash=cash,available=free,total=total,revision=revision)
     return None
 
 class Reader:
@@ -141,7 +146,7 @@ def reference_catalog():
 
 REFERENCE=reference_catalog()
 
-def connection(reader, debug):
+def connection(reader, debug, include_debug=False):
     data = reader.snapshot()
     data['process'] = getattr(reader, 'process_status', 'unchecked')
     data['hook'] = 'unavailable'
@@ -169,7 +174,9 @@ def connection(reader, debug):
         # Collect receipts even when the browser leaves the Debug tab.
         with debug.lock:
             lines = debug._read()
-            status = debug._status(lines)
+            status = debug._status(lines, snapshot=data)
+            if include_debug:
+                data['debug']=status
             last = status['last']
             data['depot']=({k:None if k in debug.depot_unavailable else v for k,v in debug.depot.items()}
                            if isinstance(debug.depot,dict) else debug.depot)
@@ -213,7 +220,9 @@ def handler(reader,debug=None):
                 except OSError:
                     html=HTML
                 body=html.replace('__STASI_DEBUG_TOKEN__',debug.token if debug else '').encode();kind='text/html; charset=utf-8'
-            elif self.path=='/api/state': body=json.dumps(connection(reader,debug),allow_nan=False).encode();kind='application/json'
+            elif self.path in ('/api/state','/api/state?debug=1'):
+                self.reply_json(200,connection(reader,debug,include_debug=self.path.endswith('?debug=1')))
+                return
             elif self.path=='/api/catalog': body=json.dumps(catalog()).encode();kind='application/json'
             elif self.path=='/api/sites': body=json.dumps(territory06.CATALOGUE,allow_nan=False).encode();kind='application/json'
             elif self.path=='/api/enemy-settings':
@@ -228,7 +237,7 @@ def handler(reader,debug=None):
             self.send_response(200);self.send_header('Content-Type',kind);self.send_header('Content-Length',str(len(body)));self.send_header('Cache-Control','no-store');self.send_header('X-Content-Type-Options','nosniff');self.end_headers();self.wfile.write(body)
         def reply_json(self,code,data):
             body=json.dumps(data,allow_nan=False).encode()
-            self.send_response(code);self.send_header('Content-Type','application/json');self.send_header('Content-Length',str(len(body)));self.send_header('Cache-Control','no-store');self.end_headers();self.wfile.write(body)
+            self.send_response(code);self.send_header('Content-Type','application/json');self.send_header('Content-Length',str(len(body)));self.send_header('Cache-Control','no-store');self.send_header('X-Content-Type-Options','nosniff');self.end_headers();self.wfile.write(body)
         def do_POST(self):
             if not debug or self.path not in ('/api/debug','/api/market','/api/debug-market','/api/campaign','/api/enemy-settings','/api/debug-money'):
                 self.send_error(405,'Read only');return
