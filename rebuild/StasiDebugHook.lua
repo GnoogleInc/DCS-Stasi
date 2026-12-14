@@ -5,6 +5,7 @@ local path=lfs.writedir().."StasiDebug/request.txt"
 local lastId=nil
 local defeatApplied=nil
 local groundBudgetApplied=nil
+local enemyManifestApplied=nil
 local retryId,attempts=nil,0
 local lastPoll,lastPulse=-10,-10
 local callbacks={}
@@ -53,6 +54,19 @@ function callbacks.onSimulationFrame()
             local dispatch="if StasiDebug then "..code.." end if a_do_script then return a_do_script("..string.format("%q",code)..") end return 'unavailable'"
             local ok,result=pcall(net.dostring_in,"mission",dispatch)
             if ok and result=="accepted" then groundBudgetApplied=raw end
+        end
+    end
+    local enemy=io.open(lfs.writedir().."StasiDebug/enemy-aircraft.txt","rb")
+    if enemy then
+        local raw=enemy:read(131072);enemy:close()
+        if raw and #raw<131072 and raw~=enemyManifestApplied then
+            local session,wire=raw:match("^([a-f0-9]+)|([%w _/%-%.:|]+)$")
+            if session and #session==32 then
+                local call=string.format("if StasiDebug and StasiDebug.enemyAircraft then return StasiDebug.enemyAircraft(%q,%q) end return 'unavailable'",session,wire)
+                local dispatch="if StasiDebug then "..call.." end if a_do_script then return a_do_script("..string.format("%q",call)..") end return 'unavailable'"
+                local ok,result=pcall(net.dostring_in,"mission",dispatch)
+                if ok and result=="accepted" then enemyManifestApplied=raw end
+            end
         end
     end
     local save=io.open(lfs.writedir().."StasiDebug/save-now.txt","rb")

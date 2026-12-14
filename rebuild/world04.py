@@ -101,7 +101,7 @@ def stamp(data, slot='', offset=0, liveries=None, fog_of_war=False):
     # Bind the prepared MIZ to its exact validated checkpoint and campaign.
     # Time/weather alone collide for unrelated saves and fresh campaigns.
     from campaign04 import encode
-    payload=dict(release=release.CURRENT,slot=slot,data=data,warehouse=warehouse_catalog.fingerprint(),opening=opening_stock.fleet(),ground=ground06.fingerprint(),fog_of_war=fog_of_war)
+    payload=dict(release=release.CURRENT,slot=slot,data=data,warehouse=warehouse_catalog.fingerprint(),opening=opening_stock.fleet(),ground=ground06.fingerprint(),enemy_flights=__import__('enemy07').fingerprint(),fog_of_war=fog_of_war)
     if offset:
         payload['clock_offset']=offset
     if liveries:
@@ -189,6 +189,8 @@ def prepare(dest,data,identity=None,offset=0,liveries=None,fog_of_war=False):
                 raw=warehouse_catalog.patch_runtime(raw)
                 raw=opening_stock.patch_runtime(raw)
                 raw=ground06.patch_runtime(raw)
+                import enemy07
+                raw=enemy07.patch_runtime(raw)
                 # Reject ambiguous numeral/concatenation tokens before creating a host mission.
                 from lua_syntax07 import check_numeric_concat
                 check_numeric_concat(raw)

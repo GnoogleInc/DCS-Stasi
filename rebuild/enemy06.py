@@ -6,6 +6,7 @@ mission dispatcher. Reserve records do not create physical units yet.
 import hashlib
 import math
 import economy05
+import enemy07
 import territory06
 
 SITES = {str(s['id']): s for s in territory06.SITES}
@@ -139,7 +140,8 @@ def validate_airframes(rows, config, seconds):
 def reserves(state, territory):
     # Captured airbases cannot supply operational aircraft. The existing
     # one-way capture protocol cannot return such a base to Red yet.
-    return [r for r in state.get('airframes', []) if territory[r['base']] == 'red']
+    return [r for r in state.get('airframes', []) if territory[r['base']] == 'red'
+            and state.get('operations',{}).get(str(r['at']))!='l']
 
 
 def procure(state, seconds, territory, config, settings=None):
@@ -188,10 +190,11 @@ def policy(config, territory):
 
 
 def validate(state, config, seconds, losses):
-    if not isinstance(state, dict) or set(state) not in (FIELDS, LEGACY_FIELDS):
+    if not isinstance(state, dict) or set(state) not in (FIELDS, LEGACY_FIELDS, FIELDS | {'operations'}):
         raise ValueError('Invalid Red treasury')
     earned, carry, cash = (state[k] for k in ('earned', 'carry', 'cash'))
     spent = validate_airframes(state.get('airframes', []), config, seconds)
+    enemy07.validate(state.get('operations',{}),state.get('airframes',[]))
     if (any(type(n) is not int for n in (earned, carry, cash))
             or not 0 <= carry < PERIOD or not 0 <= earned < 10**12
             or not 0 <= cash < 10**12 or cash != config['starting_cash'] + earned - spent):
@@ -239,8 +242,11 @@ def advance(previous, old_seconds, seconds, territory, old_losses, new_losses, c
                                  losses=sum(token.startswith(key + ':') for token in new))
     rows = [r.copy() for r in previous.get('airframes', [])]
     spent = sum(r['cost'] for r in rows)
-    return validate(dict(earned=earned, carry=carry, cash=config['starting_cash'] + earned - spent,
-                         observations=observations, airframes=rows), config, seconds, new_losses)
+    state=dict(earned=earned, carry=carry, cash=config['starting_cash'] + earned - spent,
+               observations=observations, airframes=rows)
+    if previous.get('operations'):
+        state['operations']=previous['operations'].copy()
+    return validate(state, config, seconds, new_losses)
 
 
 def candidates(state, seconds, territory):
@@ -292,14 +298,19 @@ def summary(state, seconds, territory, losses, config, settings=None):
     slots = {token for token in SLOTS if territory[token.split(':')[0]] == 'red'}
     rows = state.get('airframes', [])
     stage = progression(territory, settings)
+    ops=state.get('operations',{})
+    labels={'a':'Reserve','f':'Flying / committed','l':'Lost','h':'Held — unverified'}
     airframes = [dict(row, baseName=SITES[row['base']]['name'],
-                      available=territory[row['base']] == 'red',
+                      available=territory[row['base']]=='red' and str(row['at']) not in ops,
+                      status=labels[ops.get(str(row['at']),'a')] if str(row['at']) in ops or territory[row['base']]=='red' else 'Unavailable — base captured',
                       commitment=commitment_preview(row, stage)) for row in rows]
     return dict(cash=state['cash'], earned=state['earned'], rate=policy(config, territory)['rate'],
                 spent=sum(row['cost'] for row in rows), progression=stage,
-                airframes=airframes, availableAircraft=len(reserves(state, territory)),
+                airframes=airframes, availableAircraft=sum(a['available'] for a in airframes),
+                activeAircraft=sum(v=='f' for v in ops.values()), lostAircraft=sum(v=='l' for v in ops.values()),
+                heldAircraft=sum(v=='h' for v in ops.values()),
                 nextIncome=PERIOD - state['carry'], seconds=seconds,
                 sites=sum(owner == 'red' for owner in territory.values()),
                 survivingDefenders=len(slots - lost), confirmedLosses=len(lost),
                 observations=len(state['observations']),
-                candidates=candidates(state, seconds, territory), dispatchEnabled=False)
+                candidates=candidates(state, seconds, territory), dispatchEnabled=True)

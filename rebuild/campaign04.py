@@ -4,6 +4,7 @@ import world04
 import inventory05
 import economy05
 import enemy06
+import enemy07
 import territory06
 import supply06
 import ground06
@@ -154,6 +155,8 @@ class Campaign(Management,world04.HostWorld):
         self.supplies=None
         self.ground=[]
         self.transfers=[]
+        self.enemy_manifest=bridge.root/'enemy-aircraft.txt'
+        self.enemy_manifest.unlink(missing_ok=True)
         self.ground_budget=bridge.root/'ground-budget.txt'
         self.ground_budget.unlink(missing_ok=True)
         self.fallback=False
@@ -231,6 +234,10 @@ class Campaign(Management,world04.HostWorld):
             self.secondary_inventory=self.inventory_view['airbaseAmmo']
             atomic(self.b.root/('market-'+session+'.json'),encode(dict(session=session,orders=data['orders'])))
             atomic(self.packet,(wire+';'+checksum(wire)).encode('ascii'))
+            try:
+                atomic(self.enemy_manifest,enemy07.manifest(session,self.enemy,self.territory))
+            except (OSError,ValueError):
+                logging.exception('Red aircraft manifest unavailable; campaign restore unaffected')
         self.session,self.boot=session,boot
         self.garrison_losses=data.get('world',{}).get('garrisonLosses',[])
         self.baseline={o["id"]:o["status"] for o in data["orders"]}
@@ -244,6 +251,7 @@ class Campaign(Management,world04.HostWorld):
         if self.economy.get('defeated'):
             return
         rows,results,*extra=raw.split(';')
+        flight_wire=extra.pop() if len(extra)==8 else None
         outcomes={}
         for pair in results.split('|') if results else []:
             key,state=pair.split(':')
@@ -291,6 +299,11 @@ class Campaign(Management,world04.HostWorld):
         next_economy=economy05.advance(self.economy,self.saved_seconds,seconds,orders,CONFIG,self.territory)
         next_enemy=enemy06.advance(self.enemy,self.saved_seconds,seconds,self.territory,
                                    getattr(self,'garrison_losses',[]),next_world.get('garrisonLosses',[]),CONFIG)
+        operations=enemy07.advance(self.enemy,flight_wire)
+        if operations:
+            next_enemy['operations']=operations
+        else:
+            next_enemy.pop('operations',None)
         if seconds>self.saved_seconds:
             next_enemy=enemy06.procure(next_enemy,seconds,next_territory,CONFIG,self.enemy_settings)
         enemy_view=enemy06.summary(next_enemy,seconds,next_territory,next_world.get('garrisonLosses',[]),CONFIG,self.enemy_settings)
@@ -330,6 +343,10 @@ class Campaign(Management,world04.HostWorld):
             atomic(self.ground_budget,(self.session+'|'+str(credit)).encode('ascii'))
         except OSError:
             logging.exception('Ground supply budget sync deferred until next checkpoint')
+        try:
+            atomic(self.enemy_manifest,enemy07.manifest(self.session,self.enemy,self.territory))
+        except (OSError,ValueError):
+            logging.exception('Red aircraft manifest sync deferred until next checkpoint')
         self.saved_seconds=seconds
         self.world_dirty=True
         self.message='Campaign defeated · bankruptcy · final save verified' if self.economy['defeated'] else 'Saved at %ds · %s'%(seconds,time.strftime('%H:%M:%S'))
@@ -402,7 +419,7 @@ class Campaign(Management,world04.HostWorld):
         if checksum(raw)!=digest:
             raise ValueError('Incomplete mission checkpoint')
         # Fleet, receipts, three world fields, losses, captures, warehouses.
-        if raw.count(';')!=8:
+        if raw.count(';') not in (8,9):
             raise ValueError('Missing '+release.CURRENT+' warehouse snapshot')
         self.commit(int(seconds),raw)
         self.latest=seq
@@ -477,3 +494,4 @@ def autosave(bridge):
         campaign.request.unlink(missing_ok=True)
         campaign.defeat_file.unlink(missing_ok=True)
         campaign.ground_budget.unlink(missing_ok=True)
+        campaign.enemy_manifest.unlink(missing_ok=True)
