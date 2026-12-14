@@ -1,6 +1,6 @@
 -- Ambient civilian flights: no campaign inventory, economic or combat tasks.
 local civilianAir={active={},unavailable={},serial=0,next=0,scan=0,report=0,band=0,seed=728291,
-    country=nil,checked=false,blocked=false,
+    country=nil,checked=false,blocked=false,spawned=0,rejected=0,completed=0,
     bands={
         {name="cargo",cap=4,models={"IL-76MD","An-26B","An-30M"},
             altitude={6700,10000},speed={170,205},length={180000,330000},cursor=0},
@@ -17,36 +17,44 @@ function civilianAir.range(lo,hi)
     return lo+(hi-lo)*civilianAir.random()
 end
 function civilianAir.neutral()
-    -- Only countries actually assigned to Neutral in this mission.
-    -- Never silently substitute a military coalition.
-    local preferred={country.id.UN_PEACEKEEPERS,country.id.SWITZERLAND,country.id.AUSTRIA}
-    for _,id in pairs(preferred) do
-        local ok,side=pcall(coalition.getCountryCoalition,id)
-        if ok and side==coalition.side.NEUTRAL then return id end
+    local ids={}
+    if coalition.getCountries then
+        local ok,list=pcall(coalition.getCountries,coalition.side.NEUTRAL)
+        if ok and type(list)=="table" then
+            for _,id in pairs(list) do if type(id)=="number" then ids[id]=true end end
+        end
     end
     local neutral=env.mission.coalition and env.mission.coalition.neutrals
     for _,entry in pairs(neutral and neutral.country or {}) do
-        local id=entry.id
-        if type(id)=="number" then
-            local ok,side=pcall(coalition.getCountryCoalition,id)
-            if ok and side==coalition.side.NEUTRAL then return id end
-        end
+        if type(entry.id)=="number" then ids[entry.id]=true end
     end
-    for _,id in pairs(country.id) do
-        if type(id)=="number" then
-            local ok,side=pcall(coalition.getCountryCoalition,id)
-            if ok and side==coalition.side.NEUTRAL then return id end
-        end
+    local choices={}
+    for id in pairs(ids) do
+        local ok,side=pcall(coalition.getCountryCoalition,id)
+        if ok and side==coalition.side.NEUTRAL then choices[#choices+1]=id end
     end
+    table.sort(choices)
+    for _,key in ipairs({"UN_PEACEKEEPERS","SWITZERLAND","AUSTRIA"}) do
+        for _,id in ipairs(choices) do if country.id[key]==id then return id end end
+    end
+    return choices[1]
 end
 function civilianAir.path(band,players)
     -- Routes lie in the playable Syria catalogue rectangle, avoiding edge
     -- extremes. These are fictional ambient routes, not real flight plans.
+    local anchors={}
+    for _,player in pairs(players) do if player.point then anchors[#anchors+1]=player.point end end
     for attempt=1,8 do
         local length=civilianAir.range(band.length[1],band.length[2])
         local theta=civilianAir.range(0,math.pi*2)
         local dx,dz=math.cos(theta)*length/2,math.sin(theta)*length/2
         local cx,cz=civilianAir.range(-240000,240000),civilianAir.range(-190000,260000)
+        if #anchors>0 then
+            local anchor=anchors[math.floor(civilianAir.random()*#anchors)+1]
+            local offset=civilianAir.range(15000,35000)
+            local sign=civilianAir.random()<0.5 and -1 or 1
+            cx,cz=anchor.x-math.sin(theta)*offset*sign,anchor.z+math.cos(theta)*offset*sign
+        end
         local a={x=cx-dx,z=cz-dz}
         local b={x=cx+dx,z=cz+dz}
         local valid=true
@@ -102,7 +110,9 @@ function civilianAir.observe(now,mutate)
             elseif distance(p,r.dest)<r.arrival^2 then remove=true end
         end
         if remove and mutate then
-            if civilianAir.cleanup(name) then civilianAir.active[name]=nil
+            if civilianAir.cleanup(name) then
+                if not r.invalid then civilianAir.completed=civilianAir.completed+1 end
+                civilianAir.active[name]=nil
             else civilianAir.blocked=true end
             return true
         end
@@ -159,12 +169,14 @@ function civilianAir.spawn(band,model,now,players)
     end
     if not verified then
         civilianAir.unavailable[model]=true
-        warn("civilian spawn not verified "..model)
+        civilianAir.rejected=civilianAir.rejected+1
+        warn("civilian spawn not verified "..model.." country="..tostring(civilianAir.country).." native="..tostring(ok))
         -- Keep the record until verified cleanup, preventing orphan growth.
         return true
     end
     r.invalid=false
-    log("civilian flight "..model.." "..(skin or "default livery"))
+    civilianAir.spawned=civilianAir.spawned+1
+    log("civilian flight "..model.." "..(skin or "default livery").." country="..civilianAir.country)
     return true
 end
 function civilianAir.poll(players,now,mutate)
@@ -173,13 +185,15 @@ function civilianAir.poll(players,now,mutate)
         if now>=civilianAir.report then
             civilianAir.report=now+60
             local counts={cargo=0,jet=0,light=0}
-            for _,r in pairs(civilianAir.active) do counts[r.band]=counts[r.band]+1 end
-            log(string.format("civilian traffic cargo=%d jet=%d light=%d",counts.cargo,counts.jet,counts.light))
+            for _,r in pairs(civilianAir.active) do if not r.invalid then counts[r.band]=counts[r.band]+1 end end
+            local mode=civilianAir.blocked and "blocked" or not next(players) and "waiting_players" or civilianAir.checked and not civilianAir.country and "no_neutral" or not mutate and "busy" or "running"
+            log(string.format("civilian status %s %d %d %d %d %d %d %s",debugSession,counts.cargo,counts.jet,counts.light,civilianAir.spawned,civilianAir.rejected,civilianAir.completed,mode))
         end
         if civilianAir.blocked or not mutate or not next(players) or now<civilianAir.next then return false end
         if not civilianAir.checked then
             civilianAir.country=civilianAir.neutral();civilianAir.checked=true
-            if not civilianAir.country then warn("civilian traffic disabled: no neutral country available");return false end
+            if not civilianAir.country then warn("civilian traffic disabled: no native neutral country available");return false end
+            log("civilian neutral country "..civilianAir.country)
             civilianAir.seed=math.floor(now*1000)%2147483646+1
         end
         if not civilianAir.country then return false end

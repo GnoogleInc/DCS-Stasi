@@ -20,4 +20,16 @@ for _,band in ipairs(civ.bands) do
     end
 end
 assert(count==11 and cap==12)
+for _,band in ipairs(civ.bands) do
+    local a,b=civ.path(band,{pilot={point={x=0,y=0,z=0}}})
+    assert(a and b)
+    local midpoint={x=(a.x+b.x)/2,z=(a.z+b.z)/2}
+    assert(distance(midpoint,{x=0,z=0})<=35001^2)
+end
+country={id={SWITZERLAND=1}}
+coalition={side={NEUTRAL=0},getCountries=function()return {1,2} end,getCountryCoalition=function(id)return id==1 and 0 or 1 end}
+env={mission={coalition={}}}
+assert(civ.neutral()==1)
+coalition.getCountries=function()return {2} end
+assert(civ.neutral()==nil)
 print("civilian route and fleet checks passed")
