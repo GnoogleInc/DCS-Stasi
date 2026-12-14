@@ -90,6 +90,12 @@ assert(calm.runway=="22" and calm.transit.x>calm.gate.x)
 supplierOptions.runway="04"
 local forced=assert(supplierOptions.plan(b,{x=0,y=3800,z=-64000},false))
 assert(forced.runway=="04" and forced.transit.x<forced.gate.x)
+supplierOptions.runway="04"
+local diagnostic=assert(supplierOptions.plan(b,{x=0,y=3800,z=-64000},false,true,"22"))
+assert(diagnostic.runway=="22" and diagnostic.source=="diagnostic" and diagnostic.transit.x>diagnostic.gate.x)
+assert(supplierOptions.runway=="04")
+local normal=assert(supplierOptions.plan(b,{x=0,y=3800,z=-64000},false,true))
+assert(normal.runway=="04" and normal.transit.x<normal.gate.x)
 supplierOptions.runway="automatic"
 local low=assert(supplierOptions.plan(b,{x=0,y=3800,z=-64000},false,true))
 assert(low.runway==calm.runway and low.start.y<calm.start.y and low.gate.y<calm.gate.y)

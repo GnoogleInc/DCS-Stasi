@@ -140,9 +140,9 @@ local nextRamp=started+5
 local warned={}
 local retryAt={}
 local lastRampReport=""
-local function log(s) env.info("[STASI-06a14] "..s) end
+local function log(s) env.info("[STASI-06a15] "..s) end
 local function warn(s)
-    if not warned[s] then warned[s]=true;env.warning("[STASI-06a14] "..s) end
+    if not warned[s] then warned[s]=true;env.warning("[STASI-06a15] "..s) end
 end
 -- Generated from sites06.json; legacy Crossfire circle/quad rendering.
 local territoryMap={sites={
@@ -662,7 +662,7 @@ local function status(event)
     local parts={}
     for k,n in pairs(stock) do parts[#parts+1]=k..":"..n end
     table.sort(parts)
-    local line=string.format("[STASI-06a14] elapsed=%.1f %s Rayak | stock=%s | occupied=%d | parked=%d | held=%d | lost=%d",
+    local line=string.format("[STASI-06a15] elapsed=%.1f %s Rayak | stock=%s | occupied=%d | parked=%d | held=%d | lost=%d",
         (terminalTime or timer.getTime()-started+campaignOffset),event,table.concat(parts,","),sum.occupied,sum.parked,sum.held,sum.lost)
     env.info(line);return line
 end
@@ -699,7 +699,7 @@ local debugQueue={}
 local debugSeen={}
 local debugTotal=0
 local debugFlights={}
-local landingTests={straightIn=true,serial=0,rapid=false,atc="unknown",blockerState="none",cleared=0}
+local landingTests={straightIn=true,serial=0,rapid=false,atc="unknown",blockerState="none",cleared=0,runway="22"}
 local debugFlightSerial=0
 local debugLastReport=-100
 local checkpointRequested=false
@@ -962,7 +962,7 @@ local compactEnabled=false
 local supplierOptions={roundtrip=false,runway="automatic",directSpeed=false}
 supplierOptions.liveries={} -- populated by the host from installed livery folders
 -- Plan only simulated transport routes, using live DCS terrain and wind.
-function supplierOptions.plan(b,origin,compact,lowProfile)
+function supplierOptions.plan(b,origin,compact,lowProfile,runwayOverride)
     local bp=b:getPoint()
     local ok,runways=pcall(function()return b:getRunways()end)
     if not ok or type(runways)~="table" then return nil,"runway data unavailable" end
@@ -970,13 +970,13 @@ function supplierOptions.plan(b,origin,compact,lowProfile)
     local wok,w=pcall(function()return atmosphere.getWind({x=bp.x,y=bp.y+10,z=bp.z})end)
     if wok and point(w) then wind=w end
     local chosen,best
-    local preference=supplierOptions.runway
+    local preference=runwayOverride or supplierOptions.runway
     local learned=supplierOptions.learned
     -- Native landing observations take precedence over the heuristic,
     -- but only in automatic mode and substantially unchanged wind.
     local useLearned=preference=="automatic" and wok and point(w) and learned and
         (wind.x-learned.windX)^2+(wind.z-learned.windZ)^2<=1.5^2
-    local source=preference~="automatic" and "manual" or useLearned and "observed" or "wind"
+    local source=runwayOverride and "diagnostic" or preference~="automatic" and "manual" or useLearned and "observed" or "wind"
     if preference=="automatic" and not useLearned and math.sqrt(wind.x^2+wind.z^2)<4 then
         preference="22";source="light-wind-default"
     end
@@ -1260,7 +1260,9 @@ local function startSupplier(b,q,now)
     local plan
     local lowProfile=delivery and info.mode=="plane" and not supplierTypes[q.kind]
     do
-        local pok,p,why=pcall(supplierOptions.plan,b,start,compactEnabled,lowProfile)
+        -- Tests default to the runway end actually used by native DCS (22).
+        -- Keep normal delivery preference, wind learning and geometry unchanged.
+        local pok,p,why=pcall(supplierOptions.plan,b,start,compactEnabled,lowProfile,q.testCase and landingTests.runway or nil)
         if pok and p then
             plan=p;start=p.start
             -- A new spawned instance starts at the computed route ceiling.
@@ -1489,7 +1491,7 @@ function landingTests.setATC(b,silent)
 end
 function landingTests.airfieldReport()
     log("airfield "..debugSession.." "..landingTests.atc.." "..(landingTests.rapid and "on" or "off").." "..
-        landingTests.blockerState.." "..(landingTests.inbound or 0).." "..landingTests.cleared)
+        landingTests.blockerState.." "..(landingTests.inbound or 0).." "..landingTests.cleared.." "..landingTests.runway)
 end
 -- Disposable native AI blocker; never use a campaign airframe or a player slot.
 function landingTests.spawnBlocker(b,now)
@@ -1562,6 +1564,8 @@ function landingTests.applyControl(b,now)
     if c.kind=="Normal" or c.kind=="Silent" then ok,detail=landingTests.setATC(b,c.kind=="Silent")
     elseif c.kind=="RapidOn" or c.kind=="RapidOff" then
         landingTests.rapid=c.kind=="RapidOn";ok=true;detail="Early runway handoff "..(landingTests.rapid and "enabled" or "disabled")
+    elseif c.kind=="Runway04" or c.kind=="Runway22" then
+        landingTests.runway=c.kind:sub(7);ok=true;detail="Next diagnostic approach: runway "..landingTests.runway
     else ok,detail=landingTests.clearBlocker(now) end
     landingTests.airfieldReport()
     landingTests.ack(c.id,ok and "applied" or "rejected",detail)
@@ -2225,7 +2229,7 @@ missionCommands.addCommandForCoalition(BLUE,"Stasi | Toggle straight-in landing"
 end)
 -- Only the existing authenticated host bridge can start diagnostics.
 function landingTests.control(id,kind,quantity,manifest)
-    if quantity~=1 or (manifest and manifest~="") or not ({Normal=true,Silent=true,RapidOn=true,RapidOff=true,ClearBlocker=true})[kind] then return "invalid" end
+    if quantity~=1 or (manifest and manifest~="") or not ({Normal=true,Silent=true,RapidOn=true,RapidOff=true,ClearBlocker=true,Runway04=true,Runway22=true})[kind] then return "invalid" end
     if not ready or terminal or landingTests.command then
         landingTests.ack(id,"rejected","Airfield control unavailable");return "limit"
     end

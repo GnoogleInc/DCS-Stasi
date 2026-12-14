@@ -17,14 +17,14 @@ TRANSPORT=re.compile(rb'\[STASI-(?:'+release.alt(release.COMPATIBLE).encode()+rb
 KIND=re.compile(r'[A-Za-z0-9_ /.\-]{1,80}',re.ASCII)
 SUPPLIERS=('C-130','C-130J-30','C-17A','IL-76MD')
 ACTIONS=('add','remove','receipt','supplier','aircraft','landing_tests','airfield')
-AIRFIELD=re.compile(re.escape(release.prefix())+rb'airfield ([a-f0-9]{32}) (normal|silent|unknown) (on|off) (none|spawning|occupied|not_on_runway|retiring|cleared|review) (\d+) (\d+)$')
+AIRFIELD=re.compile(re.escape(release.prefix())+rb'airfield ([a-f0-9]{32}) (normal|silent|unknown) (on|off) (none|spawning|occupied|not_on_runway|retiring|cleared|review) (\d+) (\d+) (04|22)$')
 
 def airfield_status(lines,session):
     for line in reversed(lines):
         m=AIRFIELD.search(line)
         if m and m[1].decode()==session:
-            return dict(atc=m[2].decode(),rapid=m[3]==b'on',blocker=m[4].decode(),inbound=int(m[5]),cleared=int(m[6]))
-    return dict(atc='unknown',rapid=False,blocker='none',inbound=0,cleared=0)
+            return dict(atc=m[2].decode(),rapid=m[3]==b'on',blocker=m[4].decode(),inbound=int(m[5]),cleared=int(m[6]),runway=m[7].decode())
+    return dict(atc='unknown',rapid=False,blocker='none',inbound=0,cleared=0,runway='22')
 LANDING_CASES=('Single F-16 straight-in','Two F-16s','F-16 + F/A-18','F-16 + MiG-29','Four mixed fighters')
 LANDING=re.compile(re.escape(release.prefix())+rb'landing suite ([a-f0-9]{32}) ([a-f0-9]{32}|-) (idle|running|review|complete) ([^\r\n]{1,700})$')
 
@@ -212,7 +212,7 @@ class DebugBridge:
         if action not in ACTIONS or not isinstance(kind,str) or not KIND.fullmatch(kind) or type(qty) is not int or not 1<=qty<=10:
             raise ValueError('Invalid action, aircraft or quantity (1–10)')
         if action=='airfield':
-            if kind not in ('Normal','Silent','RapidOn','RapidOff','ClearBlocker') or qty!=1:
+            if kind not in ('Normal','Silent','RapidOn','RapidOff','ClearBlocker','Runway04','Runway22') or qty!=1:
                 raise ValueError('Invalid airfield control')
         elif action=='landing_tests':
             if kind not in ('All','AllNormal','AllSilent','OccupiedNormal','OccupiedSilent') or qty!=1:
