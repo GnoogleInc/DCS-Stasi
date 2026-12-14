@@ -1,0 +1,86 @@
+{
+  "status": "staged_not_orderable",
+  "note": "Game prices only; IDs present in existing compatibility reference. Native warehouse and delivery support must be tested before activation.",
+  "items": {
+    "weapons.missiles.AIM_120": {
+      "label": "AIM-120B",
+      "price": 2000
+    },
+    "weapons.missiles.AIM_9": {
+      "label": "AIM-9M",
+      "price": 750
+    },
+    "weapons.missiles.AIM_7": {
+      "label": "AIM-7M",
+      "price": 2000
+    },
+    "weapons.missiles.R-60": {
+      "label": "R-60",
+      "price": 400
+    },
+    "weapons.bombs.GBU_10": {
+      "label": "GBU-10",
+      "price": 1500
+    },
+    "weapons.bombs.GBU_16": {
+      "label": "GBU-16",
+      "price": 1500
+    },
+    "weapons.bombs.GBU_24": {
+      "label": "GBU-24",
+      "price": 1500
+    },
+    "weapons.bombs.GBU_31": {
+      "label": "GBU-31(V)1/B",
+      "price": 2000
+    },
+    "weapons.bombs.GBU_38": {
+      "label": "GBU-38",
+      "price": 2000
+    },
+    "weapons.bombs.GBU_54_V_1B": {
+      "label": "GBU-54-V-1B",
+      "price": 2000
+    },
+    "weapons.bombs.Mk_81": {
+      "label": "Mk-81",
+      "price": 250
+    },
+    "weapons.bombs.Mk_83": {
+      "label": "Mk-83",
+      "price": 500
+    },
+    "weapons.bombs.Mk_84": {
+      "label": "Mk-84",
+      "price": 900
+    },
+    "weapons.bombs.FAB-250-M62": {
+      "label": "FAB-250-M62",
+      "price": 500
+    },
+    "weapons.bombs.FAB_100SV": {
+      "label": "FAB-100SV",
+      "price": 250
+    },
+    "weapons.missiles.AGM_65A": {
+      "label": "AGM-65A",
+      "price": 3000
+    },
+    "weapons.missiles.AGM_65B": {
+      "label": "AGM-65B",
+      "price": 3000
+    },
+    "weapons.missiles.AGM_65D": {
+      "label": "AGM-65D",
+      "price": 3000
+    },
+    "weapons.missiles.AGM_65G": {
+      "label": "AGM-65G",
+      "price": 3000
+    },
+    "weapons.missiles.Vikhr_M": {
+      "label": "Vikhr",
+      "price": 3000
+    }
+  }
+}

@@ -1,6 +1,6 @@
 """Ordered quantities for the four configured native game items."""
 from manage04 import CONFIG
-KEYS=('aim120','aim9x','gbu12','mk82')
+from warehouse_catalog import KEYS
 
 
 def validate_stock(stock):

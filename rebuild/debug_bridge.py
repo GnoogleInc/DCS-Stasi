@@ -3,6 +3,7 @@ import logging
 import market03
 import release
 import inventory05
+import warehouse_catalog
 import os
 import re
 import secrets
@@ -301,6 +302,8 @@ class DebugBridge:
             if config is not None:
                 if self.reader.snapshot().get('release') != release.CURRENT:
                     raise RuntimeError('Host Foundation '+release.CURRENT+' for Market orders.')
+                if isinstance(order,dict) and order.get('basket'):
+                    warehouse_catalog.require_ready(self.depot)
                 action,kind=market03.prepare(self,config,order,request_id,free=free)
             if action=='reload' and kind=='Arrival':
                 payload=arrival_source()

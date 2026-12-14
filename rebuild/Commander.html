@@ -114,7 +114,7 @@ function marketView(){
  const s=marketData();
  return '<h3>'+(s.free?'Free debug deliveries to Rayak':'Delivery to Rayak')+'</h3>'+(s.free?'<p>Same catalogue, ferry grouping, cargo flights and verified handoff as Market. All orders cost $0 and are saved in the campaign.</p>':'')+'<div class="notice">Existing parked aircraft stay in place unless a compatible arrival stand must be freed. Cargo suppliers use a direct native landing by default and a model-specific transit speed. Paid cargo arrives on landing or automatically if transport fails. Maximum wait is 15 minutes of mission time. CTLD cargo stays in the campaign ledger. Purchased fixed-wing aircraft fly to Rayak and enter stock only after verified handoff. Helicopter deliveries are not yet supported. The selected release restores only its own verified campaign saves.</div>'+
  '<p role="status">'+esc(marketMessage)+'</p>'+(state?.defeated?'<p class="notice">Campaign defeated. Purchases are disabled.</p>':!s.connected?'<p>Orders paused. Host the current mission, unpause and wait for an active hook and a free command queue.</p>':'')+
- (state?.depot==='blocked'?'<p>Warehouse checks failed. Freight dispatch is paused.</p>':'')+
+ (!state?.depot||state.depot==='blocked'?'<p>Waiting for a verified native warehouse report. Freight dispatch is paused.</p>':'')+
  ('<p>Pending deliveries · '+s.inbound+' · Track cargo in Orders. Suppliers use native DCS ATC.</p>')+
  '<div id="freight"></div><p>'+(s.free?'Debug pricing: <strong>Free</strong>':'Spendable funds <strong>'+money(s.availableCash)+'</strong>')+'</p>'+
  '<h3>Aircraft delivery</h3><div class="toolbar"><label>Receiving airport <select disabled><option>Rayak</option></select></label>'+
@@ -212,7 +212,7 @@ function warehouseView(){
  return '<h3>Rayak · '+(live?'DCS inventory':'Last reported inventory')+'</h3>'+
  '<p>Counts are sampled every 10 simulation seconds and after delivery. Ground crew use can reduce available stock. Delivered totals are historical.</p>'+
  table(['Supply','Available','Delivered to date'],entries(stock).map(([sku,n])=>[reference?.goods?.[sku]?.label||sku,number(n),number(state?.market?.stock?.[sku]||0)]))+
- '<p>Only the four configured warehouse entries are tracked. CTLD components are listed separately.</p>';
+ '<p>The four live-verified protocol entries are tracked. Other weapons are not yet orderable. New freight uses revised prices; previously placed orders retain their original cost. CTLD components are listed separately.</p>';
 }
 function ordersView(){
  const m=state?.market;
@@ -244,7 +244,7 @@ function freight(){
  const sum=field=>items.reduce((a,[k,n])=>a+n*s.catalog[k][field],0);
  const mass=sum('mass'),price=s.free?0:sum('price'),left=cap-mass,cash=s.availableCash-price;
  const max=c=>Math.max(0,Math.floor(s.free?left/c.mass:Math.min(left/c.mass,cash/c.price)));
- const valid=state?.depot!=='blocked'&&items.length&&left>=0&&cash>=0&&!s.moving&&!busy&&s.connected;
+ const valid=!!state?.depot&&state.depot!=='blocked'&&items.length&&left>=0&&cash>=0&&!s.moving&&!busy&&s.connected;
  box.innerHTML='<p>Catalogue · '+goods.filter(([,c])=>c.kind==="weapon").length+' warehouse entries · '+goods.filter(([,c])=>c.kind==="part").length+' CTLD supplies. Complete prefab layouts are unavailable.</p><select id="carrier">'+entries(limits).map(([k,v])=>'<option value="'+k+'" '+(k===carrier?'selected':'')+'>'+k+' · '+v/1000+' t</option>').join('')+'</select> &nbsp; <b>'+mass.toLocaleString()+' / '+cap.toLocaleString()+' kg</b> · '+left.toLocaleString()+' kg free · '+money(price)+' · '+(s.free?'No charge':money(cash)+' left')+'<progress style="display:block;width:100%;margin:12px 0" max="'+cap+'" value="'+mass+'"></progress>'+
  (items.length?marketTable(['Manifest','Qty','Weight','Cost',''],items.map(([k,n])=>{const c=s.catalog[k];return [esc(displayName(k,c)),n,n*c.mass+' kg',money(s.free?0:n*c.price),'<button data-less="'+k+'">−1</button> <button data-drop="'+k+'">Remove</button>']})):'')+
  '<p><button id="dispatch" '+(valid?'':'disabled')+'>Dispatch one flight</button> <button id="empty">Clear</button> '+(left<0?'Over capacity':cash<0?'Over budget':left===0?'Fully loaded':'')+'</p><h3>Procurement catalogue</h3><label>Catalogue view <select id="procureMode">'+options(['aircraft','part','all'],procureMode,x=>({aircraft:'Aircraft weapons',part:'CTLD supplies',all:'All warehouse supplies (unfiltered)'})[x])+'</select></label>'+chooser+(procureMode==='aircraft'?'':'<p><input type="search" id="lookup" style="width:65%" placeholder="Search supplies by name or DCS ID" value="'+esc(searchTerm)+'"></p>')+'<small>Fill uses remaining space and funds</small><div id="matches"></div>';
@@ -607,7 +607,7 @@ async function poll(){
  try{
    const next=await get('/api/state');
    if(!next||typeof next.status!=='string')throw Error('Invalid state');
-   const marketChanged=networkError||(state?.depot==='blocked')!==(next.depot==='blocked')||JSON.stringify(state?.market)!==JSON.stringify(next.market);
+   const marketChanged=networkError||(!state?.depot||state.depot==='blocked')!==(!next.depot||next.depot==='blocked')||JSON.stringify(state?.market)!==JSON.stringify(next.market);
    state=next;networkError=false;
    if(marketChanged&&['Market','Debug','Orders','CTLD stock','Treasury'].includes(tab)&&!debugBusy&&!busy)render();
    // Ignore changing age when deciding whether to redraw a view; do not reset filters.

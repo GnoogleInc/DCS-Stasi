@@ -8,10 +8,14 @@ import time
 from pathlib import Path
 from market03 import LIMITS
 import economy05
+import freight_prices
+import warehouse_catalog
 import territory06
 import release
 
 CONFIG=json.loads((Path(__file__).resolve().parents[1]/'src/Commander/CampaignDefaults.json').read_text(encoding='utf8'))
+freight_prices.check_catalog(CONFIG)
+warehouse_catalog.validate_catalog(CONFIG)
 MAX=8*1024*1024
 SLOT=re.compile(r'original|[a-f0-9]{16}')
 NAME=re.compile(r'save-[0-9]{12}\.json')
@@ -26,7 +30,10 @@ def verify_orders(data):
         if row[2:] not in CONFIG['aircraft_prices']:
             raise ValueError('Unknown aircraft')
     for o in data['orders']:
-        if set(o)!={'id','kind','action','basket','mass','cost','status'} or type(o['mass']) is not int:
+        fields={'id','kind','action','basket','mass','cost','status'}
+        if o['action']=='supplier' and 'price_version' in o:
+            fields.add('price_version')
+        if set(o)!=fields or type(o['mass']) is not int:
             raise ValueError('Invalid order structure')
         if o['action']=='supplier':
             if not o['basket'] or o['kind'] not in LIMITS or o['status']=='collected':
@@ -37,7 +44,7 @@ def verify_orders(data):
                 if not entry or type(n) is not int or n<=0:
                     raise ValueError('Invalid item')
                 mass+=n*entry['mass']
-                cost+=n*entry['price']
+            cost=freight_prices.quote(o['basket'],o.get('price_version',1))
             if mass>LIMITS[o['kind']]:
                 raise ValueError('Excess cargo')
         else:

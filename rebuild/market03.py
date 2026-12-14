@@ -3,6 +3,8 @@ import json
 import os
 import economy05
 import release
+import freight_prices
+import warehouse_catalog
 
 LIMITS = {'C-130':18000, 'IL-76MD':40000}
 FINAL = {'complete','lost','rejected','collected','review'}
@@ -93,13 +95,15 @@ def prepare(bridge,config,q,key,free=False):
         if kind not in LIMITS:
             raise ValueError('Invalid carrier')
         action='supplier'
+        freight_prices.check_catalog(config)
+        warehouse_catalog.validate_catalog(config)
         cost=0
         for sku,n in items.items():
             c=config['catalog'].get(sku)
             if not c or type(n) is not int or n<1:
                 raise ValueError('Invalid cargo')
             mass+=c['mass']*n
-            cost+=c['price']*n
+        cost=freight_prices.quote(items,freight_prices.CURRENT)
         if mass>LIMITS[kind]:
             raise ValueError('Over capacity')
     else:
@@ -114,6 +118,8 @@ def prepare(bridge,config,q,key,free=False):
     if cost>totals['availableCash']:
         raise RuntimeError('Insufficient campaign funds (confirmed cash minus pending reservations).')
     record=dict(id=key,action=action,status='submitted',kind=kind,basket=items,cost=cost,mass=mass)
+    if action=='supplier':
+        record['price_version']=freight_prices.CURRENT
     bridge.book['orders'].append(record)
     try:
         save(bridge)

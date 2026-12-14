@@ -220,3 +220,16 @@ old saves. Test economic balance in simulation hours, not wall time.
 All new ground systems above are pending. Current source and native mission
 are unchanged by this planning addendum. Verify in a live DCS session before
 marking any feature playable.
+
+## Warehouse price implementation — 14 December
+
+Host update: four existing native warehouse entries retain the same wire protocol.
+AIM-120C 3500, AIM-9X 1500, GBU-12 1500 (formerly 1200), Mk-82 500.
+New freight orders carry price edition 2; old receipts without an edition use
+edition 1. Existing cash, quantities, pending deliveries and historical order
+costs are not rewritten. Freight requires a valid native warehouse report.
+Staged additional game prices are in src/Commander/WeaponPricesNext.json;
+not purchasable yet. No change to MIZ or native delivery mechanism. The wider
+warehouse expansion, multi-base stock and live DCS rearm/restore validation
+remain pending. Regression: python -B tests/warehouse_pricing.py; existing
+native delivery harness: python -B tests/depot05.py.
