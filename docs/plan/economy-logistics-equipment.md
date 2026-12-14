@@ -412,3 +412,5 @@ must be verified before allowing supply expenditure. No new MIZ protocol
 required for supply freight: host validates total cargo mass, native mission
 uses the existing guaranteed shipment acknowledgement with zero ammunition
 for supply-only orders. Live integration not yet verified.
+
+Regression fixtures: `python -B tests/supply06.py`, `node tests/inventory_ui.js` and `python -B tests/warehouse_pricing.py`. The JS inventory and supply display assertions passed in isolation; Python and the complete native delivery suite still require execution in a checkout. Legacy component fixtures that submit paid orders must use the debug route or the new general supply SKU.

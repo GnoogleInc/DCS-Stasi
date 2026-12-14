@@ -24,7 +24,7 @@ class WarehousePricing(unittest.TestCase):
             market03.prepare(b,CONFIG,dict(revision=0,kind='C-130',
                 basket={'gbu12':2,'mk82':1}),'b'*32)
             order = dict(b.book['orders'][0],status='complete')
-            self.assertEqual((order['cost'],order['mass'],order['price_version']),(3500,810,3))
+            self.assertEqual((order['cost'],order['mass'],order['price_version']),(3500,810,4))
             def verify(o):
                 verify_orders(dict(version=1,theatre='Syria',seconds=0,
                     fleet='a:Su-25T',orders=[o]))
