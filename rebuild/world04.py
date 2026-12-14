@@ -11,6 +11,7 @@ import visibility07
 import enemy07
 import sandbox_economy11
 import civilian12
+import frontline21
 from lua_syntax07 import check_numeric_concat
 
 TEMPLATE=release.MISSION
@@ -110,7 +111,7 @@ def stamp(data, slot='', offset=0, liveries=None, fog_of_war=False):
         warehouse=warehouse_catalog.fingerprint(), opening=opening_stock.fleet(),
         ground=ground06.fingerprint(), enemy_flights=enemy07.fingerprint(),
         sandbox_economy=sandbox_economy11.fingerprint(),
-        civilian_traffic=civilian12.fingerprint(),
+        civilian_traffic=civilian12.fingerprint(), frontline=frontline21.fingerprint(),
         opening_policy=territory06.OPENING_POLICY, opening_sites=sorted(territory06.PROMOTED))
     if offset:
         payload['clock_offset']=offset
@@ -183,7 +184,7 @@ def finite_munition_warehouses(raw):
 def patch_runtime(raw):
     """Apply the host patches in dependency order to the immutable template."""
     for module in (territory06, warehouse_catalog, opening_stock, ground06,
-                   enemy07, sandbox_economy11, civilian12):
+                   enemy07, sandbox_economy11, frontline21, civilian12):
         raw=module.patch_runtime(raw)
     check_numeric_concat(raw)
     return raw

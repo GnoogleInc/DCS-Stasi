@@ -2,11 +2,11 @@
 local civilianAir={active={},unavailable={},serial=0,next=0,scan=0,report=0,band=0,seed=728291,
     country=nil,checked=false,blocked=false,spawned=0,rejected=0,completed=0,
     bands={
-        {name="cargo",cap=4,models={"IL-76MD","An-26B","An-30M"},
+        {name="cargo",cap=1,models={"IL-76MD","An-26B","An-30M"},
             altitude={6700,10000},speed={170,205},length={180000,330000},cursor=0},
-        {name="jet",cap=4,models={"Yak-40","L-39C","C-101EB","MB-339APAN"},
+        {name="jet",cap=1,models={"Yak-40","L-39C","C-101EB","MB-339APAN"},
             altitude={4600,9000},speed={150,190},length={140000,260000},cursor=0},
-        {name="light",cap=4,models={"Yak-52","Christen Eagle II","TF-51D","Falcon_Gyrocopter"},
+        {name="light",cap=1,models={"Yak-52","Christen Eagle II","TF-51D","Falcon_Gyrocopter"},
             altitude={650,1800},speed={37,60},length={45000,85000},cursor=0}
     }}
 function civilianAir.random()
@@ -39,30 +39,59 @@ function civilianAir.neutral()
     end
     return choices[1]
 end
+-- All distances are fictional DCS map coordinates. Ambient routes are
+-- deliberately kept away from military sites, front lines and active players.
+function civilianAir.pointSegment2(p,a,b)
+    local dx,dz=b.x-a.x,b.z-a.z
+    local len=dx*dx+dz*dz
+    if len<=0 then return distance(p,a) end
+    local t=math.max(0,math.min(1,((p.x-a.x)*dx+(p.z-a.z)*dz)/len))
+    return distance(p,{x=a.x+t*dx,z=a.z+t*dz})
+end
+function civilianAir.segmentDistance2(a,b,c,d)
+    local function cross(p,q,r)
+        return (q.x-p.x)*(r.z-p.z)-(q.z-p.z)*(r.x-p.x)
+    end
+    local overlap=math.max(math.min(a.x,b.x),math.min(c.x,d.x))<=math.min(math.max(a.x,b.x),math.max(c.x,d.x))
+        and math.max(math.min(a.z,b.z),math.min(c.z,d.z))<=math.min(math.max(a.z,b.z),math.max(c.z,d.z))
+    if overlap and cross(a,b,c)*cross(a,b,d)<=0 and cross(c,d,a)*cross(c,d,b)<=0 then return 0 end
+    return math.min(civilianAir.pointSegment2(a,c,d),civilianAir.pointSegment2(b,c,d),
+        civilianAir.pointSegment2(c,a,b),civilianAir.pointSegment2(d,a,b))
+end
+function civilianAir.exclusions(players)
+    local points,lines={},{}
+    for _,s in ipairs(territoryMap.sites) do
+        if s.owner=="blue" or s.owner=="red" then points[#points+1]={point=s,radius=20000+(s.radius or 0)} end
+    end
+    for _,p in pairs(players) do
+        if p.point then points[#points+1]={point=p.point,radius=25000} end
+    end
+    for _,e in ipairs(territoryMap.frontEdges or {}) do
+        if territoryMap.frontKind(territoryCapture.byId[e[1]],territoryCapture.byId[e[2]])=="front" then
+            lines[#lines+1]={a={x=e[3],z=e[4]},b={x=e[5],z=e[6]}}
+        end
+    end
+    return points,lines
+end
+function civilianAir.safeRoute(a,b,points,lines)
+    for _,r in ipairs(points) do
+        if civilianAir.pointSegment2(r.point,a,b)<r.radius^2 then return false end
+    end
+    for _,r in ipairs(lines) do
+        if civilianAir.segmentDistance2(a,b,r.a,r.b)<15000^2 then return false end
+    end
+    return true
+end
 function civilianAir.path(band,players)
-    -- Routes lie in the playable Syria catalogue rectangle, avoiding edge
-    -- extremes. These are fictional ambient routes, not real flight plans.
-    local anchors={}
-    for _,player in pairs(players) do if player.point then anchors[#anchors+1]=player.point end end
-    for attempt=1,8 do
+    local points,lines=civilianAir.exclusions(players)
+    for attempt=1,32 do
         local length=civilianAir.range(band.length[1],band.length[2])
         local theta=civilianAir.range(0,math.pi*2)
         local dx,dz=math.cos(theta)*length/2,math.sin(theta)*length/2
         local cx,cz=civilianAir.range(-240000,240000),civilianAir.range(-190000,260000)
-        if #anchors>0 then
-            local anchor=anchors[math.floor(civilianAir.random()*#anchors)+1]
-            local offset=civilianAir.range(15000,35000)
-            local sign=civilianAir.random()<0.5 and -1 or 1
-            cx,cz=anchor.x-math.sin(theta)*offset*sign,anchor.z+math.cos(theta)*offset*sign
-        end
         local a={x=cx-dx,z=cz-dz}
         local b={x=cx+dx,z=cz+dz}
-        local valid=true
-        for _,p in pairs(players) do
-            if p.point and (distance(a,p.point)<12000^2 or distance(b,p.point)<12000^2) then
-                valid=false;break
-            end
-        end
+        local valid=civilianAir.safeRoute(a,b,points,lines)
         if valid then
             local peak=0
             local n=math.ceil(length/1500)
@@ -127,6 +156,7 @@ function civilianAir.spawn(band,model,now,players)
         return false
     end
     local a,b,heading,length=civilianAir.path(band,players)
+    civilianAir.noSafeRoute=not a
     if not a then return false end
     local speed=civilianAir.range(band.speed[1],band.speed[2])
     if model=="An-26B" or model=="An-30M" then speed=135 end
@@ -186,7 +216,7 @@ function civilianAir.poll(players,now,mutate)
             civilianAir.report=now+60
             local counts={cargo=0,jet=0,light=0}
             for _,r in pairs(civilianAir.active) do if not r.invalid then counts[r.band]=counts[r.band]+1 end end
-            local mode=civilianAir.blocked and "blocked" or not next(players) and "waiting_players" or civilianAir.checked and not civilianAir.country and "no_neutral" or not mutate and "busy" or "running"
+            local mode=civilianAir.blocked and "blocked" or not next(players) and "waiting_players" or civilianAir.checked and not civilianAir.country and "no_neutral" or not mutate and "busy" or civilianAir.noSafeRoute and "no_safe_route" or "running"
             log(string.format("civilian status %s %d %d %d %d %d %d %s",debugSession,counts.cargo,counts.jet,counts.light,civilianAir.spawned,civilianAir.rejected,civilianAir.completed,mode))
         end
         if civilianAir.blocked or not mutate or not next(players) or now<civilianAir.next then return false end
@@ -197,7 +227,7 @@ function civilianAir.poll(players,now,mutate)
             civilianAir.seed=math.floor(now*1000)%2147483646+1
         end
         if not civilianAir.country then return false end
-        civilianAir.next=now+civilianAir.range(20,45)
+        civilianAir.next=now+civilianAir.range(60,120)
         for _=1,#civilianAir.bands do
             civilianAir.band=civilianAir.band%#civilianAir.bands+1
             local band=civilianAir.bands[civilianAir.band]

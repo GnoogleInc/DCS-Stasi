@@ -5,6 +5,7 @@ import logging
 import market03
 import world04
 import territory06
+import frontline21
 import unitmap07
 import supply06
 import opening_stock
@@ -224,7 +225,7 @@ def handler(reader,debug=None):
                 self.reply_json(200,connection(reader,debug,include_debug=self.path.endswith('?debug=1')))
                 return
             elif self.path=='/api/catalog': body=json.dumps(catalog()).encode();kind='application/json'
-            elif self.path=='/api/sites': body=json.dumps(territory06.CATALOGUE,allow_nan=False).encode();kind='application/json'
+            elif self.path=='/api/sites': body=json.dumps(frontline21.catalogue(),allow_nan=False).encode();kind='application/json'
             elif self.path=='/api/enemy-settings':
                 if not debug or not hasattr(debug,'campaign'):
                     self.reply_json(503,{'error':'Campaign manager unavailable'});return
