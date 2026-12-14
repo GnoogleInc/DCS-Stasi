@@ -76,6 +76,8 @@ def validate(records,territory):
         if not (-1000000<=r['x']<=1000000 and -1000000<=r['z']<=1000000 and
                 0<=r['heading']<=6283 and 0<=r['health']<=10000 and r['alive']==(r['health']>0)):
             raise ValueError('Invalid ground position or condition')
+        if RECIPES[r['recipe']].get('static_farp') and ('salvage' in r or 'repair_spent' in r):
+            raise ValueError('FARP servicing not enabled')
         if 'salvage' in r and (type(r['salvage']) is not int or r['alive'] or not 0<r['salvage']<=recovery_value(r['recipe'],10000)):
             raise ValueError('Invalid ground recovery credit')
         if 'repair_spent' in r and (type(r['repair_spent']) is not int or not 0<r['repair_spent']<=1000000000):
@@ -97,6 +99,8 @@ def advance(previous,records,territory):
     for old,new in zip(previous,records):
         if any(old[k]!=new[k] for k in ('id','site','recipe')) or (not old['alive'] and new['alive']):
             raise ValueError('Ground identity, losses or damage changed illegally')
+        if RECIPES[old['recipe']].get('static_farp') and any(old[k]!=new[k] for k in ('x','z','heading')):
+            raise ValueError('FARP position cannot change')
         paid=new.get('repair_spent',0)-old.get('repair_spent',0)
         if paid<0 or (not old['alive'] and paid) or (new['health']>old['health'] and paid<repair_value(old['recipe'],10000-(new['health']-old['health']))):
             raise ValueError('Unpaid or invalid repair')
@@ -145,7 +149,8 @@ def runtime():
     recipes='{'+','.join('['+json.dumps(k)+']={native='+json.dumps(r['native'])+
                         ',points='+str(r['points'])+',member='+str(r['member'])+
                         ',size='+str(r['size'])+',parent='+json.dumps(r['parent'])+
-                        ',sharedAmmo='+str(bool(r.get('shared_ammo'))).lower()+'}'
+                        ',sharedAmmo='+str(bool(r.get('shared_ammo'))).lower()+
+                        ',staticFarp='+str(bool(r.get('static_farp'))).lower()+'}'
                         for k,r in sorted(RECIPES.items()))+'}'
     packages='{'+','.join('['+json.dumps(k)+']={'+','.join(json.dumps(x) for x in ids)+'}'
                          for k,ids in sorted(PACKAGES.items()))+'}'

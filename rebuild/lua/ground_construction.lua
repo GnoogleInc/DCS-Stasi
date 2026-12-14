@@ -43,6 +43,7 @@ function ground.parse(raw,credit)
             math.abs(x)>1000000 or math.abs(z)>1000000 or heading>6283 or health>10000 or (alive=="1")~=(health>0) then return nil end
         if salvage and (alive=="1" or salvage<1 or salvage>ground.recoveryValue(recipe,10000)) then return nil end
         if repair and (repair<1 or repair>1000000000) then return nil end
+        if ground.recipes[recipe].staticFarp and (salvage or repair) then return nil end
         records[id]={id=id,site=site,recipe=recipe,alive=alive=="1",x=x,z=z,heading=heading,health=health,salvage=salvage,repairSpent=repair}
     end
     local i=1
@@ -84,7 +85,82 @@ function ground.position(b,p,desc,restore)
     end
     return clear(p,footprint(desc,10))
 end
+-- A native four-pad FARP foundation. It is not a fleet destination until
+-- CTLD, per-location stock and the native slot lifecycle are integrated.
+function ground.farpName(id) return "Stasi FARP "..id end
+function ground.spawnFarp(b,r,restore)
+    if not r.alive then return true end
+    local name=ground.farpName(r.id)
+    if Airbase.getByName(name) or StaticObject.getByName(name) then
+        ground.blocked=true;return false,"FARP identity already exists"
+    end
+    -- Check the whole generic pad footprint, not just its centre.
+    for _,offset in ipairs({{0,0},{55,0},{-55,0},{0,55},{0,-55},{55,55},{-55,55},{55,-55},{-55,-55}}) do
+        local p={x=r.x+offset[1],y=0,z=r.z+offset[2]}
+        if not ground.position(b,p,nil,restore) or land.getSurfaceType({x=p.x,y=p.z})~=1 then return false,"FARP footprint unavailable" end
+        if math.abs(p.y-land.getHeight({x=r.x,y=r.z}))>2 then return false,"FARP terrain not level" end
+    end
+    for _,other in ipairs(ground.records) do
+        if other.id~=r.id and other.alive and ground.recipes[other.recipe].staticFarp and distance(r,other)<200^2 then return false,"Another FARP is too close" end
+    end
+    local ok,obj=pcall(coalition.addStaticObject,country.id.CJTF_BLUE,{
+        name=name,type="FARP",shape_name="FARP",category="Heliports",x=r.x,y=r.z,
+        heading=r.heading/1000,dynamicSpawn=false,allowHotStart=false,heliport_callsign_id=1,
+        heliport_frequency=127.5,heliport_modulation=0})
+    local verified,reason=pcall(function()
+        assert(ok and obj,"native spawn unavailable")
+        local a=assert(Airbase.getByName(name),"FARP did not register as an airbase")
+        assert(a:isExist() and a:getCoalition()==BLUE,"FARP coalition unavailable")
+        assert(a:getDesc().category==Airbase.Category.HELIPAD,"Not a native heliport")
+        assert(a:getID()~=b:getID(),"FARP resolved to HQ")
+        local w=assert(a:getWarehouse(),"FARP warehouse unavailable")
+        local inventory=assert(w:getInventory(),"FARP stock unavailable")
+        -- No aircraft or weapon stock is credited here. Refuse inherited
+        -- resources rather than modifying an unverified native warehouse.
+        for _,category in ipairs({"aircraft","weapon"}) do
+            assert(type(inventory[category])=="table","FARP inventory category missing")
+            for item,n in pairs(inventory[category]) do
+                assert(type(n)=="number" and n==0,"FARP inherited stock: "..tostring(item))
+            end
+        end
+        for _,item in ipairs(depot.items) do
+            if depot.support and Warehouse.getResourceMap()[item]~=nil then
+                assert(w:getItemCount(item)==0,"FARP expendable stock not empty")
+            end
+        end
+    end)
+    if not verified then
+        ground.blocked=true
+        pcall(function()
+            local a=StaticObject.getByName(name) or Airbase.getByName(name) or (ok and obj)
+            if a and a:isExist() then a:destroy() end
+        end)
+        warn("FARP foundation rejected: "..tostring(reason))
+        return false,"FARP registration/empty warehouse unverified; construction paused"
+    end
+    r.spawned=true
+    ground.say(name.." registered; helicopter inventory and servicing not enabled")
+    return true
+end
+function ground.observeFarp(r)
+    local a=Airbase.getByName(ground.farpName(r.id))
+    local exists=a and a:isExist()
+    local obj=StaticObject.getByName(ground.farpName(r.id))
+    if exists and obj and obj.getLife then
+        local ok,life=pcall(function()return obj:getLife()end)
+        if ok and type(life)=="number" and life<=0 then exists=false end
+    end
+    if exists then r.missingFarp=nil;return end
+    local now=timer.getTime()
+    r.missingFarp=r.missingFarp or now
+    if now-r.missingFarp>=10 then
+        r.alive=false;r.health=0;checkpointRequested=true
+    end
+end
 function ground.spawn(b,records,restore)
+    if #records==1 and ground.recipes[records[1].recipe].staticFarp then
+        return ground.spawnFarp(b,records[1],restore)
+    end
     local name=ground.name(records[1].id)
     local units,placed,expected={},{},{}
     if Group.getByName(name) then ground.blocked=true;return false,"group identity already exists" end
@@ -133,7 +209,9 @@ function ground.spawn(b,records,restore)
 end
 function ground.observe()
     for _,r in ipairs(ground.records) do
-        if r.alive and r.spawned and not r.recovering then
+        if r.alive and r.spawned and ground.recipes[r.recipe].staticFarp then
+            ground.observeFarp(r)
+        elseif r.alive and r.spawned and not r.recovering then
             local u=Unit.getByName(ground.name(r.id).." 1")
             if not u or not u:isExist() or u:getLife()<=0 then
                 r.alive=false;r.health=0;checkpointRequested=true
@@ -163,6 +241,7 @@ function ground.snapshot()
     return #rows>0 and table.concat(rows,"|") or "none"
 end
 function ground.serviceCheck(b,r,q)
+    if r and ground.recipes[r.recipe].staticFarp then return nil,"FARP recovery and repair not enabled" end
     if not r or not r.alive or not r.spawned or r.recovering then return nil,"Equipment not recoverable" end
     local u=Unit.getByName(ground.name(r.id).." 1")
     if not u or not u:isExist() or u:getLife()<=0 or u:getCoalition()~=BLUE or u:getTypeName()~=ground.recipes[r.recipe].native then return nil,"Native identity unavailable" end
@@ -448,7 +527,7 @@ function ground.publishMap(now)
             if side~=nil then
                 for _,entry in ipairs({{"ground",Group.Category.GROUND},{"plane",Group.Category.AIRPLANE},{"helicopter",Group.Category.HELICOPTER},{"ship",Group.Category.SHIP}}) do
                     if entry[2]~=nil then
-                        local groups=assert(coalition.getGroups(side,entry[2]),"native group census unavailable")
+                        local groups=coalition.getGroups(side,entry[2]) or {}
                         for _,g in pairs(groups) do
                             if g:isExist() then
                                 for _,u in pairs(assert(g:getUnits())) do

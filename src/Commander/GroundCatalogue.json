@@ -10,7 +10,7 @@
     "outpost": 1000,
     "sam": 500,
     "oil": 500,
-    "farp": 500
+    "farp": 2000
   },
   "recipes": [
     {
@@ -309,8 +309,13 @@
       "label": "FARP",
       "category": "Construction",
       "points": 250,
-      "status": "native_recipe_pending",
-      "faction": "blue"
+      "status": "farp_foundation_candidate",
+      "faction": "blue",
+      "native": "FARP",
+      "static_farp": true,
+      "helicopter_only": true,
+      "parking_target": 4,
+      "capacity": 2000
     },
     {
       "id": "warehouse",
@@ -336,14 +341,6 @@
       "status": "native_recipe_pending",
       "faction": "blue",
       "ammo_trucks": 4
-    },
-    {
-      "id": "fob",
-      "label": "FOB",
-      "category": "Construction",
-      "points": 650,
-      "status": "native_recipe_pending",
-      "faction": "blue"
     },
     {
       "id": "igla",
@@ -575,5 +572,15 @@
     "automatic": "construction_only",
     "replacement_points": 80,
     "coverage_hint_m": 200
+  },
+  "farp": {
+    "scope": "rayak_foundation_only",
+    "helicopter_only": true,
+    "parking_target": 4,
+    "capacity": 2000,
+    "aircraft_relocation": false,
+    "ctld": false,
+    "warehouse_transfer": false,
+    "dynamic_spawn": false
   }
 }
