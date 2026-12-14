@@ -1,5 +1,6 @@
 """Persistent native Red flight lifecycle, separate from campaign restore."""
 import hashlib
+import enemy_loadout09
 from pathlib import Path
 
 SOURCE=Path(__file__).resolve().parent/'lua'/'enemy_flights.lua'
@@ -32,7 +33,7 @@ def advance(previous,raw):
     return states
 
 
-def manifest(session,state,territory):
+def manifest(session,state,territory,grants=None):
     rows=[]
     for row in state.get('airframes',[]):
         key=str(row['at'])
@@ -41,18 +42,24 @@ def manifest(session,state,territory):
             status='x'
         rows.append(':'.join((key,row['base'],row['model'],status)))
     wire=session+'|'+('|'.join(rows) or 'none')
+    if grants:
+        wire+='~'+enemy_loadout09.wire(grants)
     if len(wire)>=131072:
         raise ValueError('Red aircraft manifest exceeds bridge limit')
     return wire.encode('ascii')
 
 
 def fingerprint():
-    return hashlib.sha256(SOURCE.read_bytes()).hexdigest()
+    return hashlib.sha256(SOURCE.read_bytes()+enemy_loadout09.source()).hexdigest()
 
 
 def patch_runtime(raw):
+    source=SOURCE.read_bytes()
+    if source.count(b'__RED_LOADOUT_PROFILES__')!=1:
+        raise ValueError('Red loadout profile anchor changed')
+    source=source.replace(b'__RED_LOADOUT_PROFILES__',enemy_loadout09.source())
     for old,new in (
-        (b'function StasiDebug.restore(packet)',SOURCE.read_bytes()+b'\nfunction StasiDebug.restore(packet)'),
+        (b'function StasiDebug.restore(packet)',source+b'\nfunction StasiDebug.restore(packet)'),
         (b'..ground.snapshot().."~"..transport.snapshot()',b'..ground.snapshot().."~"..transport.snapshot()..";"..enemyAir.snapshot()'),
         (b'        ground.publishMap(now)',b'        ground.publishMap(now)\n        if enemyAir.poll(players,now,safe and not busy and now>=pauseSyncUntil) then busy=true end'),
     ):

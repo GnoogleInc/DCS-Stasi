@@ -60,7 +60,7 @@ function callbacks.onSimulationFrame()
     if enemy then
         local raw=enemy:read(131072);enemy:close()
         if raw and #raw<131072 and raw~=enemyManifestApplied then
-            local session,wire=raw:match("^([a-f0-9]+)|([%w _/%-%.:|]+)$")
+            local session,wire=raw:match("^([a-f0-9]+)|([%w _/%-%.:|~]+)$")
             if session and #session==32 then
                 local call=string.format("if StasiDebug and StasiDebug.enemyAircraft then return StasiDebug.enemyAircraft(%q,%q) end return 'unavailable'",session,wire)
                 local dispatch="if StasiDebug then "..call.." end if a_do_script then return a_do_script("..string.format("%q",call)..") end return 'unavailable'"

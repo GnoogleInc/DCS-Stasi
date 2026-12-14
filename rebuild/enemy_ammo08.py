@@ -131,7 +131,7 @@ def issue(state,airframe_id,serial,basket,territory,config):
     """Debit a future sortie load once, before granting native weapons.
 
     An issued load is conservatively spent, including lost or unused stores.
-    This is not yet called by the unarmed native dispatcher.
+    Native authorisation calls this before publishing a prepaid loadout grant.
     """
     if not isinstance(airframe_id,str) or type(serial) is not int or not 1<=serial<=MAX_COUNT:
         raise ValueError('Invalid Red ammunition issue identity')
@@ -175,4 +175,4 @@ def summary(state,territory,config):
                 stock=sum(r['stock'] for r in rows if r['available']),
                 issued=sum(r['issued'] for r in rows),
                 inaccessible=sum(r['stock'] for r in rows if not r['available']),
-                rows=rows,lastBuy=ledger['lastBuy'],nativeEnabled=False)
+                rows=rows,lastBuy=ledger['lastBuy'],nativeEnabled=True)

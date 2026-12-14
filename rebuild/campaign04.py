@@ -6,6 +6,7 @@ import economy05
 import enemy06
 import enemy07
 import enemy_ammo08
+import enemy_loadout09
 import territory06
 import supply06
 import ground06
@@ -156,6 +157,7 @@ class Campaign(Management,world04.HostWorld):
         self.supplies=None
         self.ground=[]
         self.transfers=[]
+        self.enemy_grants={}
         self.enemy_manifest=bridge.root/'enemy-aircraft.txt'
         self.enemy_manifest.unlink(missing_ok=True)
         self.ground_budget=bridge.root/'ground-budget.txt'
@@ -210,6 +212,7 @@ class Campaign(Management,world04.HostWorld):
         self.transfers=self.supplies.get('transfers',[])
         self.economy=economy05.initial(data,CONFIG)
         self.enemy=enemy06.initial(dict(data,economy=self.economy),CONFIG)
+        self.enemy_grants={}
         self.enemy_settings=self.read_enemy_settings()
         # Preserve the original save; a migrated bankrupt campaign gets an explicit terminal snapshot.
         if self.economy['defeated'] and data.get('version')!=5:
@@ -300,7 +303,8 @@ class Campaign(Management,world04.HostWorld):
         next_economy=economy05.advance(self.economy,self.saved_seconds,seconds,orders,CONFIG,self.territory)
         next_enemy=enemy06.advance(self.enemy,self.saved_seconds,seconds,self.territory,
                                    getattr(self,'garrison_losses',[]),next_world.get('garrisonLosses',[]),CONFIG)
-        operations=enemy07.advance(self.enemy,flight_wire)
+        flight_states,loadout_requests=enemy_loadout09.split(flight_wire)
+        operations=enemy07.advance(self.enemy,flight_states)
         if operations:
             next_enemy['operations']=operations
         else:
@@ -308,6 +312,9 @@ class Campaign(Management,world04.HostWorld):
         if seconds>self.saved_seconds:
             next_enemy=enemy06.procure(next_enemy,seconds,next_territory,CONFIG,self.enemy_settings)
             next_enemy=enemy_ammo08.procure(next_enemy,seconds,next_territory,CONFIG,self.enemy_settings['reservePercent'])
+        next_grants=self.enemy_grants
+        if flight_states not in (None,'pending'):
+            next_enemy,next_grants=enemy_loadout09.authorize(next_enemy,loadout_requests,self.enemy_grants,next_territory,CONFIG)
         enemy_view=enemy06.summary(next_enemy,seconds,next_territory,next_world.get('garrisonLosses',[]),CONFIG,self.enemy_settings)
         if ground_wire is None and self.ground:
             raise ValueError('Ground snapshot missing')
@@ -329,6 +336,7 @@ class Campaign(Management,world04.HostWorld):
             self.transfers=next_transfers
             self.b.supply_view=(self.session,next_supplies,orders)
             self.enemy=next_enemy
+            self.enemy_grants=next_grants
             self.b.enemy_view=(self.session,enemy_view)
             self.territory=next_territory
             self.b.territory_view=(self.session,next_territory.copy())
@@ -346,7 +354,7 @@ class Campaign(Management,world04.HostWorld):
         except OSError:
             logging.exception('Ground supply budget sync deferred until next checkpoint')
         try:
-            atomic(self.enemy_manifest,enemy07.manifest(self.session,self.enemy,self.territory))
+            atomic(self.enemy_manifest,enemy07.manifest(self.session,self.enemy,self.territory,self.enemy_grants))
         except (OSError,ValueError):
             logging.exception('Red aircraft manifest sync deferred until next checkpoint')
         self.saved_seconds=seconds
