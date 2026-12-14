@@ -40,7 +40,13 @@ function depot.initSupport(w)
         local name=item:match('^weapons%.containers%.(.+)$') or item:match('^weapons%.pods%.(.+)$') or item:match('^weapons%.adapters%.(.+)$') or item:match('^weapons%.pylons%.(.+)$')
         if not name then return false end
         name=name:lower():gsub('[^%w]','')
-        if name:find('rocket') or name:find('missile') or name:find('bomb') or name:find('gunpod') or name:find('cannon') or name:find('lau') or name:find('ub16') or name:find('ub32') then return false end
+        if name=='' or name:find('rocket') or name:find('missile') or name:find('bomb') or name:find('gunpod') or name:find('cannon') then return false end
+        -- The simulator accounts for reusable adapters separately from the
+        -- finite items on them. Keep container/pod exclusions below this case.
+        if item:match('^weapons%.adapters%.') then
+            return not (name:find('loaded') or name:find('with') or name:find('%dx%d'))
+        end
+        if name:find('lau') or name:find('ub16') or name:find('ub32') then return false end
         local families={'anaaq','analq','anasq','anavq','analt','litening','sniper','atflir','tgp','targetingpod','ecmpod','reconpod','smokegenerator','smokepod','acmipod','tacpod','travelpod','l081','sps141','sorbtsiya','khibiny','sap518','sap14','l175','l005','fantasmagoria','fantasmagory','mercury','phimat','barracuda','damocles','talios','sapsan','elintpod','reccepod','reconnaissancepod','navigationpod','jammingpod','datalinkpod','trainingpod','instrumentationpod','cargopod','baggagepod','luggagepod','buddyrefuel','refuelingpod','refuelingadapter','emptyadapter','emptypylon','emptyrack','emptymount','emptypod','acmi','tacts','tarp','tars','sppod'}
         for _,prefix in ipairs(families) do if name:sub(1,#prefix)==prefix then return true end end
         return false
