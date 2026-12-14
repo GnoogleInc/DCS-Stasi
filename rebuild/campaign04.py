@@ -88,6 +88,25 @@ def unpack(envelope):
     return validate(data)
 
 
+def inventory_view(data):
+    # Display-only snapshot. Never use it to authorize a purchase.
+    fleet={}
+    for row in data.get('fleet','').split('|'):
+        if row.startswith('a:'):
+            kind=row[2:]
+            fleet[kind]=fleet.get(kind,0)+1
+    if data.get('fleet')=='new':
+        from commander03 import OPENING
+        fleet=OPENING.copy()
+    received={}
+    for order in data['orders']:
+        if order['status']=='complete':
+            for key,count in order['basket'].items():
+                received[key]=received.get(key,0)+count
+    return dict(seconds=data['seconds'],fleet=fleet,ammo=inventory05.stock_for(data),
+                territory=territory06.initial(data),orders=data['orders'],received=received)
+
+
 class Campaign(Management,world04.HostWorld):
     def __init__(self,bridge):
         self.b=bridge
@@ -112,6 +131,7 @@ class Campaign(Management,world04.HostWorld):
         self.parts={}
         self.latest=0
         self.saved_seconds=None
+        self.inventory_view=None
         self.fallback=False
 
     def read_enemy_settings(self):
@@ -176,6 +196,7 @@ class Campaign(Management,world04.HostWorld):
             self.b.enemy_view=(session,enemy06.summary(self.enemy,data['seconds'],self.territory,data.get('world',{}).get('garrisonLosses',[]),CONFIG,self.enemy_settings))
             self.b.economy_view=(session,self.economy.copy(),data['orders'],data['seconds'])
             self.b.saved_orders=(session,{o['id']:o['status'] for o in data['orders']})
+            self.inventory_view=inventory_view(data)
             atomic(self.b.root/('market-'+session+'.json'),encode(dict(session=session,orders=data['orders'])))
             atomic(self.packet,(wire+';'+checksum(wire)).encode('ascii'))
         self.session,self.boot=session,boot
@@ -249,6 +270,7 @@ class Campaign(Management,world04.HostWorld):
             self.garrison_losses=next_world.get('garrisonLosses',[])
             self.baseline={o['id']:o['status'] for o in orders}
             self.b.saved_orders=(self.session,self.baseline.copy())
+            self.inventory_view=inventory_view(data)
         self.saved_seconds=seconds
         self.world_dirty=True
         self.message='Campaign defeated · bankruptcy · final save verified' if self.economy['defeated'] else 'Saved at %ds · %s'%(seconds,time.strftime('%H:%M:%S'))

@@ -160,6 +160,7 @@ def connection(reader, debug):
             status = debug._status()
             last = status['last']
             data['depot']=debug.depot
+            data['checkpointInventory']=getattr(getattr(debug,'campaign',None),'inventory_view',None)
             data['warehouseCandidates']=getattr(debug,'warehouse_candidates',None)
             data['garrisons']=debug.garrison_status(status['session'])
             territory_view=getattr(debug,'territory_view',(None,None))
@@ -251,8 +252,31 @@ def handler(reader,debug=None):
     return Handler
 
 def main():
-    p=argparse.ArgumentParser(description=__doc__);p.add_argument('--log',type=Path,default=default_log());p.add_argument('--port',type=int,default=8765);a=p.parse_args()
-    server=ThreadingHTTPServer(('127.0.0.1',a.port),handler(Reader(a.log)))
+    p=argparse.ArgumentParser(description=__doc__);p.add_argument('--log',type=Path,default=default_log());p.add_argument('--port',type=int,default=8765)
+    p.add_argument('--preview',action='store_true',help='Read-only offline UI using opening configuration')
+    p.add_argument('--save',type=Path,help='Read-only preview of a verified checkpoint')
+    a=p.parse_args()
+    if a.preview or a.save:
+        from campaign04 import read,inventory_view
+        data=read(a.save) if a.save else dict(seconds=0,fleet='new',orders=[])
+        view=inventory_view(data)
+        class Preview:
+            process_status='not started'
+            def snapshot(self):
+                fleet=view['fleet']
+                orders=view['orders']
+                received=view['received']
+                return dict(status='preview',previewLabel='Verified saved checkpoint' if a.save else 'Opening configuration example',
+                            hq='Rayak',stock=fleet,available=sum(fleet.values()),depot=view['ammo'],
+                            elapsed=view['seconds'],territory=view['territory'],checkpointInventory=view,
+                            cash=data.get('economy',{}).get('cash',CONFIG['starting_cash']),
+                            market=dict(session='preview',enabled=False,orders=orders,stock=received,revision=len(orders),
+                                        availableCash=data.get('economy',{}).get('cash',CONFIG['starting_cash'])),
+                            autosave='Read only · no mission or save changes')
+        reader=Preview()
+    else:
+        reader=Reader(a.log)
+    server=ThreadingHTTPServer(('127.0.0.1',a.port),handler(reader))
     print('Commander read only: http://127.0.0.1:'+str(server.server_port),flush=True);print('Reading:',a.log,flush=True)
     try:server.serve_forever()
     except KeyboardInterrupt:pass
