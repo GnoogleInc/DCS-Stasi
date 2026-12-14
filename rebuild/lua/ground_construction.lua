@@ -53,20 +53,26 @@ function ground.parse(raw,credit)
         id,site,x,z,heading,health=tonumber(id),tonumber(site),tonumber(x),tonumber(z),tonumber(heading),tonumber(health)
         if not id or id~=#records+1 or id>ground.limit or not site or not ground.recipes[recipe] or
             math.abs(x)>1000000 or math.abs(z)>1000000 or heading>6283 or health>10000 or (alive=="1")~=(health>0) then return nil end
+        if site==ground.hq and ground.recipes[recipe].farpSupport then return nil end
         if site~=ground.hq then
             local origin=records[site-1000]
             if not origin or not ground.recipes[origin.recipe].staticFarp or ground.recipes[recipe].staticFarp then return nil end
         end
         if salvage and (alive=="1" or salvage<1 or salvage>ground.recoveryValue(recipe,10000)) then return nil end
         if repair and (repair<1 or repair>1000000000) then return nil end
-        if ground.recipes[recipe].staticFarp and (salvage or repair) then return nil end
+        if (ground.recipes[recipe].staticFarp or ground.recipes[recipe].farpSupport) and (salvage or repair) then return nil end
         records[id]={id=id,site=site,recipe=recipe,alive=alive=="1",x=x,z=z,heading=heading,health=health,salvage=salvage,repairSpent=repair}
     end
-    local i=1
+    local i,supportSites=1,{}
     while i<=#records do
         local recipe=ground.recipes[records[i].recipe]
         local package=ground.packages[recipe.parent]
         for j,k in ipairs(package) do if not records[i+j-1] or records[i+j-1].recipe~=k or records[i+j-1].site~=records[i].site then return nil end end
+        if recipe.farpSupport then
+            local site=records[i].site
+            if supportSites[site] then return nil end
+            supportSites[site]=true
+        end
         i=i+#package
     end
     if ground.cost(records)>credit then return nil end
@@ -134,11 +140,15 @@ function ground.liveFarp(id)
     if not a or not a:isExist() or a:getCoalition()~=BLUE then return nil end
     return r
 end
-function ground.sitePosition(b,p,desc,restore,site)
+function ground.sitePosition(b,p,desc,restore,site,support)
     if site==ground.hq then return ground.position(b,p,desc,restore) end
     if not restore then
         local origin=ground.liveFarp(site-1000)
-        if not origin or distance(p,origin)>1000^2 or distance(p,origin)<150^2 then return false end
+        if not origin then return false end
+        local d=distance(p,origin)
+        if support then
+            if d<90^2 or d>140^2 then return false end
+        elseif d>1000^2 or d<150^2 then return false end
     end
     return ground.remoteFarpPosition(b,p,footprint(desc,10),restore)
 end
@@ -195,7 +205,7 @@ function ground.spawnFarp(b,r,restore)
         return false,"FARP registration/empty warehouse unverified; construction paused"
     end
     r.spawned=true
-    ground.say(name.." registered; helicopter inventory and servicing not enabled")
+    ground.say(name.." registered; service equipment pending; aircraft slots disabled")
     return true
 end
 function ground.observeFarp(r)
@@ -226,7 +236,7 @@ function ground.spawn(b,records,restore)
             local desc=Unit.getDescByName(recipe.native)
             if not desc or desc.category~=Unit.Category.GROUND_UNIT then return false,"model unavailable" end
             local p={x=r.x,y=0,z=r.z}
-            if not ground.sitePosition(b,p,desc,restore,r.site) then return false,"placement unavailable" end
+            if not ground.sitePosition(b,p,desc,restore,r.site,recipe.farpSupport) then return false,"placement unavailable" end
             local rad=footprint(desc,10)
             for _,q in ipairs(placed) do
                 if distance(p,q)<(rad+q.rad+4)^2 then return false,"overlapping component footprints" end
@@ -297,7 +307,7 @@ function ground.snapshot()
     return #rows>0 and table.concat(rows,"|") or "none"
 end
 function ground.serviceCheck(b,r,q)
-    if r and ground.recipes[r.recipe].staticFarp then return nil,"FARP recovery and repair not enabled" end
+    if r and (ground.recipes[r.recipe].staticFarp or ground.recipes[r.recipe].farpSupport) then return nil,"Included FARP infrastructure cannot be recovered or repaired" end
     if not r or not r.alive or not r.spawned or r.recovering then return nil,"Equipment not recoverable" end
     local u=Unit.getByName(ground.name(r.id).." 1")
     if not u or not u:isExist() or u:getLife()<=0 or u:getCoalition()~=BLUE or u:getTypeName()~=ground.recipes[r.recipe].native then return nil,"Native identity unavailable" end
@@ -451,6 +461,90 @@ function ground.provisionAmmo(b,r)
     end
     ground.say("No safe ammunition truck placement; use deploy ammo_truck at a suitable location")
 end
+-- Included service package uses the ordinary persisted native ground records.
+-- A destroyed component remains destroyed; a rehost never adds a second set.
+function ground.addFarpSupport(b,now)
+    local existing={}
+    for _,r in ipairs(ground.records) do
+        if ground.recipes[r.recipe].farpSupport then existing[r.site]=true end
+    end
+    for _,r in ipairs(ground.records) do
+        local site=1000+r.id
+        if ground.recipes[r.recipe].staticFarp and not existing[site] and ground.liveFarp(r.id) and now>=(r.supportRetry or 0) then
+            r.supportRetry=now+60
+            if #ground.records+3>ground.limit then ground.say("FARP "..r.id..": service record limit reached");return false end
+            local pending,placed={},{}
+            for j,k in ipairs(ground.packages.farp_support) do
+                local desc=Unit.getDescByName(ground.recipes[k].native)
+                if not desc or desc.category~=Unit.Category.GROUND_UNIT then ground.say("FARP "..r.id..": service model unavailable");return false end
+                local rad=footprint(desc,10)
+                local selected
+                for i=0,15 do
+                    local angle=i*math.pi/8
+                    local p={x=math.floor(r.x+125*math.cos(angle)+0.5),y=0,z=math.floor(r.z+125*math.sin(angle)+0.5)}
+                    local good=ground.sitePosition(b,p,desc,false,site,true)
+                    for _,q in ipairs(placed) do if distance(p,q)<(rad+q.rad+4)^2 then good=false;break end end
+                    if good then p.rad=rad;selected=p;break end
+                end
+                if not selected then ground.say("FARP "..r.id..": no clear service vehicle placement");return false end
+                placed[#placed+1]=selected
+                pending[j]={id=#ground.records+j,site=site,recipe=k,alive=true,x=selected.x,z=selected.z,heading=0,health=10000}
+            end
+            local ok,why=ground.spawn(b,pending,false)
+            if not ok then ground.say("FARP "..r.id.." service package: "..why);return true end
+            for _,u in ipairs(pending) do ground.records[#ground.records+1]=u end
+            checkpointRequested=true
+            ground.say("FARP "..r.id..": included native service equipment registered")
+            return true
+        end
+    end
+    return false
+end
+-- Finite warehouse checks precede renewable game fuel/free items. Native
+-- ground crew availability itself remains a simulator decision.
+function ground.pollFarpService(now)
+    if now<(ground.nextFarpService or 0) or not depot.ready or depot.blocked then return end
+    ground.nextFarpService=now+60
+    local supports={}
+    for _,r in ipairs(ground.records) do
+        if ground.recipes[r.recipe].farpSupport and r.alive and r.spawned then
+            local origin=ground.records[r.site-1000]
+            local u=Unit.getByName(ground.name(r.id).." 1")
+            if origin and u and u:isExist() and u:getLife()>0 and u:getCoalition()==BLUE and distance(u:getPoint(),origin)<=150^2 then
+                supports[origin.id]=supports[origin.id] or {}
+                supports[origin.id][ground.recipes[r.recipe].member]=true
+            end
+        end
+    end
+    for _,r in ipairs(ground.records) do
+        if ground.recipes[r.recipe].staticFarp and ground.liveFarp(r.id) then
+            local ok,err=pcall(function()
+                local a=assert(Airbase.getByName(ground.farpName(r.id)))
+                local w=assert(a:getWarehouse())
+                local inv=assert(w:getInventory())
+                assert(type(inv.aircraft)=="table" and type(inv.weapon)=="table","warehouse categories unavailable")
+                for _,n in pairs(inv.aircraft) do assert(n==0,"unexpected FARP aircraft stock") end
+                for _,model in pairs(fleet.records) do assert(w:getItemCount(model.kind)==0,"unexpected FARP airframe count") end
+                for i,item in ipairs(depot.items) do
+                    if depot.support[i] then assert(w:getItemCount(item)==0,"unexpected paid FARP ammunition") end
+                end
+                local service=supports[r.id] or {}
+                if service[2] then
+                    local n=w:getLiquidAmount(0)
+                    assert(finite(n) and n>=0,"native jet fuel count unavailable")
+                    if n<100000 then
+                        w:setLiquidAmount(0,100000)
+                        assert(w:getLiquidAmount(0)>=100000,"native fuel refill not verified")
+                    end
+                end
+                if service[3] then depot.service(w) end
+            end)
+            if not ok then
+                if not r.serviceWarned then warn("FARP "..r.id.." servicing not verified: "..tostring(err));r.serviceWarned=true end
+            else r.serviceWarned=nil end
+        end
+    end
+end
 function ground.poll(b,now,mutate)
     if ground.finishRecovery(now) then return true end
     ground.observe()
@@ -489,6 +583,7 @@ function ground.poll(b,now,mutate)
         if batch.action=="repair" then return ground.repair(b,q) end
         return ground.recover(b,q,now)
     end
+    if ground.addFarpSupport(b,now) then return true end
     if #ground.queue==0 then return false end
     local q=table.remove(ground.queue,1)
     if q.group then return ground.startGroupService(b,q) end

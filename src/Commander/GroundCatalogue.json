@@ -587,7 +587,28 @@
     "local_construction": true,
     "construction_radius_m": 1000,
     "pad_clearance_m": 150,
-    "local_service": false
+    "local_service": false,
+    "native_service": {
+      "status": "runtime_candidate",
+      "included_support": [
+        {
+          "native": "Hummer",
+          "role": "communications"
+        },
+        {
+          "native": "M978 HEMTT Tanker",
+          "role": "fuel"
+        },
+        {
+          "native": "M 818",
+          "role": "ground crew"
+        }
+      ],
+      "fuel_reserve_litres": 100000,
+      "refresh_seconds": 60,
+      "paid_ammo": "empty_until_transport",
+      "replacement": "pending"
+    }
   },
   "transport": {
     "max_records": 512,

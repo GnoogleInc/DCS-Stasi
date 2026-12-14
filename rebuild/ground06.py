@@ -41,6 +41,12 @@ for r in RULES['recipes']:
             BUILD[r['id']]=parent
 RECIPES['farp_field']=dict(RECIPES['farp'],id='farp_field',parent='farp_field',points=0)
 PACKAGES['farp_field']=['farp_field']
+# Included native service vehicles: not public purchases or refundable assets.
+PACKAGES['farp_support']=[]
+for i,model in enumerate(RULES['farp']['native_service']['included_support'],1):
+    key='farp_support__'+str(i)
+    PACKAGES['farp_support'].append(key)
+    RECIPES[key]=dict(native=model['native'],points=0,member=i,size=3,parent='farp_support',farp_support=True)
 HQ=str(next(s['id'] for s in territory06.SITES if s['name']=='RAYAK'))
 LIMIT=RULES['deployment']['max_records']
 FARP_SITE_OFFSET=1000
@@ -76,7 +82,7 @@ def validate(records,territory):
         if not isinstance(r['recipe'],str) or r['recipe'] not in RECIPES or not isinstance(r['site'],str):
             raise ValueError('Invalid construction origin or recipe')
         if r['site']==HQ:
-            if territory.get(HQ)!='blue': raise ValueError('HQ not friendly')
+            if territory.get(HQ)!='blue' or RECIPES[r['recipe']].get('farp_support'): raise ValueError('Invalid HQ origin')
         else:
             if not re.fullmatch(r'\d{4}',r['site']): raise ValueError('Invalid FARP construction origin')
             origin=int(r['site'])-FARP_SITE_OFFSET
@@ -87,18 +93,22 @@ def validate(records,territory):
         if not (-1000000<=r['x']<=1000000 and -1000000<=r['z']<=1000000 and
                 0<=r['heading']<=6283 and 0<=r['health']<=10000 and r['alive']==(r['health']>0)):
             raise ValueError('Invalid ground position or condition')
-        if RECIPES[r['recipe']].get('static_farp') and ('salvage' in r or 'repair_spent' in r):
+        if (RECIPES[r['recipe']].get('static_farp') or RECIPES[r['recipe']].get('farp_support')) and ('salvage' in r or 'repair_spent' in r):
             raise ValueError('FARP servicing not enabled')
         if 'salvage' in r and (type(r['salvage']) is not int or r['alive'] or not 0<r['salvage']<=recovery_value(r['recipe'],10000)):
             raise ValueError('Invalid ground recovery credit')
         if 'repair_spent' in r and (type(r['repair_spent']) is not int or not 0<r['repair_spent']<=1000000000):
             raise ValueError('Invalid repair expenditure')
     i=0
+    support_sites=set()
     while i<len(records):
         entry=RECIPES[records[i]['recipe']]
         package=PACKAGES[entry['parent']]
         if [r['recipe'] for r in records[i:i+len(package)]]!=package or any(r['site']!=records[i]['site'] for r in records[i:i+len(package)]):
             raise ValueError('Incomplete or reordered construction package')
+        if entry.get('farp_support'):
+            if records[i]['site'] in support_sites: raise ValueError('Duplicate FARP service package')
+            support_sites.add(records[i]['site'])
         i+=len(package)
     return [dict(r) for r in records]
 
@@ -176,7 +186,8 @@ def runtime():
                         ',points='+str(r['points'])+',member='+str(r['member'])+
                         ',size='+str(r['size'])+',parent='+json.dumps(r['parent'])+
                         ',sharedAmmo='+str(bool(r.get('shared_ammo'))).lower()+
-                        ',staticFarp='+str(bool(r.get('static_farp'))).lower()+'}'
+                        ',staticFarp='+str(bool(r.get('static_farp'))).lower()+
+                        ',farpSupport='+str(bool(r.get('farp_support'))).lower()+'}'
                         for k,r in sorted(RECIPES.items()))+'}'
     packages='{'+','.join('['+json.dumps(k)+']={'+','.join(json.dumps(x) for x in ids)+'}'
                          for k,ids in sorted(PACKAGES.items()))+'}'
@@ -210,6 +221,7 @@ def patch_runtime(raw):
         ('        -- Preserve the normal bridge heartbeat while tests are active.',
          '        if ground.poll(b,now,safe and not busy and now>=pauseSyncUntil) then busy=true end\n'
          '        transport.poll(b,now)\n'
+         '        ground.pollFarpService(now)\n'
          '        ground.publishMap(now)\n'
          '        -- Preserve the normal bridge heartbeat while tests are active.'),
     )
