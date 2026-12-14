@@ -140,9 +140,9 @@ local nextRamp=started+5
 local warned={}
 local retryAt={}
 local lastRampReport=""
-local function log(s) env.info("[STASI-06a6] "..s) end
+local function log(s) env.info("[STASI-06a7] "..s) end
 local function warn(s)
-    if not warned[s] then warned[s]=true;env.warning("[STASI-06a6] "..s) end
+    if not warned[s] then warned[s]=true;env.warning("[STASI-06a7] "..s) end
 end
 -- Generated from sites06.json; legacy Crossfire circle/quad rendering.
 local territoryMap={sites={
@@ -662,7 +662,7 @@ local function status(event)
     local parts={}
     for k,n in pairs(stock) do parts[#parts+1]=k..":"..n end
     table.sort(parts)
-    local line=string.format("[STASI-06a6] elapsed=%.1f %s Rayak | stock=%s | occupied=%d | parked=%d | held=%d | lost=%d",
+    local line=string.format("[STASI-06a7] elapsed=%.1f %s Rayak | stock=%s | occupied=%d | parked=%d | held=%d | lost=%d",
         (terminalTime or timer.getTime()-started+campaignOffset),event,table.concat(parts,","),sum.occupied,sum.parked,sum.held,sum.lost)
     env.info(line);return line
 end
@@ -954,6 +954,7 @@ end
 local compactEnabled=false
 -- Direct native landing is the default; the old round trip is a diagnostic option.
 local supplierOptions={roundtrip=false,runway="automatic"}
+supplierOptions.liveries={} -- populated by the host from installed livery folders
 -- Plan only simulated transport routes, using live DCS terrain and wind.
 function supplierOptions.plan(b,origin,compact,lowProfile)
     local bp=b:getPoint()
@@ -1055,14 +1056,14 @@ local function startSupplier(b,q,now)
     local start=origin
     local surface=land.getSurfaceType({x=start.x,y=start.z})
     if surface~=3 and surface~=2 then return false,"offshore supplier origin not water" end
+    -- Ask for fast transit using the low-altitude simulator descriptor.
+    -- Native DCS remains responsible for the actual flight envelope.
     local speed=155
-    -- Use the simulator model's speed descriptor when available. Do not force
-    -- this transit speed onto the native landing waypoint or purchased fighters.
-    local vmax=tonumber(info.desc and info.desc.speedMax)
-    if vmax and finite(vmax) and vmax>0 then
-        if delivery then speed=math.min(speed,vmax*0.7)
-        else speed=vmax*0.95 end
-    end
+    local d=info.desc or {}
+    local vmax=tonumber(d.speedMax0)
+    if not vmax or not finite(vmax) or vmax<=0 then vmax=tonumber(d.speedMax) end
+    if vmax and finite(vmax) and vmax>0 then speed=vmax*0.95 end
+    local spawnSpeed=speed
     local candidate=q.resumePoint
     if candidate then
         -- Only resume an observed airborne transport in the arrival region.
@@ -1070,7 +1071,7 @@ local function startSupplier(b,q,now)
         if dist2>=12000^2 and dist2<=95000^2 and candidate.y<=7500 and
            candidate.y>=land.getHeight({x=candidate.x,y=candidate.z})+750 then
             start=candidate
-            speed=math.min(speed,math.max(45,candidate.speed))
+            spawnSpeed=math.min(speed,math.max(45,candidate.speed))
             log("resuming supplier "..q.id)
         else
             log("supplier "..q.id.." position unsuitable; restarting offshore")
@@ -1111,12 +1112,24 @@ local function startSupplier(b,q,now)
     local company=delivery and "Stasi Ferry" or companies[(debugFlightSerial-1)%#companies+1]
     local unitName=string.format("%s %03d",company,debugFlightSerial)
     local name=unitName.." Flight"
+    -- DCS overhead labels use the AI pilot callsign, not the unit name.
+    -- Use a native callsign and tail number; retain the company in group/unit names.
+    local calls={"Enfield","Springfield","Uzi","Colt","Dodge","Ford","Chevy","Pontiac"}
+    local call=math.floor((debugFlightSerial-1)/9)%#calls+1
+    local flight=(debugFlightSerial-1)%9+1
+    local callsign={call,flight,1,name=calls[call]..flight.."1"}
+    local skins=supplierOptions.liveries[q.kind:lower()]
+    local livery=skins and #skins>0 and skins[(debugFlightSerial-1)%#skins+1] or nil
+    log("arrival livery "..unitName..": "..(livery or "default"))
     local first=flightPoint(start);first.speed=speed
-    -- Speed locks belong on the planned airborne legs, not the landing point.
+    first.speed_locked=true;first.ETA=0;first.ETA_locked=true
+    -- Give the native route its starting time reference and explicitly lock
+    -- cruise/approach speed, never the native landing point.
     for n,cmd in ipairs({"SetImmortal","SetInvisible","SetUnlimitedFuel"}) do
         first.task.params.tasks[n]={enabled=true,auto=false,id="WrappedAction",number=n,params={action={id=cmd,params={value=true}}}}
     end
     local stop=flightPoint(bp);stop.type="Land";stop.action="Landing";stop.airdromeId=b:getID();stop.speed=85
+    stop.speed_locked=false;stop.ETA_locked=false
     local gate=flightPoint(approach)
     if compact then gate.speed=125 end
     local route=compact and {first,gate,stop} or {first,stop}
@@ -1153,7 +1166,7 @@ local function startSupplier(b,q,now)
         stop.type="LandReFuAr";stop.action="LandingReFuAr";stop.timeReFuAr=2
         route[#route+1]=flightPoint(origin)
     end
-    log("supplier approach "..(plan and "terrain planned" or compact and "compact" or "standard").." landing="..stop.type.." transit="..string.format("%.1f",speed))
+    log("supplier approach "..(plan and "terrain planned" or compact and "compact" or "standard").." landing="..stop.type.." transit="..string.format("%.1f",speed).." m/s spawn="..string.format("%.1f",spawnSpeed).." callsign="..callsign.name)
     local f={id=q.id,kind=q.kind,cargo=q.cargo,aircraft=delivery,name=name,unitName=unitName,started=now,deadline=now+math.ceil(length/110)+2700,state="spawning"}
     f.resumePoint=start==candidate and candidate or nil
     f.slot=slot
@@ -1165,8 +1178,9 @@ local function startSupplier(b,q,now)
     flightReport(f,"spawning")
     log("BEFORE debug supplier addGroup "..name)
     local ok,g=pcall(coalition.addGroup,country.id.CJTF_BLUE,Group.Category.AIRPLANE,{
-        name=name,task="Transport",route={points=route},units={{name=unitName,type=q.kind,
-        x=start.x,y=start.z,alt=start.y,speed=speed,heading=heading,psi=-heading,skill="High",
+        name=name,task="Transport",route={routeRelativeTOT=true,points=route},units={{name=unitName,type=q.kind,livery_id=livery,
+        x=start.x,y=start.z,alt=start.y,speed=spawnSpeed,heading=heading,psi=-heading,skill="High",
+        callsign=callsign,onboard_num=string.format("%03d",(debugFlightSerial-1)%999+1),
         payload={pylons={},fuel=math.min(18000,tonumber(info.desc and info.desc.fuelMassMax) or 18000),flare=0,chaff=0,gun=0}}}})
     log("AFTER debug supplier addGroup "..name.." returned="..tostring(ok and g~=nil))
     if not ok or not g then

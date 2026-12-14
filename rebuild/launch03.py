@@ -17,6 +17,7 @@ import webbrowser
 from http.server import ThreadingHTTPServer
 
 import release
+import liveries07
 from commander03 import Reader, default_log, handler, CONFIG
 from debug_bridge import DebugBridge
 
@@ -143,6 +144,9 @@ def main():
     reader=Reader(args.log)
     with ThreadingHTTPServer(("127.0.0.1", args.port), handler(reader)) as server:
         debug=DebugBridge(reader,CONFIG['aircraft_prices'])
+        debug.arrival_liveries=liveries07.discover(args.dcs.resolve().parent.parent,debug.profile)
+        report("Civilian arrival liveries: "+(", ".join(
+            k+" ["+", ".join(v)+"]" for k,v in debug.arrival_liveries.items()) or "none found; using DCS defaults"))
         server.RequestHandlerClass=handler(reader,debug)
         with installed_debug_hook(debug), autosave(debug):
             return run_server(server,args,debug.campaign.ready_path or "Check Commander for recovery",reader)

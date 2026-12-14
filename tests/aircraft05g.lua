@@ -10,7 +10,7 @@ trigger={action={}}
 local test=[[
 local initial=#fleet.records
 local b={getID=function()return 32 end,getPoint=function()return {x=0,y=0,z=0}end}
-Unit={Category={AIRPLANE=0,HELICOPTER=1},getDescByName=function(kind)return {category=kind=="AH-64D_BLK_II" and 1 or 0,speedMax=300,fuelMassMax=4000}end}
+Unit={Category={AIRPLANE=0,HELICOPTER=1},getDescByName=function(kind)return {category=kind=="AH-64D_BLK_II" and 1 or 0,speedMax0=300,speedMax=400,fuelMassMax=4000}end}
 country={id={CJTF_BLUE=1}}
 Group={Category={AIRPLANE=0}}
 coord={LLtoLO=function(lat,lon,alt)return {x=0,y=alt,z=-64000}end}
@@ -56,16 +56,20 @@ assert(outcomes[id2]=='lost' and #fleet.records==initial+1)
 b.getRunways=function()return {{Name=4,course=0,position={x=0,y=800,z=0},length=2500,width=50}}end
 atmosphere={getWind=function()return {x=-5,y=0,z=0}end}
 land.getHeight=function(p)if p.y<-30000 then return 2300 else return 800 end end
+supplierOptions.liveries={["c-130"]={"Fictional Cargo"},["f-16c_50"]={"Civilian Demo"}}
 local ok=startSupplier(b,{id=string.rep('d',32),quantity=1,kind='C-130',cargo={1,0,0,0},action='supplier'},126)
 assert(ok)
 local fast=created[#created]
+assert(fast.units[1].livery_id=='Fictional Cargo')
+assert(fast.units[1].callsign.name=='Enfield31' and fast.units[1].onboard_num=='003' and fast.route.routeRelativeTOT)
+assert(created[1].units[1].livery_id==nil)
 assert(fast.units[1].name:match("^Freight Expectations 003$"))
 assert(fast.name==fast.units[1].name.." Flight")
 assert(debugFlights[fast.name].unitName==fast.units[1].name)
 assert(#fast.route.points==4 and fast.route.points[4].type=='Land')
 local p=fast.route.points
 assert(p[1].alt==p[2].alt and p[1].alt>=2900 and p[2].alt>=p[3].alt)
-assert(p[2].speed_locked and p[3].speed_locked and not p[1].speed_locked)
+assert(p[1].speed_locked and p[1].ETA_locked and p[1].ETA==0 and p[2].speed_locked and p[3].speed_locked and not p[4].speed_locked)
 assert(p[2].x<p[3].x and p[3].x<0)
 assert(fast.units[1].alt==p[1].alt and fast.units[1].speed==285 and p[2].speed==285 and p[3].speed==125 and p[4].speed==85)
 assert(not startSupplier(b,{id=string.rep('f',32),quantity=1,kind='IL-78M',action='supplier'},127))
@@ -87,6 +91,8 @@ assert(low.runway==calm.runway and low.start.y<calm.start.y and low.gate.y<calm.
 assert(low.start.y==low.transit.y and low.transit.y>=low.gate.y)
 assert(startSupplier(b,{id=string.rep('9',32),quantity=1,kind='F-16C_50',action='aircraft'},127))
 local fighter=created[#created]
+assert(fighter.units[1].livery_id=='Civilian Demo')
+assert(fighter.units[1].speed==285 and fighter.route.points[2].speed==285 and fighter.units[1].callsign.name)
 local fp=fighter.route.points
 assert(#fp==4 and fp[4].type=="Land" and fp[4].airdromeId==32)
 assert(fp[1].alt==low.start.y and fp[2].alt==low.transit.y and fp[3].alt==low.gate.y)

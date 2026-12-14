@@ -2,6 +2,7 @@
 from datetime import datetime,timedelta
 import hashlib,io,json,re,zipfile
 import release
+import liveries07
 
 TEMPLATE=release.MISSION
 EPOCH=datetime(2020,6,4,11,10)
@@ -86,13 +87,15 @@ def wire(data):
     return [stands or 'none',flights or 'none']
 
 
-def stamp(data, slot='', offset=0):
+def stamp(data, slot='', offset=0, liveries=None):
     # Bind the prepared MIZ to its exact validated checkpoint and campaign.
     # Time/weather alone collide for unrelated saves and fresh campaigns.
     from campaign04 import encode
     payload=dict(release=release.CURRENT,slot=slot,data=data)
     if offset:
         payload['clock_offset']=offset
+    if liveries:
+        payload['arrival_liveries']=liveries
     return hashlib.sha256(encode(payload)).hexdigest()[:16]
 
 
@@ -126,7 +129,7 @@ def patch(text,data,offset=0):
     return text[:start]+w+text[end:]
 
 
-def prepare(dest,data,identity=None,offset=0):
+def prepare(dest,data,identity=None,offset=0,liveries=None):
     from campaign04 import atomic
     dest.parent.mkdir(parents=True,exist_ok=True)
     buf=io.BytesIO()
@@ -137,7 +140,10 @@ def prepare(dest,data,identity=None,offset=0):
                 raw=patch(raw.decode('utf8'),data,offset).encode('utf8')
             if info.filename==SCRIPT:
                 assert raw.count(b'local worldStamp="template"')==1
-                raw=raw.replace(b'local worldStamp="template"',b'local worldStamp="'+((identity or stamp(data,offset=offset))+":"+dest.stem[-1]).encode()+b'"')
+                raw=raw.replace(b'local worldStamp="template"',b'local worldStamp="'+((identity or stamp(data,offset=offset,liveries=liveries))+":"+dest.stem[-1]).encode()+b'"')
+                marker=b'supplierOptions.liveries={}'
+                assert raw.count(marker)==1
+                raw=raw.replace(marker,b'supplierOptions.liveries='+liveries07.lua_table(liveries or {}).encode('ascii'))
             target.writestr(info,raw)
     with zipfile.ZipFile(buf) as z:
         if z.testzip():
@@ -217,10 +223,11 @@ class HostWorld:
             offset=settings['offset']
             if settings['next'] is not None:
                 offset=time_offset(data['seconds'],offset,settings['next'])
-            key=stamp(data,slot,offset)
+            liveries=getattr(self.b,'arrival_liveries',{})
+            key=stamp(data,slot,offset,liveries)
             path=self.host_folder/(release.host_name('B') if self.running_path and self.running_path.name==release.host_name('A') else release.host_name('A'))
             if key!=self.ready_stamp or path!=self.ready_path or not path.is_file():
-                prepare(path,data,key,offset)
+                prepare(path,data,key,offset,liveries)
             self.ready_path=path
             self.ready_stamp=key
             self.world_seconds=data['seconds']
