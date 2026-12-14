@@ -46,6 +46,11 @@ function depot.initSupport(w)
         if item:match('^weapons%.adapters%.') then
             return not (name:find('loaded') or name:find('with') or name:find('%dx%d'))
         end
+        -- Exact bare rack names only; loaded stores remain excluded.
+        local emptyRacks={lau88=true,lau117=true,lau105=true,lau127=true,lau128=true,lau129=true,
+            bru33=true,bru42=true,bru55=true,bru57=true,bru61=true,ter=true,mer=true,
+            lau88empty=true,lau117empty=true,emptylau88=true,emptylau117=true}
+        if emptyRacks[name] then return true end
         if name:find('lau') or name:find('ub16') or name:find('ub32') then return false end
         local families={'anaaq','analq','anasq','anavq','analt','litening','sniper','atflir','tgp','targetingpod','ecmpod','reconpod','smokegenerator','smokepod','acmipod','tacpod','travelpod','l081','sps141','sorbtsiya','khibiny','sap518','sap14','l175','l005','fantasmagoria','fantasmagory','mercury','phimat','barracuda','damocles','talios','sapsan','elintpod','reccepod','reconnaissancepod','navigationpod','jammingpod','datalinkpod','trainingpod','instrumentationpod','cargopod','baggagepod','luggagepod','buddyrefuel','refuelingpod','refuelingadapter','emptyadapter','emptypylon','emptyrack','emptymount','emptypod','acmi','tacts','tarp','tars','sppod'}
         for _,prefix in ipairs(families) do if name:sub(1,#prefix)==prefix then return true end end
@@ -55,6 +60,23 @@ function depot.initSupport(w)
         if type(item)=='string' and not depot.managed[item] and utility(item) then depot.free[#depot.free+1]=item end
     end
     table.sort(depot.free)
+    depot.auditItems={}
+    depot.auditFree={}
+    for _,item in ipairs(depot.free) do depot.auditFree[item]=true end
+    for item,ws in pairs(map) do
+        if type(item)=="string" and item:match("^weapons%.") and #item<=240 and not item:find("[%c]") then
+            local codes={}
+            if type(ws)=="table" then
+                for i=1,4 do
+                    local n=ws[i]
+                    if type(n)=="number" and n==math.floor(n) and n>=0 and n<=100000000 then codes[i]=tostring(n) else codes[i]="-" end
+                end
+            end
+            depot.auditItems[#depot.auditItems+1]={name=item,ws=#codes==4 and table.concat(codes,",") or "-"}
+        end
+    end
+    table.sort(depot.auditItems,function(a,b)return a.name<b.name end)
+    depot.auditCursor=1
     local states={}
     for i,item in ipairs(depot.candidates) do
         if map[item]==nil then states[i]="missing"
@@ -88,7 +110,8 @@ function depot.service(w)
         local ok=pcall(function()
             local n=w:getItemCount(item)
             local target=(item:match('^weapons%.shells%.') or item:match('^weapons%.countermeasures%.')) and 100000 or 1000
-            if type(n)=="number" and n>=0 and n<target then
+            assert(type(n)=="number" and n>=0 and n==math.floor(n),"invalid utility count")
+            if n<target then
                 w:setItem(item,target)
                 assert(w:getItemCount(item)==target,"servicing read-back mismatch")
             end
@@ -98,6 +121,24 @@ function depot.service(w)
             warn("free servicing unavailable "..item)
         end
     end
+end
+-- Read-only audit, batched after startup; host assembles the indexed rows.
+function depot.auditStep(w)
+    local rows=depot.auditItems
+    if not rows or not depot.auditCursor then return end
+    local first=depot.auditCursor
+    local last=math.min(#rows,first+127)
+    for i=first,last do
+        local row=rows[i]
+        local ok,n=pcall(function()return w:getItemCount(row.name)end)
+        local count=ok and type(n)=="number" and n>=0 and n<=1000000000 and n==math.floor(n) and tostring(n) or "-"
+        local kind=depot.managed[row.name] and "market" or depot.auditFree[row.name] and "renewable" or "unmanaged"
+        log("warehouse audit "..debugSession.." "..i.." "..#rows.." "..kind.." "..count.." "..row.ws.." "..row.name)
+    end
+    if last>=#rows then
+        log("warehouse audit complete "..debugSession.." "..#rows)
+        depot.auditCursor=nil;depot.auditItems=nil;depot.auditFree=nil
+    else depot.auditCursor=last+1 end
 end
 function depot.serviceAll(now)
     if now<(depot.nextUtilitySweep or 0) then return end
@@ -156,7 +197,10 @@ function depot.sync(b,now,force)
         end
         -- The headquarters is serviced immediately. The theatre-wide
         -- utility sweep must not delay verified initial slot publication.
-        if depot.startupPublished then depot.serviceAll(now) end
+        if depot.startupPublished then
+            depot.serviceAll(now)
+            depot.auditStep(w)
+        end
         log("depot "..debugSession.." "..table.concat(current,":").."|"..depot.mask)
     end)
     if ok then depot.syncSecondary(now) end

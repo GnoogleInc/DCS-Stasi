@@ -13,6 +13,10 @@ local inventory={
     ["weapons.adapters.loaded-test"]=0,
     ["weapons.adapters.rocket-test"]=0,
     ["weapons.containers.lau-test"]=0,
+    ["weapons.containers.LAU_88"]=0,
+    ["weapons.pods.LAU-117"]=0,
+    ["weapons.containers.LAU_88_AGM_65D"]=0,
+    ["weapons.containers.BRU-42"]=0,
     ["weapons.missiles.test"]=6,
     ["weapons.droptanks.test"]=0,
 }
@@ -26,10 +30,14 @@ depot.initSupport(w)
 depot.service(w)
 assert(inventory["weapons.adapters.lau-test"]==1000)
 assert(inventory["weapons.droptanks.test"]==1000)
-assert(writes==2)
+assert(inventory["weapons.containers.LAU_88"]==1000)
+assert(inventory["weapons.pods.LAU-117"]==1000)
+assert(inventory["weapons.containers.BRU-42"]==1000)
+assert(inventory["weapons.containers.LAU_88_AGM_65D"]==0)
+assert(writes==5)
 inventory["weapons.missiles.test"]=0
 inventory["weapons.adapters.lau-test"]=998
 depot.service(w)
-assert(writes==3 and inventory["weapons.adapters.lau-test"]==1000)
+assert(writes==6 and inventory["weapons.adapters.lau-test"]==1000)
 assert(inventory["weapons.missiles.test"]==0 and inventory["weapons.adapters.paid"]==4)
 print("Reusable simulator inventory passed")

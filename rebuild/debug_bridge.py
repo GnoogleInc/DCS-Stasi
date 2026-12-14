@@ -1,5 +1,6 @@
 """Local host-only typed debug bridge. No arbitrary commands or mission file access."""
 import logging
+import json
 import market03
 import release
 import inventory05
@@ -94,6 +95,42 @@ def landing_status(lines,session):
         except (ValueError,UnicodeError):
             continue
     return dict(run='-',state='idle',rows=[])
+
+AUDIT_ROW = re.compile(re.escape(release.prefix()) + rb'warehouse audit ([a-f0-9]{32}) (\d+) (\d+) (market|renewable|unmanaged) (\d+|-) ([0-9,\-]+) (weapons\.[^\r\n]{1,240})$')
+AUDIT_END = re.compile(re.escape(release.prefix()) + rb'warehouse audit complete ([a-f0-9]{32}) (\d+)$')
+
+
+def collect_warehouse_audit(lines, session, rows):
+    """Return a complete, session-bound read-only audit; never alter stock."""
+    total = None
+    for line in lines:
+        m = AUDIT_ROW.search(line)
+        if m and m[1].decode() == session:
+            idx, size = int(m[2]), int(m[3])
+            if not 1 <= idx <= size <= 20000:
+                continue
+            try:
+                name = m[7].decode('utf8')
+                ws = m[6].decode()
+                codes = None if ws == '-' else [None if n == '-' else int(n) for n in ws.split(',')]
+                if codes is not None and len(codes) != 4:
+                    continue
+            except (UnicodeError, ValueError):
+                continue
+            rows[idx] = dict(total=size, item=name, policy=m[4].decode(),
+                             count=None if m[5] == b'-' else int(m[5]), wsType=codes)
+        end = AUDIT_END.search(line)
+        if end and end[1].decode() == session:
+            total = int(end[2])
+    if total is None or not 0 <= total <= 20000 or len(rows) != total:
+        return None
+    if any(i not in rows or rows[i]['total'] != total for i in range(1, total+1)):
+        return None
+    items = [{k:v for k,v in rows[i].items() if k != 'total'} for i in range(1,total+1)]
+    if len({r['item'] for r in items}) != total:
+        return None
+    return dict(session=session, airbase='Rayak', count=total, items=items)
+
 
 class DebugBridge:
     def __init__(self, reader, models, clock=time.monotonic):
@@ -248,6 +285,22 @@ class DebugBridge:
                     self.depot_sites[site]=None
                 if len(self.depot_sites)==len(eligible):
                     break
+        if getattr(self,'audit_session',None)!=session:
+            self.audit_session=session
+            self.audit_rows={}
+            self.audit_written=False
+        if session and not self.audit_written:
+            audit=collect_warehouse_audit(lines,session,self.audit_rows)
+            if audit is not None:
+                try:
+                    target=self.root/'WarehouseAudit.json'
+                    tmp=target.with_suffix('.tmp')
+                    tmp.write_text(json.dumps(audit,indent=2,ensure_ascii=True)+'\n',encoding='utf8')
+                    os.replace(tmp,target)
+                    self.audit_written=True
+                    self.audit_rows={}
+                except OSError as exc:
+                    logging.warning('Warehouse audit export failed: %s',exc)
         if session and getattr(self,'warehouse_candidates',None) is None:
             candidate_prefix=release.prefix()+b'warehouse candidates '+session.encode()+b' '
             for line in reversed(lines):
