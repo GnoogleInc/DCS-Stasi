@@ -380,7 +380,7 @@ function marketView(){
  '<div id="freight"></div><p>'+(s.free?'Debug pricing: <strong>Free</strong>':'Spendable funds <strong>'+money(s.availableCash)+'</strong>')+'</p>'+
  '<h3>Aircraft delivery</h3><div class="toolbar"><label>Receiving airport <select disabled><option>Rayak</option></select></label>'+
  '<input id="airSearch" type="search" placeholder="Find aircraft by name or ID" value="'+esc(aircraftQuery)+'"></div><div id="airTable"></div>'+
- '<details><summary>Full simulator reference</summary>'+table(['Item','Family','DCS ID'],(reference?.weapons||[]).map(w=>[w.label,w.family,w.item]))+'</details>';
+ '<details><summary>Campaign weapon reference</summary>'+table(['Item','Family','DCS ID'],(reference?.weapons||[]).map(w=>[w.label,w.family,w.item]))+'</details>';
 }
 function bindMarket(){
  freight();
@@ -487,7 +487,7 @@ function ordersView(){
  return '<p>Aircraft and cargo purchases wait up to 30 simulation seconds for compatible orders. Matching transports form pairs; compatible fighters form groups of up to four. Each receipt is independent.</p>'+table(['Model','Manifest','Destination','Cost','Order','Transport','Ferry flight'],(m?.orders||[]).slice().reverse().map(o=>{const f=m?.ferryGroups?.[o.id];return [o.kind,cargo(o.basket)||(o.action==='aircraft'?'Aircraft delivery':'Aircraft collection'),'Rayak',(o.cost===0?'$0 · Debug':money(o.cost)),o.status,m.transports?.[o.id]||'—',f?'Ferry '+f.flight+' · '+f.size+' aircraft':o.action==='aircraft'&&o.status==='queued'?'Collecting orders':'—']}))+
  '<h3>Delivered to Rayak · cumulative totals</h3>'+table(['Supply','Qty'],entries(m?.stock||{}).map(([k,n])=>[reference?.goods?.[k]?.label||k,n]));
 }
-let cart={},carrier='C-130',searchTerm='',page=0,sessionKey='',procureMode='aircraft',procureAir='',procureFamily='',procureVariant='';
+let cart={},carrier='C-130',searchTerm='',page=0,sessionKey='',procureMode='weapons',procureAir='',procureFamily='',procureVariant='';
 const limits={'C-130':18000,'IL-76MD':40000};
 function freight(){
  const s=marketData(),box=$('freight');
@@ -498,7 +498,7 @@ function freight(){
  const cap=limits[carrier],items=entries(cart),goods=entries(s.catalog).filter(([k,c])=>['supply','weapon'].includes(c.kind));
  const compat=s.weaponCompatibility||{aircraft:{},items:{}};
  const owned=new Map();for(const a of s.fleet||[]){if(a.status!=='lost')owned.set(a.type,(owned.get(a.type)||0)+1)}
- const airIds=[...new Set([...Object.keys(s.prices||{}),...owned.keys()])].sort((a,b)=>Number(owned.has(b))-Number(owned.has(a))||String(airName(a)).localeCompare(String(airName(b))));
+ const airIds=[...new Set([...Object.keys(s.prices||{}),...Object.keys(compat.aircraft),...owned.keys()])].sort((a,b)=>Number(owned.has(b))-Number(owned.has(a))||String(airName(a)).localeCompare(String(airName(b))));
  const airItems=a=>(compat.aircraft[a]||[]).filter(k=>Object.hasOwn(s.catalog,k)&&compat.items[k]);
  if(!airIds.includes(procureAir))procureAir=airIds.find(a=>owned.has(a)&&airItems(a).length)||airIds.find(a=>airItems(a).length)||airIds[0]||'';
  const allowed=airItems(procureAir);
@@ -518,10 +518,18 @@ function freight(){
  const valid=!!state?.depot&&state.depot!=='blocked'&&items.length&&(cart.supplies||0)<=(supply?.free??0)&&!items.some(([k])=>unsupported(k))&&left>=0&&cash>=0&&!s.moving&&!busy&&s.connected;
  box.innerHTML='<p>Catalogue · '+goods.filter(([,c])=>c.kind==="weapon").length+' warehouse entries · '+goods.filter(([,c])=>c.kind==="supply").length+' general supply resource. HQ storage free after pending orders: '+number(supply?.free)+' points.</p><select id="carrier">'+entries(limits).map(([k,v])=>'<option value="'+k+'" '+(k===carrier?'selected':'')+'>'+k+' · '+v/1000+' t</option>').join('')+'</select> &nbsp; <b>'+mass.toLocaleString()+' / '+cap.toLocaleString()+' kg</b> · '+left.toLocaleString()+' kg free · '+money(price)+' · '+(s.free?'No charge':money(cash)+' left')+'<progress style="display:block;width:100%;margin:12px 0" max="'+cap+'" value="'+mass+'"></progress>'+
  (items.length?marketTable(['Manifest','Qty','Weight','Cost',''],items.map(([k,n])=>{const c=s.catalog[k];return [esc(displayName(k,c)),n,n*c.mass+' kg',money(s.free?0:n*c.price),'<button data-less="'+k+'">−1</button> <button data-drop="'+k+'">Remove</button>']})):'')+
- '<p><button id="dispatch" '+(valid?'':'disabled')+'>Dispatch one flight</button> <button id="empty">Clear</button> '+(left<0?'Over capacity':cash<0?'Over budget':left===0?'Fully loaded':'')+'</p><h3>Procurement catalogue</h3><label>Catalogue view <select id="procureMode">'+options(['aircraft','supply','all'],procureMode,x=>({aircraft:'Aircraft weapons',supply:'General supplies',all:'All warehouse supplies (unfiltered)'})[x])+'</select></label>'+chooser+(procureMode==='aircraft'?'':'<p><input type="search" id="lookup" style="width:65%" placeholder="Search supplies by name or DCS ID" value="'+esc(searchTerm)+'"></p>')+'<small>Fill uses remaining space and funds</small><div id="matches"></div>';
+ '<p><button id="dispatch" '+(valid?'':'disabled')+'>Dispatch one flight</button> <button id="empty">Clear</button> '+(left<0?'Over capacity':cash<0?'Over budget':left===0?'Fully loaded':'')+'</p><h3>Procurement catalogue</h3><label>Catalogue view <select id="procureMode">'+options(['weapons','aircraft','missiles','bombs','nurs','supply','all'],procureMode,x=>({weapons:'All weapons',aircraft:'By aircraft',missiles:'Missiles',bombs:'Bombs',nurs:'Rockets',supply:'General supplies',all:'All warehouse supplies'})[x])+'</select></label>'+chooser+(procureMode==='aircraft'?'':'<p><input type="search" id="lookup" style="width:65%" placeholder="Search by name, family or DCS ID" value="'+esc(searchTerm)+'"></p>')+'<small>Aircraft lists cover known DCS mappings. All weapons shows the complete campaign list. Unavailable items cannot be ordered on this installation. Fill uses remaining space and funds.</small><div id="matches"></div>';
  function list(){
- const all=procureMode==='aircraft'?goods.filter(([k,c])=>k===procureVariant&&allowed.includes(k)):goods.filter(([k,c])=>(procureMode!=='supply'||c.kind==='supply')&&(displayName(k,c)+' '+c.item+' '+k).toLowerCase().includes(searchTerm.trim().toLowerCase()));
- if(procureMode==='aircraft'&&!all.length){$('matches').innerHTML='<p>No mapped weapon variants are available for this aircraft in the current warehouse catalogue. Use the unfiltered view for other supplies.</p>';return}
+ const normalize=value=>value.toLowerCase().replace(/[^a-z0-9]+/g,'');
+ const query=normalize(searchTerm);
+ const all=goods.filter(([k,c])=>{
+   if(procureMode==='aircraft')return k===procureVariant&&allowed.includes(k);
+   if(procureMode==='weapons'&&c.kind!=='weapon')return false;
+   if(procureMode==='supply'&&c.kind!=='supply')return false;
+   if(['missiles','bombs','nurs'].includes(procureMode)&&!c.item.startsWith('weapons.'+procureMode+'.'))return false;
+   return !query||[displayName(k,c),c.label,compat.items[k]?.family,c.item,k].some(v=>v&&normalize(v).includes(query));
+ }).sort(([a,x],[b,y])=>displayName(a,x).localeCompare(displayName(b,y),undefined,{numeric:true}));
+ if(procureMode==='aircraft'&&!all.length){$('matches').innerHTML='<p>No mapped weapon variants are available for this aircraft in the current warehouse catalogue. Select All weapons to browse the entire campaign catalogue.</p>';return}
  page=Math.max(0,Math.min(page,Math.ceil(all.length/10)-1));
  const at=page*10;
  $('matches').innerHTML='<p>'+all.length+' matches &nbsp; <button id="prev" '+(!page?'disabled':'')+'>Previous</button> '+(page+1)+' / '+Math.max(1,Math.ceil(all.length/10))+' <button id="next" '+(at+10>=all.length?'disabled':'')+'>Next</button></p>'+marketTable(['Supply','Available at Rayak','Incoming','Unit price','Packed','Qty','Load'],all.slice(at,at+10).map(([k,c])=>{

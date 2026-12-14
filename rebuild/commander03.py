@@ -250,7 +250,7 @@ def handler(reader,debug=None):
                 self.send_error(415);return
             try:
                 n=int(self.headers.get('Content-Length','0'))
-                if not 1<=n<=(MAX+1024 if self.path=='/api/campaign' else 16384 if self.path=='/api/enemy-settings' else 2048): raise ValueError('Invalid request length')
+                if not 1<=n<=(MAX+1024 if self.path=='/api/campaign' else 16384 if self.path=='/api/enemy-settings' else 8192 if self.path in ('/api/market','/api/debug-market') else 2048): raise ValueError('Invalid request length')
                 self.connection.settimeout(5)
                 q=json.loads(self.rfile.read(n))
                 session=self.headers.get('X-Stasi-Session','')
