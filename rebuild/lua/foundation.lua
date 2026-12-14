@@ -140,9 +140,9 @@ local nextRamp=started+5
 local warned={}
 local retryAt={}
 local lastRampReport=""
-local function log(s) env.info("[STASI-06a26] "..s) end
+local function log(s) env.info("[STASI-06a27] "..s) end
 local function warn(s)
-    if not warned[s] then warned[s]=true;env.warning("[STASI-06a26] "..s) end
+    if not warned[s] then warned[s]=true;env.warning("[STASI-06a27] "..s) end
 end
 -- Generated from sites06.json; legacy Crossfire circle/quad rendering.
 local territoryMap={sites={
@@ -642,18 +642,33 @@ local function reconcile(b,players)
     end
     return not unknown
 end
-local function publish(b,stock)
+-- The native warehouse is a projection, not a source of aircraft ownership.
+-- Enumerate the simulator's own aircraft category, including newly installed
+-- modules and inherited template stock that never entered Fleet.records.
+local function publish(b,stock,allowCredit)
     local w=assert(b:getWarehouse(),"warehouse unavailable")
-    local types={}
-    for k in pairs(stock) do types[#types+1]=k end
+    local inventory=assert(w:getInventory(),"native inventory unavailable")
+    local aircraft=assert(inventory.aircraft,"native aircraft inventory unavailable")
+    assert(type(aircraft)=="table","native aircraft inventory invalid")
+    local types,seen={},{}
+    for k in pairs(aircraft) do
+        assert(type(k)=="string","invalid native aircraft key")
+        types[#types+1]=k;seen[k]=true
+    end
+    for k in pairs(stock) do if not seen[k] then types[#types+1]=k end end
     table.sort(types)
     for _,k in ipairs(types) do
-        local before=w:getItemCount(k)
-        assert(type(before)=="number","native stock unavailable "..k)
-        if before~=stock[k] then
-            w:setItem(k,stock[k])
-            if w:getItemCount(k)~=stock[k] then error("native stock not verified "..k) end
-            log("warehouse "..k.." "..before.." -> "..stock[k])
+        local target=stock[k] or 0
+        -- While an unknown pilot or recent slot transition is being resolved,
+        -- remove unowned supply only. Never replenish an owned slot early.
+        if allowCredit or target==0 then
+            local before=w:getItemCount(k)
+            assert(type(before)=="number","native stock unavailable "..k)
+            if before~=target then
+                w:setItem(k,target)
+                if w:getItemCount(k)~=target then error("native stock not verified "..k) end
+                log("warehouse "..k.." "..before.." -> "..target)
+            end
         end
     end
 end
@@ -662,7 +677,7 @@ local function status(event)
     local parts={}
     for k,n in pairs(stock) do parts[#parts+1]=k..":"..n end
     table.sort(parts)
-    local line=string.format("[STASI-06a26] elapsed=%.1f %s Rayak | stock=%s | occupied=%d | parked=%d | held=%d | lost=%d",
+    local line=string.format("[STASI-06a27] elapsed=%.1f %s Rayak | stock=%s | occupied=%d | parked=%d | held=%d | lost=%d",
         (terminalTime or timer.getTime()-started+campaignOffset),event,table.concat(parts,","),sum.occupied,sum.parked,sum.held,sum.lost)
     env.info(line);return line
 end
@@ -3151,8 +3166,11 @@ local function tick(_,now)
         else territoryCapture.hold={} end
         -- Preserve the normal bridge heartbeat while tests are active.
         if now-debugLastReport>=5 then log("debug ready session="..debugSession);debugLastReport=now end
+        -- Always remove unowned native inventory, even when an unclaimed
+        -- pilot blocks ordinary positive stock synchronisation.
+        local stock=Fleet.counts(fleet)
+        publish(b,stock,safe and now>=pauseSyncUntil)
         if safe and now>=pauseSyncUntil then
-            local stock=Fleet.counts(fleet);publish(b,stock)
             if not busy and not rampDisabled and now>=nextRamp and not arrivalActive(b) then
                 nextRamp=now+15
                 local list,keep,reserved=reserve(b)

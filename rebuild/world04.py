@@ -135,6 +135,28 @@ def patch(text,data,offset=0):
     return text[:start]+w+text[end:]
 
 
+# DCS serialises each aircraft record as a named table with linkDynTempl
+# and a nested wsType array. Preserve all other warehouse entries (weapons,
+# fuel, ownership, and dynamic-spawn flags), zero the aircraft before host.
+_AIRCRAFT_RECORD=re.compile(rb'\["[^"\r\n]+"\]\s*=\s*\{[^{}]*\["linkDynTempl"\]\s*=\s*[^,{}]+,[^{}]*\["wsType"\]\s*=\s*\{[^{}]*\}[^{}]*\}')
+_AIRCRAFT_AMOUNT=re.compile(rb'(\["initialAmount"\]\s*=\s*)\d+(?:\.\d+)?')
+_AIRCRAFT_UNLIMITED=re.compile(rb'(\["unlimited"\]\s*=\s*)(?:true|false)')
+
+def scrub_aircraft_warehouses(raw):
+    def zero(m):
+        record=m.group(0)
+        record,n=_AIRCRAFT_AMOUNT.subn(rb'\g<1>0',record)
+        if n!=1:
+            raise ValueError('Unrecognised aircraft stock record')
+        return _AIRCRAFT_UNLIMITED.sub(rb'\g<1>false',record)
+    cleaned,n=_AIRCRAFT_RECORD.subn(zero,raw)
+    # Fail closed if the trusted template format changes. Every dynamic
+    # aircraft entry must be accounted for, including previously unknown IDs.
+    if not n or n!=len(re.findall(rb'\["linkDynTempl"\]\s*=',raw)):
+        raise ValueError('Aircraft warehouse scrub incomplete')
+    cleaned=re.sub(rb'(\["unlimitedAircrafts"\]\s*=\s*)(?:true|false)',rb'\g<1>false',cleaned)
+    return cleaned
+
 def prepare(dest,data,identity=None,offset=0,liveries=None):
     from campaign04 import atomic
     dest.parent.mkdir(parents=True,exist_ok=True)
@@ -144,6 +166,8 @@ def prepare(dest,data,identity=None,offset=0,liveries=None):
             raw=source.read(info)
             if info.filename=='mission':
                 raw=patch(raw.decode('utf8'),data,offset).encode('utf8')
+            if info.filename=='warehouses':
+                raw=scrub_aircraft_warehouses(raw)
             if info.filename==SCRIPT:
                 assert raw.count(b'local worldStamp="template"')==1
                 raw=raw.replace(b'local worldStamp="template"',b'local worldStamp="'+((identity or stamp(data,offset=offset,liveries=liveries))+":"+dest.stem[-1]).encode()+b'"')
