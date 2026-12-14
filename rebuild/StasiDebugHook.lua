@@ -60,7 +60,11 @@ local forcing={}
 local function eject(id)
     if forcing[id] then return false end
     local ok,side=pcall(net.get_player_info,id,"side")
-    if not ok or type(side)~="number" then return false end
+    if not ok or type(side)~="number" then
+        local checked,info=pcall(net.get_player_info,id)
+        if checked and type(info)=="table" then side=info.side end
+    end
+    if type(side)~="number" then return false end
     if side==0 then return true end
     forcing[id]=true
     local success,result=pcall(net.force_player_slot,id,0,"")

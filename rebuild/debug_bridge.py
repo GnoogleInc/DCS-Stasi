@@ -212,10 +212,12 @@ class DebugBridge:
             if len(raw)>80:
                 return 'loading'
             identity,sep,stage=raw.decode('ascii').partition('|')
-            if not sep or not session or identity!=session or stage not in (
+            if not sep or not session or stage not in (
                     'loading','restore','warehouse','warehouse_error','enemy','slots','ready'):
                 return 'loading'
-            return stage
+            if identity==getattr(campaign,'boot',None) and stage=='restore':
+                return stage
+            return stage if identity==session else 'loading'
         except (OSError,UnicodeError):
             return 'loading'
 

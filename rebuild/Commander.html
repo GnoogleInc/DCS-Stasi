@@ -229,7 +229,7 @@ function header(){
     host.innerHTML='<small class="tag">NEXT HOST · SYRIA</small> <strong>'+esc(s.nextMission)+'</strong>'+
       (s.nextMission.endsWith('.miz')?'<div class="muted">'+esc(s.nextTime)+' · '+esc(w[0])+' °C · '+esc(w[1])+' mmHg · Visibility '+number(w[2]/1000)+' km</div>':'');
   }
-  $('status').className=live?'live':'';
+  $('status').className=live&&(!s.startup||s.startup==='ready')?'live':'';
   const startupText={
     loading:'Stage 1/5 · Loading mission / Commander connection. Unpause server. Slots locked.',
     restore:'Stage 2/5 · Restoring campaign, fleet, territory and supplies. Slots locked.',

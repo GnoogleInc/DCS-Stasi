@@ -29,6 +29,8 @@ end
 -- Never claim an early player aircraft in the ownership ledger.
 function enemyAir.startupTick(b,now)
     if depot.blocked or not depot.ready or not enemyAir.synced then return false end
+    local players=roster(b)
+    if next(players) or now<pauseSyncUntil then return false end
     if not enemyAir.startupAirfields then
         for _,s in ipairs(territoryMap.sites) do
             if s.kind=="airbase" and s.openingOwner=="red" and not territoryCapture.nativeReady[s.id] then
@@ -38,8 +40,6 @@ function enemyAir.startupTick(b,now)
         end
         enemyAir.startupAirfields=true
     end
-    local players=roster(b)
-    if next(players) or now<pauseSyncUntil then return false end
     -- publish performs exact native readback; an exception prevents readiness.
     local stock=Fleet.counts(fleet)
     publish(b,stock,true)
