@@ -583,7 +583,11 @@
     "warehouse_transfer": false,
     "dynamic_spawn": false,
     "supply_transfer": "rayak_to_field_or_registered_farp",
-    "field_build_cost": 250
+    "field_build_cost": 250,
+    "local_construction": true,
+    "construction_radius_m": 1000,
+    "pad_clearance_m": 150,
+    "local_service": false
   },
   "transport": {
     "max_records": 512,

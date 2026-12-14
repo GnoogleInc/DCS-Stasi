@@ -64,6 +64,7 @@ assert(prefabView().includes('live DCS verification pending'));
 reference.construction.recipes[0].native='candidate';
 prefabSite='1';assert(prefabView().includes('deploy ciws'));
 prefabSite='2';assert(!prefabView().includes('deploy ciws'));
+state.market.supplies.sites['farp:6']={stock:1000,capacity:2000};prefabSite='farp:6';assert(prefabView().includes('deploy ciws farp 6'));delete state.market.supplies.sites['farp:6'];
 state.checkpointInventory={ground:[{id:1,recipe:'ciws',alive:true,health:7600,x:123,z:456},{id:2,recipe:'ciws',alive:false,health:0,x:321,z:654}]};
 assert(groundView().includes('76%'));
 assert(groundView().includes('Destroyed'));
@@ -80,7 +81,8 @@ state.checkpointInventory.ground.push({id:5,recipe:'hawk_supply__3',alive:true,h
 reference.construction.recipes.push({id:'farp',label:'FARP',category:'Construction',points:250,native:'FARP',static_farp:true});
 assert(prefabView().includes('deploy farp (foundation test only)'));
 state.checkpointInventory.ground.push({id:6,recipe:'farp',alive:true,health:10000,x:5,z:6});assert(groundView().includes('FARP foundation · slots disabled'));
-state.checkpointInventory.ground.push({id:7,recipe:'farp_field',alive:true,health:10000,x:10,z:20});assert(groundView().includes('Field cache'));assert(mapUnitRows().some(r=>r.group==='Stasi FARP 7'));assert(mapUnitRows().some(r=>r.group==='Stasi FARP 6'));
+state.checkpointInventory.ground.push({id:7,recipe:'farp_field',alive:true,health:10000,x:10,z:20});assert(groundView().includes('Field cache'));
+state.checkpointInventory.ground.push({id:8,site:'1007',recipe:'ciws',alive:true,health:10000,x:20,z:30});assert(groundView().includes('FARP 7'));assert(mapUnitRows().some(r=>r.group==='Stasi FARP 7'));assert(mapUnitRows().some(r=>r.group==='Stasi FARP 6'));
 prefabFaction='red';assert(prefabView().includes('Tor-M2'));assert(!prefabView().includes('deploy tor_m2'));assert(!prefabView().includes('C-RAM'));
 
 state={status:'recent',hook:'active',fogOfWar:false,unitMap:{seconds:30,limited:false,units:[

@@ -1,4 +1,6 @@
 """Conserved game-only supply transfers and field-funded FARP construction."""
+import ground06
+
 LIMIT=512
 MAX_LOAD=2000
 CAPACITY=2000
@@ -49,7 +51,8 @@ def validate(rows,ground):
             raise ValueError('Undelivered cargo has destination')
     for i,b in bases.items():
         cost=FIELD_COST if b['recipe']=='farp_field' else 0
-        if funded.get(i,0)<cost or deposited.get(i,0)-cost>CAPACITY:
+        remaining=deposited.get(i,0)-cost-ground06.local_spent(ground,i)
+        if funded.get(i,0)<cost or not 0<=remaining<=CAPACITY:
             raise ValueError('FARP funding or capacity mismatch')
     return [dict(r) for r in rows]
 
@@ -77,7 +80,7 @@ def debit(rows):
 
 
 def stock(rows,ground):
-    result={i:(-FIELD_COST if r['recipe']=='farp_field' else 0) for i,r in farps(ground).items() if r['alive']}
+    result={i:(-FIELD_COST if r['recipe']=='farp_field' else 0)-ground06.local_spent(ground,i) for i,r in farps(ground).items() if r['alive']}
     for r in rows:
         if r['state'] in ('delivered','built') and r['destination'] in result:
             result[r['destination']]+=r['amount']

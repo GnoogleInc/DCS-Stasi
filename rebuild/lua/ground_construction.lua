@@ -3,11 +3,20 @@ local ground={recipes=__RECIPES__,packages=__PACKAGES__,build=__BUILD__,hq=__HQ_
     records={},credit=0,seen={},queue={},blocked=false}
 function ground.cost(records)
     local total=0
-    for _,r in ipairs(records) do total=total+ground.recipes[r.recipe].points+(r.repairSpent or 0) end
+    for _,r in ipairs(records) do total=total+(r.site==ground.hq and ground.recipes[r.recipe].points or 0)+(r.repairSpent or 0) end
     return total
 end
 function ground.available()
     return ground.credit-ground.cost(ground.records)-(ground.transportDebit and ground.transportDebit() or 0)
+end
+function ground.localSpent(records,id)
+    local total=0
+    for _,r in ipairs(records) do if r.site==1000+id then total=total+ground.recipes[r.recipe].points end end
+    return total
+end
+function ground.siteAvailable(site)
+    if site==ground.hq then return ground.available() end
+    return ground.localStock and ground.localStock(site-1000) or 0
 end
 function ground.componentShare(recipe)
     local entry=ground.recipes[recipe]
@@ -42,8 +51,12 @@ function ground.parse(raw,credit)
             if salvage==0 then salvage=nil end
         end
         id,site,x,z,heading,health=tonumber(id),tonumber(site),tonumber(x),tonumber(z),tonumber(heading),tonumber(health)
-        if not id or id~=#records+1 or id>ground.limit or site~=ground.hq or not ground.recipes[recipe] or
+        if not id or id~=#records+1 or id>ground.limit or not site or not ground.recipes[recipe] or
             math.abs(x)>1000000 or math.abs(z)>1000000 or heading>6283 or health>10000 or (alive=="1")~=(health>0) then return nil end
+        if site~=ground.hq then
+            local origin=records[site-1000]
+            if not origin or not ground.recipes[origin.recipe].staticFarp or ground.recipes[recipe].staticFarp then return nil end
+        end
         if salvage and (alive=="1" or salvage<1 or salvage>ground.recoveryValue(recipe,10000)) then return nil end
         if repair and (repair<1 or repair>1000000000) then return nil end
         if ground.recipes[recipe].staticFarp and (salvage or repair) then return nil end
@@ -53,7 +66,7 @@ function ground.parse(raw,credit)
     while i<=#records do
         local recipe=ground.recipes[records[i].recipe]
         local package=ground.packages[recipe.parent]
-        for j,k in ipairs(package) do if not records[i+j-1] or records[i+j-1].recipe~=k then return nil end end
+        for j,k in ipairs(package) do if not records[i+j-1] or records[i+j-1].recipe~=k or records[i+j-1].site~=records[i].site then return nil end end
         i=i+#package
     end
     if ground.cost(records)>credit then return nil end
@@ -93,9 +106,10 @@ end
 function ground.farpName(id) return "Stasi FARP "..id end
 -- Generic simulator terrain checks for field infrastructure, independent
 -- of the HQ radius. Do not create game objects on paved surfaces.
-function ground.remoteFarpPosition(b,p,rad)
+function ground.remoteFarpPosition(b,p,rad,restore)
     if not point(p) or math.abs(p.x)>1000000 or math.abs(p.z)>1000000 then return false end
-    if land.getSurfaceType({x=p.x,y=p.z})~=1 then return false end
+    local surface=land.getSurfaceType({x=p.x,y=p.z})
+    if surface~=1 and not (restore and surface==4) then return false end
     for _,a in pairs(world.getAirbases() or {}) do
         if a:isExist() and distance(p,a:getPoint())<4000^2 and a:getDesc().category==Airbase.Category.AIRDROME then
             local rs,ps=a:getRunways(),a:getParking(false)
@@ -112,6 +126,21 @@ function ground.remoteFarpPosition(b,p,rad)
         if math.abs(land.getHeight({x=p.x+o[1],y=p.z+o[2]})-p.y)>2 then return false end
     end
     return clear(p,rad)
+end
+function ground.liveFarp(id)
+    local r=ground.records[id]
+    if not r or not r.alive or not r.spawned or r.missingFarp or not ground.recipes[r.recipe].staticFarp then return nil end
+    local a=Airbase.getByName(ground.farpName(id))
+    if not a or not a:isExist() or a:getCoalition()~=BLUE then return nil end
+    return r
+end
+function ground.sitePosition(b,p,desc,restore,site)
+    if site==ground.hq then return ground.position(b,p,desc,restore) end
+    if not restore then
+        local origin=ground.liveFarp(site-1000)
+        if not origin or distance(p,origin)>1000^2 or distance(p,origin)<150^2 then return false end
+    end
+    return ground.remoteFarpPosition(b,p,footprint(desc,10),restore)
 end
 function ground.spawnFarp(b,r,restore)
     if not r.alive then return true end
@@ -197,7 +226,7 @@ function ground.spawn(b,records,restore)
             local desc=Unit.getDescByName(recipe.native)
             if not desc or desc.category~=Unit.Category.GROUND_UNIT then return false,"model unavailable" end
             local p={x=r.x,y=0,z=r.z}
-            if not ground.position(b,p,desc,restore) then return false,"placement unavailable" end
+            if not ground.sitePosition(b,p,desc,restore,r.site) then return false,"placement unavailable" end
             local rad=footprint(desc,10)
             for _,q in ipairs(placed) do
                 if distance(p,q)<(rad+q.rad+4)^2 then return false,"overlapping component footprints" end
@@ -400,7 +429,7 @@ end
 function ground.provisionAmmo(b,r)
     if ground.hasAmmoSupplier(r) then return end
     local recipe=ground.recipes.ammo_truck
-    if #ground.records>=ground.limit or ground.available()<recipe.points then
+    if #ground.records>=ground.limit or ground.siteAvailable(r.site)<recipe.points then
         ground.say("No nearby ammunition truck; build ammo_truck when supplies permit");return
     end
     local desc=Unit.getDescByName(recipe.native)
@@ -409,8 +438,8 @@ function ground.provisionAmmo(b,r)
     -- checks as ordinary construction. No relocation of existing objects.
     for _,offset in ipairs({{60,0},{-60,0},{0,60},{0,-60},{90,90},{-90,90},{90,-90},{-90,-90}}) do
         local p={x=r.x+offset[1],y=0,z=r.z+offset[2]}
-        if ground.position(b,p,desc,false) then
-            local truck={id=#ground.records+1,site=ground.hq,recipe="ammo_truck",alive=true,x=p.x,z=p.z,heading=0,health=10000}
+        if ground.sitePosition(b,p,desc,false,r.site) then
+            local truck={id=#ground.records+1,site=r.site,recipe="ammo_truck",alive=true,x=p.x,z=p.z,heading=0,health=10000}
             local ok,why=ground.spawn(b,{truck},false)
             if ok then
                 ground.records[#ground.records+1]=truck
@@ -467,13 +496,22 @@ function ground.poll(b,now,mutate)
         if q.action=="repair" then return ground.repair(b,q) end
         return ground.recover(b,q,now)
     end
+    if q.recipe=="farp" and q.farp then ground.say("New FARPs require field deposits or HQ construction");return false end
     if q.recipe=="farp" and distance(q,b:getPoint())>ground.radius^2 then
         if ground.buildFieldFarp then return ground.buildFieldFarp(b,q) end
         return false
     end
+    local site=ground.hq
+    if q.farp then
+        local origin=ground.liveFarp(q.farp)
+        if not origin or distance(q,origin)>1000^2 or distance(q,origin)<150^2 then
+            ground.say("Select a registered friendly FARP and place the marker 150-1000 m from it");return false
+        end
+        site=1000+q.farp
+    end
     local package=ground.packages[ground.build[q.recipe]]
     local cost=ground.recipes[package[1]].points
-    if #ground.records+#package>ground.limit or ground.available()<cost then
+    if #ground.records+#package>ground.limit or ground.siteAvailable(site)<cost then
         ground.say("Insufficient verified supplies or construction limit reached")
         return false
     end
@@ -485,14 +523,14 @@ function ground.poll(b,now,mutate)
         local row=math.floor((j-1)/width)
         local offsetX=(col-(width-1)/2)*70
         local offsetZ=(row-(math.ceil(#package/width)-1)/2)*70
-        records[j]={id=#ground.records+j,site=ground.hq,recipe=k,alive=true,
+        records[j]={id=#ground.records+j,site=site,recipe=k,alive=true,
             x=math.floor(q.x+offsetX+0.5),z=math.floor(q.z+offsetZ+0.5),heading=0,health=10000}
     end
     local ok,why=ground.spawn(b,records,false)
     if not ok then ground.say("Deployment refused: "..why);return true end
     for _,r in ipairs(records) do ground.records[#ground.records+1]=r end
     checkpointRequested=true
-    ground.say("Deployed "..q.recipe.." #"..records[1].id.." | "..cost.." supplies")
+    ground.say("Deployed "..q.recipe.." #"..records[1].id.." | "..cost.." supplies from "..(site==ground.hq and "Rayak" or "FARP "..(site-1000)))
     if #records==1 and ground.recipes[records[1].recipe].sharedAmmo then ground.provisionAmmo(b,records[1]) end
     return true
 end
@@ -507,17 +545,20 @@ world.addEventHandler({onEvent=function(_,e)
         end
         return
     end
-    local recipe=text:match("^%s*deploy%s+([%w_]+)%s*$")
+    local recipe,farp=text:match("^%s*deploy%s+([%w_]+)%s+farp%s+(%d+)%s*$")
+    if not recipe then recipe=text:match("^%s*deploy%s+([%w_]+)%s*$") end
+    farp=tonumber(farp)
+    if farp and (farp<1 or farp>ground.limit) then return end
     if not recipe or ground.seen[e.idx] then return end
     if recipe=="help" then
         local keys={};for k in pairs(ground.build) do keys[#keys+1]=k end;table.sort(keys)
-        ground.say("deploy <recipe>: "..table.concat(keys,", ").."; recover <ID>")
+        ground.say("deploy <recipe> [farp <ID>]: "..table.concat(keys,", ").."; recover <ID>")
         ground.seen[e.idx]=true;return
     end
     if not ground.build[recipe] then ground.say("Recipe unavailable");return end
     if ground.blocked or #ground.queue>=8 or not point(e.pos) then return end
     ground.seen[e.idx]=true
-    ground.queue[#ground.queue+1]={recipe=recipe,x=e.pos.x,z=e.pos.z}
+    ground.queue[#ground.queue+1]={recipe=recipe,farp=farp,x=e.pos.x,z=e.pos.z}
 end})
 
 -- Authenticated typed host request. The actual live unit, not a browser

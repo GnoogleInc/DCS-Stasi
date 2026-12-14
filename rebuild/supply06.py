@@ -35,7 +35,7 @@ def build_ledger(grant,territory,orders,ground=(),transfers=()):
     sites={key:dict(stock=0,capacity=capacity(key)) for key,owner in territory.items() if owner=='blue'}
     transfers=transport07.validate(transfers,ground)
     sites.update({'farp:'+str(i):dict(stock=n,capacity=transport07.CAPACITY) for i,n in transport07.stock(transfers,ground).items()})
-    gross=grant+received(orders)-ground06.spent(ground)-transport07.debit(transfers)
+    gross=grant+received(orders)-ground06.hq_spent(ground)-transport07.debit(transfers)
     refund=ground06.recovered(ground)
     sites[HQ]['stock']=gross+refund
     if sites[HQ]['stock']<0:
@@ -102,7 +102,7 @@ def pending(saved,live):
 
 
 def construction_credit(ledger,ground):
-    return ledger['sites'][HQ]['stock']+ground06.spent(ground)+transport07.debit(ledger.get('transfers',[]))
+    return ledger['sites'][HQ]['stock']+ground06.hq_spent(ground)+transport07.debit(ledger.get('transfers',[]))
 
 
 def projection(ledger,saved,live):
@@ -122,8 +122,10 @@ def quote(ledger,site,recipe,quantity=1):
         raise ValueError('Invalid construction quantity')
     cost=RECIPES[recipe]['points']*quantity
     available=ledger['sites'][site]['stock']
+    native=recipe in ground06.BUILD
+    enabled=native and (site==HQ or (site.startswith('farp:') and recipe!='farp'))
     return dict(site=site,recipe=recipe,quantity=quantity,cost=cost,
-                available=available,affordable=RECIPES[recipe].get('faction','blue') in ('blue','both') and available>=cost,canDeploy=False)
+                available=available,affordable=RECIPES[recipe].get('faction','blue') in ('blue','both') and available>=cost,canDeploy=enabled)
 
 
 def reference():

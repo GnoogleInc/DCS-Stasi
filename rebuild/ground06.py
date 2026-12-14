@@ -43,6 +43,8 @@ RECIPES['farp_field']=dict(RECIPES['farp'],id='farp_field',parent='farp_field',p
 PACKAGES['farp_field']=['farp_field']
 HQ=str(next(s['id'] for s in territory06.SITES if s['name']=='RAYAK'))
 LIMIT=RULES['deployment']['max_records']
+FARP_SITE_OFFSET=1000
+FARP_RADIUS=1000
 FIELDS=('id','site','recipe','alive','x','z','heading','health')
 
 
@@ -71,8 +73,15 @@ def validate(records,territory):
     for i,r in enumerate(records,1):
         if not isinstance(r,dict) or set(r)-{'salvage','repair_spent'}!=set(FIELDS) or type(r['id']) is not int or r['id']!=i:
             raise ValueError('Invalid ground identity')
-        if r['site']!=HQ or territory.get(r['site'])!='blue' or not isinstance(r['recipe'],str) or r['recipe'] not in RECIPES:
+        if not isinstance(r['recipe'],str) or r['recipe'] not in RECIPES or not isinstance(r['site'],str):
             raise ValueError('Invalid construction origin or recipe')
+        if r['site']==HQ:
+            if territory.get(HQ)!='blue': raise ValueError('HQ not friendly')
+        else:
+            if not re.fullmatch(r'\d{4}',r['site']): raise ValueError('Invalid FARP construction origin')
+            origin=int(r['site'])-FARP_SITE_OFFSET
+            if not 1<=origin<i or records[origin-1].get('recipe') not in ('farp','farp_field') or RECIPES[r['recipe']].get('static_farp'):
+                raise ValueError('Unknown FARP construction origin')
         if type(r['alive']) is not bool or any(type(r[k]) is not int for k in ('x','z','heading','health')):
             raise ValueError('Invalid ground state')
         if not (-1000000<=r['x']<=1000000 and -1000000<=r['z']<=1000000 and
@@ -88,7 +97,7 @@ def validate(records,territory):
     while i<len(records):
         entry=RECIPES[records[i]['recipe']]
         package=PACKAGES[entry['parent']]
-        if [r['recipe'] for r in records[i:i+len(package)]]!=package:
+        if [r['recipe'] for r in records[i:i+len(package)]]!=package or any(r['site']!=records[i]['site'] for r in records[i:i+len(package)]):
             raise ValueError('Incomplete or reordered construction package')
         i+=len(package)
     return [dict(r) for r in records]
@@ -109,7 +118,22 @@ def advance(previous,records,territory):
         before,after=old.get('salvage',0),new.get('salvage',0)
         if (not old['alive'] and before!=after) or (old['alive'] and after>recovery_value(old['recipe'],10000 if paid else old['health'])):
             raise ValueError('Invalid or duplicate equipment recovery')
+    for r in records[len(previous):]:
+        if r['site']!=HQ:
+            origin=int(r['site'])-FARP_SITE_OFFSET
+            if origin<=len(previous) and not previous[origin-1]['alive']:
+                raise ValueError('Construction at previously destroyed FARP')
     return records
+
+
+def hq_spent(records):
+    # Servicing is still at HQ, regardless of where a vehicle was built.
+    return sum((RECIPES[r['recipe']]['points'] if r['site']==HQ else 0)+r.get('repair_spent',0) for r in records)
+
+
+def local_spent(records,origin):
+    site=str(FARP_SITE_OFFSET+origin)
+    return sum(RECIPES[r['recipe']]['points'] for r in records if r['site']==site)
 
 
 def spent(records):

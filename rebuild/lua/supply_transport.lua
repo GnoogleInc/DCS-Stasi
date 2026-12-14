@@ -43,7 +43,8 @@ function transport.parse(raw,records,credit)
     for _,r in ipairs(records) do
         if ground.recipes[r.recipe].staticFarp then
             local cost=r.recipe=="farp_field" and 250 or 0
-            if (funded[r.id] or 0)<cost or (stock[r.id] or 0)-cost>transport.capacity then return nil end
+            local remaining=(stock[r.id] or 0)-cost-ground.localSpent(records,r.id)
+            if (funded[r.id] or 0)<cost or remaining<0 or remaining>transport.capacity then return nil end
         end
     end
     if ground.cost(records)+transport.debit(rows)>credit then return nil end
@@ -56,12 +57,13 @@ function transport.snapshot()
 end
 function transport.stock(id)
     local base=ground.records[id]
-    local total=base and base.recipe=="farp_field" and -250 or 0
+    local total=(base and base.recipe=="farp_field" and -250 or 0)-ground.localSpent(ground.records,id)
     for _,r in ipairs(transport.records) do
         if (r.state=="d" or r.state=="b") and r.destination==id then total=total+r.amount end
     end
     return total
 end
+ground.localStock=transport.stock
 function transport.message(gid,message)
     pcall(trigger.action.outTextForGroup,gid,"Stasi cargo | "..message,12)
 end
