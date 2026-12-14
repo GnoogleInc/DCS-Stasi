@@ -904,10 +904,12 @@ function ground.publishMap(now)
         local rows,bytes,limited={},0,false
         local b=base()
         local repairAvailable=ground.repairAvailable()
-        for _,side in ipairs({BLUE,coalition.side.RED,coalition.side.NEUTRAL}) do
-            if side~=nil then
-                for _,entry in ipairs({{"ground",Group.Category.GROUND},{"plane",Group.Category.AIRPLANE},{"helicopter",Group.Category.HELICOPTER},{"ship",Group.Category.SHIP}}) do
-                    if entry[2]~=nil then
+        -- Report native aircraft globally, before ground groups of any side.
+        -- The unit map has a bounded wire size; ground census must not crowd out aircraft.
+        for _,entry in ipairs({{"plane",Group.Category.AIRPLANE},{"helicopter",Group.Category.HELICOPTER},{"ground",Group.Category.GROUND},{"ship",Group.Category.SHIP}}) do
+            if entry[2]~=nil then
+                for _,side in ipairs({BLUE,coalition.side.RED,coalition.side.NEUTRAL}) do
+                    if side~=nil then
                         local groups=coalition.getGroups(side,entry[2]) or {}
                         for _,g in pairs(groups) do
                             if g:isExist() then
