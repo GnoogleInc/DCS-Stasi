@@ -212,7 +212,7 @@ class Campaign(Management,world04.HostWorld):
         flight='|'.join(o['id']+':'+o['kind'] for o in data['orders'] if o['status']=='restart') or 'none' 
         wire=';'.join([boot,session,str(data['seconds']),data['fleet'],flight])
         ammo,manifest=inventory05.restore(data)
-        credit=self.supplies['grant']+supply06.received(data['orders'])
+        credit=supply06.construction_credit(self.supplies,self.ground)
         wire+=';'+';'.join(world04.wire(data)+[ammo+'/'+str(credit)+'/'+ground06.wire(self.ground),manifest])
         wire+=';'+territory06.loss_wire(data)+';'+territory06.capture_wire(self.territory)
         wire+=';%d:%d'%(self.economy['carry'],self.economy['defeated'])
@@ -316,7 +316,7 @@ class Campaign(Management,world04.HostWorld):
             self.inventory_view=inventory_view(data)
             self.secondary_inventory=self.inventory_view['airbaseAmmo']
         try:
-            credit=self.supplies['grant']+supply06.received(orders)
+            credit=supply06.construction_credit(self.supplies,self.ground)
             atomic(self.ground_budget,(self.session+'|'+str(credit)).encode('ascii'))
         except OSError:
             logging.exception('Ground supply budget sync deferred until next checkpoint')

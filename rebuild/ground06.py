@@ -28,11 +28,22 @@ LIMIT=RULES['deployment']['max_records']
 FIELDS=('id','site','recipe','alive','x','z','heading','health')
 
 
+def recovery_value(recipe,health):
+    entry=RECIPES[recipe]
+    parent=RECIPES[PACKAGES[entry['parent']][0]]
+    share,rem=divmod(parent['points'],entry['size'])
+    return (share+(entry['member']<=rem))*health//20000
+
+
+def recovered(records):
+    return sum(r.get('salvage',0) for r in records)
+
+
 def validate(records,territory):
     if not isinstance(records,list) or len(records)>LIMIT:
         raise ValueError('Invalid ground record count')
     for i,r in enumerate(records,1):
-        if not isinstance(r,dict) or set(r)!=set(FIELDS) or type(r['id']) is not int or r['id']!=i:
+        if not isinstance(r,dict) or set(r)-{'salvage'}!=set(FIELDS) or type(r['id']) is not int or r['id']!=i:
             raise ValueError('Invalid ground identity')
         if r['site']!=HQ or territory.get(r['site'])!='blue' or not isinstance(r['recipe'],str) or r['recipe'] not in RECIPES:
             raise ValueError('Invalid construction origin or recipe')
@@ -41,6 +52,8 @@ def validate(records,territory):
         if not (-1000000<=r['x']<=1000000 and -1000000<=r['z']<=1000000 and
                 0<=r['heading']<=6283 and 0<=r['health']<=10000 and r['alive']==(r['health']>0)):
             raise ValueError('Invalid ground position or condition')
+        if 'salvage' in r and (type(r['salvage']) is not int or r['alive'] or not 0<r['salvage']<=recovery_value(r['recipe'],10000)):
+            raise ValueError('Invalid ground recovery credit')
     i=0
     while i<len(records):
         entry=RECIPES[records[i]['recipe']]
@@ -58,6 +71,9 @@ def advance(previous,records,territory):
     for old,new in zip(previous,records):
         if any(old[k]!=new[k] for k in ('id','site','recipe')) or (not old['alive'] and new['alive']) or new['health']>old['health']:
             raise ValueError('Ground identity, losses or damage changed illegally')
+        before,after=old.get('salvage',0),new.get('salvage',0)
+        if (not old['alive'] and before!=after) or (old['alive'] and after>recovery_value(old['recipe'],old['health'])):
+            raise ValueError('Invalid or duplicate equipment recovery')
     return records
 
 
@@ -67,7 +83,7 @@ def spent(records):
 
 def wire(records):
     return '|'.join(':'.join(str(int(r[k])) if k=='alive' else str(r[k]) for k in FIELDS)
-                    for r in records) or 'none'
+                    +(':'+str(r['salvage']) if 'salvage' in r else '') for r in records) or 'none'
 
 
 def parse(raw,territory):
@@ -79,12 +95,14 @@ def parse(raw,territory):
     records=[]
     for row in rows:
         fields=row.split(':')
-        if len(fields)!=len(FIELDS) or fields[3] not in ('0','1'):
+        if len(fields) not in (len(FIELDS),len(FIELDS)+1) or fields[3] not in ('0','1'):
             raise ValueError('Invalid ground wire')
         r=dict(zip(FIELDS,fields))
         for key in ('id','x','z','heading','health'):
             r[key]=int(r[key])
         r['alive']=r['alive']=='1'
+        if len(fields)>len(FIELDS):
+            r['salvage']=int(fields[-1])
         records.append(r)
     records=validate(records,territory)
     if wire(records)!=raw:

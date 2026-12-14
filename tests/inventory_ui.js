@@ -64,6 +64,7 @@ prefabSite='2';assert(!prefabView().includes('deploy ciws'));
 state.checkpointInventory={ground:[{id:1,recipe:'ciws',alive:true,health:7600,x:123,z:456},{id:2,recipe:'ciws',alive:false,health:0,x:321,z:654}]};
 assert(groundView().includes('76%'));
 assert(groundView().includes('Destroyed'));
+state.checkpointInventory.ground.push({id:4,recipe:'ciws',alive:false,health:0,salvage:225,x:0,z:0});assert(groundView().includes('Recovered (+225)'));
 assert(groundView().includes('123, 456'));
 reference.construction.recipes.push({id:'tor_m2',label:'Tor-M2',category:'Air defence',points:850,faction:'red',band:'Short-range'});
 prefabFaction='blue';assert(!prefabView().includes('Tor-M2'));

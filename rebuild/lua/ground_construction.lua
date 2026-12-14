@@ -6,17 +6,31 @@ function ground.cost(records)
     for _,r in ipairs(records) do total=total+ground.recipes[r.recipe].points end
     return total
 end
+function ground.recoveryValue(recipe,health)
+    local entry=ground.recipes[recipe]
+    local total=ground.recipes[ground.packages[entry.parent][1]].points
+    local share=math.floor(total/entry.size)
+    if entry.member<=total%entry.size then share=share+1 end
+    return math.floor(share*health/20000)
+end
 function ground.parse(raw,credit)
     if type(raw)~="string" or not credit or credit<0 or credit>1000000000 or credit~=math.floor(credit) then return nil end
     local records={}
     if raw=="none" then return records end
     if raw:sub(1,1)=="|" or raw:sub(-1)=="|" or raw:find("||",1,true) then return nil end
     for row in raw:gmatch("[^|]+") do
-        local id,site,recipe,alive,x,z,heading,health=row:match("^(%d+):(%d+):([%w_]+):([01]):(-?%d+):(-?%d+):(%d+):(%d+)$")
+        local core,salvage=row:match("^(.+):(%d+)$")
+        local pattern="^(%d+):(%d+):([%w_]+):([01]):(-?%d+):(-?%d+):(%d+):(%d+)$"
+        local id,site,recipe,alive,x,z,heading,health=row:match(pattern)
+        if id then salvage=nil else
+            id,site,recipe,alive,x,z,heading,health=(core or ""):match(pattern)
+            salvage=tonumber(salvage)
+        end
         id,site,x,z,heading,health=tonumber(id),tonumber(site),tonumber(x),tonumber(z),tonumber(heading),tonumber(health)
         if not id or id~=#records+1 or id>ground.limit or site~=ground.hq or not ground.recipes[recipe] or
             math.abs(x)>1000000 or math.abs(z)>1000000 or heading>6283 or health>10000 or (alive=="1")~=(health>0) then return nil end
-        records[id]={id=id,site=site,recipe=recipe,alive=alive=="1",x=x,z=z,heading=heading,health=health}
+        if salvage and (alive=="1" or salvage<1 or salvage>ground.recoveryValue(recipe,10000)) then return nil end
+        records[id]={id=id,site=site,recipe=recipe,alive=alive=="1",x=x,z=z,heading=heading,health=health,salvage=salvage}
     end
     local i=1
     while i<=#records do
@@ -106,7 +120,7 @@ function ground.spawn(b,records,restore)
 end
 function ground.observe()
     for _,r in ipairs(ground.records) do
-        if r.alive and r.spawned then
+        if r.alive and r.spawned and not r.recovering then
             local u=Unit.getByName(ground.name(r.id).." 1")
             if not u or not u:isExist() or u:getLife()<=0 then
                 r.alive=false;r.health=0;checkpointRequested=true
@@ -127,14 +141,52 @@ function ground.observe()
     end
 end
 function ground.snapshot()
+    if ground.recovery then ground.finishRecovery(timer.getTime()) end
     ground.observe()
     local rows={}
     for i,r in ipairs(ground.records) do
-        rows[i]=table.concat({r.id,r.site,r.recipe,r.alive and 1 or 0,r.x,r.z,r.heading,r.health},":")
+        rows[i]=table.concat({r.id,r.site,r.recipe,r.alive and 1 or 0,r.x,r.z,r.heading,r.health},":")..(r.salvage and ":"..r.salvage or "")
     end
     return #rows>0 and table.concat(rows,"|") or "none"
 end
+function ground.recover(b,q,now)
+    local r=ground.records[q.recover]
+    if not r or not r.alive or not r.spawned then ground.say("Equipment not recoverable");return false end
+    local u=Unit.getByName(ground.name(r.id).." 1")
+    if not u or not u:isExist() or u:getCoalition()~=BLUE or u:getTypeName()~=ground.recipes[r.recipe].native then return false end
+    local p=u:getPoint()
+    if distance(p,b:getPoint())>ground.radius^2 or distance(p,{x=q.x,z=q.z})>100^2 then
+        ground.say("Recovery requires a marker within 100 m of equipment at Rayak");return false
+    end
+    local v=u:getVelocity()
+    if not v or v.x*v.x+v.y*v.y+v.z*v.z>1 or (u.getPlayerName and u:getPlayerName()) then
+        ground.say("Stop and leave the equipment before recovery");return false
+    end
+    local refund=ground.recoveryValue(r.recipe,r.health)
+    if refund<1 then ground.say("Equipment has no recovery value");return false end
+    r.recovering=true
+    local ok=pcall(function()u:destroy()end)
+    if not ok then r.recovering=nil;ground.blocked=true;ground.say("Recovery uncertain; construction paused");return true end
+    ground.recovery={r=r,refund=refund,started=now}
+    return true
+end
+function ground.finishRecovery(now)
+    local job=ground.recovery
+    if not job then return false end
+    local r=job.r
+    local u=Unit.getByName(ground.name(r.id).." 1")
+    if not u or not u:isExist() then
+        r.alive=false;r.health=0;r.salvage=job.refund;r.recovering=nil
+        ground.recovery=nil;checkpointRequested=true
+        ground.say("Recovered #"..r.id.." | "..job.refund.." supplies pending save")
+    elseif now-job.started>10 then
+        r.recovering=nil;ground.recovery=nil;ground.blocked=true
+        ground.say("Recovery uncertain; no refund, construction paused")
+    end
+    return true
+end
 function ground.poll(b,now,mutate)
+    if ground.finishRecovery(now) then return true end
     ground.observe()
     if not mutate or ground.blocked then return false end
     local i=1
@@ -159,6 +211,7 @@ function ground.poll(b,now,mutate)
     end
     if #ground.queue==0 then return false end
     local q=table.remove(ground.queue,1)
+    if q.recover then return ground.recover(b,q,now) end
     local package=ground.packages[q.recipe]
     local cost=ground.recipes[package[1]].points
     if #ground.records+#package>ground.limit or ground.credit-ground.cost(ground.records)<cost then
@@ -186,11 +239,19 @@ end
 world.addEventHandler({onEvent=function(_,e)
     if not ready or terminal or not e or not e.id or e.coalition~=BLUE or type(e.idx)~="number" or type(e.text)~="string" then return end
     if e.id~=E.S_EVENT_MARK_ADDED and e.id~=E.S_EVENT_MARK_CHANGE then return end
-    local recipe=e.text:lower():match("^%s*deploy%s+([%w_]+)%s*$")
+    local text=e.text:lower()
+    local recovery=tonumber(text:match("^%s*recover%s+(%d+)%s*$"))
+    if recovery then
+        if not ground.seen[e.idx] and not ground.blocked and #ground.queue<8 and point(e.pos) then
+            ground.seen[e.idx]=true;ground.queue[#ground.queue+1]={recover=recovery,x=e.pos.x,z=e.pos.z}
+        end
+        return
+    end
+    local recipe=text:match("^%s*deploy%s+([%w_]+)%s*$")
     if not recipe or ground.seen[e.idx] then return end
     if recipe=="help" then
         local keys={};for k in pairs(ground.packages) do keys[#keys+1]=k end;table.sort(keys)
-        ground.say("deploy <recipe>: "..table.concat(keys,", "))
+        ground.say("deploy <recipe>: "..table.concat(keys,", ").."; recover <ID>")
         ground.seen[e.idx]=true;return
     end
     if not ground.packages[recipe] then ground.say("Recipe unavailable");return end

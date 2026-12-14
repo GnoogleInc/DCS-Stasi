@@ -700,14 +700,14 @@ function suppliesView(){
  const rows=supplyRows();
  return '<p class="stock-source">Verified checkpoint supply points; incoming includes paid deliveries awaiting checkpoint credit. No automatic supply generation.</p><div class="stock-summary"><div class="subpanel"><small>Total supplies</small><strong>'+number(v.total)+'</strong></div><div class="subpanel"><small>Incoming at HQ</small><strong>'+number(v.incoming)+'</strong></div><div class="subpanel"><small>HQ free capacity</small><strong>'+number(v.free)+'</strong></div></div>'+
  table(['Location','In stock','Capacity','Ordered'],Object.entries(v.sites).map(([id,row],i)=>[rows[i].location,number(row.stock),number(row.capacity),number(id===v.hq?v.incoming:0)]))+
- '<p>'+money(v.price)+' per supply point · '+v.mass+' kg game freight weight. External deliveries go to Rayak. Single-unit construction at Rayak spends supply points; transfers and recovery remain pending.</p><div class="stock-links"><button data-tab="Market">Buy supplies</button><button data-tab="Prefabs">Construction catalogue</button></div>';
+ '<p>'+money(v.price)+' per supply point · '+v.mass+' kg game freight weight. External deliveries go to Rayak. Construction and recovery at Rayak use supply points; transfers remain pending. Recovery reserve waiting for storage: '+number(v.recoveryWaiting||0)+' points.</p><div class="stock-links"><button data-tab="Market">Buy supplies</button><button data-tab="Prefabs">Construction catalogue</button></div>';
 }
 function groundView(){
  const rows=state?.checkpointInventory?.ground||[],recipes=reference?.construction?.recipes||[];
  const label=r=>{const [key,index]=r.recipe.split('__'),recipe=recipes.find(x=>x.id===key);return (recipe?.label||key)+(index?' · component '+index:'')};
  return '<p class="stock-source">Verified saved ground equipment · positions and observed condition update on checkpoints. Destruction is permanent.</p>'+
- table(['ID','Equipment','Construction site','Status','Condition','Saved position'],rows.map(r=>['#'+r.id,label(r),'Rayak',r.alive?'Surviving':'Destroyed',Math.round(r.health/100)+'%',r.x+', '+r.z]))+
- '<p>Native damage restoration, recovery, ground ammunition cooldown and CTLD remain pending.</p>';
+ table(['ID','Equipment','Construction site','Status','Condition','Saved position'],rows.map(r=>['#'+r.id,label(r),'Rayak',r.alive?'Surviving':r.salvage?'Recovered (+'+number(r.salvage)+')':'Destroyed',Math.round(r.health/100)+'%',r.x+', '+r.z]))+
+ '<p>Recovery: stop and leave the vehicle at Rayak, then place a Blue F10 marker recover &lt;ID&gt; within 100 m. Refund is 50% of its allocated supply cost, reduced by observed damage. Native verification pending. Native damage restoration, ground ammunition cooldown and CTLD remain pending.</p>';
 }
 function prefabView(){
  const v=supplyContext(),r=(reference?.construction?.recipes||[]).filter(x=>x.faction==='both'||(x.faction||'blue')===prefabFaction);
@@ -717,7 +717,7 @@ function prefabView(){
  const name=id=>id===v?.hq?'Rayak':siteCatalogue.find(s=>String(s.id)===id)?.name||'Site '+id;
  return '<label>Faction <select id="prefabFaction">'+option('blue','Blue — player construction',prefabFaction)+option('red','Red — enemy reference',prefabFaction)+'</select></label>'+(prefabFaction==='red'?'<p class="notice">Enemy catalogue reference only. No player deployment or enemy stock access. Red procurement integration is pending.</p>':'<p class="notice">Single-unit construction (live DCS verification pending) and whole battery prefabs: use a Blue coalition F10 marker deploy &lt;recipe&gt; within the Rayak deployment area. Native model checks apply. Other recipes remain locked.</p>')+'<label>Friendly location <select id="prefabSite">'+sites.map(([id])=>option(id,name(id),prefabSite)).join('')+'</select></label><p>Available supplies: <strong>'+number(stock)+'</strong></p>'+
  table(['Equipment / prefab','Category','Components','Supply cost','Affordable quantity','Placement'],r.map(x=>[x.label,x.band||x.category,x.components?number(x.components.length):x.native?'1':'—',number(x.points),prefabFaction==='blue'&&Number.isFinite(stock)?number(Math.floor(stock/x.points)):'—',prefabFaction==='red'?'Enemy integration pending':(x.native||x.components)&&prefabSite===v?.hq?'deploy '+x.id+' (native check)':'Pending']))+
- '<p>Fixed recipe costs. No points are consumed by viewing this catalogue. Deployment is charged only after native verification; a battery is purchased as a complete package. Supply recovery remains pending.</p>';
+ '<p>Fixed recipe costs. No points are consumed by viewing this catalogue. Deployment is charged only after native verification; a battery is purchased as a complete package. Recover individual surviving components using their Ground forces ID.</p>';
 }
 function render(){
  let body='';

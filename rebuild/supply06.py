@@ -32,16 +32,23 @@ def build_ledger(grant,territory,orders,ground=()):
     if type(grant) is not int or grant not in (0,OPENING):
         raise ValueError('Invalid opening supply grant')
     sites={key:dict(stock=0,capacity=capacity(key)) for key,owner in territory.items() if owner=='blue'}
-    sites[HQ]['stock']=grant+received(orders)-ground06.spent(ground)
+    gross=grant+received(orders)-ground06.spent(ground)
+    refund=ground06.recovered(ground)
+    sites[HQ]['stock']=gross+refund
     if sites[HQ]['stock']<0:
         raise ValueError('Construction exceeds verified supply credit')
-    if sites[HQ]['stock']>sites[HQ]['capacity']:
+    waiting=max(0,sites[HQ]['stock']-sites[HQ]['capacity'])
+    if waiting>refund:
         raise ValueError('Supply stock exceeds HQ storage capacity')
-    return dict(version=1,grant=grant,sites=sites)
+    sites[HQ]['stock']-=waiting
+    ledger=dict(version=1,grant=grant,sites=sites)
+    if waiting:
+        ledger['recovery_waiting']=waiting
+    return ledger
 
 
 def validate(ledger,territory,orders,ground=()):
-    if not isinstance(ledger,dict) or set(ledger)!={'version','grant','sites'} or type(ledger['version']) is not int or ledger['version']!=1:
+    if not isinstance(ledger,dict) or set(ledger)-{'recovery_waiting'}!={'version','grant','sites'} or type(ledger['version']) is not int or ledger['version']!=1:
         raise ValueError('Invalid supply ledger')
     expected=build_ledger(ledger['grant'],territory,orders,ground)
     if not isinstance(ledger['sites'],dict) or set(ledger['sites'])!=set(expected['sites']):
@@ -49,6 +56,8 @@ def validate(ledger,territory,orders,ground=()):
     for key,row in ledger['sites'].items():
         if not isinstance(row,dict) or set(row)!={'stock','capacity'} or any(type(n) is not int for n in row.values()) or row!=expected['sites'][key]:
             raise ValueError('Supply stock does not match verified receipts')
+    if ledger.get('recovery_waiting',0)!=expected.get('recovery_waiting',0) or ('recovery_waiting' in ledger and (type(ledger['recovery_waiting']) is not int or ledger['recovery_waiting']<=0)):
+        raise ValueError('Invalid recovery reserve')
     return expected
 
 
@@ -83,13 +92,17 @@ def pending(saved,live):
     return result
 
 
+def construction_credit(ledger,ground):
+    return ledger['sites'][HQ]['stock']+ground06.spent(ground)
+
+
 def projection(ledger,saved,live):
     outstanding=pending(saved,live)
     hq=ledger['sites'][HQ]
     return dict(hq=HQ,sites=ledger['sites'],incoming=outstanding,
                 total=sum(row['stock'] for row in ledger['sites'].values()),
                 free=max(0,hq['capacity']-hq['stock']-outstanding),
-                price=RULES['point_price'],mass=RULES['point_mass'])
+                price=RULES['point_price'],mass=RULES['point_mass'],recoveryWaiting=ledger.get('recovery_waiting',0))
 
 
 def quote(ledger,site,recipe,quantity=1):
