@@ -1,7 +1,9 @@
 -- Native DCS player-slot recovery. The original fleet record remains occupied.
 -- A replacement is an unarmed ferry representation, not a new inventory item.
 Fleet.recovery={serial=0,dirty=false}
-function Fleet.recovery.sample(r,id,near)
+function Fleet.recovery.sample(r,id,near,airborne)
+    -- Preserve the basic roster observation even if an optional API fails.
+    r.lastFlight={near=near,airborne=airborne,at=timer.getTime()}
     local name=id:match("^(.*)#%d+$")
     local ok,s=pcall(function()
         local u=name and Unit.getByName(name)
@@ -30,7 +32,7 @@ function Fleet.recovery.route(b,p,speed)
     }
 end
 function Fleet.recovery.hold(id,r,why)
-    r.state="held";r.key=nil;r.missing=nil;r.recovery=nil;active[id]=nil
+    r.state="held";r.key=nil;r.missing=nil;r.recovery=nil;r.fault=nil;active[id]=nil
     Fleet.recovery.dirty=true
     warn(r.id.." recovery held: "..why)
 end

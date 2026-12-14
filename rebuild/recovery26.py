@@ -6,7 +6,7 @@ SOURCE=Path(__file__).resolve().parent/'lua'/'player_recovery.lua'
 
 
 def fingerprint():
-    return hashlib.sha256(SOURCE.read_bytes()+b'|recovery26-v1').hexdigest()
+    return hashlib.sha256(SOURCE.read_bytes()+b'|recovery26-v2').hexdigest()
 
 
 def patch_runtime(raw):
@@ -33,7 +33,7 @@ def patch_runtime(raw):
     patches=(
         (b'local function reconcile(b,players)',source+b'\nlocal function reconcile(b,players)'),
         (b'        if r and r.kind==p.kind then\n            r.missing=0',
-         b'        if r and r.kind==p.kind then\n            r.missing=0\n            if r.recovery then Fleet.recovery.dirty=true end\n            r.recovery=nil;r.departed=nil\n            Fleet.recovery.sample(r,id,p.near)'),
+         b'        if r and r.kind==p.kind then\n            r.missing=0\n            if r.recovery then Fleet.recovery.dirty=true end\n            r.recovery=nil;r.departed=nil\n            Fleet.recovery.sample(r,id,p.near,p.airborne)'),
         (b'        if losses[id] then\n            Fleet.loss(r);active[id]=nil',
          b'        if losses[id] and not (r.recovery and r.recovery.phase=="retiring") then\n            Fleet.loss(r);active[id]=nil;Fleet.recovery.dirty=true'),
         (before,after),

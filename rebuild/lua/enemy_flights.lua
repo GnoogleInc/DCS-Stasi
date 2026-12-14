@@ -120,6 +120,14 @@ function StasiDebug.enemyAircraft(session,wire)
     for id,status in pairs(upgrades) do
         if status=="a" and not enemyAir.upgradeApplied[id] then enemyAir.installUpgrade(id,true) end
     end
+    -- Wake the bounded dispatcher when new stock or a new paid grant arrives.
+    for id,row in pairs(incoming) do
+        if not enemyAir.manifest[id] then enemyAir.next=math.min(enemyAir.next,timer.getTime());break end
+    end
+    for id,grant in pairs(grants) do
+        local old=enemyAir.grants[id]
+        if not old or old.nonce~=grant.nonce then enemyAir.next=math.min(enemyAir.next,timer.getTime());break end
+    end
     enemyAir.manifest=incoming;enemyAir.grants=grants;enemyAir.reconTargets=targets;enemyAir.qrfQueue=qrf;enemyAir.synced=true
     return "accepted"
 end

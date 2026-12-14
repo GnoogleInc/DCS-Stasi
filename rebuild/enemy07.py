@@ -113,7 +113,7 @@ def patch_runtime(raw):
         (b'..ground.snapshot().."~"..transport.snapshot()',b'..ground.snapshot().."~"..transport.snapshot()..";"..enemyAir.snapshot()'),
         (b'        if garrison.poll(players,now,safe and not busy and now>=pauseSyncUntil and next(players)~=nil) then busy=true end',
          b'        if enemyAir.synced then\n            enemyAir.upgradePoll(players)\n            if garrison.poll(players,now,safe and not busy and now>=pauseSyncUntil and next(players)~=nil) then busy=true end\n        end'),
-        (b'        publish(b,stock,safe and now>=pauseSyncUntil)',b'        publish(b,stock,safe and now>=pauseSyncUntil)\n        if safe and now>=pauseSyncUntil and depot.ready and not depot.blocked then enemyAir.publishStartup() end'),
+        (b'        publish(b,stock,safe and now>=pauseSyncUntil)',b'        publish(b,stock,safe and now>=pauseSyncUntil)\n        if safe and now>=pauseSyncUntil and depot.ready and not depot.blocked then enemyAir.publishStartup() end\n        if enemyAir.startupPublished and not enemyAir.openingDecision and now-started>=1 then enemyAir.openingDecision=true;checkpointRequested=true end'),
         (b'        if territoryCapture.poll(players,now,safe and not busy and now>=pauseSyncUntil) then busy=true end',b'        if territoryCapture.poll(players,now,safe and not busy and now>=pauseSyncUntil) then busy=true end\n        if enemyAir.counterCapturePoll(players,now,safe and not busy and now>=pauseSyncUntil) then busy=true end'),
         # Distant airfield ownership is lower priority than friendly restoration
         # and ramp creation. Preserve the one-native-mutation-per-tick rule.
