@@ -297,7 +297,7 @@ function debugView(){
  '<p>Add and receipt credit available fleet records. Remove only unoccupied aircraft; parked models are retired through the fleet system. Available now: <span id="debugAvailable">'+number(state?.stock?.[debugModel])+'</span></p></div>'+
  '<h3>Supplier flight</h3><div class="toolbar"><label>Transport<select id="debugSupplier">'+supplierList.map(k=>option(k,airName(k),debugSupplier)).join('')+'</select></label>'+
  '<button data-debug="supplier"'+disabled+'>Spawn inbound supplier</button></div><p>Fleet displays clear before dispatch and return after the flight. Keep large stands free for the arriving transport. No fixed active transport cap. Parking availability and native ATC still apply. Debug flights carry no stock.</p>'+
- '<div class="subpanel"><h3>Parallel landing diagnostics</h3><p>Five groups, 11 aircraft, one concurrent run. No purchases or stock credit. Use a disposable campaign: mixed groups can crash DCS.</p><div class="toolbar"><button data-debug="landing_tests"'+disabled+'>Run all landing tests</button></div><div id="landingReport" role="status"></div></div>'+
+ '<div class="subpanel"><h3>Parallel landing diagnostics</h3><p>Five groups, 11 aircraft, one concurrent run. No purchases or stock credit. Use a disposable campaign: mixed groups can crash DCS.</p><div class="toolbar"><button data-debug="landing_tests" data-kind="AllNormal"'+disabled+'>All 11 · Normal ATC</button><button data-debug="landing_tests" data-kind="AllSilent"'+disabled+'>All 11 · Silent ATC</button><button data-debug="landing_tests" data-kind="OccupiedNormal"'+disabled+'>Occupied runway · Normal ATC</button><button data-debug="landing_tests" data-kind="OccupiedSilent"'+disabled+'>Occupied runway · Silent ATC</button></div><div id="airfieldReport" role="status"></div><div class="toolbar"><button data-debug="airfield" data-kind="Normal">ATC normal</button><button data-debug="airfield" data-kind="Silent">ATC silent</button><button data-debug="airfield" data-kind="RapidOn">Enable early runway handoff</button><button data-debug="airfield" data-kind="RapidOff">Disable early runway handoff</button><button data-debug="airfield" data-kind="ClearBlocker">Remove test blocker</button></div><p>Early handoff is opt-in and only removes verified landed Stasi AI. Occupied tests require a verified disposable AI blocker; clear it manually to compare behaviour.</p><div id="landingReport" role="status"></div></div>'+
  '<h3>Debug bridge</h3><div id="debugReport" role="status"></div>';
 }
 function reportDebug(){
@@ -307,31 +307,33 @@ function reportDebug(){
  $('debugReport').innerHTML='<p>'+esc(debugError||d.message||'Waiting for debug bridge')+'</p>'+
  (last?table(['Action','Aircraft','Qty','Result','Detail'],[[last.action,last.kind,last.quantity,last.result,last.detail]]):'<p>No command submitted.</p>')+
  '<h3>Supplier status</h3>'+table(['Transport','State'],(d.flights||[]).map(f=>[f.type,f.state]));
+ const a=d.airfield||{};
+ $('airfieldReport').innerHTML='<p>ATC: '+esc(a.atc||'unknown')+' · Early handoff: '+(a.rapid?'on':'off')+' · Approaching AI: '+number(a.inbound)+' · Early handoffs: '+number(a.cleared)+' · Runway blocker: '+esc(a.blocker||'none')+'</p>';
  const suite=d.landing_tests||{},rows=suite.rows||[];
  $('landingReport').innerHTML='<p>Suite: '+esc(suite.state||'idle')+'</p>'+
  table(['Test','Status','Verified','Touchdowns','Gaps (s)'],rows.map(r=>[r.label,r.phase,r.verified+'/'+r.count,r.touched+'/'+r.count,r.gaps.length?r.gaps.join(', ')+(r.approximate?' (approx.)':''):'—']))+
  (suite.state==='review'?'<p>At least one test requires review. Inspect dcs.log and restart before another run.</p>':'');
  const enabled=Boolean(debugToken&&d.enabled&&!debugBusy);
- document.querySelectorAll('[data-debug]').forEach(b=>b.disabled=!enabled);
+ document.querySelectorAll('[data-debug]').forEach(b=>b.disabled=b.dataset.debug==='airfield'?!(debugToken&&d.control_enabled&&!debugBusy):!enabled);
 }
 function bindDebug(){
  $('debugModel').onchange=e=>{debugModel=e.target.value;render()};
  $('debugQty').oninput=e=>{debugQty=e.target.value};
  $('debugSupplier').onchange=e=>{debugSupplier=e.target.value};
- document.querySelectorAll('[data-debug]').forEach(b=>b.onclick=()=>sendDebug(b.dataset.debug));
+ document.querySelectorAll('[data-debug]').forEach(b=>b.onclick=()=>sendDebug(b.dataset.debug,b.dataset.kind));
  reportDebug();
 }
-async function sendDebug(action){
- if(debugBusy||!debugToken||!debugState?.enabled)return;
- const kind=action==='landing_tests'?'All':action==='supplier'?debugSupplier:debugModel,quantity=['supplier','aircraft','landing_tests'].includes(action)?1:Number(debugQty);
+async function sendDebug(action,chosen){
+ if(debugBusy||!debugToken||!(action==='airfield'?debugState?.control_enabled:debugState?.enabled))return;
+ const kind=chosen||(action==='supplier'?debugSupplier:debugModel),quantity=['supplier','aircraft','landing_tests','airfield'].includes(action)?1:Number(debugQty);
  if(!Number.isInteger(quantity)||quantity<1||quantity>10){debugError='Enter a whole quantity from 1 to 10.';reportDebug();return}
- if(!confirm(action==='landing_tests'?'Run all five landing diagnostics together (11 aircraft)? Mixed aircraft groups may crash DCS.':action+' · '+quantity+' × '+kind+' at Rayak?'))return;
+ if(!confirm(action==='landing_tests'?'Run all five landing diagnostics together (11 aircraft), '+kind+'? Mixed groups or runway blocker may crash DCS.':action+' · '+quantity+' × '+kind+' at Rayak?'))return;
  debugBusy=true;debugError='Submitting to local mission queue…';reportDebug();
  try{
   const r=await fetch('/api/debug',{method:'POST',headers:{'Content-Type':'application/json','X-Stasi-Debug':debugToken,'X-Stasi-Session':debugState.session},body:JSON.stringify({action,kind,quantity})});
   if(!r.ok){let message='Request rejected (HTTP '+r.status+')';try{message=(await r.json()).error||message}catch{}throw Error(message)}
   const last=await r.json();
-  debugState={...debugState,enabled:false,pending:true,last,message:'Awaiting mission acknowledgement'};
+  debugState={...debugState,enabled:false,control_enabled:false,pending:true,last,message:'Awaiting mission acknowledgement'};
   debugError='';
  }catch(e){debugError=e.message+' — check status before retrying.';debugState={...debugState,enabled:false}}
  finally{debugBusy=false;reportDebug()}

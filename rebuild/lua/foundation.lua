@@ -140,9 +140,9 @@ local nextRamp=started+5
 local warned={}
 local retryAt={}
 local lastRampReport=""
-local function log(s) env.info("[STASI-06a13] "..s) end
+local function log(s) env.info("[STASI-06a14] "..s) end
 local function warn(s)
-    if not warned[s] then warned[s]=true;env.warning("[STASI-06a13] "..s) end
+    if not warned[s] then warned[s]=true;env.warning("[STASI-06a14] "..s) end
 end
 -- Generated from sites06.json; legacy Crossfire circle/quad rendering.
 local territoryMap={sites={
@@ -662,7 +662,7 @@ local function status(event)
     local parts={}
     for k,n in pairs(stock) do parts[#parts+1]=k..":"..n end
     table.sort(parts)
-    local line=string.format("[STASI-06a13] elapsed=%.1f %s Rayak | stock=%s | occupied=%d | parked=%d | held=%d | lost=%d",
+    local line=string.format("[STASI-06a14] elapsed=%.1f %s Rayak | stock=%s | occupied=%d | parked=%d | held=%d | lost=%d",
         (terminalTime or timer.getTime()-started+campaignOffset),event,table.concat(parts,","),sum.occupied,sum.parked,sum.held,sum.lost)
     env.info(line);return line
 end
@@ -699,7 +699,7 @@ local debugQueue={}
 local debugSeen={}
 local debugTotal=0
 local debugFlights={}
-local landingTests={straightIn=true,serial=0}
+local landingTests={straightIn=true,serial=0,rapid=false,atc="unknown",blockerState="none",cleared=0}
 local debugFlightSerial=0
 local debugLastReport=-100
 local checkpointRequested=false
@@ -837,6 +837,7 @@ function StasiDebug.submit(session,id,action,kind,quantity,manifest)
     if terminal then return "invalid" end
     if debugSeen[id] then return "duplicate" end
     if action=="landing_tests" then return landingTests.submit(id,kind,quantity,manifest) end
+    if action=="airfield" then return landingTests.control(id,kind,quantity,manifest) end
     if type(kind)~="string" or #kind<1 or #kind>80 or not kind:match("^[%w _/%-%.]+$") or
         type(quantity)~="number" or quantity~=math.floor(quantity) or quantity<1 or quantity>10 or
         (action~="add" and action~="remove" and action~="receipt" and action~="supplier" and action~="aircraft") then return "invalid" end
@@ -1413,6 +1414,160 @@ local function onArrivalField(b,p)
     end
     return false
 end
+-- Geometry-based estimates only: DCS does not expose AI landing clearance.
+function landingTests.onRunway(b,p)
+    local ok,rs=pcall(b.getRunways,b)
+    if not ok or type(rs)~="table" then return false end
+    for _,r in pairs(rs) do
+        if r.position and finite(r.course) and finite(r.length) and finite(r.width) and r.length>0 and r.width>0 then
+            local dx,dz=p.x-r.position.x,p.z-r.position.z
+            local c,s=math.cos(-r.course),math.sin(-r.course)
+            if math.abs(dx*c+dz*s)<=r.length/2+25 and math.abs(dz*c-dx*s)<=r.width/2+15 then return true end
+        end
+    end
+    return false
+end
+function landingTests.approaching(b,p,v)
+    if not p or not v or not finite(v.x) or not finite(v.z) or not finite(p.y) then return false end
+    local bp=b:getPoint()
+    if p.y-bp.y>1800 or p.y-bp.y<0 then return false end
+    local ok,rs=pcall(b.getRunways,b)
+    if not ok or type(rs)~="table" then return false end
+    for _,r in pairs(rs) do
+        if r.position and finite(r.course) and finite(r.length) and r.length>0 then
+            local dx,dz=p.x-r.position.x,p.z-r.position.z
+            local c,s=math.cos(-r.course),math.sin(-r.course)
+            local along,across=dx*c+dz*s,dz*c-dx*s
+            local inbound=math.abs(along)-r.length/2
+            local closing=-(along>=0 and 1 or -1)*(v.x*c+v.z*s)
+            if inbound>0 and inbound<=12000 and math.abs(across)<=1200 and closing>=35 and
+                inbound/closing<=90 and math.abs(v.z*c-v.x*s)<=closing*0.4 then return true end
+        end
+    end
+    return false
+end
+function landingTests.countInbound(b,now)
+    local n=0
+    for _,f in pairs(debugFlights) do
+        if not f.finished and f.state=="inbound" and not f.landed and f.unitId and now-f.started>=60 then
+            local ok,near=pcall(function()
+                local g=Group.getByName(f.name)
+                local u=g and g:isExist() and g:getID()==f.groupId and g:getUnit(1)
+                return u and u:isExist() and u:getID()==f.unitId and not u:getPlayerName() and u:inAir() and
+                    landingTests.approaching(b,u:getPoint(),u:getVelocity())
+            end)
+            if ok and near then n=n+1 end
+        end
+    end
+    for _,t in pairs(landingTests.active or {}) do
+        if t.phase=="inbound" and t.groupId and now-t.started>=60 then
+            local ok,num=pcall(function()
+                local g=Group.getByName(t.name)
+                if not g or not g:isExist() or g:getID()~=t.groupId then return 0 end
+                local count=0
+                for _,u in ipairs(g:getUnits()) do
+                    local row=t.expected[u:getName()]
+                    if row and row.id==u:getID() and not u:getPlayerName() and u:inAir() and
+                        landingTests.approaching(b,u:getPoint(),u:getVelocity()) then count=count+1 end
+                end
+                return count
+            end)
+            if ok then n=n+num end
+        end
+    end
+    return n
+end
+function landingTests.readATC(b)
+    local ok,v=pcall(function()return b:getRadioSilentMode()end)
+    landingTests.atc=ok and type(v)=="boolean" and (v and "silent" or "normal") or "unknown"
+    return landingTests.atc
+end
+function landingTests.setATC(b,silent)
+    local ok,err=pcall(function()b:setRadioSilentMode(silent)end)
+    local observed=landingTests.readATC(b)
+    return ok and observed==(silent and "silent" or "normal"),tostring(err or observed)
+end
+function landingTests.airfieldReport()
+    log("airfield "..debugSession.." "..landingTests.atc.." "..(landingTests.rapid and "on" or "off").." "..
+        landingTests.blockerState.." "..(landingTests.inbound or 0).." "..landingTests.cleared)
+end
+-- Disposable native AI blocker; never use a campaign airframe or a player slot.
+function landingTests.spawnBlocker(b,now)
+    local rs=b:getRunways()
+    local r
+    for _,v in pairs(rs or {}) do
+        if v.position and finite(v.course) and finite(v.length) and finite(v.width) and v.length>0 and v.width>0 then r=v;break end
+    end
+    if not r or not spec("F-16C_50") then return false,"runway or aircraft unavailable" end
+    local p=r.position
+    if not clear(p,25) then return false,"runway center occupied before test" end
+    landingTests.serial=landingTests.serial+1
+    local name="Stasi Runway Blocker "..landingTests.serial
+    local wp={x=p.x,y=p.z,alt=p.y,alt_type="BARO",speed=0,type="TakeOff",action="From Runway",
+        airdromeId=b:getID(),task={id="ComboTask",params={tasks={}}}}
+    landingTests.blocker={name=name,unit=name.." 1",started=now}
+    landingTests.blockerState="spawning"
+    landingTests.say("BEFORE runway blocker addGroup "..name)
+    local ok,g=pcall(coalition.addGroup,country.id.CJTF_BLUE,Group.Category.AIRPLANE,{
+        name=name,task="Nothing",uncontrolled=true,lateActivation=false,route={points={wp}},
+        units={{name=name.." 1",type="F-16C_50",x=p.x,y=p.z,alt=p.y,speed=0,
+        heading=-r.course,psi=r.course,skill="High",payload={pylons={},fuel=0,flare=0,chaff=0,gun=0}}}})
+    landingTests.say("AFTER runway blocker addGroup "..name)
+    if not ok or not g then landingTests.blockerState="review";return false,"uncertain native blocker spawn" end
+    return true
+end
+function landingTests.observeBlocker(b,now)
+    local t=landingTests.blocker
+    if not t then return end
+    if now-t.started<60 then return end
+    local g=Group.getByName(t.name)
+    if landingTests.blockerState=="retiring" then
+        if not g or not g:isExist() then landingTests.blocker=nil;landingTests.blockerState="cleared"
+        elseif now-t.retireAt>30 then landingTests.blockerState="review" end
+        return
+    end
+    if not g or not g:isExist() then landingTests.blockerState="review";return end
+    local u=g:getUnit(1)
+    if not u or not u:isExist() or u:getName()~=t.unit or u:getPlayerName() or u:getTypeName()~="F-16C_50" or
+        (t.groupId and g:getID()~=t.groupId) or (t.unitId and u:getID()~=t.unitId) then
+        landingTests.blockerState="review";return
+    end
+    t.groupId=g:getID();t.unitId=u:getID()
+    local v=u:getVelocity()
+    if not u:inAir() and v.x^2+v.z^2<0.25 and landingTests.onRunway(b,u:getPoint()) then
+        landingTests.blockerState="occupied"
+    else landingTests.blockerState="not_on_runway" end
+end
+function landingTests.clearBlocker(now)
+    local t=landingTests.blocker
+    if not t or not t.groupId or not t.unitId then return false,"blocker identity not verified" end
+    local g=Group.getByName(t.name)
+    local u=g and g:isExist() and g:getID()==t.groupId and g:getUnit(1)
+    if not u or not u:isExist() or u:getID()~=t.unitId or u:getName()~=t.unit or u:getPlayerName() or u:inAir() then
+        return false,"blocker no longer verified on ground"
+    end
+    landingTests.blockerState="retiring";t.retireAt=now
+    local ok=pcall(g.destroy,g)
+    if not ok then landingTests.blockerState="review" end
+    return ok,"blocker retirement requested"
+end
+function landingTests.ack(id,state,detail)
+    log("debug ack session="..debugSession.." id="..id.." result="..state.." detail="..tostring(detail):gsub("[\r\n|]"," "):sub(1,180))
+end
+function landingTests.applyControl(b,now)
+    local c=landingTests.command
+    if not c then return false end
+    landingTests.command=nil
+    local ok,detail
+    if c.kind=="Normal" or c.kind=="Silent" then ok,detail=landingTests.setATC(b,c.kind=="Silent")
+    elseif c.kind=="RapidOn" or c.kind=="RapidOff" then
+        landingTests.rapid=c.kind=="RapidOn";ok=true;detail="Early runway handoff "..(landingTests.rapid and "enabled" or "disabled")
+    else ok,detail=landingTests.clearBlocker(now) end
+    landingTests.airfieldReport()
+    landingTests.ack(c.id,ok and "applied" or "rejected",detail)
+    return true
+end
+
 function landingTests.poll(b,now,safe,busy,t)
     if not t or t.phase=="complete" or t.phase=="review" or t.phase=="skipped" then return false end
     if now-t.started<60 or not safe or busy then return true end
@@ -1468,7 +1623,9 @@ function landingTests.poll(b,now,safe,busy,t)
     end
     if allTouched and allStopped then
         t.stopped=t.stopped or now
-        if now-t.stopped>=20 then
+        local dwell=20
+        if landingTests.rapid and (landingTests.inbound or 0)>0 then dwell=4 end
+        if now-t.stopped>=dwell then
             t.phase="retiring";t.retireAt=now
             landingTests.say("BEFORE cleanup "..t.name);g:destroy();landingTests.say("AFTER cleanup "..t.name)
         end
@@ -1611,7 +1768,10 @@ local function trackFlight(b,now,safe,busy)
                     end
                     if f.state~="parked" then flightReport(f,"parked") end
                     local dwell=f.origin and 600 or (why=="runway stop" and 90 or (f.aircraft and 20 or 10))
+                    local early=landingTests.rapid and not f.origin and why=="runway stop" and (landingTests.inbound or 0)>0
+                    if early then dwell=4 end
                     if now-f.stopped>=dwell and safe and not busy then
+                        if early then landingTests.cleared=landingTests.cleared+1;log("early runway handoff "..f.name) end
                         if f.aircraft then f.handoff=true end
                         f.retireAt=now;flightReport(f,"retiring")
                         log(string.format("supplier ground handoff %s elapsed=%.1f",f.name,now-f.started))
@@ -1930,11 +2090,46 @@ local function tick(_,now)
         local players=roster(b)
         local safe=reconcile(b,players)
         local busy=updateDisplays(now,players)
+        landingTests.readATC(b)
+        if landingTests.blocker then
+            local ok=pcall(landingTests.observeBlocker,b,now)
+            if not ok then landingTests.blockerState="review" end
+        end
+        if safe and not busy and now>=pauseSyncUntil and landingTests.command then busy=landingTests.applyControl(b,now) end
+        if now>=(landingTests.nextInbound or 0) then
+            landingTests.nextInbound=now+2
+            landingTests.inbound=landingTests.countInbound(b,now)
+        end
         -- Start one test group per safe tick, without waiting for any
         -- previous test to land. All groups are observed concurrently.
         if landingTests.active then
             local safeNow=safe and now>=pauseSyncUntil
-            if landingTests.requested and safeNow and not busy then
+            if landingTests.setup and safeNow and not busy then
+                local mode=landingTests.setup;landingTests.setup=nil
+                local ok,why=landingTests.setATC(b,mode=="AllSilent" or mode=="OccupiedSilent")
+                if ok and (mode=="OccupiedNormal" or mode=="OccupiedSilent") then
+                    local worked,result,reason=pcall(landingTests.spawnBlocker,b,now)
+                    ok=worked and result;why=worked and reason or result
+                    if ok then landingTests.waitBlocker=true end
+                end
+                if not ok then
+                    landingTests.say("Suite setup failed: "..tostring(why))
+                    landingTests.active[1]={phase="review"}
+                    for j=2,#landingTests.cases do landingTests.active[j]={phase="skipped"} end
+                    landingTests.requested=nil
+                end
+                busy=true
+            end
+            if landingTests.waitBlocker then
+                if landingTests.blockerState=="occupied" then landingTests.waitBlocker=nil
+                elseif landingTests.blockerState=="review" or landingTests.blockerState=="not_on_runway" or landingTests.blockerState=="cleared" then
+                    landingTests.waitBlocker=nil;landingTests.requested=nil
+                    landingTests.active[1]={phase="review"}
+                    for j=2,#landingTests.cases do landingTests.active[j]={phase="skipped"} end
+                    landingTests.say("Occupied runway not verified; test aborted.")
+                end
+            end
+            if landingTests.requested and not landingTests.waitBlocker and not landingTests.setup and safeNow and not busy then
                 local i=landingTests.requested
                 local case=landingTests.cases[i]
                 local ok,started,why=pcall(startSupplier,b,{action="aircraft",kind=case.types[1],quantity=1,testCase=case,testIndex=i,id="diagnostic"},now)
@@ -1959,6 +2154,12 @@ local function tick(_,now)
                 if previous~="retiring" and t.phase=="retiring" then busy=true end
                 if t.phase~="complete" and t.phase~="skipped" then finished=false end
             end
+            if finished and landingTests.blocker then
+                finished=false
+                if safeNow and not busy and landingTests.blockerState=="occupied" then
+                    landingTests.clearBlocker(now);busy=true
+                end
+            end
             if finished then
                 landingTests.results=landingTests.active
                 landingTests.active=nil
@@ -1972,6 +2173,7 @@ local function tick(_,now)
         if now>=(landingTests.nextReport or 0) then
             landingTests.nextReport=now+5
             landingTests.publish()
+            landingTests.airfieldReport()
         end
         -- Preserve the normal bridge heartbeat while tests are active.
         if now-debugLastReport>=5 then log("debug ready session="..debugSession);debugLastReport=now end
@@ -2022,13 +2224,22 @@ missionCommands.addCommandForCoalition(BLUE,"Stasi | Toggle straight-in landing"
     trigger.action.outTextForCoalition(BLUE,"Normal arrival straight-in request: "..tostring(landingTests.straightIn),10)
 end)
 -- Only the existing authenticated host bridge can start diagnostics.
+function landingTests.control(id,kind,quantity,manifest)
+    if quantity~=1 or (manifest and manifest~="") or not ({Normal=true,Silent=true,RapidOn=true,RapidOff=true,ClearBlocker=true})[kind] then return "invalid" end
+    if not ready or terminal or landingTests.command then
+        landingTests.ack(id,"rejected","Airfield control unavailable");return "limit"
+    end
+    debugSeen[id]=true;landingTests.command={id=id,kind=kind}
+    landingTests.ack(id,"queued","Awaiting safe airfield control tick")
+    return "queued"
+end
 function landingTests.submit(id,kind,quantity,manifest)
-    if kind~="All" or quantity~=1 or (manifest and manifest~="") then return "invalid" end
+    if not ({All=true,AllNormal=true,AllSilent=true,OccupiedNormal=true,OccupiedSilent=true})[kind] or quantity~=1 or (manifest and manifest~="") then return "invalid" end
     local function reject(reason)
         log("debug ack session="..debugSession.." id="..id.." result=rejected detail="..reason)
         return "limit"
     end
-    if not ready or terminal or landingTests.active or #debugQueue>0 or aircraftCount()>0 then
+    if not ready or terminal or landingTests.active or landingTests.command or landingTests.blocker or #debugQueue>0 or aircraftCount()>0 then
         return reject("Wait for an idle campaign and no outstanding deliveries.")
     end
     for _,f in pairs(debugFlights) do
@@ -2040,6 +2251,8 @@ function landingTests.submit(id,kind,quantity,manifest)
     if debugTotal>=500 then return reject("debug command limit") end
     debugSeen[id]=true;debugTotal=debugTotal+1
     landingTests.run=id;landingTests.active={};landingTests.results=nil;landingTests.requested=1
+    landingTests.setup=kind~="All" and kind or nil
+    landingTests.blockerState="none";landingTests.waitBlocker=nil
     landingTests.publish()
     -- Diagnostic receipts are not persisted in campaign outcomes.
     log("debug ack session="..debugSession.." id="..id.." result=applied detail=Five parallel landing tests queued")
