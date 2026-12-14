@@ -4,7 +4,7 @@ local source=f:read("*a");f:close()
 local a=assert(source:find("function ground.markerBlue(e)",1,true))
 local b=assert(source:find("-- Authenticated typed host request.",a,true))
 local messages,removed={},{}
-ground={seen={},queue={},build={m113="m113"},limit=300,say=function(s)messages[#messages+1]=s end}
+ground={seen={},queue={},draftMarks={},build={m113="m113"},limit=300,say=function(s)messages[#messages+1]=s end}
 E={S_EVENT_MARK_ADDED=25,S_EVENT_MARK_CHANGE=26}
 BLUE=2;ready=true;terminal=false
 coalition={side={RED=1},getGroups=function()return {} end}

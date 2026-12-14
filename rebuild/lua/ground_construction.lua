@@ -593,7 +593,119 @@ function ground.guideRejected(b,q)
     local ok,err=pcall(ground.showRanges,b,q)
     if not ok then warn("construction range guide: "..tostring(err)) end
 end
+-- Search each game component independently. The complete package is
+-- still verified and charged as a single native construction transaction.
+function ground.planPositions(b,q,site,package)
+    local spacing,radius,heading=q.spacing or 70,q.radius or 300,q.heading or 0
+    local radians=heading*math.pi/180
+    local candidates={{x=math.floor(q.x+0.5),z=math.floor(q.z+0.5)}}
+    if radius>0 then
+        local rings=math.min(8,math.max(1,math.ceil(radius/20)))
+        for ring=1,rings do
+            local r=radius*ring/rings
+            local samples=math.min(24,math.max(8,math.ceil(2*math.pi*r/35)))
+            for i=0,samples-1 do
+                local a=radians+2*math.pi*i/samples
+                candidates[#candidates+1]={x=math.floor(q.x+math.cos(a)*r+0.5),z=math.floor(q.z+math.sin(a)*r+0.5)}
+            end
+        end
+    end
+    local records,work,placed={},{},{}
+    for i,k in ipairs(package) do
+        local recipe=ground.recipes[k]
+        local record={id=#ground.records+i,site=site,recipe=k,alive=true,
+            x=candidates[1].x,z=candidates[1].z,heading=math.min(6283,math.floor(radians*1000+0.5)),health=10000}
+        records[i]=record
+        if recipe.staticFarp then
+            if #package~=1 then return nil,"unexpected FARP package" end
+            return records
+        end
+        local desc=Unit.getDescByName(recipe.native)
+        if not desc or desc.category~=Unit.Category.GROUND_UNIT then return nil,"model unavailable: "..recipe.native end
+        work[#work+1]={record=record,desc=desc,rad=footprint(desc,10),index=i}
+    end
+    -- Larger objects first, but record order and package IDs stay unchanged.
+    table.sort(work,function(a,b)if a.rad==b.rad then return a.index<b.index end return a.rad>b.rad end)
+    for _,item in ipairs(work) do
+        local selected
+        for _,candidate in ipairs(candidates) do
+            local p={x=candidate.x,y=0,z=candidate.z}
+            local available=distance(p,q)<=(radius+1)^2
+            for _,other in ipairs(placed) do
+                if distance(p,other)<math.max(spacing,item.rad+other.rad+4)^2 then available=false;break end
+            end
+            if available and ground.sitePosition(b,p,item.desc,false,site,false) then selected=p;break end
+        end
+        if not selected then return nil,"no clear position for "..ground.recipes[item.record.recipe].native.." (try a larger search radius, smaller spacing or another marker)" end
+        selected.rad=item.rad;placed[#placed+1]=selected
+        item.record.x=selected.x;item.record.z=selected.z
+    end
+    return records
+end
+ground.drafts={}
+ground.draftMarks={}
+ground.draftSerial=0
+function ground.closeDraft(id)
+    local draft=ground.drafts[id]
+    if not draft then return end
+    ground.drafts[id]=nil
+    for _,mark in ipairs(draft.marks) do
+        ground.draftMarks[mark]=nil
+        ground.seen[mark]=true
+        pcall(trigger.action.removeMark,mark)
+    end
+end
+function ground.expireDrafts(now)
+    for id,draft in pairs(ground.drafts) do
+        if now>=draft.expires then ground.closeDraft(id);ground.say("Construction plan "..id.." expired") end
+    end
+end
+function ground.openDraft(q)
+    local count=0
+    for _ in pairs(ground.drafts) do count=count+1 end
+    if count>=4 then ground.say("Four construction plans already open; confirm or cancel one");return end
+    ground.draftSerial=ground.draftSerial+1
+    if ground.draftSerial>10000 then ground.say("Construction plan ID limit reached");return end
+    local id=ground.draftSerial
+    local draft={q=q,expires=timer.getTime()+180,marks={}}
+    q.spacing=70;q.radius=300;q.heading=0
+    ground.drafts[id]=draft
+    local function add(offset,text)
+        local mark=790000+id*2+#draft.marks
+        draft.marks[#draft.marks+1]=mark
+        ground.draftMarks[mark]=id
+        local ok,err=pcall(trigger.action.markToCoalition,mark,text,{x=q.x+offset,y=0,z=q.z},BLUE,false,"")
+        if not ok then warn("construction settings marker: "..tostring(err)) end
+    end
+    add(-40,"build "..id.." spacing=70 radius=300 heading=0")
+    add(40,"build "..id.." action=review")
+    ground.say("Plan "..id.." for "..q.recipe..": edit the settings marker, then change action=review to action=confirm; or action=cancel. No supplies spent yet. Expires in 180 seconds.")
+    ground.say("Fallback: create a new Blue marker with build "..id.." spacing=70 radius=300 heading=0 or build "..id.." action=confirm")
+end
+function ground.editDraft(id,text)
+    local draft=ground.drafts[id]
+    if not draft then ground.say("Construction plan missing or expired");return end
+    local action=text:match("^action=(%w+)$")
+    if action=="review" then return end
+    if action=="cancel" then ground.closeDraft(id);ground.say("Construction plan cancelled");return end
+    if action=="confirm" then
+        if ground.blocked or #ground.queue>=8 then ground.say("Construction unavailable; retry confirmation");return end
+        ground.queue[#ground.queue+1]=draft.q
+        ground.closeDraft(id)
+        ground.say("Queued configured deployment; awaiting safe mission tick")
+        return
+    end
+    local spacing,radius,heading=text:match("^spacing=(%d+)%s+radius=(%d+)%s+heading=(%d+)$")
+    spacing,radius,heading=tonumber(spacing),tonumber(radius),tonumber(heading)
+    if not spacing or spacing<20 or spacing>200 or not radius or radius<0 or radius>500 or not heading or heading>359 then
+        ground.say("Use spacing=20..200 radius=0..500 heading=0..359, in that order; or action=confirm/cancel")
+        return
+    end
+    draft.q.spacing=spacing;draft.q.radius=radius;draft.q.heading=heading
+    ground.say("Plan "..id.." settings: spacing "..spacing.." m, search "..radius.." m, heading "..heading.." degrees")
+end
 function ground.poll(b,now,mutate)
+    ground.expireDrafts(now)
     if #ground.guides>0 and now>=(ground.guideExpiry or 0) then
         if not ground.clearGuides() then ground.guideExpiry=now+10 end
     end
@@ -667,17 +779,8 @@ function ground.poll(b,now,mutate)
         ground.say("Insufficient verified supplies: need "..cost..", available "..available.." at "..(site==ground.hq and "Rayak" or ("FARP "..(site-1000))))
         ground.guideRejected(b,q);return false
     end
-    -- A generic bounded game-object placement grid; no combat optimization.
-    local records={}
-    local width=math.ceil(math.sqrt(#package))
-    for j,k in ipairs(package) do
-        local col=(j-1)%width
-        local row=math.floor((j-1)/width)
-        local offsetX=(col-(width-1)/2)*70
-        local offsetZ=(row-(math.ceil(#package/width)-1)/2)*70
-        records[j]={id=#ground.records+j,site=site,recipe=k,alive=true,
-            x=math.floor(q.x+offsetX+0.5),z=math.floor(q.z+offsetZ+0.5),heading=0,health=10000}
-    end
+    local records,reason=ground.planPositions(b,q,site,package)
+    if not records then ground.say("Deployment refused: "..reason);ground.guideRejected(b,q);return false end
     local ok,why=ground.spawn(b,records,false)
     if not ok then ground.say("Deployment refused: "..why);ground.guideRejected(b,q);return true end
     for _,r in ipairs(records) do ground.records[#ground.records+1]=r end
@@ -708,7 +811,10 @@ end
 function ground.marker(e)
     if not e or (e.id~=E.S_EVENT_MARK_ADDED and e.id~=E.S_EVENT_MARK_CHANGE) or type(e.text)~="string" then return end
     local text=e.text:lower():match("^%s*(.-)%s*$")
-    if not text:match("^deploy%f[%W]") and text~="deploy" and not text:match("^recover%f[%W]") and text~="recover" then return end
+    local draftId,draftText=text:match("^build%s+(%d+)%s+(.+)$")
+    if not draftId and not text:match("^plan%f[%W]") and text~="plan" and not text:match("^deploy%f[%W]") and text~="deploy" and not text:match("^recover%f[%W]") and text~="recover" then return end
+    -- Our own scripted MARK_ADDED events are not user edits.
+    if ground.draftMarks[e.idx] and e.id==E.S_EVENT_MARK_ADDED then return end
     if not ground.markerBlue(e) then
         if e.coalition~=coalition.side.RED then
             ground.say("Marker ignored: select Blue coalition visibility, or use a verified Blue player marker")
@@ -716,6 +822,18 @@ function ground.marker(e)
         return
     end
     if type(e.idx)~="number" then ground.say("Marker identity unavailable; create a new F10 marker");return end
+    if draftId then
+        if not ready or terminal then ground.say("Campaign not ready");return end
+        local id=tonumber(draftId)
+        local owner=ground.draftMarks[e.idx]
+        if owner and owner~=id then ground.say("Do not change the plan ID");return end
+        if not owner then
+            if ground.seen[e.idx] then return end
+            ground.seen[e.idx]=true;pcall(trigger.action.removeMark,e.idx)
+        end
+        ground.editDraft(id,draftText);return
+    end
+    if ground.draftMarks[e.idx] then ground.say("Keep the build plan ID and edit its settings or action");return end
     if ground.seen[e.idx] then return end
     -- Consume authorised command markers on both acceptance and rejection.
     -- Set seen first to prevent duplicate MARK_CHANGE events from deploying twice.
@@ -725,6 +843,8 @@ function ground.marker(e)
     if not ready or terminal then ground.say("Campaign not ready: wait for Campaign READY, then create a new marker");return end
     if not point(e.pos) then ground.say("Marker position unavailable; create a new F10 marker");return end
     local recovery=tonumber(text:match("^recover%s+(%d+)$"))
+    local configure=text:match("^plan%s+")~=nil
+    if configure then text=text:gsub("^plan%s+","deploy ",1) end
     local recipe,farp=text:match("^deploy%s+([%w_]+)%s+farp%s+(%d+)$")
     if not recipe then recipe=text:match("^deploy%s+([%w_]+)$") end
     farp=tonumber(farp)
@@ -739,7 +859,10 @@ function ground.marker(e)
     if ground.blocked then ground.say("Construction paused: host must check DCS log for native verification failure");return end
     if #ground.queue>=8 then ground.say("Construction queue full; retry with a new marker");return end
     ground.seen[e.idx]=true
-    ground.queue[#ground.queue+1]={recipe=recipe,farp=farp,recover=recovery,x=e.pos.x,z=e.pos.z}
+    local q={recipe=recipe,farp=farp,recover=recovery,x=e.pos.x,z=e.pos.z}
+    if configure and recipe=="farp" then ground.say("FARP foundation uses its fixed pad footprint; use deploy farp");return end
+    if configure and recipe then ground.openDraft(q);return end
+    ground.queue[#ground.queue+1]=q
     ground.say("Queued "..(recovery and ("recovery "..recovery) or ("deployment "..recipe)).."; awaiting safe mission tick")
 end
 world.addEventHandler({onEvent=function(_,e)
