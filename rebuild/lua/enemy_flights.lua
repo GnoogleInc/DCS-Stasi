@@ -1,5 +1,5 @@
 -- Native DCS flights; prepaid and verified aircraft can conduct local CAP.
-local enemyAir={manifest={},states={},flights={},cooldown={},next=0,serial=0,synced=false,blocked=false,
+local enemyAir={manifest={},states={},flights={},cooldown={},next=0,serial=0,synced=false,quarantine={},
     requests={},grants={},requestStarted={},requestSerial=0,profiles=__RED_LOADOUT_PROFILES__,reconTargets={},reconCursor=0,qrfQueue={},qrfServed={},qrfCooldown={},
     drones={['RQ-1A Predator']=true,['MQ-9 Reaper']=true,['WingLoong-I']=true}}
 -- __RED_PATROL_TASKS__
@@ -142,10 +142,32 @@ function enemyAir.home(r)
     local b=Airbase.getByName(garrison.airbases[r.base])
     if b and b:getCoalition()==coalition.side.RED then return b end
 end
+-- An uncertain airframe is never respawned. Only its own role capacity is
+-- reserved while a native object may still exist; other roles keep operating.
+function enemyAir.hold(id,record,reason)
+    if record then enemyAir.quarantine[id]=record end
+    enemyAir.change(id,"h")
+    warn("Red airframe held "..id.." "..tostring(reason))
+end
+function enemyAir.quarantineCount()
+    local combat,recon,delivery=0,0,0
+    for id,r in pairs(enemyAir.quarantine) do
+        local ok,present=pcall(function()
+            local g=Group.getByName(r.group)
+            local u=Unit.getByName(r.name)
+            return (g and g:isExist()) or (u and u:isExist())
+        end)
+        if not ok or present then
+            if r.delivery then delivery=delivery+1 elseif r.recon then recon=recon+1 else combat=combat+1 end
+        end
+    end
+    return combat,recon,delivery
+end
 function enemyAir.finish(id,state,now)
+    local record=enemyAir.flights[id]
     enemyAir.flights[id]=nil;enemyAir.cooldown[id]=now+300
-    if state=="h" then enemyAir.blocked=true end
-    enemyAir.change(id,state)
+    if state=="h" then enemyAir.hold(id,record,"flight outcome unverified")
+    else enemyAir.change(id,state) end
 end
 function enemyAir.unit(r)
     local u=Unit.getByName(r.name)
@@ -241,7 +263,7 @@ function enemyAir.launch(r,now,grant,reconTarget,qrf)
         onboard_num=string.format("%03d",enemyAir.serial%999+1),
         payload={pylons=pylons,fuel=info.desc.fuelMassMax or 2000,flare=0,chaff=0,gun=0}}}}
     -- Quarantine first. Any exception or uncertain native result must not clone this aircraft.
-    enemyAir.blocked=true;enemyAir.change(r.id,"h")
+    enemyAir.hold(r.id,{name=name,group=groupName,recon=reconTarget~=nil},"native launch pending")
     if grant then
         enemyAir.requests[r.id]=nil
         enemyAir.requestStarted[r.id]=nil
@@ -249,9 +271,13 @@ function enemyAir.launch(r,now,grant,reconTarget,qrf)
         checkpointRequested=true
     end
     local ok,g=pcall(coalition.addGroup,country.id.CJTF_RED,Group.Category.AIRPLANE,data)
-    if not ok or not g then return true end
+    if not ok or not g then
+        warn("Red launch failed "..r.id.." "..tostring(g));return true
+    end
     local u=g:getUnit(1)
-    if not u or not u:isExist() or u:getName()~=name or u:getTypeName()~=r.model or u:getCoalition()~=coalition.side.RED then return true end
+    if not u or not u:isExist() or u:getName()~=name or u:getTypeName()~=r.model or u:getCoalition()~=coalition.side.RED then
+        warn("Red launch identity unverified "..r.id);return true
+    end
     if grant then
         -- Hold fire on the ground; native patrol waypoint tasks enable
         -- engagement only after takeoff. Failed verification quarantines.
@@ -286,7 +312,8 @@ function enemyAir.launch(r,now,grant,reconTarget,qrf)
         enemyAir.qrfCooldown[qrf.site]=now+600
         log("red QRF sortie "..r.id.." site "..qrf.site)
     end
-    enemyAir.change(r.id,reconTarget and "r" or qrf and "q" or grant and "p" or "f");enemyAir.blocked=false
+    enemyAir.quarantine[r.id]=nil
+    enemyAir.change(r.id,reconTarget and "r" or qrf and "q" or grant and "p" or "f")
     return true
 end
 function enemyAir.pickQrf(now)
@@ -307,8 +334,9 @@ function enemyAir.poll(players,now,mutate)
     local ok,busy=pcall(function()
         enemyAir.reconScan(now)
         if enemyAir.observe(now,mutate) then return true end
-        if enemyAir.blocked or not mutate or not enemyAir.startupPublished or now<enemyAir.next then return false end
-        local n,pending,drones=0,0,0
+        if not mutate or not enemyAir.startupPublished or now<enemyAir.next then return false end
+        local n,drones=enemyAir.quarantineCount()
+        local pending=0
         for _,flight in pairs(enemyAir.flights) do if flight.recon then drones=drones+1 elseif not flight.delivery then n=n+1 end end
         for id in pairs(enemyAir.requests) do
             local r=enemyAir.manifest[id]
@@ -360,7 +388,10 @@ function enemyAir.poll(players,now,mutate)
     end)
     if not ok then
         if now>=(enemyAir.nextWarning or 0) then warn("Red flight poll: "..tostring(busy));enemyAir.nextWarning=now+60 end
-        return enemyAir.blocked
+        -- The tick may have attempted a native mutation before an exception.
+        -- Do not permit a second native mutation this tick; retry other frames later.
+        enemyAir.next=math.max(enemyAir.next,now+30)
+        return true
     end
     return busy
 end

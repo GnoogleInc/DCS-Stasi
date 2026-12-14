@@ -39,11 +39,13 @@ function enemyAir.launchDelivery(r,site,now,counterId)
         units={{name=name,type=r.model,skill="High",parking=stand.id,x=stand.x,y=stand.z,alt=stand.y,speed=0,
         onboard_num=string.format("%03d",enemyAir.serial%999+1),
         payload={pylons={},fuel=info.desc.fuelMassMax or 2000,flare=0,chaff=0,gun=0}}}}
-    enemyAir.blocked=true;enemyAir.change(r.id,"h")
+    enemyAir.hold(r.id,{name=name,group=groupName,delivery=true},"native transport launch pending")
     local ok,g=pcall(coalition.addGroup,country.id.CJTF_RED,Group.Category.HELICOPTER,data)
-    if not ok or not g then return true end
+    if not ok or not g then warn("Red transport launch failed "..r.id.." "..tostring(g));return true end
     local unit=g:getUnit(1)
-    if not unit or not unit:isExist() or unit:getName()~=name or unit:getTypeName()~=r.model or unit:getCoalition()~=coalition.side.RED then return true end
+    if not unit or not unit:isExist() or unit:getName()~=name or unit:getTypeName()~=r.model or unit:getCoalition()~=coalition.side.RED then
+        warn("Red transport identity unverified "..r.id);return true
+    end
     local controller=g:getController()
     if not controller then return true end
     controller:setOption(AI.Option.Air.id.ROE,AI.Option.Air.val.ROE.WEAPON_HOLD)
@@ -55,7 +57,8 @@ function enemyAir.launchDelivery(r,site,now,counterId)
     end
     enemyAir.flights[r.id]={id=r.id,base=r.base,name=name,group=groupName,unitId=unit:getID(),started=now,
         delivery=site.site.id,dest=dest,delivered=false,counterId=counterId}
-    enemyAir.change(r.id,"t");enemyAir.blocked=false
+    enemyAir.quarantine[r.id]=nil
+    enemyAir.change(r.id,"t")
     log("red upgrade delivery launched "..r.id.." site "..site.site.id)
     return true
 end
@@ -78,8 +81,10 @@ function enemyAir.deliveryObserve(r,u,now,mutate)
     end
 end
 function enemyAir.deliveryPoll(players,now,mutate)
-    if not mutate or not enemyAir.startupPublished or not enemyAir.synced or enemyAir.blocked or now<enemyAir.nextDelivery then return false end
+    if not mutate or not enemyAir.startupPublished or not enemyAir.synced or now<enemyAir.nextDelivery then return false end
     enemyAir.nextDelivery=now+120
+    local _,_,heldDelivery=enemyAir.quarantineCount()
+    if heldDelivery>0 then return false end
     for _,flight in pairs(enemyAir.flights) do if flight.delivery then return false end end
     local candidates={}
     if enemyAir.counterGroupCount()<4 then

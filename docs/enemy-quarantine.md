@@ -1,0 +1,3 @@
+# Red operational quarantine
+
+A failed native spawn, unverified return or flight timeout formerly set a global enemyAir.blocked latch. The dispatcher and transport controller then stopped all sorties. The new per-airframe quarantine preserves the held ledger entry and tracks the named native group/unit while present; only the corresponding role capacity is occupied. Held airframes are not automatically refunded or cloned. Existing terminal held entries remain held on rehost. Native launch errors are logged. A verified successful launch releases its temporary quarantine. A failed payload remains held, so the exact native cause still requires logs. This change is applied on next normal mission preparation, not hot reloaded into a running session.
