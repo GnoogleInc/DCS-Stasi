@@ -103,20 +103,20 @@ function marketTable(cols,rows){
  return '<div class="tablewrap"><table><thead><tr>'+cols.map(c=>'<th>'+esc(c)+'</th>').join('')+'</tr></thead><tbody>'+rows.map(r=>'<tr>'+r.map(v=>'<td>'+v+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>';
 }
 function marketData(){
- const m=state?.market;
+ const m=state?.market,free=tab==='Debug';
  return {campaign:m?.session||'',connected:!!(m?.enabled&&debugToken&&!networkError&&state.status==='recent'),
-  catalog:reference?.goods||{},weaponCompatibility:reference?.mapped,prices:Object.fromEntries(catalog.map(a=>[a.model,a.price])),
+  free,catalog:reference?.goods||{},weaponCompatibility:reference?.mapped,prices:Object.fromEntries(catalog.map(a=>[a.model,a.price])),
   fleet:entries(state?.stock||{}).flatMap(([type,n])=>Array.from({length:n},()=>({type}))),
   availableCash:m?.availableCash??reference?.budget??0,hq:'Rayak',
   inbound:m?.orders.filter(o=>['supplier','aircraft'].includes(o.action)&&!['lost','complete','rejected','collected','review'].includes(o.status)).length||0};
 }
 function marketView(){
  const s=marketData();
- return '<h3>Delivery to Rayak</h3><div class="notice">Existing parked aircraft stay in place unless a compatible arrival stand must be freed. Cargo suppliers use a direct native landing by default and a model-specific transit speed. Paid cargo arrives on landing or automatically if transport fails. Maximum wait is 15 minutes of mission time. CTLD cargo stays in the campaign ledger. Purchased fixed-wing aircraft fly to Rayak and enter stock only after verified handoff. Helicopter deliveries are not yet supported. The selected release restores only its own verified campaign saves.</div>'+
+ return '<h3>'+(s.free?'Free debug deliveries to Rayak':'Delivery to Rayak')+'</h3>'+(s.free?'<p>Same catalogue, ferry grouping, cargo flights and verified handoff as Market. All orders cost $0 and are saved in the campaign.</p>':'')+'<div class="notice">Existing parked aircraft stay in place unless a compatible arrival stand must be freed. Cargo suppliers use a direct native landing by default and a model-specific transit speed. Paid cargo arrives on landing or automatically if transport fails. Maximum wait is 15 minutes of mission time. CTLD cargo stays in the campaign ledger. Purchased fixed-wing aircraft fly to Rayak and enter stock only after verified handoff. Helicopter deliveries are not yet supported. The selected release restores only its own verified campaign saves.</div>'+
  '<p role="status">'+esc(marketMessage)+'</p>'+(state?.defeated?'<p class="notice">Campaign defeated. Purchases are disabled.</p>':!s.connected?'<p>Orders paused. Host the current mission, unpause and wait for an active hook and a free command queue.</p>':'')+
  (state?.depot==='blocked'?'<p>Warehouse checks failed. Freight dispatch is paused.</p>':'')+
  ('<p>Pending deliveries · '+s.inbound+' · Track cargo in Orders. Suppliers use native DCS ATC.</p>')+
- '<div id="freight"></div><p>Spendable funds <strong>'+money(s.availableCash)+'</strong></p>'+
+ '<div id="freight"></div><p>'+(s.free?'Debug pricing: <strong>Free</strong>':'Spendable funds <strong>'+money(s.availableCash)+'</strong>')+'</p>'+
  '<h3>Aircraft delivery</h3><div class="toolbar"><label>Receiving airport <select disabled><option>Rayak</option></select></label>'+
  '<input id="airSearch" type="search" placeholder="Find aircraft by name or ID" value="'+esc(aircraftQuery)+'"><select id="airFilter">'+[['buy','For sale'],['plane','Planes for sale'],['helicopter','Helicopters for sale'],['all','All definitions']].map(([k,v])=>option(k,v,aircraftFilter)).join('')+'</select></div><div id="airTable"></div>'+
  '<details><summary>Full simulator reference</summary>'+table(['Item','Family','DCS ID'],(reference?.weapons||[]).map(w=>[w.label,w.family,w.item]))+'</details>';
@@ -128,16 +128,16 @@ function bindMarket(){
  $('airFilter').onchange=e=>{aircraftFilter=e.target.value;update()};
  $('airTable').onclick=e=>{
    const k=e.target.dataset.air;
-   if(k&&confirm('Buy one '+airName(k)+' for '+money(marketData().prices[k])+' at Rayak?'))placeOrder(k,{});
+   if(k&&confirm('Order one '+airName(k)+' for '+money(marketData().free?0:marketData().prices[k])+' at Rayak?'))placeOrder(k,{});
  };
  update();
 }
 async function placeOrder(kind,basket){
  if(busy||!marketData().connected)return;
- const m=state.market;
+ const m=state.market,free=tab==='Debug';
  busy=true;marketMessage='Submitting order…';render();
  try{
-  const r=await fetch('/api/market',{method:'POST',headers:{'Content-Type':'application/json','X-Stasi-Debug':debugToken,'X-Stasi-Session':m.session},body:JSON.stringify({kind,basket,revision:m.revision})});
+  const r=await fetch(free?'/api/debug-market':'/api/market',{method:'POST',headers:{'Content-Type':'application/json','X-Stasi-Debug':debugToken,'X-Stasi-Session':m.session},body:JSON.stringify({kind,basket,revision:m.revision})});
   const result=await r.json();
   if(!r.ok)throw Error(result.error||'Order declined');
   marketMessage=Object.keys(basket).length?'Request submitted. Check Orders for the mission result.':'Aircraft order submitted. Order another after the queue acknowledgement; compatible aircraft will share a ferry flight.';
@@ -159,14 +159,15 @@ function warehouseView(){
 function ordersView(){
  const m=state?.market;
  const cargo=b=>entries(b).map(([k,n])=>n+' × '+(reference?.goods?.[k]?.label||k)).join(', ');
- return '<p>Aircraft purchases wait up to 30 simulation seconds for compatible orders. Flights carry up to four aircraft; each aircraft is credited separately after landing.</p>'+table(['Model','Manifest','Destination','Cost','Order','Transport','Ferry flight'],(m?.orders||[]).slice().reverse().map(o=>{const f=m?.ferryGroups?.[o.id];return [o.kind,cargo(o.basket)||(o.action==='aircraft'?'Aircraft delivery':'Aircraft collection'),'Rayak',money(o.cost),o.status,m.transports?.[o.id]||'—',f?'Ferry '+f.flight+' · '+f.size+' aircraft':o.action==='aircraft'&&o.status==='queued'?'Collecting orders':'—']}))+
+ return '<p>Aircraft purchases wait up to 30 simulation seconds for compatible orders. Flights carry up to four aircraft; each aircraft is credited separately after landing.</p>'+table(['Model','Manifest','Destination','Cost','Order','Transport','Ferry flight'],(m?.orders||[]).slice().reverse().map(o=>{const f=m?.ferryGroups?.[o.id];return [o.kind,cargo(o.basket)||(o.action==='aircraft'?'Aircraft delivery':'Aircraft collection'),'Rayak',(o.cost===0?'$0 · Debug':money(o.cost)),o.status,m.transports?.[o.id]||'—',f?'Ferry '+f.flight+' · '+f.size+' aircraft':o.action==='aircraft'&&o.status==='queued'?'Collecting orders':'—']}))+
  '<h3>Delivered to Rayak · cumulative totals</h3>'+table(['Supply','Qty'],entries(m?.stock||{}).map(([k,n])=>[reference?.goods?.[k]?.label||k,n]));
 }
 let cart={},carrier='C-130',searchTerm='',page=0,sessionKey='',procureMode='aircraft',procureAir='',procureFamily='',procureVariant='';
 const limits={'C-130':18000,'IL-76MD':40000};
 function freight(){
  const s=marketData(),box=$('freight');
- if(sessionKey!==s.campaign){cart={};sessionKey=s.campaign;page=0;searchTerm='';procureAir='';procureFamily='';procureVariant=''}
+ const key=s.campaign+(s.free?':free':':paid');
+ if(sessionKey!==key){cart={};sessionKey=key;page=0;searchTerm='';procureAir='';procureFamily='';procureVariant=''}
  for(const k of Object.keys(cart)){if(!Object.hasOwn(s.catalog,k))delete cart[k]}
  const cap=limits[carrier],items=entries(cart),goods=entries(s.catalog).filter(([k,c])=>['part','weapon'].includes(c.kind));
  const compat=s.weaponCompatibility||{aircraft:{},items:{}};
@@ -183,11 +184,11 @@ function freight(){
  const displayName=(k,c)=>compat.items[k]?.label||c.label;
  const chooser=procureMode==='aircraft'?'<div style="display:flex;flex-wrap:wrap;gap:12px;margin:12px 0"><label>Aircraft<br><select id="procureAir">'+options(airIds,procureAir,a=>airName(a)+(owned.has(a)?' · '+owned.get(a)+' available':'')+(airItems(a).length?' · '+airItems(a).length+' variants':' · no mapped stock'))+'</select></label><label>Weapon family<br><select id="procureFamily" '+(!families.length?'disabled':'')+'>'+options(families,procureFamily,x=>x)+'</select></label><label>Variant<br><select id="procureVariant" '+(!variants.length?'disabled':'')+'>'+options(variants,procureVariant,k=>displayName(k,s.catalog[k]))+'</select></label></div><p><small>Reference compatibility is based on DCS simulator pylon data and configured item IDs. Not exhaustive; an unmapped aircraft or weapon is not proof of incompatibility. </small></p>':'';
  const sum=field=>items.reduce((a,[k,n])=>a+n*s.catalog[k][field],0);
- const mass=sum('mass'),price=sum('price'),left=cap-mass,cash=s.availableCash-price;
- const max=c=>Math.max(0,Math.floor(Math.min(left/c.mass,cash/c.price)));
+ const mass=sum('mass'),price=s.free?0:sum('price'),left=cap-mass,cash=s.availableCash-price;
+ const max=c=>Math.max(0,Math.floor(s.free?left/c.mass:Math.min(left/c.mass,cash/c.price)));
  const valid=state?.depot!=='blocked'&&items.length&&left>=0&&cash>=0&&!s.moving&&!busy&&s.connected;
- box.innerHTML='<p>Catalogue · '+goods.filter(([,c])=>c.kind==="weapon").length+' warehouse entries · '+goods.filter(([,c])=>c.kind==="part").length+' CTLD supplies. Complete prefab layouts are unavailable.</p><select id="carrier">'+entries(limits).map(([k,v])=>'<option value="'+k+'" '+(k===carrier?'selected':'')+'>'+k+' · '+v/1000+' t</option>').join('')+'</select> &nbsp; <b>'+mass.toLocaleString()+' / '+cap.toLocaleString()+' kg</b> · '+left.toLocaleString()+' kg free · '+money(price)+' · '+money(cash)+' left<progress style="display:block;width:100%;margin:12px 0" max="'+cap+'" value="'+mass+'"></progress>'+
- (items.length?marketTable(['Manifest','Qty','Weight','Cost',''],items.map(([k,n])=>{const c=s.catalog[k];return [esc(displayName(k,c)),n,n*c.mass+' kg',money(n*c.price),'<button data-less="'+k+'">−1</button> <button data-drop="'+k+'">Remove</button>']})):'')+
+ box.innerHTML='<p>Catalogue · '+goods.filter(([,c])=>c.kind==="weapon").length+' warehouse entries · '+goods.filter(([,c])=>c.kind==="part").length+' CTLD supplies. Complete prefab layouts are unavailable.</p><select id="carrier">'+entries(limits).map(([k,v])=>'<option value="'+k+'" '+(k===carrier?'selected':'')+'>'+k+' · '+v/1000+' t</option>').join('')+'</select> &nbsp; <b>'+mass.toLocaleString()+' / '+cap.toLocaleString()+' kg</b> · '+left.toLocaleString()+' kg free · '+money(price)+' · '+(s.free?'No charge':money(cash)+' left')+'<progress style="display:block;width:100%;margin:12px 0" max="'+cap+'" value="'+mass+'"></progress>'+
+ (items.length?marketTable(['Manifest','Qty','Weight','Cost',''],items.map(([k,n])=>{const c=s.catalog[k];return [esc(displayName(k,c)),n,n*c.mass+' kg',money(s.free?0:n*c.price),'<button data-less="'+k+'">−1</button> <button data-drop="'+k+'">Remove</button>']})):'')+
  '<p><button id="dispatch" '+(valid?'':'disabled')+'>Dispatch one flight</button> <button id="empty">Clear</button> '+(left<0?'Over capacity':cash<0?'Over budget':left===0?'Fully loaded':'')+'</p><h3>Procurement catalogue</h3><label>Catalogue view <select id="procureMode">'+options(['aircraft','part','all'],procureMode,x=>({aircraft:'Aircraft weapons',part:'CTLD supplies',all:'All warehouse supplies (unfiltered)'})[x])+'</select></label>'+chooser+(procureMode==='aircraft'?'':'<p><input type="search" id="lookup" style="width:65%" placeholder="Search supplies by name or DCS ID" value="'+esc(searchTerm)+'"></p>')+'<small>Fill uses remaining space and funds</small><div id="matches"></div>';
  function list(){
  const all=procureMode==='aircraft'?goods.filter(([k,c])=>k===procureVariant&&allowed.includes(k)):goods.filter(([k,c])=>(procureMode!=='part'||c.kind==='part')&&(displayName(k,c)+' '+c.item+' '+k).toLowerCase().includes(searchTerm.trim().toLowerCase()));
@@ -196,7 +197,7 @@ function freight(){
  const at=page*10;
  $('matches').innerHTML='<p>'+all.length+' matches &nbsp; <button id="prev" '+(!page?'disabled':'')+'>Previous</button> '+(page+1)+' / '+Math.max(1,Math.ceil(all.length/10))+' <button id="next" '+(at+10>=all.length?'disabled':'')+'>Next</button></p>'+marketTable(['Supply','Unit price','Packed','Qty','Load'],all.slice(at,at+10).map(([k,c])=>{
  const m=max(c),d=m?'':' disabled';
- return [esc(displayName(k,c))+'<br><small>'+esc(c.item)+'</small>',money(c.price),c.mass+' kg','<input type="number" style="width:72px" min="1" max="'+m+'" value="1" id="num'+k+'"'+d+'>','<button data-add="'+k+'"'+d+'>Add</button> <button data-fill="'+k+'"'+d+'>Fill '+m+'</button>']
+ return [esc(displayName(k,c))+'<br><small>'+esc(c.item)+'</small>',money(s.free?0:c.price),c.mass+' kg','<input type="number" style="width:72px" min="1" max="'+m+'" value="1" id="num'+k+'"'+d+'>','<button data-add="'+k+'"'+d+'>Add</button> <button data-fill="'+k+'"'+d+'>Fill '+m+'</button>']
  }));
  $('prev').onclick=()=>{page--;list()};$('next').onclick=()=>{page++;list()};
  }
@@ -227,7 +228,7 @@ function aircraftList(s,locked){
  }).sort((a,b)=>a[1].name.localeCompare(b[1].name));
  return '<p>'+list.length+' matches · '+Object.keys(s.prices).length+' priced variants · '+Object.keys(models30).length+' definitions. Check module ownership before ordering.</p>'+marketTable(['Aircraft / DCS ID','Category','Model L × W','Price','Delivery'],list.map(([id,m])=>{
  const price=s.prices[id],d=m.size;
- return [esc(m.name)+'<br><small>'+esc(id)+'</small>',esc(m.kind),d?d.x.toFixed(1)+' × '+d.z.toFixed(1)+' m':'Unavailable',price?money(price):'—',price&&m.kind==='plane'?'<button data-air="'+esc(id)+'" '+(locked||price>s.availableCash?'disabled':'')+'>Order aircraft</button>':price?'Delivery not supported yet':'Reference only']
+ return [esc(m.name)+'<br><small>'+esc(id)+'</small>',esc(m.kind),d?d.x.toFixed(1)+' × '+d.z.toFixed(1)+' m':'Unavailable',price?money(s.free?0:price):'—',price&&m.kind==='plane'?'<button data-air="'+esc(id)+'" '+(locked||(!s.free&&price>s.availableCash)?'disabled':'')+'>'+(s.free?'Order free aircraft':'Order aircraft')+'</button>':price?'Delivery not supported yet':'Reference only']
  }));
 }
 function treasury(){
@@ -290,14 +291,14 @@ function debugView(){
  const kinds=[...new Set([...catalog.map(a=>a.model),...Object.keys(state?.stock||{}),debugModel])].sort((a,b)=>airName(a).localeCompare(airName(b)));
  const enabled=Boolean(debugToken&&debugState?.enabled&&!debugBusy);
  const disabled=enabled?'':' disabled';
- return '<p>Host development controls · Rayak only. These bypass the campaign economy and are included in campaign saves. Normal players do not have access.</p>'+
+ return '<p>Host development controls · Rayak only. These bypass the campaign economy and are included in campaign saves. Normal players do not have access.</p>'+marketView()+ '<hr><h3>Advanced debug controls</h3>'+
  '<div class="subpanel"><h3>Aircraft stock</h3><div class="toolbar"><label>Aircraft<select id="debugModel">'+kinds.map(k=>option(k,airName(k)+' ('+k+')',debugModel)).join('')+'</select></label>'+
  '<label>Quantity<input id="debugQty" type="number" min="1" max="10" step="1" value="'+esc(debugQty)+'"></label>'+
- '<button data-debug="add"'+disabled+'>Add stock</button><button data-debug="remove"'+disabled+'>Remove stock</button><button data-debug="receipt"'+disabled+'>Simulate completed delivery</button><button data-debug="aircraft"'+disabled+'>Fly in one aircraft (free)</button></div>'+
+ '<button data-debug="add"'+disabled+'>Add stock</button><button data-debug="remove"'+disabled+'>Remove stock</button><button data-debug="receipt"'+disabled+'>Simulate completed delivery</button></div>'+
  '<p>Add and receipt credit available fleet records. Remove only unoccupied aircraft; parked models are retired through the fleet system. Available now: <span id="debugAvailable">'+number(state?.stock?.[debugModel])+'</span></p></div>'+
  '<h3>Supplier flight</h3><div class="toolbar"><label>Transport<select id="debugSupplier">'+supplierList.map(k=>option(k,airName(k),debugSupplier)).join('')+'</select></label>'+
  '<button data-debug="supplier"'+disabled+'>Spawn inbound supplier</button></div><p>Fleet displays clear before dispatch and return after the flight. Keep large stands free for the arriving transport. No fixed active transport cap. Parking availability and native ATC still apply. Debug flights carry no stock.</p>'+
- '<div class="subpanel"><h3>Parallel landing diagnostics</h3><p>Five groups, 11 aircraft, one concurrent run. Automatic diagnostic approaches follow observed landings; manual overrides available. DCS retains final runway choice. No purchases or stock credit. Use a disposable campaign: mixed groups can crash DCS.</p><div class="toolbar"><button data-debug="landing_tests" data-kind="AllNormal"'+disabled+'>All 11 · Normal ATC</button><button data-debug="landing_tests" data-kind="AllSilent"'+disabled+'>All 11 · Silent ATC</button><button data-debug="landing_tests" data-kind="OccupiedNormal"'+disabled+'>Occupied runway · Normal ATC</button><button data-debug="landing_tests" data-kind="OccupiedSilent"'+disabled+'>Occupied runway · Silent ATC</button></div><div id="airfieldReport" role="status"></div><div class="toolbar"><button data-debug="airfield" data-kind="Normal">ATC normal</button><button data-debug="airfield" data-kind="Silent">ATC silent</button><button data-debug="airfield" data-kind="RapidOn">Enable early runway handoff</button><button data-debug="airfield" data-kind="RapidOff">Disable early runway handoff</button><button data-debug="airfield" data-kind="ClearBlocker">Remove test blocker</button><button data-debug="airfield" data-kind="CancelTests">Remove all test aircraft</button><button data-debug="airfield" data-kind="RunwayAuto">Automatic approach</button><button data-debug="airfield" data-kind="Runway04">Next approach 04</button><button data-debug="airfield" data-kind="Runway22">Next approach 22</button></div><p>Early handoff is opt-in and only removes verified landed Stasi AI. Occupied tests require a verified disposable AI blocker; clear it manually to compare behaviour.</p><div id="landingReport" role="status"></div></div>'+
+ '<div class="subpanel"><h3>Parallel landing diagnostics</h3><p>Five groups, 11 aircraft, one concurrent run. Runway 22 is the default for all arrivals; select automatic or 04 to override it. DCS retains final runway choice. No purchases or stock credit. Use a disposable campaign: mixed groups can crash DCS.</p><div class="toolbar"><button data-debug="landing_tests" data-kind="AllNormal"'+disabled+'>All 11 · Normal ATC</button><button data-debug="landing_tests" data-kind="AllSilent"'+disabled+'>All 11 · Silent ATC</button><button data-debug="landing_tests" data-kind="OccupiedNormal"'+disabled+'>Occupied runway · Normal ATC</button><button data-debug="landing_tests" data-kind="OccupiedSilent"'+disabled+'>Occupied runway · Silent ATC</button></div><div id="airfieldReport" role="status"></div><div class="toolbar"><button data-debug="airfield" data-kind="Normal">ATC normal</button><button data-debug="airfield" data-kind="Silent">ATC silent</button><button data-debug="airfield" data-kind="RapidOn">Enable early runway handoff</button><button data-debug="airfield" data-kind="RapidOff">Disable early runway handoff</button><button data-debug="airfield" data-kind="ClearBlocker">Remove test blocker</button><button data-debug="airfield" data-kind="CancelTests">Remove all test aircraft</button><button data-debug="airfield" data-kind="RunwayAuto">Automatic approach</button><button data-debug="airfield" data-kind="Runway04">Next approach 04</button><button data-debug="airfield" data-kind="Runway22">Next approach 22</button></div><p>Early handoff is automatic for nearby compatible ferries; the diagnostic toggle enables it for tests too. Only verified landed Stasi AI can be retired. Occupied tests require a verified disposable AI blocker; clear it manually to compare behaviour.</p><div id="landingReport" role="status"></div></div>'+
  '<div class="subpanel"><h3>Runway landing manifest</h3><p>Actual rolling direction versus requested approach. Recent verified arrivals inform automatic route planning. Experimental live realignment is off by default; native controller calls may crash DCS.</p><div class="toolbar"><button data-debug="airfield" data-kind="AlignOn">Enable airborne realignment</button><button data-debug="airfield" data-kind="AlignOff">Disable airborne realignment</button></div><div id="runwayReport" role="status"></div></div>'+
  '<div class="subpanel"><h3>Live arrival module</h3><p>Apply the marked local Lua policy after pulling changes. No mission restart for compatible arrival-module changes. Wait for all deliveries and tests to finish.</p><div class="toolbar"><button data-debug="reload" data-kind="Arrival"'+disabled+'>Reload arrival module</button><button data-debug="reload" data-kind="Rollback"'+disabled+'>Rollback arrival module</button></div><div id="moduleReport" role="status"></div></div>'+
  '<h3>Debug bridge</h3><div id="debugReport" role="status"></div>';
@@ -310,7 +311,7 @@ function reportDebug(){
  (last?table(['Action','Aircraft','Qty','Result','Detail'],[[last.action,last.kind,last.quantity,last.result,last.detail]]):'<p>No command submitted.</p>')+
  '<h3>Supplier status</h3>'+table(['Transport','State'],(d.flights||[]).map(f=>[f.type,f.state]));
  const a=d.airfield||{};
- $('airfieldReport').innerHTML='<p>ATC: '+esc(a.atc||'unknown')+' · Early handoff: '+(a.rapid?'on':'off')+' · Approaching AI: '+number(a.inbound)+' · Early handoffs: '+number(a.cleared)+' · Next approach: '+esc(a.runway||'automatic')+' · Runway blocker: '+esc(a.blocker||'none')+'</p>';
+ $('airfieldReport').innerHTML='<p>ATC: '+esc(a.atc||'unknown')+' · Early handoff: '+(a.rapid?'on':'off')+' · Approaching AI: '+number(a.inbound)+' · Early handoffs: '+number(a.cleared)+' · Next approach: '+esc(a.runway||'22')+' · Runway blocker: '+esc(a.blocker||'none')+'</p>';
  const suite=d.landing_tests||{},rows=suite.rows||[];
  $('landingReport').innerHTML='<p>Suite: '+esc(suite.state||'idle')+'</p>'+
  table(['Test','Status','Verified','Touchdowns','Gaps (s)'],rows.map(r=>[r.label,r.phase,r.verified+'/'+r.count,r.touched+'/'+r.count,r.gaps.length?r.gaps.join(', ')+(r.approximate?' (approx.)':''):'—']))+
@@ -324,6 +325,7 @@ function reportDebug(){
  document.querySelectorAll('[data-debug]').forEach(b=>b.disabled=b.dataset.debug==='airfield'?!(debugToken&&d.control_enabled&&!debugBusy):!enabled||(b.dataset.debug==='reload'&&b.dataset.kind==='Rollback'&&!mod.rollback));
 }
 function bindDebug(){
+ bindMarket();
  $('debugModel').onchange=e=>{debugModel=e.target.value;render()};
  $('debugQty').oninput=e=>{debugQty=e.target.value};
  $('debugSupplier').onchange=e=>{debugSupplier=e.target.value};
@@ -487,7 +489,7 @@ async function poll(){
    if(!next||typeof next.status!=='string')throw Error('Invalid state');
    const marketChanged=networkError||(state?.depot==='blocked')!==(next.depot==='blocked')||JSON.stringify(state?.market)!==JSON.stringify(next.market);
    state=next;networkError=false;
-   if(marketChanged&&['Market','Orders','CTLD stock','Treasury'].includes(tab))render();
+   if(marketChanged&&['Market','Debug','Orders','CTLD stock','Treasury'].includes(tab)&&!debugBusy&&!busy)render();
    // Ignore changing age when deciding whether to redraw a view; do not reset filters.
    const signature=JSON.stringify([state.status,state.hq,state.depot,state.stock,state.available,state.parked,state.occupied,state.held,state.lost,state.cash,state.territoryReady,Math.floor((state.elapsed||0)/60)]);
    if(signature!==lastSignature){lastSignature=signature;if(!['Market','Debug','Campaign'].includes(tab))render()}

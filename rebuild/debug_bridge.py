@@ -47,7 +47,7 @@ def airfield_status(lines,session):
         m=AIRFIELD.search(line)
         if m and m[1].decode()==session:
             return dict(atc=m[2].decode(),rapid=m[3]==b'on',blocker=m[4].decode(),inbound=int(m[5]),cleared=int(m[6]),runway=m[7].decode())
-    return dict(atc='unknown',rapid=False,blocker='none',inbound=0,cleared=0,runway='automatic')
+    return dict(atc='unknown',rapid=False,blocker='none',inbound=0,cleared=0,runway='22')
 RUNWAY_MANIFEST=re.compile(re.escape(release.prefix())+rb'runway manifest ([a-f0-9]{32}) (04|22|-) (on|off) (\d+) (\d+) (\d+) ([^\r\n]{1,4096})$')
 
 def runway_manifest(lines,session):
@@ -279,10 +279,10 @@ class DebugBridge:
             raise ValueError('Aircraft is not in the reference catalogue')
         return self._send(expected_session,action,kind,qty)
 
-    def purchase(self, q, expected_session, config):
-        return self._send(expected_session,None,None,1,config,q)
+    def purchase(self, q, expected_session, config, free=False):
+        return self._send(expected_session,None,None,1,config,q,free=free)
 
-    def _send(self,expected_session,action,kind,qty,config=None,order=None):
+    def _send(self,expected_session,action,kind,qty,config=None,order=None,free=False):
         with self.lock:
             state=self._status()
             if expected_session is not None and expected_session!=state['session']:
@@ -293,7 +293,7 @@ class DebugBridge:
             if config is not None:
                 if self.reader.snapshot().get('release') != release.CURRENT:
                     raise RuntimeError('Host Foundation '+release.CURRENT+' for Market orders.')
-                action,kind=market03.prepare(self,config,order,request_id)
+                action,kind=market03.prepare(self,config,order,request_id,free=free)
             if action=='reload' and kind=='Arrival':
                 payload=arrival_source()
                 # Bind source to the exact session and request; stale files

@@ -32,6 +32,7 @@ land.getSurfaceType=function()return 3 end
 -- Existing flight fixture uses a fixed mock offshore origin.
 supplierOptions.offshoreOrigin=function()return coord.LLtoLO(0,0,3800)end
 reserve=function()return {},{},{plane={id=7},large={id=6}}end
+assert(supplierOptions.runway=='22' and landingTests.runway=='22')
 local created={}
 coalition.addGroup=function(_,_,data)created[#created+1]=data;return {}end
 local id=string.rep('a',32)
@@ -73,6 +74,9 @@ assert(outcomes[id2]=='lost' and #fleet.records==initial+1)
 -- Cargo transports use terrain and wind to plan an ordinary descending route.
 b.getRunways=function()return {{Name=4,course=0,position={x=0,y=800,z=0},length=2500,width=50}}end
 atmosphere={getWind=function()return {x=-5,y=0,z=0}end}
+local default22=assert(supplierOptions.plan(b,{x=0,y=3800,z=-64000},false))
+assert(default22.runway=='22' and default22.gate.x>0)
+supplierOptions.runway='automatic' -- retain independent wind-policy fixtures below
 land.getHeight=function(p)if p.y<-30000 then return 2300 else return 800 end end
 supplierOptions.liveries={["c-130"]={"Fictional Cargo"},["f-16c_50"]={"Civilian Demo"}}
 local ok=startSupplier(b,{id=string.rep('d',32),quantity=1,kind='C-130',cargo={1,0,0,0},action='supplier'},126)

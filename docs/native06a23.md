@@ -1,0 +1,7 @@
+# Foundation 06a23 — runway 22 and free debug Market
+
+Both normal and diagnostic routes now start in explicit runway 22 mode. The existing Next approach 04/22 and Automatic controls update both sets of future arrivals. Automatic still follows the verified runway manifest/wind; default 22 does not silently switch with wind or observations. Native DCS remains responsible for actual touchdown and may select another runway.
+
+The Debug tab includes the same Market catalogue, aircraft ordering and cargo manifest controls. The dedicated host-only /api/debug-market endpoint reuses the same server-side validation, mission request, ferry batching, guaranteed cargo settlement, and per-aircraft handoff. It sets the journal cost to zero on the server. The ordinary Market never accepts a client price or free flag. Free orders use the existing version-5 journal and are saved/restored as normal; validation accepts zero cost only for otherwise valid aircraft/supplier orders in version 5. Orders labels distinguish free debug deliveries. Separate paid/free cart session keys clear the draft on switching modes. Existing stock editing, isolated diagnostics and cosmetic suppliers remain below the shared catalogue. No change to native landing spacing, offshore geometry or approach speed.
+
+Restart required for the updated core and host. Added runway-default and zero-cost journal regression fixtures. Archive/source integrity and JavaScript syntax checks where available; full regression and live DCS verification outstanding.

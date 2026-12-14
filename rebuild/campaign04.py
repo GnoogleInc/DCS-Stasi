@@ -54,7 +54,7 @@ def validate(data):
                 raise ValueError('Invalid interrupted delivery')
         elif o['status'] not in FINAL:
             raise ValueError('Invalid order state')
-        if type(o['cost']) is not int or o['cost']<=0 or not isinstance(o['basket'],dict):
+        if type(o['cost']) is not int or o['cost']<0 or (o['cost']==0 and (data['version']<5 or o['action'] not in ('aircraft','supplier'))) or not isinstance(o['basket'],dict):
             raise ValueError('Invalid manifest')
     verify_orders(data)
     if data["version"]>=3:

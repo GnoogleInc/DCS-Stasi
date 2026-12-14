@@ -77,7 +77,7 @@ def summary(bridge,config):
     return dict(orders=orders,stock=stock,revision=len(orders),**totals)
 
 
-def prepare(bridge,config,q,key):
+def prepare(bridge,config,q,key,free=False):
     if not isinstance(q,dict) or set(q)!={'revision','kind','basket'}:
         raise ValueError('Bad manifest')
     totals=summary(bridge,config)
@@ -107,6 +107,10 @@ def prepare(bridge,config,q,key):
         cost=config['aircraft_prices'].get(kind)
         if not cost or config['aircraft_parking'].get(kind) not in ('plane','large'):
             raise ValueError('Physical delivery currently supports fixed-wing catalogue models only')
+    # Free mode is selected exclusively by the authenticated host debug route,
+    # never by a price or flag in the submitted Market manifest.
+    if free:
+        cost=0
     if cost>totals['availableCash']:
         raise RuntimeError('Insufficient campaign funds (confirmed cash minus pending reservations).')
     record=dict(id=key,action=action,status='submitted',kind=kind,basket=items,cost=cost,mass=mass)

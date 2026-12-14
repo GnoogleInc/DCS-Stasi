@@ -198,7 +198,7 @@ def handler(reader,debug=None):
             body=json.dumps(data,allow_nan=False).encode()
             self.send_response(code);self.send_header('Content-Type','application/json');self.send_header('Content-Length',str(len(body)));self.send_header('Cache-Control','no-store');self.end_headers();self.wfile.write(body)
         def do_POST(self):
-            if not debug or self.path not in ('/api/debug','/api/market','/api/campaign'):
+            if not debug or self.path not in ('/api/debug','/api/market','/api/debug-market','/api/campaign'):
                 self.send_error(405,'Read only');return
             host=self.headers.get('Host','')
             port=self.server.server_port
@@ -217,11 +217,11 @@ def handler(reader,debug=None):
                         raise RuntimeError('Campaign manager unavailable')
                     result=debug.campaign.describe() if q=={'action':'status'} else debug.campaign.command(q)
                     self.reply_json(200,result)
-                elif self.path=='/api/market':
+                elif self.path in ('/api/market','/api/debug-market'):
                     pulse=debug.root/'hook.pulse'
                     if not pulse.exists() or not 0<=time.time()-pulse.stat().st_mtime<=15:
                         raise RuntimeError('Wait for an active host hook.')
-                    self.reply_json(202,debug.purchase(q,session,CONFIG))
+                    self.reply_json(202,debug.purchase(q,session,CONFIG,free=self.path=='/api/debug-market'))
                 else:
                     self.reply_json(202,debug.submit(q,session))
             except (ValueError,TypeError,KeyError,AttributeError,RecursionError,UnicodeError):

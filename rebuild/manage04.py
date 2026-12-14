@@ -47,6 +47,10 @@ def verify_orders(data):
             if o['action']=='aircraft' and CONFIG['aircraft_parking'].get(o['kind']) not in ('plane','large'):
                 raise ValueError('Unsupported delivery model')
             mass,cost=0,CONFIG['aircraft_prices'][o['kind']]
+        # The authenticated debug market can issue valid catalogued deliveries
+        # at zero cost. Keep all model, manifest, mass and state checks intact.
+        if data['version']==5 and o['action'] in ('aircraft','supplier') and type(o['cost']) is int and o['cost']==0:
+            cost=0
         if (cost,mass)!=(o['cost'],o['mass']):
             raise ValueError('Incorrect order total')
         if o['status']!='rejected':

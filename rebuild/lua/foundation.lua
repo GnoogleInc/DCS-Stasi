@@ -140,9 +140,9 @@ local nextRamp=started+5
 local warned={}
 local retryAt={}
 local lastRampReport=""
-local function log(s) env.info("[STASI-06a22] "..s) end
+local function log(s) env.info("[STASI-06a23] "..s) end
 local function warn(s)
-    if not warned[s] then warned[s]=true;env.warning("[STASI-06a22] "..s) end
+    if not warned[s] then warned[s]=true;env.warning("[STASI-06a23] "..s) end
 end
 -- Generated from sites06.json; legacy Crossfire circle/quad rendering.
 local territoryMap={sites={
@@ -662,7 +662,7 @@ local function status(event)
     local parts={}
     for k,n in pairs(stock) do parts[#parts+1]=k..":"..n end
     table.sort(parts)
-    local line=string.format("[STASI-06a22] elapsed=%.1f %s Rayak | stock=%s | occupied=%d | parked=%d | held=%d | lost=%d",
+    local line=string.format("[STASI-06a23] elapsed=%.1f %s Rayak | stock=%s | occupied=%d | parked=%d | held=%d | lost=%d",
         (terminalTime or timer.getTime()-started+campaignOffset),event,table.concat(parts,","),sum.occupied,sum.parked,sum.held,sum.lost)
     env.info(line);return line
 end
@@ -699,7 +699,7 @@ local debugQueue={}
 local debugSeen={}
 local debugTotal=0
 local debugFlights={}
-local landingTests={straightIn=true,serial=0,rapid=false,atc="unknown",blockerState="none",cleared=0,runway="automatic",realign=false,runwayHistory={},runwayCounts={["04"]=0,["22"]=0},realigned=0}
+local landingTests={straightIn=true,serial=0,rapid=false,atc="unknown",blockerState="none",cleared=0,runway="22",realign=false,runwayHistory={},runwayCounts={["04"]=0,["22"]=0},realigned=0}
 local debugFlightSerial=0
 local debugLastReport=-100
 local checkpointRequested=false
@@ -961,7 +961,7 @@ end
 
 local compactEnabled=false
 -- Direct native landing is the default; the old round trip is a diagnostic option.
-local supplierOptions={roundtrip=false,runway="automatic",directSpeed=false}
+local supplierOptions={roundtrip=false,runway="22",directSpeed=false}
 supplierOptions.liveries={} -- populated by the host from installed livery folders
 -- Plan only simulated transport routes, using live DCS terrain and wind.
 -- A deliberately small, versioned, pure policy module. The host extracts
@@ -1632,8 +1632,8 @@ local function startSupplier(b,q,now)
     local plan
     local lowProfile=delivery and info.mode=="plane" and not supplierTypes[q.kind]
     do
-        -- Tests default to automatic observed runway selection, with 22 as calm fallback.
-        -- Keep normal delivery preference, wind learning and geometry unchanged.
+        -- Both normal and diagnostic arrivals default to runway 22.
+        -- Live controls can select 04 or observed automatic routing.
         local pok,p,why=pcall(supplierOptions.plan,b,start,compactEnabled,lowProfile,q.testCase and landingTests.runway or nil)
         if pok and p then
             plan=p;start=p.start
@@ -2070,9 +2070,9 @@ function landingTests.applyControl(b,now)
     elseif c.kind=="RapidOn" or c.kind=="RapidOff" then
         landingTests.rapid=c.kind=="RapidOn";ok=true;detail="Early runway handoff "..(landingTests.rapid and "enabled" or "disabled")
     elseif c.kind=="Runway04" or c.kind=="Runway22" then
-        landingTests.runway=c.kind:sub(7);ok=true;detail="Next diagnostic approach: runway "..landingTests.runway
+        landingTests.runway=c.kind:sub(7);supplierOptions.runway=landingTests.runway;ok=true;detail="Next arrival approach: runway "..landingTests.runway
     elseif c.kind=="RunwayAuto" then
-        landingTests.runway="automatic";ok=true;detail="Diagnostic approaches follow observed runway"
+        landingTests.runway="automatic";supplierOptions.runway="automatic";ok=true;detail="Arrivals follow observed runway in automatic mode"
     elseif c.kind=="AlignOn" or c.kind=="AlignOff" then
         landingTests.realign=c.kind=="AlignOn";ok=true;detail="Experimental airborne realignment "..(landingTests.realign and "enabled" or "disabled")
     elseif c.kind=="CancelTests" then ok,detail=landingTests.beginCancel()
