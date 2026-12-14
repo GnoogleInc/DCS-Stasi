@@ -1,6 +1,6 @@
 -- Native DCS flights; prepaid and verified aircraft can conduct local CAP.
 local enemyAir={manifest={},states={},flights={},cooldown={},next=0,serial=0,synced=false,blocked=false,
-    requests={},grants={},requestSerial=0,profiles=__RED_LOADOUT_PROFILES__,reconTargets={},reconCursor=0,
+    requests={},grants={},requestSerial=0,profiles=__RED_LOADOUT_PROFILES__,reconTargets={},reconCursor=0,qrfQueue={},qrfServed={},qrfCooldown={},
     drones={['RQ-1A Predator']=true,['MQ-9 Reaper']=true,['WingLoong-I']=true}}
 -- __RED_PATROL_TASKS__
 -- __RED_RECON_TASKS__
@@ -20,7 +20,7 @@ function enemyAir.snapshot()
 end
 function StasiDebug.enemyAircraft(session,wire)
     if not ready or terminal or session~=debugSession or type(wire)~="string" or #wire>=131072 then return "unavailable" end
-    local incoming,grants,targets={},{},{}
+    local incoming,grants,targets,qrf={},{},{},{}
     local split=wire:find("~",1,true)
     if split then
         local tail=wire:sub(split+1)
@@ -28,6 +28,19 @@ function StasiDebug.enemyAircraft(session,wire)
         local extra=tail:find("~",1,true)
         if extra then
             local targetWire=tail:sub(extra+1);tail=tail:sub(1,extra-1)
+            local last=targetWire:find("~",1,true)
+            if last then
+                local qrfWire=targetWire:sub(last+1);targetWire=targetWire:sub(1,last-1)
+                local seen={}
+                for token in qrfWire:gmatch("[^|]+") do
+                    local raw,stamp=token:match("^(%d+):(%d+)$")
+                    local id,at=tonumber(raw),tonumber(stamp)
+                    local site=id and territoryCapture.byId[id]
+                    if not site or site.openingOwner~="red" or not at or at>=1000000000 or seen[id] or #qrf>=8 then return "invalid" end
+                    seen[id]=true;qrf[#qrf+1]={site=id,at=at}
+                end
+            end
+            if targetWire=="none" then targetWire="" end
             for token in targetWire:gmatch("[^|]+") do
                 local id=tonumber(token)
                 if not id or not territoryCapture.byId[id] or #targets>=13 then return "invalid" end
@@ -44,7 +57,7 @@ function StasiDebug.enemyAircraft(session,wire)
     if wire~="none" then
         if wire:sub(1,1)=="|" or wire:sub(-1)=="|" or wire:find("||",1,true) then return "invalid" end
         for row in wire:gmatch("[^|]+") do
-            local id,baseId,model,state=row:match("^(%d+):(%d+):([%w _/%-%.]+):([afprlhx])$")
+            local id,baseId,model,state=row:match("^(%d+):(%d+):([%w _/%-%.]+):([afprqlhx])$")
             local site=baseId and territoryCapture.byId[tonumber(baseId)]
             if not id or incoming[id] or #id>12 or #model>80 or not site or site.kind~="airbase" or site.openingOwner~="red" then return "invalid" end
             local prior=enemyAir.manifest[id]
@@ -59,7 +72,7 @@ function StasiDebug.enemyAircraft(session,wire)
     for id,g in pairs(grants) do
         if not incoming[id] or enemyAir.profiles[g.profile].model~=incoming[id].model then return "invalid" end
     end
-    enemyAir.manifest=incoming;enemyAir.grants=grants;enemyAir.reconTargets=targets;enemyAir.synced=true
+    enemyAir.manifest=incoming;enemyAir.grants=grants;enemyAir.reconTargets=targets;enemyAir.qrfQueue=qrf;enemyAir.synced=true
     return "accepted"
 end
 function enemyAir.change(id,state)
@@ -111,13 +124,13 @@ function enemyAir.observe(now,mutate)
                         end
                     else r.stopped=nil end
                 end
-                if now-r.started>=(r.recon and 10800 or 1800) then enemyAir.finish(id,"h",now) end
+                if now-r.started>=(r.recon and 10800 or r.qrf and 3600 or 1800) then enemyAir.finish(id,"h",now) end
             end
         end
     end
     return false
 end
-function enemyAir.launch(r,now,grant,reconTarget)
+function enemyAir.launch(r,now,grant,reconTarget,qrf)
     local b=enemyAir.home(r)
     if not b then return false end
     local info=spec(r.model)
@@ -127,12 +140,17 @@ function enemyAir.launch(r,now,grant,reconTarget)
     local p=b:getPoint()
     local x,z=p.x+8000,p.z+8000
     local speed,landingSpeed=130,90
+    if qrf then
+        local site=territoryCapture.byId[qrf.site]
+        if not site or site.owner~="red" or not grant then return false end
+        x,z=site.x,site.z
+    end
     if reconTarget then
         x,z=reconTarget.x,reconTarget.z
         speed,landingSpeed=55,35
     end
     local altitude=math.max(p.y,land.getHeight({x=x,y=z}))+1500
-    if reconTarget then
+    if reconTarget or qrf then
         for i=0,20 do
             local t=i/20
             altitude=math.max(altitude,land.getHeight({x=p.x+(x-p.x)*t,y=p.z+(z-p.z)*t})+1000)
@@ -204,9 +222,27 @@ function enemyAir.launch(r,now,grant,reconTarget)
         end
         log("red reconnaissance UAV "..r.id.." site "..reconTarget.id)
     end
-    enemyAir.flights[r.id]={id=r.id,base=r.base,name=name,group=groupName,unitId=u:getID(),started=now,recon=reconTarget~=nil}
-    enemyAir.change(r.id,reconTarget and "r" or grant and "p" or "f");enemyAir.blocked=false
+    enemyAir.flights[r.id]={id=r.id,base=r.base,name=name,group=groupName,unitId=u:getID(),started=now,recon=reconTarget~=nil,qrf=qrf and qrf.site}
+    if qrf then
+        enemyAir.qrfServed[qrf.site]=qrf.at
+        enemyAir.qrfCooldown[qrf.site]=now+600
+        log("red QRF sortie "..r.id.." site "..qrf.site)
+    end
+    enemyAir.change(r.id,reconTarget and "r" or qrf and "q" or grant and "p" or "f");enemyAir.blocked=false
     return true
+end
+function enemyAir.pickQrf(now)
+    local at=campaignOffset+math.floor(now-started)
+    for _,request in ipairs(enemyAir.qrfQueue) do
+        local site=territoryCapture.byId[request.site]
+        local occupied=false
+        for _,flight in pairs(enemyAir.flights) do
+            if flight.qrf==request.site then occupied=true;break end
+        end
+        if site and site.owner=="red" and not occupied and at>=request.at and at-request.at<900
+            and (enemyAir.qrfServed[request.site] or -1)<request.at
+            and now>=(enemyAir.qrfCooldown[request.site] or 0) then return request end
+    end
 end
 function enemyAir.poll(players,now,mutate)
     if not enemyAir.synced then return false end
@@ -229,7 +265,7 @@ function enemyAir.poll(players,now,mutate)
         table.sort(ids,function(a,b)return tonumber(a)<tonumber(b)end)
         for _,id in ipairs(ids) do
             local r=enemyAir.manifest[id]
-            if (r.status=="a" or r.status=="f" or r.status=="p" or r.status=="r") and not enemyAir.states[id] and now>=(enemyAir.cooldown[id] or 0) then
+            if (r.status=="a" or r.status=="f" or r.status=="p" or r.status=="r" or r.status=="q") and not enemyAir.states[id] and now>=(enemyAir.cooldown[id] or 0) then
                 if enemyAir.drones[r.model] and drones<2 and #enemyAir.reconTargets>0 then
                     enemyAir.reconCursor=enemyAir.reconCursor%#enemyAir.reconTargets+1
                     local target=territoryCapture.byId[enemyAir.reconTargets[enemyAir.reconCursor]]
@@ -237,7 +273,7 @@ function enemyAir.poll(players,now,mutate)
                 elseif n<2 and enemyAir.supports(r.model) then
                     local grant=enemyAir.grants[id]
                     if grant and enemyAir.requests[id]==grant.nonce then
-                        if enemyAir.launch(r,now,grant) then return true end
+                        if enemyAir.launch(r,now,grant,nil,enemyAir.pickQrf(now)) then return true end
                     elseif not enemyAir.requests[id] and n+pending<2 then
                         enemyAir.requestSerial=enemyAir.requestSerial+1
                         enemyAir.requests[id]=tostring(enemyAir.requestSerial)

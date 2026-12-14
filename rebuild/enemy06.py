@@ -9,6 +9,7 @@ import economy05
 import enemy07
 import enemy_ammo08
 import enemy_intel13
+import enemy_qrf15
 import territory06
 
 SITES = {str(s['id']): s for s in territory06.SITES}
@@ -329,7 +330,7 @@ def summary(state, seconds, territory, losses, config, settings=None):
     rows = state.get('airframes', [])
     stage = progression(territory, settings)
     ops=state.get('operations',{})
-    labels={'a':'Reserve','f':'Flying / committed','p':'Active CAP','r':'Active reconnaissance','l':'Lost','h':'Held — unverified'}
+    labels={'a':'Reserve','f':'Flying / committed','p':'Active CAP','q':'Active QRF','r':'Active reconnaissance','l':'Lost','h':'Held — unverified'}
     airframes = [dict(row, baseName=SITES[row['base']]['name'],
                       available=territory[row['base']]=='red' and str(row['at']) not in ops,
                       status=labels[ops.get(str(row['at']),'a')] if str(row['at']) in ops or territory[row['base']]=='red' else 'Unavailable — base captured',
@@ -338,7 +339,7 @@ def summary(state, seconds, territory, losses, config, settings=None):
                 spent=sum(row['cost'] for row in rows), progression=stage,
                 ammunition=enemy_ammo08.summary(state,territory,config),
                 airframes=airframes, availableAircraft=sum(a['available'] for a in airframes),
-                activeAircraft=sum(v in ('f','p','r') for v in ops.values()), activePatrols=sum(v=='p' for v in ops.values()), activeRecon=sum(v=='r' for v in ops.values()), lostAircraft=sum(v=='l' for v in ops.values()),
+                activeAircraft=sum(v in ('f','p','r','q') for v in ops.values()), activePatrols=sum(v=='p' for v in ops.values()), activeQrf=sum(v=='q' for v in ops.values()), qrfQueue=enemy_qrf15.queue(state,territory,seconds), activeRecon=sum(v=='r' for v in ops.values()), lostAircraft=sum(v=='l' for v in ops.values()),
                 heldAircraft=sum(v=='h' for v in ops.values()),
                 nextIncome=PERIOD - state['carry'], seconds=seconds,
                 sites=sum(owner == 'red' for owner in territory.values()),

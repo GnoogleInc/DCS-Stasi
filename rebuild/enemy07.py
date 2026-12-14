@@ -1,12 +1,13 @@
 """Persistent native Red flight lifecycle, separate from campaign restore."""
 import hashlib
 import enemy_loadout09
+import enemy_qrf15
 from pathlib import Path
 
 SOURCE=Path(__file__).resolve().parent/'lua'/'enemy_flights.lua'
 PATROL_SOURCE=SOURCE.with_name('enemy_patrol.lua')
 RECON_SOURCE=SOURCE.with_name('enemy_recon.lua')
-STATES={'f','p','r','l','h'}
+STATES={'f','p','r','q','l','h'}
 TERMINAL={'l','h'}
 
 
@@ -35,7 +36,7 @@ def advance(previous,raw):
     return states
 
 
-def manifest(session,state,territory,grants=None):
+def manifest(session,state,territory,grants=None,seconds=None):
     rows=[]
     for row in state.get('airframes',[]):
         key=str(row['at'])
@@ -46,10 +47,15 @@ def manifest(session,state,territory,grants=None):
     wire=session+'|'+('|'.join(rows) or 'none')
     targets=sorted(set(state.get('observations',{}))|set(state.get('intel',{})),
                    key=lambda k:(-max(state.get('observations',{}).get(k,{}).get('seconds',0),state.get('intel',{}).get(k,{}).get('seconds',0)),int(k)))[:12]
-    if any(row['role']=='recon' for row in state.get('airframes',[])):
+    qrf=enemy_qrf15.queue(state,territory,seconds)
+    has_recon=any(row['role']=='recon' for row in state.get('airframes',[]))
+    if has_recon:
         import territory06
         hq=next(str(site['id']) for site in territory06.SITES if site['owner']=='blue')
         targets=list(dict.fromkeys(targets+[hq]))
+    if qrf:
+        wire+='~'+enemy_loadout09.wire(grants or {})+'~'+('|'.join(targets) if has_recon else 'none')+'~'+enemy_qrf15.wire(qrf)
+    elif has_recon:
         wire+='~'+enemy_loadout09.wire(grants or {})+'~'+'|'.join(targets)
     elif grants:
         wire+='~'+enemy_loadout09.wire(grants)

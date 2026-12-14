@@ -235,7 +235,7 @@ class Campaign(Management,world04.HostWorld):
             atomic(self.b.root/('market-'+session+'.json'),encode(dict(session=session,orders=data['orders'])))
             atomic(self.packet,(wire+';'+checksum(wire)).encode('ascii'))
             try:
-                atomic(self.enemy_manifest,enemy07.manifest(session,self.enemy,self.territory))
+                atomic(self.enemy_manifest,enemy07.manifest(session,self.enemy,self.territory,seconds=data['seconds']))
             except (OSError,ValueError):
                 logging.exception('Red aircraft manifest unavailable; campaign restore unaffected')
         self.session,self.boot=session,boot
@@ -354,7 +354,7 @@ class Campaign(Management,world04.HostWorld):
         except OSError:
             logging.exception('Ground supply budget sync deferred until next checkpoint')
         try:
-            atomic(self.enemy_manifest,enemy07.manifest(self.session,self.enemy,self.territory,self.enemy_grants))
+            atomic(self.enemy_manifest,enemy07.manifest(self.session,self.enemy,self.territory,self.enemy_grants,seconds=seconds))
         except (OSError,ValueError):
             logging.exception('Red aircraft manifest sync deferred until next checkpoint')
         self.saved_seconds=seconds
