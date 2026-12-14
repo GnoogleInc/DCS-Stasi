@@ -140,9 +140,9 @@ local nextRamp=started+5
 local warned={}
 local retryAt={}
 local lastRampReport=""
-local function log(s) env.info("[STASI-06a15] "..s) end
+local function log(s) env.info("[STASI-06a16] "..s) end
 local function warn(s)
-    if not warned[s] then warned[s]=true;env.warning("[STASI-06a15] "..s) end
+    if not warned[s] then warned[s]=true;env.warning("[STASI-06a16] "..s) end
 end
 -- Generated from sites06.json; legacy Crossfire circle/quad rendering.
 local territoryMap={sites={
@@ -662,7 +662,7 @@ local function status(event)
     local parts={}
     for k,n in pairs(stock) do parts[#parts+1]=k..":"..n end
     table.sort(parts)
-    local line=string.format("[STASI-06a15] elapsed=%.1f %s Rayak | stock=%s | occupied=%d | parked=%d | held=%d | lost=%d",
+    local line=string.format("[STASI-06a16] elapsed=%.1f %s Rayak | stock=%s | occupied=%d | parked=%d | held=%d | lost=%d",
         (terminalTime or timer.getTime()-started+campaignOffset),event,table.concat(parts,","),sum.occupied,sum.parked,sum.held,sum.lost)
     env.info(line);return line
 end
@@ -841,7 +841,7 @@ function StasiDebug.submit(session,id,action,kind,quantity,manifest)
     if type(kind)~="string" or #kind<1 or #kind>80 or not kind:match("^[%w _/%-%.]+$") or
         type(quantity)~="number" or quantity~=math.floor(quantity) or quantity<1 or quantity>10 or
         (action~="add" and action~="remove" and action~="receipt" and action~="supplier" and action~="aircraft") then return "invalid" end
-    if landingTests.requested or landingTests.active then
+    if landingTests.requested or landingTests.active or landingTests.reloadPending then
         debugAck(id,"rejected","isolated landing test active; retry after cleanup");return "limit"
     end
     if action=="aircraft" then
@@ -962,16 +962,22 @@ local compactEnabled=false
 local supplierOptions={roundtrip=false,runway="automatic",directSpeed=false}
 supplierOptions.liveries={} -- populated by the host from installed livery folders
 -- Plan only simulated transport routes, using live DCS terrain and wind.
-function supplierOptions.plan(b,origin,compact,lowProfile,runwayOverride)
+-- A deliberately small, versioned, pure policy module. The host extracts
+-- only the marked body from the local working tree; the mission owns all
+-- native handles, timers, dispatch, persistence and purchase accounting.
+local function builtinArrivalModule()
+-- STASI_ARRIVAL_MODULE_BEGIN
+local M={schema=1,revision="arrival-1",approachSpeed=125,normalRunwayDwell=90,
+    earlyDwell=4,diagnosticDwell=20,airframeDwell=20,cargoDwell=10}
+function M.plan(b,origin,compact,lowProfile,runwayOverride,preference,learned,height,windAt)
     local bp=b:getPoint()
     local ok,runways=pcall(function()return b:getRunways()end)
     if not ok or type(runways)~="table" then return nil,"runway data unavailable" end
     local wind={x=0,z=0}
-    local wok,w=pcall(function()return atmosphere.getWind({x=bp.x,y=bp.y+10,z=bp.z})end)
+    local wok,w=pcall(function()return windAt({x=bp.x,y=bp.y+10,z=bp.z})end)
     if wok and point(w) then wind=w end
     local chosen,best
-    local preference=runwayOverride or supplierOptions.runway
-    local learned=supplierOptions.learned
+    preference=runwayOverride or preference
     -- Native landing observations take precedence over the heuristic,
     -- but only in automatic mode and substantially unchanged wind.
     local useLearned=preference=="automatic" and wok and point(w) and learned and
@@ -1007,7 +1013,7 @@ function supplierOptions.plan(b,origin,compact,lowProfile,runwayOverride)
         return {x=r.position.x-chosen.x*(r.length/2+d),z=r.position.z-chosen.z*(r.length/2+d)}
     end
     local function terrain(p)
-        local h=land.getHeight({x=p.x,y=p.z})
+        local h=height({x=p.x,y=p.z})
         if not finite(h) then error("invalid terrain height") end
         return h
     end
@@ -1062,6 +1068,118 @@ function supplierOptions.plan(b,origin,compact,lowProfile,runwayOverride)
         observation={x=chosen.x,z=chosen.z,cx=r.position.x,cz=r.position.z,
             length=r.length,width=finite(r.width) and math.max(0,r.width) or 50,
             windX=wind.x,windZ=wind.z,windValid=wok and point(w)}}
+end
+function M.onRunway(b,p)
+    local ok,rs=pcall(b.getRunways,b)
+    if not ok or type(rs)~="table" then return false end
+    for _,r in pairs(rs) do
+        if r.position and finite(r.course) and finite(r.length) and finite(r.width) and r.length>0 and r.width>0 then
+            local dx,dz=p.x-r.position.x,p.z-r.position.z
+            local c,s=math.cos(-r.course),math.sin(-r.course)
+            if math.abs(dx*c+dz*s)<=r.length/2+25 and math.abs(dz*c-dx*s)<=r.width/2+15 then return true end
+        end
+    end
+    return false
+end
+function M.approaching(b,p,v)
+    if not p or not v or not finite(v.x) or not finite(v.z) or not finite(p.y) then return false end
+    local bp=b:getPoint()
+    if p.y-bp.y>1800 or p.y-bp.y<0 then return false end
+    local ok,rs=pcall(b.getRunways,b)
+    if not ok or type(rs)~="table" then return false end
+    for _,r in pairs(rs) do
+        if r.position and finite(r.course) and finite(r.length) and r.length>0 then
+            local dx,dz=p.x-r.position.x,p.z-r.position.z
+            local c,s=math.cos(-r.course),math.sin(-r.course)
+            local along,across=dx*c+dz*s,dz*c-dx*s
+            local inbound=math.abs(along)-r.length/2
+            local closing=-(along>=0 and 1 or -1)*(v.x*c+v.z*s)
+            if inbound>0 and inbound<=12000 and math.abs(across)<=1200 and closing>=35 and
+                inbound/closing<=90 and math.abs(v.z*c-v.x*s)<=closing*0.4 then return true end
+        end
+    end
+    return false
+end
+return M
+-- STASI_ARRIVAL_MODULE_END
+end
+local arrivalModule=builtinArrivalModule()
+local previousArrivalModule
+local function arrivalBaseView(b)
+    -- Do not expose native Airbase objects to reloadable code.
+    return {getPoint=function()return b:getPoint()end,getRunways=function()return b:getRunways()end}
+end
+function supplierOptions.plan(b,origin,compact,lowProfile,runwayOverride)
+    local learned=supplierOptions.learned
+    local observation=learned and {x=learned.x,z=learned.z,windX=learned.windX,windZ=learned.windZ}
+    return arrivalModule.plan(arrivalBaseView(b),origin,compact,lowProfile,runwayOverride,supplierOptions.runway,observation,
+        function(p)return land.getHeight(p)end,function(p)return atmosphere.getWind(p)end)
+end
+function landingTests.moduleStatus()
+    log("arrival module "..debugSession.." "..arrivalModule.revision.." "..(landingTests.generation or 0).." "..(previousArrivalModule and "yes" or "no"))
+end
+-- This is trusted LOCAL developer source, not a general-purpose Lua sandbox.
+-- The restricted environment also prevents accidental access to mission globals.
+function landingTests.compileModule(source)
+    if type(source)~="string" or #source==0 or #source>16384 or source:byte(1)==27 then return nil,"Invalid module source" end
+    if type(loadstring)~="function" or type(setfenv)~="function" then return nil,"Lua reload APIs unavailable" end
+    local fn,err=loadstring(source,"@stasi-arrival-module")
+    if not fn then return nil,err end
+    local function shallow(t)local out={};for k,v in pairs(t) do out[k]=v end;return out end
+    setfenv(fn,{math=shallow(math),string=shallow(string),table=shallow(table),pairs=pairs,ipairs=ipairs,
+        type=type,tonumber=tonumber,tostring=tostring,pcall=pcall,error=error,assert=assert,finite=finite,point=point})
+    local ok,m=pcall(fn)
+    if not ok then return nil,m end
+    if type(m)~="table" or m.schema~=1 or type(m.revision)~="string" or #m.revision>48 or not m.revision:match("^[%w_.%-]+$") or
+        type(m.plan)~="function" or type(m.onRunway)~="function" or type(m.approaching)~="function" then return nil,"Module ABI mismatch" end
+    local bounds={approachSpeed={60,180},normalRunwayDwell={4,600},earlyDwell={4,60},diagnosticDwell={4,180},
+        airframeDwell={4,180},cargoDwell={4,180}}
+    for key,range in pairs(bounds) do
+        if not finite(m[key]) or m[key]<range[1] or m[key]>range[2] then return nil,"Invalid policy setting "..key end
+    end
+    -- Verify both runway ends and the minimum approach distances before
+    -- switching the one live reference. No simulator APIs in the self-test.
+    local mock={getPoint=function()return {x=0,y=800,z=0}end,
+        getRunways=function()return {{position={x=0,y=800,z=0},course=0,length=2500,width=50}}end}
+    local function height()return 800 end
+    local function wind()return {x=0,y=0,z=0}end
+    local tested,why=pcall(function()
+        for _,pref in ipairs({"04","22"}) do
+            local p=assert(m.plan(mock,{x=-40000,y=3800,z=-64000},false,true,pref,"automatic",nil,height,wind))
+            assert(p.runway==pref and point(p.start) and point(p.transit) and point(p.slow) and point(p.gate))
+            assert(finite(p.start.y) and finite(p.transit.y) and finite(p.slow.y) and finite(p.gate.y))
+            assert(p.start.y>=p.transit.y and p.transit.y>=p.slow.y and p.slow.y>=p.gate.y)
+            local direction=pref=="04" and 1 or -1
+            assert(-direction*p.gate.x-1250>=6*1852 and direction*(p.gate.x-p.slow.x)>=2*1852)
+            assert(finite(p.distance) and p.distance>0 and finite(p.heading))
+        end
+        assert(m.onRunway(mock,{x=0,y=800,z=0})==true and m.onRunway(mock,{x=0,y=800,z=400})==false)
+        assert(m.approaching(mock,{x=-7000,y=1000,z=0},{x=100,z=0})==true)
+        assert(m.approaching(mock,{x=-7000,y=1000,z=0},{x=-100,z=0})==false)
+    end)
+    if not tested then return nil,"Module self-test: "..tostring(why) end
+    return m
+end
+function landingTests.applyReload()
+    local request=landingTests.reloadPending
+    if not request then return false end
+    landingTests.reloadPending=nil
+    local ok,m,why
+    if request.kind=="Rollback" then
+        ok=true;m=previousArrivalModule;why="No previous module"
+    else
+        ok,m,why=pcall(landingTests.compileModule,request.source)
+    end
+    if not ok or not m then
+        landingTests.ack(request.id,"rejected",ok and why or m)
+        return true
+    end
+    previousArrivalModule=arrivalModule
+    arrivalModule=m
+    landingTests.generation=(landingTests.generation or 0)+1
+    landingTests.moduleStatus()
+    landingTests.ack(request.id,"applied","Arrival module "..arrivalModule.revision.." active; generation "..landingTests.generation)
+    return true
 end
 -- Learn only from a verified native landing on the expected runway
 -- geometry, with sufficient rolling speed and alignment. Do not infer
@@ -1347,7 +1465,7 @@ local function startSupplier(b,q,now)
     -- all actual braking, touchdown and runway occupancy.
     for _,wp in ipairs(route) do
         if wp.type=="Turning Point" then
-            wp.speed=(plan and (wp==slowdown or wp==gate)) and math.min(125,speed) or speed
+            wp.speed=(plan and (wp==slowdown or wp==gate)) and math.min(arrivalModule.approachSpeed,speed) or speed
             wp.speed_locked=true
             if wp~=first then wp.ETA_locked=false end
         end
@@ -1418,35 +1536,10 @@ local function onArrivalField(b,p)
 end
 -- Geometry-based estimates only: DCS does not expose AI landing clearance.
 function landingTests.onRunway(b,p)
-    local ok,rs=pcall(b.getRunways,b)
-    if not ok or type(rs)~="table" then return false end
-    for _,r in pairs(rs) do
-        if r.position and finite(r.course) and finite(r.length) and finite(r.width) and r.length>0 and r.width>0 then
-            local dx,dz=p.x-r.position.x,p.z-r.position.z
-            local c,s=math.cos(-r.course),math.sin(-r.course)
-            if math.abs(dx*c+dz*s)<=r.length/2+25 and math.abs(dz*c-dx*s)<=r.width/2+15 then return true end
-        end
-    end
-    return false
+    return arrivalModule.onRunway(arrivalBaseView(b),p)
 end
 function landingTests.approaching(b,p,v)
-    if not p or not v or not finite(v.x) or not finite(v.z) or not finite(p.y) then return false end
-    local bp=b:getPoint()
-    if p.y-bp.y>1800 or p.y-bp.y<0 then return false end
-    local ok,rs=pcall(b.getRunways,b)
-    if not ok or type(rs)~="table" then return false end
-    for _,r in pairs(rs) do
-        if r.position and finite(r.course) and finite(r.length) and r.length>0 then
-            local dx,dz=p.x-r.position.x,p.z-r.position.z
-            local c,s=math.cos(-r.course),math.sin(-r.course)
-            local along,across=dx*c+dz*s,dz*c-dx*s
-            local inbound=math.abs(along)-r.length/2
-            local closing=-(along>=0 and 1 or -1)*(v.x*c+v.z*s)
-            if inbound>0 and inbound<=12000 and math.abs(across)<=1200 and closing>=35 and
-                inbound/closing<=90 and math.abs(v.z*c-v.x*s)<=closing*0.4 then return true end
-        end
-    end
-    return false
+    return arrivalModule.approaching(arrivalBaseView(b),p,v)
 end
 function landingTests.countInbound(b,now)
     local n=0
@@ -1627,8 +1720,8 @@ function landingTests.poll(b,now,safe,busy,t)
     end
     if allTouched and allStopped then
         t.stopped=t.stopped or now
-        local dwell=20
-        if landingTests.rapid and (landingTests.inbound or 0)>0 then dwell=4 end
+        local dwell=arrivalModule.diagnosticDwell
+        if landingTests.rapid and (landingTests.inbound or 0)>0 then dwell=arrivalModule.earlyDwell end
         if now-t.stopped>=dwell then
             t.phase="retiring";t.retireAt=now
             landingTests.say("BEFORE cleanup "..t.name);g:destroy();landingTests.say("AFTER cleanup "..t.name)
@@ -1771,9 +1864,9 @@ local function trackFlight(b,now,safe,busy)
                         f.stopped=now;f.standId=stand;f.anchor=point
                     end
                     if f.state~="parked" then flightReport(f,"parked") end
-                    local dwell=f.origin and 600 or (why=="runway stop" and 90 or (f.aircraft and 20 or 10))
+                    local dwell=f.origin and 600 or (why=="runway stop" and arrivalModule.normalRunwayDwell or (f.aircraft and arrivalModule.airframeDwell or arrivalModule.cargoDwell))
                     local early=landingTests.rapid and not f.origin and why=="runway stop" and (landingTests.inbound or 0)>0
-                    if early then dwell=4 end
+                    if early then dwell=arrivalModule.earlyDwell end
                     if now-f.stopped>=dwell and safe and not busy then
                         if early then landingTests.cleared=landingTests.cleared+1;log("early runway handoff "..f.name) end
                         if f.aircraft then f.handoff=true end
@@ -2027,6 +2120,7 @@ function StasiDebug.restore(packet)
     end
     nextRamp=started+5
     ready=true
+    landingTests.moduleStatus()
     landingTests.publish()
     territoryMap.start()
     log("restored "..session.." seconds="..seconds)
@@ -2099,6 +2193,7 @@ local function tick(_,now)
             local ok=pcall(landingTests.observeBlocker,b,now)
             if not ok then landingTests.blockerState="review" end
         end
+        if safe and not busy and now>=pauseSyncUntil and landingTests.reloadPending then busy=landingTests.applyReload() end
         if safe and not busy and now>=pauseSyncUntil and landingTests.command then busy=landingTests.applyControl(b,now) end
         if now>=(landingTests.nextInbound or 0) then
             landingTests.nextInbound=now+2
@@ -2178,6 +2273,7 @@ local function tick(_,now)
             landingTests.nextReport=now+5
             landingTests.publish()
             landingTests.airfieldReport()
+            landingTests.moduleStatus()
         end
         -- Preserve the normal bridge heartbeat while tests are active.
         if now-debugLastReport>=5 then log("debug ready session="..debugSession);debugLastReport=now end
@@ -2227,10 +2323,32 @@ missionCommands.addCommandForCoalition(BLUE,"Stasi | Toggle straight-in landing"
     landingTests.straightIn=not landingTests.straightIn
     trigger.action.outTextForCoalition(BLUE,"Normal arrival straight-in request: "..tostring(landingTests.straightIn),10)
 end)
+-- Only the installed local host hook can forward the bounded module source.
+function StasiDebug.reloadArrival(session,id,kind,source)
+    if session~=debugSession or type(id)~="string" or #id~=32 or not id:match("^[a-f0-9]+$") then return "wrong session" end
+    if debugSeen[id] then return "duplicate" end
+    if (kind~="Arrival" and kind~="Rollback") or type(source)~="string" or #source>16384 or
+        (kind=="Rollback" and #source~=0) or (kind=="Arrival" and (#source==0 or source:byte(1)==27)) then return "invalid" end
+    -- Keep comparisons and existing deliveries on the same policy generation.
+    if not ready or terminal or landingTests.active or landingTests.blocker or landingTests.command or
+        landingTests.reloadPending or #debugQueue>0 or aircraftCount()>0 then
+        landingTests.ack(id,"rejected","Wait for idle campaign before reloading arrival policy");return "limit"
+    end
+    for _,flight in pairs(debugFlights) do
+        if not flight.finished then landingTests.ack(id,"rejected","Wait for existing deliveries");return "limit" end
+    end
+    for _,order in pairs(paid) do
+        if not order.done then landingTests.ack(id,"rejected","Wait for cargo settlement");return "limit" end
+    end
+    debugSeen[id]=true
+    landingTests.reloadPending={id=id,kind=kind,source=source}
+    landingTests.ack(id,"queued","Validating arrival policy at next safe tick")
+    return "queued"
+end
 -- Only the existing authenticated host bridge can start diagnostics.
 function landingTests.control(id,kind,quantity,manifest)
     if quantity~=1 or (manifest and manifest~="") or not ({Normal=true,Silent=true,RapidOn=true,RapidOff=true,ClearBlocker=true,Runway04=true,Runway22=true})[kind] then return "invalid" end
-    if not ready or terminal or landingTests.command then
+    if not ready or terminal or landingTests.command or landingTests.reloadPending then
         landingTests.ack(id,"rejected","Airfield control unavailable");return "limit"
     end
     debugSeen[id]=true;landingTests.command={id=id,kind=kind}
@@ -2243,7 +2361,7 @@ function landingTests.submit(id,kind,quantity,manifest)
         log("debug ack session="..debugSession.." id="..id.." result=rejected detail="..reason)
         return "limit"
     end
-    if not ready or terminal or landingTests.active or landingTests.command or landingTests.blocker or #debugQueue>0 or aircraftCount()>0 then
+    if not ready or terminal or landingTests.active or landingTests.command or landingTests.reloadPending or landingTests.blocker or #debugQueue>0 or aircraftCount()>0 then
         return reject("Wait for an idle campaign and no outstanding deliveries.")
     end
     for _,f in pairs(debugFlights) do

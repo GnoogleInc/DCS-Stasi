@@ -181,7 +181,12 @@ def handler(reader,debug=None):
         def do_GET(self):
             if self.headers.get('Host','').split(':')[0] not in ('127.0.0.1','localhost'):
                 self.send_error(403);return
-            if self.path=='/': body=HTML.replace('__STASI_DEBUG_TOKEN__',debug.token if debug else '').encode();kind='text/html; charset=utf-8'
+            if self.path=='/':
+                try:
+                    html=(ROOT/'rebuild'/'Commander.html').read_text(encoding='utf-8')
+                except OSError:
+                    html=HTML
+                body=html.replace('__STASI_DEBUG_TOKEN__',debug.token if debug else '').encode();kind='text/html; charset=utf-8'
             elif self.path=='/api/state': body=json.dumps(connection(reader,debug),allow_nan=False).encode();kind='application/json'
             elif self.path=='/api/catalog': body=json.dumps(catalog()).encode();kind='application/json'
             elif self.path=='/api/sites': body=json.dumps(territory06.CATALOGUE,allow_nan=False).encode();kind='application/json'

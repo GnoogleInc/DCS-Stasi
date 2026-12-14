@@ -176,7 +176,24 @@ end
 assert(total==11 and #created==n0+5)
 assert(#fleet.records==originalCount and outcomes.diagnostic==nil)
 landingTests.publish()
-print('PASS: aircraft handoff, route, straight-in and parallel diagnostic groups')
+-- Real module compilation and atomic rollback without native DCS calls.
+landingTests.active=nil
+local moduleSource=assert(moduleFixture)
+local oldModule=arrivalModule
+local m,why=landingTests.compileModule(moduleSource);assert(m,why)
+assert(m.revision=="arrival-1" and m.approachSpeed==125)
+assert(not landingTests.compileModule("return {schema=99}"))
+assert(not landingTests.compileModule("this is invalid lua"))
+local revised=moduleSource:gsub('revision="arrival%-1"','revision="arrival-2"'):gsub('approachSpeed=125','approachSpeed=115')
+landingTests.reloadPending={id=string.rep('1',32),kind="Arrival",source=revised}
+assert(landingTests.applyReload() and arrivalModule.revision=="arrival-2" and arrivalModule.approachSpeed==115)
+assert(previousArrivalModule==oldModule)
+landingTests.reloadPending={id=string.rep('2',32),kind="Arrival",source="return {}"}
+assert(landingTests.applyReload() and arrivalModule.revision=="arrival-2")
+landingTests.reloadPending={id=string.rep('3',32),kind="Rollback",source=""}
+assert(landingTests.applyReload() and arrivalModule==oldModule and #fleet.records==originalCount)
+print('PASS: aircraft handoff, routes, parallel groups and atomic arrival reload')
 ]]
 local f=assert(io.open('rebuild/lua/foundation.lua','r'));local src=f:read('*a');f:close()
-assert((loadstring or load)(header..'\n'..src..'\n'..test))()
+local moduleFixture=assert(src:match("%-%- STASI_ARRIVAL_MODULE_BEGIN\n(.-)%-%- STASI_ARRIVAL_MODULE_END"))
+assert((loadstring or load)(header..'\nlocal moduleFixture='..string.format('%q',moduleFixture)..'\n'..src..'\n'..test))()

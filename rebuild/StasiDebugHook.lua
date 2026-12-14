@@ -1,5 +1,5 @@
 -- Stasi local debug bridge. Only forwards whitelisted data to the mission queue.
--- No arbitrary Lua, no sockets, no MissionScripting.lua changes.
+-- No browser-provided Lua or paths. One explicit local arrival-module reload.
 local lfs=require("lfs")
 local path=lfs.writedir().."StasiDebug/request.txt"
 local lastId=nil
@@ -61,14 +61,30 @@ function callbacks.onSimulationFrame()
     local session,id,action,kind,qty=line:match("^([a-f0-9]+)|([a-f0-9]+)|([a-z_]+)|([%w _/%-%.]+)|(%d+)\n$")
     qty=tonumber(qty)
     if not session or #session~=32 or #id~=32 or #kind>80 or not qty or qty<1 or qty>10 or
-        (action~="add" and action~="remove" and action~="receipt" and action~="supplier" and action~="aircraft" and action~="landing_tests" and action~="airfield") then return end
+        (action~="add" and action~="remove" and action~="receipt" and action~="supplier" and action~="aircraft" and action~="landing_tests" and action~="airfield" and action~="reload") then return end
     if (action=="supplier" or action=="aircraft") and qty~=1 then return end
     if action=="landing_tests" and (not ({All=true,AllNormal=true,AllSilent=true,OccupiedNormal=true,OccupiedSilent=true})[kind] or qty~=1 or cargo~="") then return end
     if action=="airfield" and (not ({Normal=true,Silent=true,RapidOn=true,RapidOff=true,ClearBlocker=true,Runway04=true,Runway22=true})[kind] or qty~=1 or cargo~="") then return end
+    if action=="reload" and ((kind~="Arrival" and kind~="Rollback") or qty~=1 or cargo~="") then return end
     if id==lastId then return end
     if retryId~=id then retryId=id;attempts=0 end
     attempts=attempts+1
-    local code=string.format("if StasiDebug then return StasiDebug.submit(%q,%q,%q,%q,%d,%q) end return 'unavailable'",session,id,action,kind,qty,cargo)
+    local code
+    if action=="reload" then
+        local source=""
+        if kind=="Arrival" then
+            local moduleFile=io.open(lfs.writedir().."StasiDebug/arrival-reload.txt","rb")
+            if not moduleFile then return end
+            local packet=moduleFile:read(16451);moduleFile:close()
+            local prefix=session.."|"..id.."\n"
+            if not packet or packet:sub(1,#prefix)~=prefix then return end
+            source=packet:sub(#prefix+1)
+            if #source==0 or #source>16384 or source:byte(1)==27 then return end
+        end
+        code=string.format("if StasiDebug and StasiDebug.reloadArrival then return StasiDebug.reloadArrival(%q,%q,%q,%q) end return 'unavailable'",session,id,kind,source)
+    else
+        code=string.format("if StasiDebug then return StasiDebug.submit(%q,%q,%q,%q,%d,%q) end return 'unavailable'",session,id,action,kind,qty,cargo)
+    end
     -- The trigger environment may be separate from the mission script globals.
     -- Run exactly one path and only return a scalar across the DCS boundary.
     local dispatch="if StasiDebug then "..code.." end "..

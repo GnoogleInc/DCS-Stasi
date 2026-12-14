@@ -16,7 +16,29 @@ FLIGHT=re.compile(rb'\[STASI-(?:'+_LIVE+rb')\] debug flight session=([a-f0-9]{32
 TRANSPORT=re.compile(rb'\[STASI-(?:'+release.alt(release.COMPATIBLE).encode()+rb')\] transport ([a-f0-9]{32}) ([a-f0-9]{32}) ([A-Za-z0-9_ /.\-]+) ([a-z_]+)\r?$')
 KIND=re.compile(r'[A-Za-z0-9_ /.\-]{1,80}',re.ASCII)
 SUPPLIERS=('C-130','C-130J-30','C-17A','IL-76MD')
-ACTIONS=('add','remove','receipt','supplier','aircraft','landing_tests','airfield')
+ACTIONS=('add','remove','receipt','supplier','aircraft','landing_tests','airfield','reload')
+ARRIVAL_MODULE=re.compile(re.escape(release.prefix())+rb'arrival module ([a-f0-9]{32}) ([A-Za-z0-9_.-]{1,48}) (\d+) (yes|no)$')
+MODULE_BEGIN='-- STASI_ARRIVAL_MODULE_BEGIN'
+MODULE_END='-- STASI_ARRIVAL_MODULE_END'
+MODULE_LIMIT=16384
+
+def arrival_source():
+    # Fixed, trusted local development file; browser never supplies source or path.
+    source=release.RUNTIME.read_text(encoding='utf-8')
+    if source.count(MODULE_BEGIN)!=1 or source.count(MODULE_END)!=1:
+        raise RuntimeError('Missing or ambiguous arrival module markers; keep current module.')
+    body=source.split(MODULE_BEGIN,1)[1].split(MODULE_END,1)[0].strip()+'\n'
+    data=body.encode('ascii')
+    if not data or len(data)>MODULE_LIMIT:
+        raise RuntimeError('Arrival module too large')
+    return data
+
+def arrival_status(lines,session):
+    for line in reversed(lines):
+        m=ARRIVAL_MODULE.search(line)
+        if m and m[1].decode()==session:
+            return dict(revision=m[2].decode(),generation=int(m[3]),rollback=m[4]==b'yes')
+    return dict(revision='unknown',generation=0,rollback=False)
 AIRFIELD=re.compile(re.escape(release.prefix())+rb'airfield ([a-f0-9]{32}) (normal|silent|unknown) (on|off) (none|spawning|occupied|not_on_runway|retiring|cleared|review) (\d+) (\d+) (04|22)$')
 
 def airfield_status(lines,session):
@@ -170,6 +192,7 @@ class DebugBridge:
             market03.refresh(self)
         landing=landing_status(lines,session)
         airfield=airfield_status(lines,session)
+        arrival=arrival_status(lines,session)
         testing=landing['state'] in ('running','review')
         live=bool(session and snapshot.get('release')==release.CURRENT and snapshot.get('status')=='recent')
         view=getattr(self,'economy_view',None)
@@ -189,7 +212,7 @@ class DebugBridge:
             logging.info('Debug id=%s result=%s detail=%s', *observation)
             self._observed = observation
         return {'session':session,'enabled':live and ready and not defeated and self.pending is None and not self.request_cleanup and not testing,'live':live,'pending':self.pending is not None,
-                'control_enabled':live and ready and not defeated and self.pending is None and not self.request_cleanup,'airfield':airfield,
+                'control_enabled':live and ready and not defeated and self.pending is None and not self.request_cleanup,'airfield':airfield,'arrival_module':arrival,
                 'last':last,'flights':list(self.flights.values())[-10:],
                 'suppliers':list(SUPPLIERS),'landing_tests':landing,
                 'message':('Campaign defeated · bankruptcy. Start a new campaign or load an earlier save.' if defeated else
@@ -211,7 +234,10 @@ class DebugBridge:
         action,kind,qty=q['action'],q['kind'],q['quantity']
         if action not in ACTIONS or not isinstance(kind,str) or not KIND.fullmatch(kind) or type(qty) is not int or not 1<=qty<=10:
             raise ValueError('Invalid action, aircraft or quantity (1–10)')
-        if action=='airfield':
+        if action=='reload':
+            if kind not in ('Arrival','Rollback') or qty!=1:
+                raise ValueError('Invalid module control')
+        elif action=='airfield':
             if kind not in ('Normal','Silent','RapidOn','RapidOff','ClearBlocker','Runway04','Runway22') or qty!=1:
                 raise ValueError('Invalid airfield control')
         elif action=='landing_tests':
@@ -241,6 +267,14 @@ class DebugBridge:
                 if self.reader.snapshot().get('release') != release.CURRENT:
                     raise RuntimeError('Host Foundation '+release.CURRENT+' for Market orders.')
                 action,kind=market03.prepare(self,config,order,request_id)
+            if action=='reload' and kind=='Arrival':
+                payload=arrival_source()
+                # Bind source to the exact session and request; stale files
+                # cannot authorize a different request. Publish before request.
+                target=self.root/'arrival-reload.txt'
+                stage=target.with_suffix('.tmp')
+                stage.write_bytes(f'{self.session}|{request_id}\n'.encode('ascii')+payload)
+                os.replace(stage,target)
             tail=''
             if config is not None and action=='supplier':
                 tail='|'+inventory05.counts(order['basket'])
