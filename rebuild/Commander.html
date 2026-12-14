@@ -6,7 +6,7 @@
 <meta name="stasi-debug-token" content="__STASI_DEBUG_TOKEN__">
 <style>
 :root{color-scheme:dark;--bg:#111719;--panel:#192226;--line:#34434a;--muted:#a4b2b7;--accent:#a6d2ac;--warn:#e3bc79;--text:#e6eded}
-*{box-sizing:border-box;border-radius:0!important}
+*{box-sizing:border-box;}
 body{margin:0;background:var(--bg);color:var(--text);font:14px system-ui,sans-serif}
 header{border-bottom:1px solid var(--line);padding:18px 24px;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
 h1{font-size:23px;margin:3px 0;font-weight:600}h2{font-size:20px;margin:0 0 12px;font-weight:600}h3{font-size:15px;margin:20px 0 10px}
@@ -30,18 +30,82 @@ svg{display:block;width:100%;height:auto;max-height:470px;background:var(--bg);b
 .map-site{cursor:pointer}.map-site:hover rect,.map-site:focus rect{stroke:var(--warn);stroke-width:2}
 footer{color:var(--muted);font-size:12px;border-top:1px solid var(--line);margin-top:20px;padding-top:12px}
 @media(max-width:720px){main,header{padding:12px}.grid2{grid-template-columns:1fr}.panel{padding:12px}nav button{padding:9px}.metric strong{font-size:19px}.metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.toolbar input{min-width:0;width:100%}}
-progress{accent-color:var(--accent)}#freight select{max-width:100%}#freight label{max-width:100%}details{margin-top:18px}summary{cursor:pointer}#campaignDetail .live{color:var(--accent)}.badSave{color:var(--warn)}#campaignDetail td:last-child{white-space:nowrap}#campaignDetail .metric strong{font-size:18px;font-variant-numeric:tabular-nums}button[data-operation=save]:enabled{background:var(--accent);color:#101719;font-weight:600}.stock-summary{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin:12px 0 18px}.stock-summary .subpanel{background:var(--bg)}.stock-summary strong{display:block;font-size:24px;margin:5px 0}.stock-summary small{display:block}.section-head{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin:14px 0 8px}.section-head h3{margin:0}.stock-links{display:flex;gap:8px;flex-wrap:wrap}.stock-source{font-size:12px;color:var(--muted);margin:5px 0 12px}.stock-preview{border:1px solid var(--warn);padding:10px;color:var(--warn);margin-bottom:12px}.inventory-layout{display:grid;grid-template-columns:minmax(180px,240px) minmax(0,1fr);gap:20px;align-items:start}.inventory-sidebar{border-right:1px solid var(--line);padding-right:16px}.inventory-sidebar h3{margin:0 0 12px}.inventory-locations{display:grid;gap:5px;max-height:65vh;overflow:auto}.inventory-locations button{text-align:left;white-space:normal;overflow-wrap:anywhere}.inventory-locations button[aria-pressed=true]{border-color:var(--accent);background:var(--bg);color:var(--accent)}.inventory-main{min-width:0}.inventory-main .section-head{margin-top:0}.inventory-table{min-width:340px}.inventory-table th.num,.inventory-table td.num{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums;width:100px}.inventory-table td:first-child{width:100%;overflow-wrap:anywhere}.inventory-section th{background:var(--bg);padding:10px;color:var(--accent)}.inventory-note{display:block;margin-top:3px;font-weight:normal}@media(max-width:720px){.inventory-layout{grid-template-columns:1fr;gap:12px}.inventory-sidebar{border-right:0;border-bottom:1px solid var(--line);padding:0 0 8px}.inventory-locations{max-height:160px}}</style>
+progress{accent-color:var(--accent)}#freight select{max-width:100%}#freight label{max-width:100%}details{margin-top:18px}summary{cursor:pointer}#campaignDetail .live{color:var(--accent)}.badSave{color:var(--warn)}#campaignDetail td:last-child{white-space:nowrap}#campaignDetail .metric strong{font-size:18px;font-variant-numeric:tabular-nums}button[data-operation=save]:enabled{background:var(--accent);color:#101719;font-weight:600}.stock-summary{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin:12px 0 18px}.stock-summary .subpanel{background:var(--bg)}.stock-summary strong{display:block;font-size:24px;margin:5px 0}.stock-summary small{display:block}.section-head{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin:14px 0 8px}.section-head h3{margin:0}.stock-links{display:flex;gap:8px;flex-wrap:wrap}.stock-source{font-size:12px;color:var(--muted);margin:5px 0 12px}.stock-preview{border:1px solid var(--warn);padding:10px;color:var(--warn);margin-bottom:12px}.inventory-layout{display:grid;grid-template-columns:minmax(180px,240px) minmax(0,1fr);gap:20px;align-items:start}.inventory-sidebar{border-right:1px solid var(--line);padding-right:16px}.inventory-sidebar h3{margin:0 0 12px}.inventory-locations{display:grid;gap:5px;max-height:65vh;overflow:auto}.inventory-locations button{text-align:left;white-space:normal;overflow-wrap:anywhere}.inventory-locations button[aria-pressed=true]{border-color:var(--accent);background:var(--bg);color:var(--accent)}.inventory-main{min-width:0}.inventory-main .section-head{margin-top:0}.inventory-table{min-width:340px}.inventory-table th.num,.inventory-table td.num{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums;width:100px}.inventory-table td:first-child{width:100%;overflow-wrap:anywhere}.inventory-section th{background:var(--bg);padding:10px;color:var(--accent)}.inventory-note{display:block;margin-top:3px;font-weight:normal}@media(max-width:720px){.inventory-layout{grid-template-columns:1fr;gap:12px}.inventory-sidebar{border-right:0;border-bottom:1px solid var(--line);padding:0 0 8px}.inventory-locations{max-height:160px}}
+:root{--bg:#0d141c;--panel:#141f2b;--line:#2a3a49;--muted:#a0b2c2;--text:#ecf3f9;--accent:#70dfc5}
+body{font-family:"Segoe UI",system-ui,sans-serif;line-height:1.45}
+header{background:var(--panel);padding:13px max(22px,calc((100% - 1540px)/2))}
+.brand{display:flex;align-items:center;gap:11px}
+.brand svg{width:34px;background:none;border:0;color:var(--accent)}
+h1{font-size:19px;letter-spacing:-.4px}
+.brand .tag{padding-left:12px;border-left:1px solid var(--line)}
+#status:before{content:"";display:inline-block;background:currentColor;width:7px;height:7px;border-radius:50%;margin:0 8px 1px 0}
+main{max-width:1584px;display:grid;grid-template-columns:186px minmax(0,1fr);gap:22px;padding:18px 22px;align-items:start}
+#tabs{position:sticky;top:10px;display:grid;gap:1px;border:0;max-height:calc(100dvh - 20px);overflow:auto;scrollbar-width:thin;padding:4px}
+.group{color:var(--muted);font-size:10px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;margin:14px 10px 5px}
+.group:first-child{margin-top:0}
+button,input,select{border-radius:6px;background:#1c2b3a;max-width:100%;min-width:0}
+button{font-weight:500}
+button:enabled:hover,summary:hover{color:var(--accent);border-color:var(--accent)}
+#tabs button{text-align:left;border:0;border-left:3px solid transparent;padding:5px 10px;background:none;color:#bfcedc}
+#tabs button:hover{background:var(--panel)}
+#tabs button[aria-selected=true]{background:#193637;color:var(--accent);border-color:var(--accent);font-weight:600}
+.jump{display:none}
+.content,.panel,.subpanel,.grid2>*,.overview>*,.toolbar>*{min-width:0;overflow-wrap:anywhere}
+.metrics,.panel,.subpanel,.notice,.stock-preview{border-radius:9px}
+.metrics{overflow:hidden;margin-bottom:10px}
+.metric{padding:11px 15px}
+.metric strong{margin-top:1px;font-size:21px}
+#topMetrics .metric:first-child strong{color:var(--accent)}
+#connection,.saved{font-size:12px;color:var(--muted);margin:8px 2px}
+.notice,#connection.notice{background:#2b261e;color:var(--warn);margin:10px 0;font-size:13px}
+#worldHost{border-left:3px solid var(--accent);padding:9px 13px;font-size:13px;background:#12232c}
+#worldHost strong{margin-left:6px}
+.panel{margin-top:12px;padding:20px}
+h2{letter-spacing:-.35px;font-size:22px}
+.panel>h2:first-child{margin-top:0}
+.overview{display:grid;grid-template-columns:minmax(0,1.8fr) minmax(290px,1fr);gap:24px}
+.overview .metrics{grid-template-columns:repeat(2,minmax(0,1fr))}
+.overview table,.grid2 aside table{min-width:0}
+.overview td:last-child,.overview th:last-child{text-align:right;font-variant-numeric:tabular-nums}
+.shortcuts button:first-child{background:var(--accent);color:#10252a;font-weight:600}
+.shortcuts button:first-child:hover{background:#a1f2df}
+th,.overview .metric{background:#101a24}
+tbody tr:hover{background:#1a2b3b}
+.toolbar label{font-size:13px;color:var(--muted);max-width:100%;grid-template-columns:minmax(0,1fr)}
+.toolbar label>*{font-size:14px}
+summary{font-weight:600}
+@media(max-width:1160px){.overview{grid-template-columns:1fr;gap:0}.overview .metrics{grid-template-columns:repeat(4,minmax(0,1fr))}}
+@media(max-width:1020px){
+ main{display:block;padding:12px}
+ #tabs{display:none}
+ .jump{display:flex;align-items:center;gap:12px;position:sticky;top:0;background:var(--bg);padding:8px 0;z-index:5;color:var(--muted);margin-bottom:4px}
+ .jump select{flex:1;color:var(--accent);font-weight:600}
+}
+@media(max-width:720px){
+ header{padding:12px;gap:5px}
+ .panel{padding:12px}
+ .overview .metrics{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .metric{padding:8px 10px}
+ .metric strong{font-size:18px}
+ .shortcuts{display:grid;grid-template-columns:1fr 1fr}
+ .shortcuts button{padding:8px 4px;font-size:13px}
+ .overview>div:first-child :is(td,th):nth-child(2){display:none}
+ .toolbar>*{max-width:100%}
+}
+</style>
 </head>
 <body>
-<header><div><span class="tag">Syria / Stasi</span><h1>Campaign Command</h1><small>Local host · native DCS fleet</small></div><div id="status" role="status">Waiting for campaign</div></header>
+<header><div class="brand"><svg aria-hidden="true" viewBox="0 0 36 36"><circle cx="18" cy="18" r="14" fill="none" stroke="currentColor"/><path fill="currentColor" d="M18 5 26 27 18 22 10 27Z"/></svg><h1>Stasi Commander</h1><span class="tag">Syria</span></div><div id="status" role="status">Waiting for campaign</div></header>
 <main>
+<nav id="tabs" aria-label="Commander sections" role="tablist" aria-orientation="vertical"></nav>
+<label class="jump">Section<select id="sections"></select></label>
+<div class="content">
 <div class="metrics" id="topMetrics"></div>
-<nav id="tabs" aria-label="Commander sections" role="tablist"></nav>
-<div id="connection" class="notice"></div>
-<div id="worldHost" class="subpanel" style="margin-bottom:12px;overflow-wrap:anywhere" hidden></div>
+<div id="connection"></div>
+<div id="worldHost" class="subpanel"  hidden></div>
 <div id="notice" class="notice" role="status">Waiting for the current session.</div>
 <section id="body" class="panel" role="tabpanel" tabindex="0"></section>
-<footer>Local host interface · Polls DCS every two seconds · Current foundation saves fleet and Market changes, including debug edits.</footer>
+<footer>Local host interface · Polls DCS every two seconds · Current foundation saves fleet and Market changes, including debug edits.</footer></div>
 </main>
 <script>
 'use strict';
@@ -54,18 +118,59 @@ const number=x=>Number.isFinite(x)?x.toLocaleString('en-GB'):'—';
 const money=x=>Number.isFinite(x)?'$'+number(x):'—';
 const table=(cols,rows)=>rows.length?'<div class="tablewrap"><table><thead><tr>'+cols.map(c=>'<th>'+esc(c)+'</th>').join('')+'</tr></thead><tbody>'+rows.map(r=>'<tr>'+r.map(v=>'<td>'+esc(v)+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>':'<p>No records available.</p>';
 const metrics=items=>'<div class="metrics">'+items.map(([k,v])=>'<div class="metric"><small>'+esc(k)+'</small><strong>'+esc(v)+'</strong></div>').join('')+'</div>';
-const tabs=['Overview','Inventory','Market','Aircraft','Warehouse','Orders','Supplies','Prefabs','Map','Headquarters','CTLD stock','Ground forces','Logistics','Treasury','Campaign','Enemy','Debug'];
+const sections={
+ 'Operations':['Overview','Map','Headquarters','Ground forces','Enemy'],
+ 'Stock':['Inventory','Aircraft','Warehouse','Supplies','Prefabs','CTLD stock'],
+ 'Trade & transport':['Market','Orders','Logistics','Treasury'],
+ 'Management':['Campaign','Debug']
+};
+const tabs=Object.values(sections).flat();
+function openSection(name){
+ if(!tabs.includes(name))return;
+ tab=name;nav();header();render();
+ window.scrollTo(0,0);
+}
 let tab='Overview',state=null,catalog=[],reference=null,referenceError=false,zoom=1,siteSelected=false,networkError=false,lastSignature='';
 function nav(){
-  $('tabs').replaceChildren(...tabs.map(n=>{const b=document.createElement('button');b.type='button';b.textContent=n;b.setAttribute('role','tab');b.setAttribute('aria-selected',String(n===tab));b.onclick=()=>{tab=n;nav();render()};return b}));
+  const rail=$('tabs'),jump=$('sections');
+  if(!rail.childElementCount){
+    for(const [label,names] of Object.entries(sections)){
+      const heading=document.createElement('span');
+      heading.className='group';heading.textContent=label;rail.append(heading);
+      const group=document.createElement('optgroup');group.label=label;jump.append(group);
+      for(const name of names){
+        const b=document.createElement('button');
+        b.type='button';b.textContent=name;b.setAttribute('role','tab');
+        b.setAttribute('aria-controls','body');b.onclick=()=>openSection(name);
+        rail.append(b);group.append(new Option(name,name));
+      }
+    }
+    jump.onchange=()=>openSection(jump.value);
+    rail.onkeydown=e=>{
+      const items=rail.querySelectorAll('button'),i=tabs.indexOf(tab);
+      const next={ArrowDown:(i+1)%tabs.length,ArrowUp:(i+tabs.length-1)%tabs.length,Home:0,End:tabs.length-1}[e.key];
+      if(Number.isInteger(next)){e.preventDefault();items[next].click();items[next].focus()}
+    };
+  }
+  for(const b of rail.querySelectorAll('button')){
+    const active=b.textContent===tab;
+    b.setAttribute('aria-selected',String(active));b.tabIndex=active?0:-1;
+    if(active&&rail.clientHeight){
+      if(b.offsetTop<rail.scrollTop||b.offsetTop+b.offsetHeight>rail.scrollTop+rail.clientHeight)
+        rail.scrollTop=b.offsetTop-rail.clientHeight/2;
+    }
+  }
+  jump.value=tab;
   $('body').setAttribute('aria-label',tab);
 }
 function header(){
   const s=state||{},live=!networkError&&s.status==='recent',historical=s.status==='historical',stale=s.status==='stale';
   $('connection').textContent=networkError?'Web server offline · Check the Stasi Commander window and Commander.log':
     !state?'Connecting to Commander…':'Web server online · DCS '+s.process+' · Hook '+s.hook+' · Last command '+s.ack;
+  $('connection').className=networkError?'notice':'';
+  $('notice').className=live?'saved':'notice';
   const host=$('worldHost');
-  host.hidden=!s.nextMission;
+  host.hidden=!s.nextMission||(live&&!['Overview','Campaign'].includes(tab));
   if(!host.hidden){
     const w=s.weather||[];
     host.innerHTML='<small class="tag">NEXT HOST · SYRIA</small> <strong>'+esc(s.nextMission)+'</strong>'+
@@ -189,13 +294,15 @@ function bindInventory(){
  document.querySelectorAll('[data-inventory-location]').forEach(el=>{el.onclick=()=>{inventoryLocation=el.dataset.inventoryLocation;render()}});
  $('inventorySearch').oninput=e=>{inventorySearch=e.target.value;$('inventoryRows').innerHTML=inventoryTable(filteredInventory())};
 }
-function fleetRows(){return Object.entries(fleetContext()||{}).sort(([a],[b])=>airName(a).localeCompare(airName(b))).map(([k,v])=>[airName(k),k,'Rayak',number(v)])}
+function fleetRows(){return Object.entries(fleetContext()||{}).sort(([a],[b])=>airName(a).localeCompare(airName(b))).map(([k,v])=>[esc(airName(k)),esc(k),'Rayak',number(v)])}
 function overview(){
  const s=state||{};
- return metrics([['Available',number(s.available)],['On ramp',number(s.parked)],['In reserve',Number.isFinite(s.available)&&Number.isFinite(s.parked)?number(s.available-s.parked):'—'],['Occupied',number(s.occupied)],['Held',number(s.held)],['Lost',number(s.lost)]])+
- '<div class="stock-links"><button data-tab="Inventory">View all inventory</button><button data-tab="Market">Market</button><button data-tab="Orders">Incoming deliveries</button></div><h3>Available aircraft by type</h3>'+table(['Aircraft','DCS type','Base','Available'],fleetRows())+
- '<p>Native dynamic slots remain the way to enter aircraft. Parked representations count towards available stock, not in addition to it.</p>'+
- '<h3>Campaign state</h3>'+table(['Field','Current report'],[['Campaign time',Number.isFinite(s.elapsed)?Math.floor(s.elapsed/60)+' min '+Math.floor(s.elapsed%60)+' sec':'—'],['Income',Number.isFinite(s.market?.rate)?money(s.market.rate)+' / 10 min':'Not reported'],['Open orders',number(s.market?.orders?.filter(o=>pendingStates.has(o.status)).length)],['Autosave',s.autosave||'Not reported']]);
+ return '<div class="stock-links shortcuts"><button data-tab="Map">Open map</button><button data-tab="Inventory">View inventory</button><button data-tab="Market">Market</button><button data-tab="Orders">Incoming deliveries</button></div>'+
+ '<div class="overview"><div><h3>Available aircraft by type</h3>'+
+ table(['Aircraft','DCS type','Base','Available'],fleetRows())+
+ '<p>Join via dynamic slots in DCS. Available aircraft include those on the ramp.</p></div>'+
+ '<div><h3>Fleet status</h3>'+metrics([['In reserve',Number.isFinite(s.available)&&Number.isFinite(s.parked)?number(s.available-s.parked):'—'],['Occupied',number(s.occupied)],['Held',number(s.held)],['Lost',number(s.lost)]])+
+ '<h3>Campaign state</h3>'+table(['Field','Current report'],[['Campaign time',Number.isFinite(s.elapsed)?Math.floor(s.elapsed/60)+' min '+Math.floor(s.elapsed%60)+' sec':'—'],['Income',Number.isFinite(s.market?.rate)?money(s.market.rate)+' / 10 min':'Not reported'],['Open orders',number(s.market?.orders?.filter(o=>pendingStates.has(o.status)).length)],['Autosave',esc(s.autosave||'Not reported')]])+'</div></div>';
 }
 function aircraft(){
  const s=state||{};
@@ -569,7 +676,7 @@ function bindMap(){
  if($('mapRepair'))$('mapRepair').onclick=()=>refundMapUnit('repair');
  if($('mapRefundGroup'))$('mapRefundGroup').onclick=()=>refundMapUnit('recover',true);
  if($('mapRepairGroup'))$('mapRepairGroup').onclick=()=>refundMapUnit('repair',true);
- if($('openHQ'))$('openHQ').onclick=()=>{tab='Headquarters';nav();render()};
+ if($('openHQ'))$('openHQ').onclick=()=>{openSection('Headquarters')};
 }
 const debugToken=document.querySelector('meta[name="stasi-debug-token"]').content;
 let debugState=null,debugModel='Su-25T',debugQty=1,debugSupplier='C-130J-30',debugBusy=false,debugError='';
@@ -864,7 +971,7 @@ function render(){
  case 'Debug':body=debugView();break;
  }
  $('body').innerHTML=(state?.status==='preview'?'<div class="stock-preview">READ-ONLY OFFLINE PREVIEW · '+esc(state.previewLabel||'Example data')+' · no game orders can be sent.</div>':'')+'<h2>'+esc(tab)+'</h2>'+body;
- document.querySelectorAll?.('[data-tab]').forEach(el=>{el.onclick=()=>{tab=el.dataset.tab;nav();render()}});
+ document.querySelectorAll?.('[data-tab]').forEach(el=>{el.onclick=()=>{openSection(el.dataset.tab)}});
  if(tab==='Inventory')bindInventory();
  if(tab==='Prefabs'){$('prefabSite').onchange=e=>{prefabSite=e.target.value;render()};$('prefabFaction').onchange=e=>{prefabFaction=e.target.value;render()}}
  if(tab==='Market'){
