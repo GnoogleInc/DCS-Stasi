@@ -1,0 +1,192 @@
+{
+  "status": "staged_pending_native_validation",
+  "location": "Rayak",
+  "players": 5,
+  "opening_cash": 250000,
+  "general_supplies": 2000,
+  "unlimited_servicing": [
+    "fuel",
+    "gun ammunition",
+    "gun pod ammunition",
+    "countermeasures",
+    "reusable equipment pods",
+    "external fuel tanks"
+  ],
+  "items": [
+    {
+      "label": "R-60",
+      "quantity": 96,
+      "aircraft": [
+        "Su-25T",
+        "MiG-21Bis"
+      ],
+      "native_id": "weapons.missiles.R-60"
+    },
+    {
+      "label": "R-73",
+      "quantity": 16,
+      "aircraft": [
+        "Su-25T"
+      ],
+      "native_id": "weapons.missiles.P_73"
+    },
+    {
+      "label": "R-3S",
+      "quantity": 48,
+      "aircraft": [
+        "MiG-21Bis"
+      ],
+      "native_id": "weapons.missiles.R-3S"
+    },
+    {
+      "label": "R-3R",
+      "quantity": 32,
+      "aircraft": [
+        "MiG-21Bis"
+      ],
+      "native_id": "weapons.missiles.R-3R"
+    },
+    {
+      "label": "R-13M",
+      "quantity": 48,
+      "aircraft": [
+        "MiG-21Bis"
+      ],
+      "native_id": "weapons.missiles.R-13M"
+    },
+    {
+      "label": "AIM-9M",
+      "quantity": 64,
+      "aircraft": [
+        "A-10A"
+      ],
+      "native_id": "weapons.missiles.AIM_9"
+    },
+    {
+      "label": "Vikhr",
+      "quantity": 240,
+      "aircraft": [
+        "Su-25T",
+        "Ka-50"
+      ],
+      "native_id": "weapons.missiles.Vikhr_M"
+    },
+    {
+      "label": "AGM-65D",
+      "quantity": 96,
+      "aircraft": [
+        "A-10A"
+      ],
+      "native_id": "weapons.missiles.AGM_65D"
+    },
+    {
+      "label": "AGM-114K",
+      "quantity": 160,
+      "aircraft": [
+        "AH-64D_BLK_II"
+      ],
+      "native_id": "weapons.missiles.AGM_114K"
+    },
+    {
+      "label": "FAB-250-M62",
+      "quantity": 160,
+      "aircraft": [
+        "Su-25T",
+        "Ka-50"
+      ],
+      "native_id": "weapons.bombs.FAB-250-M62"
+    },
+    {
+      "label": "FAB-250M54TU",
+      "quantity": 48,
+      "aircraft": [
+        "MiG-21Bis"
+      ],
+      "native_id": "weapons.bombs.FAB-250M54TU"
+    },
+    {
+      "label": "FAB-500",
+      "quantity": 48,
+      "aircraft": [
+        "Su-25T"
+      ],
+      "native_id": null
+    },
+    {
+      "label": "OFAB-100-120TU",
+      "quantity": 64,
+      "aircraft": [
+        "MiG-21Bis"
+      ],
+      "native_id": "weapons.bombs.OFAB-100-120TU"
+    },
+    {
+      "label": "Mk-82",
+      "quantity": 160,
+      "aircraft": [
+        "A-10A"
+      ],
+      "native_id": "weapons.bombs.Mk_82"
+    },
+    {
+      "label": "Mk-82 AIR",
+      "quantity": 48,
+      "aircraft": [
+        "A-10A"
+      ],
+      "native_id": "weapons.bombs.MK_82AIR"
+    },
+    {
+      "label": "Mk-84",
+      "quantity": 32,
+      "aircraft": [
+        "A-10A"
+      ],
+      "native_id": "weapons.bombs.Mk_84"
+    },
+    {
+      "label": "S-8 basic",
+      "quantity": 1600,
+      "unit": "individual rounds",
+      "aircraft": [
+        "Su-25T",
+        "Ka-50"
+      ],
+      "native_id": null
+    },
+    {
+      "label": "Hydra 70 M151",
+      "quantity": 1200,
+      "unit": "individual rounds",
+      "aircraft": [
+        "A-10A",
+        "AH-64D_BLK_II"
+      ],
+      "native_id": "weapons.nurs.HYDRA_70_M151"
+    },
+    {
+      "label": "Hydra 70 M229",
+      "quantity": 400,
+      "unit": "individual rounds",
+      "aircraft": [
+        "AH-64D_BLK_II"
+      ],
+      "native_id": "weapons.nurs.HYDRA_70_M229"
+    }
+  ],
+  "zero_initial": [
+    "AIM-120C",
+    "AIM-9X",
+    "GBU-12",
+    "Kh-25",
+    "Kh-29",
+    "Kh-58",
+    "KAB-500Kr",
+    "S-25L"
+  ],
+  "notes": [
+    "All counts shared, not per aircraft or player. Native compatibility and round accounting must be verified, including candidates absent from existing pylon mapping.",
+    "Generic supplies remain provisional until supply ledger exists. Do not grant duplicate CTLD crates.",
+    "Only new campaigns use this preset once activated; existing saves retain stock."
+  ]
+}

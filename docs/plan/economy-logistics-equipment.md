@@ -293,3 +293,43 @@ Actual opening counts and unlimited resource rules have not been activated.
 The existing compatibility reference omits some Su-25T items, including
 Vikhr; Eagle Dynamics Su-25T manual confirms its in-game compatibility,
 not its native warehouse ID or round accounting. Validate before activation.
+
+## Five-player opening stock preset
+
+Owner direction: generous basic ammunition for all starter aircraft. Aim for
+multiple sessions of initial gameplay rather than a single sortie before
+resupply. Shared stock, not per aircraft. Staged machine-readable preset:
+[src/Commander/OpeningStockNext.json](../../src/Commander/OpeningStockNext.json).
+Supersedes the earlier provisional Su-25T quantities; preserves D83–D84.
+
+| Item | Shared opening quantity |
+|---|---:|
+| R-60 | 96 |
+| R-73 | 16 |
+| R-3S | 48 |
+| R-3R | 32 |
+| R-13M | 48 |
+| AIM-9M | 64 |
+| Vikhr | 240 |
+| AGM-65D | 96 |
+| AGM-114K | 160 |
+| FAB-250-M62 | 160 |
+| FAB-250M54TU | 48 |
+| FAB-500 | 48 |
+| OFAB-100-120TU | 64 |
+| Mk-82 | 160 |
+| Mk-82 AIR | 48 |
+| Mk-84 | 32 |
+| S-8 basic | 1600 |
+| Hydra 70 M151 | 1200 |
+| Hydra 70 M229 | 400 |
+
+Zero opening advanced stock: AIM-120C, AIM-9X, GBU-12 and non-Vikhr guided
+Su-25T air-to-ground items. No permanent market ban. Basic Mavericks for A-10A,
+Hellfire for Apache, shared Vikhr for Su-25T/Ka-50. C-130J uses shared general
+supplies, proposed 2,000 points; no separate ammunition allocation. Unlimited
+servicing categories per D83. Existing $250,000 treasury unchanged.
+
+Quantities are game-balancing defaults, not tested sortie consumption.
+Native IDs, compatibility and individual rocket accounting need verification.
+No change to live catalogue, existing saves or native warehouse quantities.
