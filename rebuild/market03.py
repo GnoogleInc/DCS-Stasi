@@ -89,8 +89,6 @@ def prepare(bridge,config,q,key):
     if not isinstance(kind,str) or not isinstance(items,dict):
         raise ValueError('Invalid model or cargo')
     mass=0
-    if sum(o['action'] in ('supplier','aircraft') and o['status'] not in FINAL for o in totals['orders'])>=3:
-        raise RuntimeError('Three deliveries are already outstanding.')
     if items:
         if kind not in LIMITS:
             raise ValueError('Invalid carrier')

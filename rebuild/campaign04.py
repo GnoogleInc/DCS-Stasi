@@ -45,14 +45,12 @@ def validate(data):
     if not 1<=len(rows)<=250 or not all(ROW.fullmatch(row) for row in rows):
         raise ValueError('Invalid fleet')
     seen=set()
-    pending=0
     for o in data['orders']:
         if not ID.fullmatch(o['id']) or o['id'] in seen or o['action'] not in ('supplier','receipt','aircraft'):
             raise ValueError('Invalid order')
         seen.add(o['id'])
         if o['status']=='restart':
-            pending+=1
-            if pending>3 or (o['action']=='supplier' and o['kind'] not in ('C-130','IL-76MD')) or o['action'] not in ('supplier','aircraft'):
+            if (o['action']=='supplier' and o['kind'] not in ('C-130','IL-76MD')) or o['action'] not in ('supplier','aircraft'):
                 raise ValueError('Invalid interrupted delivery')
         elif o['status'] not in FINAL:
             raise ValueError('Invalid order state')
@@ -253,14 +251,14 @@ class Campaign(Management,world04.HostWorld):
         if seq<=self.latest:
             return
         if part!='end':
-            if not rest.endswith('!') or len(rest)>701 or not 1<=int(part)<=100:
+            if not rest.endswith('!') or len(rest)>701 or not 1<=int(part)<=200:
                 raise ValueError('Bad checkpoint chunk')
             self.parts[(seq,int(part))]=rest[:-1]
             return
         fields=rest.split()
         count,seconds,digest=fields[:3]
         request=fields[3] if len(fields)==4 else None
-        if not 1<=int(count)<=100:
+        if not 1<=int(count)<=200:
             raise ValueError('Bad checkpoint size')
         pieces=self.parts
         self.parts={}

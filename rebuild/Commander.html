@@ -115,7 +115,7 @@ function marketView(){
  return '<h3>Delivery to Rayak</h3><div class="notice">Existing parked aircraft stay in place unless a compatible arrival stand must be freed. Cargo suppliers use a direct native landing by default and a model-specific transit speed. Paid cargo arrives on landing or automatically if transport fails. Maximum wait is 15 minutes of mission time. CTLD cargo stays in the campaign ledger. Purchased fixed-wing aircraft fly to Rayak and enter stock only after verified handoff. Helicopter deliveries are not yet supported. The selected release restores only its own verified campaign saves.</div>'+
  '<p role="status">'+esc(marketMessage)+'</p>'+(state?.defeated?'<p class="notice">Campaign defeated. Purchases are disabled.</p>':!s.connected?'<p>Orders paused. Host the current mission, unpause and wait for an active hook and a free command queue.</p>':'')+
  (state?.depot==='blocked'?'<p>Warehouse checks failed. Freight dispatch is paused.</p>':'')+
- ('<p>Pending deliveries · '+s.inbound+' / 3 · Track cargo in Orders. Transports return offshore after unloading when possible.</p>')+
+ ('<p>Pending deliveries · '+s.inbound+' · Track cargo in Orders. Suppliers use native DCS ATC.</p>')+
  '<div id="freight"></div><p>Spendable funds <strong>'+money(s.availableCash)+'</strong></p>'+
  '<h3>Aircraft delivery</h3><div class="toolbar"><label>Receiving airport <select disabled><option>Rayak</option></select></label>'+
  '<input id="airSearch" type="search" placeholder="Find aircraft by name or ID" value="'+esc(aircraftQuery)+'"><select id="airFilter">'+[['buy','For sale'],['plane','Planes for sale'],['helicopter','Helicopters for sale'],['all','All definitions']].map(([k,v])=>option(k,v,aircraftFilter)).join('')+'</select></div><div id="airTable"></div>'+
@@ -185,7 +185,7 @@ function freight(){
  const sum=field=>items.reduce((a,[k,n])=>a+n*s.catalog[k][field],0);
  const mass=sum('mass'),price=sum('price'),left=cap-mass,cash=s.availableCash-price;
  const max=c=>Math.max(0,Math.floor(Math.min(left/c.mass,cash/c.price)));
- const valid=state?.depot!=='blocked'&&s.inbound<3&&items.length&&left>=0&&cash>=0&&!s.moving&&!busy&&s.connected;
+ const valid=state?.depot!=='blocked'&&items.length&&left>=0&&cash>=0&&!s.moving&&!busy&&s.connected;
  box.innerHTML='<p>Catalogue · '+goods.filter(([,c])=>c.kind==="weapon").length+' warehouse entries · '+goods.filter(([,c])=>c.kind==="part").length+' CTLD supplies. Complete prefab layouts are unavailable.</p><select id="carrier">'+entries(limits).map(([k,v])=>'<option value="'+k+'" '+(k===carrier?'selected':'')+'>'+k+' · '+v/1000+' t</option>').join('')+'</select> &nbsp; <b>'+mass.toLocaleString()+' / '+cap.toLocaleString()+' kg</b> · '+left.toLocaleString()+' kg free · '+money(price)+' · '+money(cash)+' left<progress style="display:block;width:100%;margin:12px 0" max="'+cap+'" value="'+mass+'"></progress>'+
  (items.length?marketTable(['Manifest','Qty','Weight','Cost',''],items.map(([k,n])=>{const c=s.catalog[k];return [esc(displayName(k,c)),n,n*c.mass+' kg',money(n*c.price),'<button data-less="'+k+'">−1</button> <button data-drop="'+k+'">Remove</button>']})):'')+
  '<p><button id="dispatch" '+(valid?'':'disabled')+'>Dispatch one flight</button> <button id="empty">Clear</button> '+(left<0?'Over capacity':cash<0?'Over budget':left===0?'Fully loaded':'')+'</p><h3>Procurement catalogue</h3><label>Catalogue view <select id="procureMode">'+options(['aircraft','part','all'],procureMode,x=>({aircraft:'Aircraft weapons',part:'CTLD supplies',all:'All warehouse supplies (unfiltered)'})[x])+'</select></label>'+chooser+(procureMode==='aircraft'?'':'<p><input type="search" id="lookup" style="width:65%" placeholder="Search supplies by name or DCS ID" value="'+esc(searchTerm)+'"></p>')+'<small>Fill uses remaining space and funds</small><div id="matches"></div>';
@@ -227,7 +227,7 @@ function aircraftList(s,locked){
  }).sort((a,b)=>a[1].name.localeCompare(b[1].name));
  return '<p>'+list.length+' matches · '+Object.keys(s.prices).length+' priced variants · '+Object.keys(models30).length+' definitions. Check module ownership before ordering.</p>'+marketTable(['Aircraft / DCS ID','Category','Model L × W','Price','Delivery'],list.map(([id,m])=>{
  const price=s.prices[id],d=m.size;
- return [esc(m.name)+'<br><small>'+esc(id)+'</small>',esc(m.kind),d?d.x.toFixed(1)+' × '+d.z.toFixed(1)+' m':'Unavailable',price?money(price):'—',price&&m.kind==='plane'?'<button data-air="'+esc(id)+'" '+(locked||price>s.availableCash||s.inbound>=3?'disabled':'')+'>Order aircraft</button>':price?'Delivery not supported yet':'Reference only']
+ return [esc(m.name)+'<br><small>'+esc(id)+'</small>',esc(m.kind),d?d.x.toFixed(1)+' × '+d.z.toFixed(1)+' m':'Unavailable',price?money(price):'—',price&&m.kind==='plane'?'<button data-air="'+esc(id)+'" '+(locked||price>s.availableCash?'disabled':'')+'>Order aircraft</button>':price?'Delivery not supported yet':'Reference only']
  }));
 }
 function treasury(){
@@ -296,7 +296,7 @@ function debugView(){
  '<button data-debug="add"'+disabled+'>Add stock</button><button data-debug="remove"'+disabled+'>Remove stock</button><button data-debug="receipt"'+disabled+'>Simulate completed delivery</button><button data-debug="aircraft"'+disabled+'>Fly in one aircraft (free)</button></div>'+
  '<p>Add and receipt credit available fleet records. Remove only unoccupied aircraft; parked models are retired through the fleet system. Available now: <span id="debugAvailable">'+number(state?.stock?.[debugModel])+'</span></p></div>'+
  '<h3>Supplier flight</h3><div class="toolbar"><label>Transport<select id="debugSupplier">'+supplierList.map(k=>option(k,airName(k),debugSupplier)).join('')+'</select></label>'+
- '<button data-debug="supplier"'+disabled+'>Spawn inbound supplier</button></div><p>Fleet displays clear before dispatch and return after the flight. Keep large stands free for the arriving transport. Three active transports maximum. Debug flights carry no stock.</p>'+
+ '<button data-debug="supplier"'+disabled+'>Spawn inbound supplier</button></div><p>Fleet displays clear before dispatch and return after the flight. Keep large stands free for the arriving transport. No fixed active transport cap. Parking availability and native ATC still apply. Debug flights carry no stock.</p>'+
  '<h3>Debug bridge</h3><div id="debugReport" role="status"></div>';
 }
 function reportDebug(){

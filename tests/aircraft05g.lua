@@ -73,6 +73,25 @@ atmosphere.getWind=function()return {x=5,y=0,z=0}end
 local other=assert(supplierOptions.plan(b,{x=0,y=3800,z=-64000},false))
 assert(other.transit.x>other.gate.x and other.gate.x>0)
 assert(other.start.y>=other.transit.y and other.transit.y>=other.gate.y)
+-- Calm wind uses Rayak's observed preference; override predicts the other end.
+b.getRunways=function()return {{Name=4,course=-math.rad(40),position={x=0,y=800,z=0},length=2500,width=50}}end
+atmosphere.getWind=function()return {x=0,y=0,z=0}end
+local calm=assert(supplierOptions.plan(b,{x=0,y=3800,z=-64000},false))
+assert(calm.runway=="22" and calm.transit.x>calm.gate.x)
+supplierOptions.runway="04"
+local forced=assert(supplierOptions.plan(b,{x=0,y=3800,z=-64000},false))
+assert(forced.runway=="04" and forced.transit.x<forced.gate.x)
+supplierOptions.runway="automatic"
+local low=assert(supplierOptions.plan(b,{x=0,y=3800,z=-64000},false,true))
+assert(low.runway==calm.runway and low.start.y<calm.start.y and low.gate.y<calm.gate.y)
+assert(low.start.y==low.transit.y and low.transit.y>=low.gate.y)
+assert(startSupplier(b,{id=string.rep('9',32),quantity=1,kind='F-16C_50',action='aircraft'},127))
+local fighter=created[#created]
+local fp=fighter.route.points
+assert(#fp==4 and fp[4].type=="Land" and fp[4].airdromeId==32)
+assert(fp[1].alt==low.start.y and fp[2].alt==low.transit.y and fp[3].alt==low.gate.y)
+assert(fighter.units[1].name:match("^Stasi Ferry "))
+debugFlights[fighter.name].finished=true
 assert(not debugFlights[fast.name].origin)
 debugFlights[fast.name].finished=true
 supplierOptions.roundtrip=true
@@ -81,7 +100,16 @@ local rt=created[#created]
 assert(rt.units[1].name~=fast.units[1].name and rt.name~=fast.name)
 assert(#rt.route.points==5 and rt.route.points[4].type=='LandReFuAr')
 assert(debugFlights[rt.name].origin)
-print('PASS: aircraft handoff and loss, fast cargo route, optional round trip')
+-- Active transport slots continue beyond three without reusing an active slot.
+local occupied={}
+for i=1,5 do
+    local n="mock-flight-"..i
+    debugFlights[n]={slot=i,finished=false}
+    occupied[n]=true
+end
+assert(supplierSlot()>=6)
+for n in pairs(occupied) do debugFlights[n]=nil end
+print('PASS: aircraft handoff and loss, fast cargo route, runway override, unbounded slots, optional round trip')
 ]]
 local f=assert(io.open('rebuild/lua/foundation.lua','r'));local src=f:read('*a');f:close()
 assert((loadstring or load)(header..'\n'..src..'\n'..test))()

@@ -140,9 +140,9 @@ local nextRamp=started+5
 local warned={}
 local retryAt={}
 local lastRampReport=""
-local function log(s) env.info("[STASI-06a5] "..s) end
+local function log(s) env.info("[STASI-06a6] "..s) end
 local function warn(s)
-    if not warned[s] then warned[s]=true;env.warning("[STASI-06a5] "..s) end
+    if not warned[s] then warned[s]=true;env.warning("[STASI-06a6] "..s) end
 end
 -- Generated from sites06.json; legacy Crossfire circle/quad rendering.
 local territoryMap={sites={
@@ -662,7 +662,7 @@ local function status(event)
     local parts={}
     for k,n in pairs(stock) do parts[#parts+1]=k..":"..n end
     table.sort(parts)
-    local line=string.format("[STASI-06a5] elapsed=%.1f %s Rayak | stock=%s | occupied=%d | parked=%d | held=%d | lost=%d",
+    local line=string.format("[STASI-06a6] elapsed=%.1f %s Rayak | stock=%s | occupied=%d | parked=%d | held=%d | lost=%d",
         (terminalTime or timer.getTime()-started+campaignOffset),event,table.concat(parts,","),sum.occupied,sum.parked,sum.held,sum.lost)
     env.info(line);return line
 end
@@ -826,7 +826,9 @@ local function supplierSlot()
     for _,f in pairs(debugFlights) do
         if not f.finished and f.slot then used[f.slot]=true end
     end
-    for i=1,3 do if not used[i] then return i end end
+    local i=1
+    while used[i] do i=i+1 end
+    return i
 end
 StasiDebug={}
 function StasiDebug.submit(session,id,action,kind,quantity,manifest)
@@ -840,16 +842,12 @@ function StasiDebug.submit(session,id,action,kind,quantity,manifest)
         if quantity~=1 or (manifest and manifest~="") then return "invalid" end
         local info=spec(kind)
         if not info or info.mode=="helicopter" then debugAck(id,"rejected","fixed-wing delivery model unavailable");return "limit" end
-        local pending=aircraftCount()
-        for _,o in pairs(paid) do if not o.done then pending=pending+1 end end
-        if pending>=3 or #fleet.records+aircraftCount()>=250 then debugAck(id,"rejected","delivery or fleet limit");return "limit" end
+        if #fleet.records+aircraftCount()>=250 then debugAck(id,"rejected","fleet limit");return "limit" end
     end
     local cargo=nil
     if manifest and manifest~="" then
         if action~="supplier" then return "invalid" end
-        local pending=aircraftCount()
-        for _,o in pairs(paid) do if not o.done then pending=pending+1 end end
-        if pending>=3 then debugAck(id,"rejected","three pending deliveries");return "limit" end
+
         cargo=depot.parse(manifest,kind)
         if not cargo then return "invalid" end
         if not depot.ready or depot.blocked then debugAck(id,"rejected","warehouse unavailable");return "limit" end
@@ -928,7 +926,6 @@ end
 -- Release only our verified display groups, one per safe poll. Never touch
 -- player slots, campaign ownership or third-party units.
 local function prepareArrival(b,now,q)
-    if not supplierSlot() then return false,"three transports active" end
     if rampDisabled then return false,"ramp checks unavailable" end
     local _,_,reserved=reserve(b)
     local info=q and spec(q.kind)
@@ -956,9 +953,9 @@ end
 
 local compactEnabled=false
 -- Direct native landing is the default; the old round trip is a diagnostic option.
-local supplierOptions={roundtrip=false}
+local supplierOptions={roundtrip=false,runway="automatic"}
 -- Plan only simulated transport routes, using live DCS terrain and wind.
-function supplierOptions.plan(b,origin,compact)
+function supplierOptions.plan(b,origin,compact,lowProfile)
     local bp=b:getPoint()
     local ok,runways=pcall(function()return b:getRunways()end)
     if not ok or type(runways)~="table" then return nil,"runway data unavailable" end
@@ -966,15 +963,25 @@ function supplierOptions.plan(b,origin,compact)
     local wok,w=pcall(function()return atmosphere.getWind({x=bp.x,y=bp.y+10,z=bp.z})end)
     if wok and point(w) then wind=w end
     local chosen,best
-    -- DCS course is the negative of its world-axis heading. Wind is
-    -- a velocity vector (towards), so negative dot product is headwind.
-    for _,r in ipairs(runways) do
+    local preference=supplierOptions.runway
+    -- Rayak's observed DCS light-wind landing direction is 22. The
+    -- threshold is a heuristic, not a native ATC runway assignment.
+    if preference=="automatic" and math.sqrt(wind.x^2+wind.z^2)<4 then preference="22" end
+    local target=tonumber(preference)
+    for _,r in pairs(runways) do
         if point(r.position) and finite(r.position.y) and finite(r.course) and finite(r.length) and r.length>0 then
             for _,sign in ipairs({1,-1}) do
                 local x,z=sign*math.cos(-r.course),sign*math.sin(-r.course)
-                local score=-(wind.x*x+wind.z*z)
-                if not best or score>best+0.1 then
-                    chosen={r=r,x=x,z=z,sign=sign};best=score
+                local headwind=-(wind.x*x+wind.z*z)
+                -- Use geometry to pick the matching end even if the
+                -- simulator's runway Name is stale or ambiguous.
+                local score=headwind
+                if target then
+                    local bearing=math.rad(target*10)
+                    score=x*math.cos(bearing)+z*math.sin(bearing)
+                end
+                if not best or score>best+0.0001 then
+                    chosen={r=r,x=x,z=z,sign=sign,headwind=headwind};best=score
                 end
             end
         end
@@ -1012,8 +1019,14 @@ function supplierOptions.plan(b,origin,compact)
     -- Work backwards from final approach. Spawn and transit are the
     -- highest planned altitude; descent is requested only after transit.
     local finalPeak=highest(gate,threshold,300)
-    gate.y=math.ceil(math.max(r.position.y+1000,finalPeak+450,highest(transit,gate,700)+500)/50)*50
-    transit.y=math.ceil(math.max(gate.y,highest(origin,transit,1000)+600)/50)*50
+    -- Fighter ferry flights use a lower simulated profile, with the same
+    -- sampled corridor and monotonic altitude constraints as cargo flights.
+    local finalHeight=lowProfile and 650 or 1000
+    local finalClearance=lowProfile and 300 or 450
+    local descentClearance=lowProfile and 350 or 500
+    local transitClearance=lowProfile and 400 or 600
+    gate.y=math.ceil(math.max(r.position.y+finalHeight,finalPeak+finalClearance,highest(transit,gate,700)+descentClearance)/50)*50
+    transit.y=math.ceil(math.max(gate.y,highest(origin,transit,1000)+transitClearance)/50)*50
     local start={x=origin.x,y=transit.y,z=origin.z}
     if start.y>7500 then return nil,"terrain profile exceeds supplier altitude bound" end
     local function length(a,c)
@@ -1022,8 +1035,8 @@ function supplierOptions.plan(b,origin,compact)
     return {start=start,transit=transit,gate=gate,
         distance=length(start,transit)+length(transit,gate)+length(gate,bp),
         heading=math.atan2(transit.z-start.z,transit.x-start.x),
-        runway=tostring(r.Name or "?")..(chosen.sign==1 and " native" or " reciprocal"),
-        headwind=best}
+        runway=target and preference or string.format("%.0f deg",math.deg(math.atan2(chosen.z,chosen.x))%360),
+        headwind=chosen.headwind}
 end
 -- Cinematic game effects only. No new controller calls or threat simulation.
 local visualArrivalFlares=true
@@ -1033,11 +1046,12 @@ local function startSupplier(b,q,now)
     local info=spec(q.kind)
     if not info or info.mode=="helicopter" then return false,"fixed-wing model unavailable" end
     local slot=supplierSlot()
-    if not slot then return false,"three transports active" end
     debugFlightSerial=debugFlightSerial+1
     local bp=b:getPoint()
     -- Short Mediterranean arrival west of Beirut. Never substitute a land start.
-    local origin=coord.LLtoLO(33.90+(slot-1)*0.04,35.30,3800+(slot-1)*400)
+    local lane=(slot-1)%3
+    local row=math.floor((slot-1)/3)
+    local origin=coord.LLtoLO(33.90+lane*0.04,35.30-row*0.025,3800+lane*400)
     local start=origin
     local surface=land.getSurfaceType({x=start.x,y=start.z})
     if surface~=3 and surface~=2 then return false,"offshore supplier origin not water" end
@@ -1063,8 +1077,9 @@ local function startSupplier(b,q,now)
         end
     end
     local plan
-    if not delivery then
-        local pok,p,why=pcall(supplierOptions.plan,b,start,compactEnabled)
+    local lowProfile=delivery and info.mode=="plane" and not supplierTypes[q.kind]
+    do
+        local pok,p,why=pcall(supplierOptions.plan,b,start,compactEnabled,lowProfile)
         if pok and p then
             plan=p;start=p.start
             -- A new spawned instance starts at the computed route ceiling.
@@ -1111,7 +1126,7 @@ local function startSupplier(b,q,now)
         gate=flightPoint(plan.gate)
         gate.speed=math.min(125,speed);gate.speed_locked=true;gate.ETA_locked=false
         route={first,transit,gate,stop}
-        log(string.format("supplier planned runway %s headwind=%.1f ceiling=%.0f gate=%.0f",plan.runway,plan.headwind,start.y,plan.gate.y))
+        log(string.format("supplier planned runway %s profile=%s headwind=%.1f ceiling=%.0f gate=%.0f",plan.runway,lowProfile and "fighter" or "standard",plan.headwind,start.y,plan.gate.y))
     end
     -- A short, lower offshore visual segment is opt-in through the existing
     -- compact approach switch. Preserve the terrain-checked inland route.
@@ -1341,7 +1356,6 @@ local function trackFlight(b,now,safe,busy)
     end
     if #debugQueue==0 or not safe or busy then return busy end
     if debugQueue[1].action=="supplier" or debugQueue[1].action=="aircraft" then
-        if not supplierSlot() then return busy end
         local ok,ready,why=pcall(prepareArrival,b,now,debugQueue[1])
         if not ok or ready==false then
             local rejected=table.remove(debugQueue,1)
@@ -1510,7 +1524,7 @@ function StasiDebug.restore(packet)
         for raw in manifest:gmatch("[^|]+") do cargoes[#cargoes+1]=raw end
         for row in flight:gmatch("[^|]+") do
             local id,kind=row:match("^(%x+):([%w _/%-%.]+)$")
-            if not id or #id~=32 or byId[id] or #queue>=3 or #kind>80 then return "invalid" end
+            if not id or #id~=32 or byId[id] or #kind>80 then return "invalid" end
             local raw=cargoes[#queue+1] or ""
             local q={id=id,kind=kind,quantity=1}
             if raw=="aircraft" then
@@ -1676,6 +1690,13 @@ missionCommands.addCommandForCoalition(BLUE,"Stasi | Toggle supplier approach",n
     compactEnabled=not compactEnabled
     trigger.action.outTextForCoalition(BLUE,"Next supplier approach: "..(compactEnabled and "Compact" or "Terrain planned"),10)
 end)
+for _,choice in ipairs({"automatic","04","22"}) do
+    local value=choice
+    missionCommands.addCommandForCoalition(BLUE,"Stasi | Supplier runway "..value,nil,function()
+        supplierOptions.runway=value
+        trigger.action.outTextForCoalition(BLUE,"Next supplier runway preference: "..value..". DCS ATC retains control.",10)
+    end)
+end
 missionCommands.addCommandForCoalition(BLUE,"Stasi | Toggle supplier round trip",nil,function()
     supplierOptions.roundtrip=not supplierOptions.roundtrip
     trigger.action.outTextForCoalition(BLUE,"Next paid cargo route: "..(supplierOptions.roundtrip and "Round trip" or "Direct landing"),10)
