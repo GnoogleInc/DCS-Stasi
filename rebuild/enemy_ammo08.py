@@ -1,0 +1,178 @@
+"""Finite Red ammunition accounting. No native weapon grants or synthetic shots."""
+import json
+from copy import deepcopy
+from pathlib import Path
+
+import territory06
+
+ROOT=Path(__file__).resolve().parents[1]
+COMPAT=json.loads((ROOT/'src/Commander/WeaponCompatibility.json').read_text(encoding='utf8'))['aircraft']
+BASES={str(s['id']) for s in territory06.SITES if s['kind']=='airbase' and s['owner']=='red'}
+BUY_INTERVAL=120
+BATCH=4
+TARGET_PER_AIRFRAME=8
+MAX_STOCK=48
+MAX_COUNT=10**9
+
+
+def empty():
+    return dict(lastBuy=0,bases={},issues={})
+
+
+def prices(config):
+    return {k:v for k,v in config.get('catalog',{}).items()
+            if v.get('kind')=='weapon' and type(v.get('price')) is int and v['price']>0}
+
+
+def compatible(model,config):
+    ids=set(COMPAT.get(model,()))
+    return {k for k,v in prices(config).items() if v['item'] in ids}
+
+
+def stock(row):
+    return row['bought']-row['issued']
+
+
+def validate(ledger,rows,config,seconds):
+    """Return historical purchase cost; all stock is derived, never granted."""
+    if not isinstance(ledger,dict) or set(ledger)!={'lastBuy','bases','issues'}:
+        raise ValueError('Invalid Red ammunition ledger')
+    last=ledger['lastBuy']
+    if type(last) is not int or not 0<=last<=seconds:
+        raise ValueError('Invalid Red ammunition purchase clock')
+    goods=prices(config)
+    bases=ledger['bases']
+    if not isinstance(bases,dict) or not set(bases)<=BASES:
+        raise ValueError('Invalid Red ammunition airbase')
+    total=0
+    for base,basket in bases.items():
+        if not isinstance(basket,dict) or not basket or not set(basket)<=set(goods):
+            raise ValueError('Invalid Red ammunition catalogue')
+        for sku,row in basket.items():
+            if (not isinstance(row,dict) or set(row)!={'bought','issued'}
+                    or type(row['bought']) is not int or type(row['issued']) is not int
+                    or not 0<=row['issued']<=row['bought']<=MAX_COUNT
+                    or stock(row)>MAX_STOCK):
+                raise ValueError('Invalid Red ammunition balance')
+            total+=row['bought']*goods[sku]['price']
+    if (bool(bases) != bool(last)) or (last and last<BUY_INTERVAL):
+        raise ValueError('Invalid Red ammunition purchase history')
+    ids={str(row['at']):row for row in rows}
+    issues=ledger['issues']
+    if not isinstance(issues,dict) or not set(issues)<=set(ids):
+        raise ValueError('Invalid Red ammunition issue identity')
+    for ident,receipt in issues.items():
+        if (not isinstance(receipt,dict) or set(receipt)!={'serial','basket'}
+                or type(receipt['serial']) is not int or not 1<=receipt['serial']<=MAX_COUNT):
+            raise ValueError('Invalid Red ammunition issue sequence')
+        basket=receipt['basket']
+        base=ids[ident]['base']
+        if (not isinstance(basket,dict) or not basket
+                or not set(basket)<=compatible(ids[ident]['model'],config)
+                or any(type(n) is not int or not 1<=n<=MAX_STOCK
+                       or n>bases.get(base,{}).get(k,{}).get('issued',0)
+                       for k,n in basket.items())):
+            raise ValueError('Invalid Red ammunition issue')
+    # Last receipt quantities across aircraft must fit cumulative issued stock.
+    last_totals={}
+    for ident,receipt in issues.items():
+        for k,n in receipt['basket'].items():
+            key=(ids[ident]['base'],k)
+            last_totals[key]=last_totals.get(key,0)+n
+    if any(n>bases[b][k]['issued'] for (b,k),n in last_totals.items()):
+        raise ValueError('Red ammunition issue exceeds recorded consumption')
+    return total
+
+
+def procure(state,seconds,territory,config,reserve_percent):
+    """One small instant purchase per interval, only at an eligible home base."""
+    ledger=state.get('ammo',empty())
+    if seconds-ledger['lastBuy']<BUY_INTERVAL:
+        return state
+    goods=prices(config)
+    demand={}
+    for aircraft in state.get('airframes',[]):
+        base=aircraft['base']
+        if territory.get(base)!='red' or state.get('operations',{}).get(str(aircraft['at'])) in ('l','h'):
+            continue
+        role=aircraft['role']
+        if role not in ('fighter','strike'):
+            continue
+        category='weapons.missiles.' if role=='fighter' else 'weapons.bombs.'
+        options=[k for k in compatible(aircraft['model'],config) if goods[k]['item'].startswith(category)]
+        if not options:
+            continue
+        # Conservative initial procurement preference: affordable catalogue
+        # entries. Combat loadouts and advanced commitment are a later layer.
+        sku=min(options,key=lambda k:(goods[k]['price'],k))
+        key=(base,sku)
+        demand[key]=min(MAX_STOCK,demand.get(key,0)+TARGET_PER_AIRFRAME)
+    floor=max(config.get('cash_reserve',0),config['starting_cash']*reserve_percent//100)
+    candidates=[]
+    for (base,sku),target in demand.items():
+        current=stock(ledger['bases'].get(base,{}).get(sku,{'bought':0,'issued':0}))
+        n=min(BATCH,target-current,max(0,state['cash']-floor)//goods[sku]['price'])
+        if n>0:
+            candidates.append((current/target,int(base),sku,n))
+    if not candidates:
+        return state
+    _,base_id,sku,n=min(candidates)
+    base=str(base_id)
+    next_ledger=deepcopy(ledger)
+    row=next_ledger['bases'].setdefault(base,{}).setdefault(sku,dict(bought=0,issued=0))
+    if row['bought']+n>MAX_COUNT:
+        return state
+    row['bought']+=n
+    next_ledger['lastBuy']=seconds
+    return dict(state,ammo=next_ledger,cash=state['cash']-n*goods[sku]['price'])
+
+
+def issue(state,airframe_id,serial,basket,territory,config):
+    """Debit a future sortie load once, before granting native weapons.
+
+    An issued load is conservatively spent, including lost or unused stores.
+    This is not yet called by the unarmed native dispatcher.
+    """
+    if not isinstance(airframe_id,str) or type(serial) is not int or not 1<=serial<=MAX_COUNT:
+        raise ValueError('Invalid Red ammunition issue identity')
+    rows={str(row['at']):row for row in state.get('airframes',[])}
+    aircraft=rows.get(airframe_id)
+    if not aircraft or aircraft['role'] not in ('fighter','strike'):
+        raise ValueError('Red airframe not eligible for ammunition')
+    allowed=compatible(aircraft['model'],config)
+    if (not isinstance(basket,dict) or not basket or not set(basket)<=allowed
+            or any(type(n) is not int or not 1<=n<=MAX_STOCK for n in basket.values())):
+        raise ValueError('Incompatible Red sortie load')
+    ledger=state.get('ammo',empty())
+    old=ledger['issues'].get(airframe_id)
+    if old and serial==old['serial'] and basket==old['basket']:
+        return state
+    if serial!=(old['serial']+1 if old else 1):
+        raise ValueError('Stale or repeated Red sortie issue')
+    base=aircraft['base']
+    if territory.get(base)!='red' or state.get('operations',{}).get(airframe_id) in ('l','h'):
+        raise ValueError('Red airframe or home base unavailable')
+    local=ledger['bases'].get(base,{})
+    if any(k not in local or stock(local[k])<n for k,n in basket.items()):
+        raise ValueError('Insufficient local Red ammunition')
+    next_ledger=deepcopy(ledger)
+    for k,n in basket.items():
+        next_ledger['bases'][base][k]['issued']+=n
+    next_ledger['issues'][airframe_id]=dict(serial=serial,basket=basket.copy())
+    return dict(state,ammo=next_ledger)
+
+
+def summary(state,territory,config):
+    goods=prices(config)
+    ledger=state.get('ammo',empty())
+    names={str(s['id']):s['name'] for s in territory06.SITES}
+    rows=[dict(base=base,baseName=names[base],sku=sku,label=goods[sku].get('label',sku),
+               bought=row['bought'],issued=row['issued'],stock=stock(row),
+               available=territory.get(base)=='red')
+          for base,basket in sorted(ledger['bases'].items(),key=lambda row:int(row[0]))
+          for sku,row in sorted(basket.items())]
+    return dict(spent=sum(r['bought']*goods[r['sku']]['price'] for r in rows),
+                stock=sum(r['stock'] for r in rows if r['available']),
+                issued=sum(r['issued'] for r in rows),
+                inaccessible=sum(r['stock'] for r in rows if not r['available']),
+                rows=rows,lastBuy=ledger['lastBuy'],nativeEnabled=False)

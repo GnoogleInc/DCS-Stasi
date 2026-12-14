@@ -5,6 +5,7 @@ import inventory05
 import economy05
 import enemy06
 import enemy07
+import enemy_ammo08
 import territory06
 import supply06
 import ground06
@@ -306,6 +307,7 @@ class Campaign(Management,world04.HostWorld):
             next_enemy.pop('operations',None)
         if seconds>self.saved_seconds:
             next_enemy=enemy06.procure(next_enemy,seconds,next_territory,CONFIG,self.enemy_settings)
+            next_enemy=enemy_ammo08.procure(next_enemy,seconds,next_territory,CONFIG,self.enemy_settings['reservePercent'])
         enemy_view=enemy06.summary(next_enemy,seconds,next_territory,next_world.get('garrisonLosses',[]),CONFIG,self.enemy_settings)
         if ground_wire is None and self.ground:
             raise ValueError('Ground snapshot missing')

@@ -7,6 +7,7 @@ import hashlib
 import math
 import economy05
 import enemy07
+import enemy_ammo08
 import territory06
 
 SITES = {str(s['id']): s for s in territory06.SITES}
@@ -190,10 +191,13 @@ def policy(config, territory):
 
 
 def validate(state, config, seconds, losses):
-    if not isinstance(state, dict) or set(state) not in (FIELDS, LEGACY_FIELDS, FIELDS | {'operations'}):
+    if (not isinstance(state, dict) or not LEGACY_FIELDS<=set(state)
+            or not set(state)<=FIELDS | {'operations','ammo'}
+            or ('airframes' not in state and set(state)!=LEGACY_FIELDS)):
         raise ValueError('Invalid Red treasury')
     earned, carry, cash = (state[k] for k in ('earned', 'carry', 'cash'))
     spent = validate_airframes(state.get('airframes', []), config, seconds)
+    spent += enemy_ammo08.validate(state.get('ammo',enemy_ammo08.empty()),state.get('airframes',[]),config,seconds)
     enemy07.validate(state.get('operations',{}),state.get('airframes',[]))
     if (any(type(n) is not int for n in (earned, carry, cash))
             or not 0 <= carry < PERIOD or not 0 <= earned < 10**12
@@ -242,10 +246,13 @@ def advance(previous, old_seconds, seconds, territory, old_losses, new_losses, c
                                  losses=sum(token.startswith(key + ':') for token in new))
     rows = [r.copy() for r in previous.get('airframes', [])]
     spent = sum(r['cost'] for r in rows)
+    spent += enemy_ammo08.validate(previous.get('ammo',enemy_ammo08.empty()),rows,config,old_seconds)
     state=dict(earned=earned, carry=carry, cash=config['starting_cash'] + earned - spent,
                observations=observations, airframes=rows)
     if previous.get('operations'):
         state['operations']=previous['operations'].copy()
+    if 'ammo' in previous:
+        state['ammo']=previous['ammo']
     return validate(state, config, seconds, new_losses)
 
 
@@ -306,6 +313,7 @@ def summary(state, seconds, territory, losses, config, settings=None):
                       commitment=commitment_preview(row, stage)) for row in rows]
     return dict(cash=state['cash'], earned=state['earned'], rate=policy(config, territory)['rate'],
                 spent=sum(row['cost'] for row in rows), progression=stage,
+                ammunition=enemy_ammo08.summary(state,territory,config),
                 airframes=airframes, availableAircraft=sum(a['available'] for a in airframes),
                 activeAircraft=sum(v=='f' for v in ops.values()), lostAircraft=sum(v=='l' for v in ops.values()),
                 heldAircraft=sum(v=='h' for v in ops.values()),
