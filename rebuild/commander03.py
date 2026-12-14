@@ -163,6 +163,8 @@ def connection(reader, debug):
             data['garrisons']=debug.garrison_status(status['session'])
             territory_view=getattr(debug,'territory_view',(None,None))
             data['territoryReady']=bool(status['session'] and territory_view[0]==status['session'] and data.get('release')==release.CURRENT and data.get('status')=='recent')
+            if data['territoryReady']:
+                data['territory']=territory_view[1].copy()
             if data.get('release') in release.MARKET and status['session']:
                 data['market']={**market03.summary(debug,CONFIG),'session':status['session'],'transports':dict(debug.transports),'ferryGroups':dict(debug.ferry_groups),
                                 'enabled':status['enabled'] and data['hook']=='active'}

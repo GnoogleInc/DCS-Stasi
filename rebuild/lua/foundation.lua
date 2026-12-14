@@ -140,9 +140,9 @@ local nextRamp=started+5
 local warned={}
 local retryAt={}
 local lastRampReport=""
-local function log(s) env.info("[STASI-06a25] "..s) end
+local function log(s) env.info("[STASI-06a26] "..s) end
 local function warn(s)
-    if not warned[s] then warned[s]=true;env.warning("[STASI-06a25] "..s) end
+    if not warned[s] then warned[s]=true;env.warning("[STASI-06a26] "..s) end
 end
 -- Generated from sites06.json; legacy Crossfire circle/quad rendering.
 local territoryMap={sites={
@@ -348,26 +348,26 @@ local territoryMap={sites={
 {id=2027,name="R5",kind="outpost",owner="neutral",x=21174.176166175,z=-245538.49482233,radius=1000,vertices={}},
 {id=2028,name="R6",kind="outpost",owner="red",x=36534.803597172,z=-218494.52178039,radius=1000,vertices={}}
 },index=1}
-function territoryMap.draw(_,now)
+function territoryMap.mark(s)
     local colors={blue={0.25,0.55,1,0.9},red={1,0.30,0.30,0.9},neutral={0.6,0.6,0.6,0.75}}
+    local p={x=s.x,y=0,z=s.z}
+    local c=colors[s.owner]
+    local fill={c[1],c[2],c[3],0.12}
+    local id=700000+s.id*2
+    if s.marked then trigger.action.removeMark(id);trigger.action.removeMark(id+1) end
+    if #s.vertices==4 then
+        trigger.action.quadToAll(BLUE,id,s.vertices[4],s.vertices[3],s.vertices[2],s.vertices[1],c,fill,1,true)
+    else
+        trigger.action.circleToAll(BLUE,id,p,s.radius,c,fill,1,true)
+    end
+    trigger.action.textToAll(BLUE,id+1,p,c,{0,0,0,0.55},11,true,s.name.." / "..s.kind)
+    s.marked=true
+end
+function territoryMap.draw(_,now)
     for i=territoryMap.index,math.min(#territoryMap.sites,territoryMap.index+7) do
         local s=territoryMap.sites[i]
-        local ok,err=pcall(function()
-            local p={x=s.x,y=0,z=s.z}
-            local c=colors[s.owner]
-            local fill={c[1],c[2],c[3],0.12}
-            local id=700000+s.id*2
-            if #s.vertices==4 then
-                trigger.action.quadToAll(BLUE,id,s.vertices[4],s.vertices[3],s.vertices[2],s.vertices[1],c,fill,1,true)
-            else
-                trigger.action.circleToAll(BLUE,id,p,s.radius,c,fill,1,true)
-            end
-            trigger.action.textToAll(BLUE,id+1,p,c,{0,0,0,0.55},11,true,s.name.." / "..s.kind)
-        end)
-        if not ok then
-            warn("territory map disabled: "..tostring(err))
-            return nil
-        end
+        local ok,err=pcall(territoryMap.mark,s)
+        if not ok then warn("territory map disabled: "..tostring(err));return nil end
         territoryMap.index=i+1
     end
     if territoryMap.index<=#territoryMap.sites then return now+0.25 end
@@ -662,7 +662,7 @@ local function status(event)
     local parts={}
     for k,n in pairs(stock) do parts[#parts+1]=k..":"..n end
     table.sort(parts)
-    local line=string.format("[STASI-06a25] elapsed=%.1f %s Rayak | stock=%s | occupied=%d | parked=%d | held=%d | lost=%d",
+    local line=string.format("[STASI-06a26] elapsed=%.1f %s Rayak | stock=%s | occupied=%d | parked=%d | held=%d | lost=%d",
         (terminalTime or timer.getTime()-started+campaignOffset),event,table.concat(parts,","),sum.occupied,sum.parked,sum.held,sum.lost)
     env.info(line);return line
 end
@@ -912,6 +912,123 @@ function garrison.poll(players,now,mutate)
         if not ok then nearest.phase="review";warn("garrison spawn failed "..nearest.site.id);return true end
         return changed
     end
+    return false
+end
+-- Capture requires real ground presence, not a browser command or flyover.
+local territoryCapture={byId={},captured={},hold={},nextPoll=0,nativeReady={},retry={},holdSeconds=20}
+for _,s in ipairs(territoryMap.sites) do
+    territoryCapture.byId[s.id]=s;s.openingOwner=s.owner
+end
+function territoryCapture.parse(raw,lost)
+    local out={}
+    if raw=="none" then return out end
+    for token in raw:gmatch("[^|]+") do
+        local id=tonumber(token)
+        local s=id and territoryCapture.byId[id]
+        if not s or s.openingOwner=="blue" or tostring(id)~=token or out[id] then return nil end
+        local r=garrison.sites[id]
+        if r then for i in ipairs(r.units) do if not lost[id..":"..i] then return nil end end end
+        out[id]=true
+    end
+    local parts={}
+    for id in pairs(out) do parts[#parts+1]=tostring(id) end
+    table.sort(parts)
+    if table.concat(parts,"|")~=raw then return nil end
+    return out
+end
+function territoryCapture.wire()
+    local parts={}
+    for id in pairs(territoryCapture.captured) do parts[#parts+1]=tostring(id) end
+    table.sort(parts)
+    return #parts>0 and table.concat(parts,"|") or "none"
+end
+function territoryCapture.restore(ids)
+    territoryCapture.captured=ids
+    for id in pairs(ids) do territoryCapture.byId[id].owner="blue" end
+end
+function territoryCapture.native(s,side)
+    if s.kind~="airbase" then return true end
+    local name=garrison.airbases[s.id]
+    local b=name and Airbase.getByName(name)
+    if not b then return false end
+    b:autoCapture(false)
+    if b:getCoalition()~=side then b:setCoalition(side) end
+    return b:getCoalition()==side
+end
+function territoryCapture.syncNative(now)
+    for _,s in ipairs(territoryMap.sites) do
+        if s.kind=="airbase" and s.openingOwner=="red" and not territoryCapture.nativeReady[s.id] and now>=(territoryCapture.retry[s.id] or 0) then
+            local side=s.owner=="blue" and BLUE or coalition.side.RED
+            local ok,verified=pcall(territoryCapture.native,s,side)
+            if ok and verified then territoryCapture.nativeReady[s.id]=true
+            else territoryCapture.retry[s.id]=now+60;warn("airbase ownership sync deferred "..s.name) end
+            return true
+        end
+    end
+    return false
+end
+function territoryCapture.ground(side)
+    local out={}
+    local groups=coalition.getGroups(side,Group.Category.GROUND)
+    assert(type(groups)=="table","ground group census unavailable")
+    for _,g in pairs(groups) do
+        if g:isExist() then
+            local units=g:getUnits()
+            assert(type(units)=="table","ground unit census unavailable")
+            for _,u in pairs(units) do
+                if u:isExist() and u:getLife()>0 then
+                    local p=u:getPoint()
+                    assert(point(p),"invalid ground unit point")
+                    if u:getCoalition()==side and not u:inAir() then out[#out+1]=p end
+                end
+            end
+        end
+    end
+    return out
+end
+function territoryCapture.eligible(s,blue,red)
+    if s.owner=="blue" then return false end
+    local r=garrison.sites[s.id]
+    if r and (r.phase~="cleared" or garrison.remaining(r)>0) then return false end
+    if s.kind=="airbase" and not territoryCapture.nativeReady[s.id] then return false end
+    local friendly=false
+    for _,p in ipairs(blue) do if garrison.inside(s,p) then friendly=true;break end end
+    if not friendly then return false end
+    for _,p in ipairs(red) do if garrison.inside(s,p) then return false end end
+    return true
+end
+function territoryCapture.claim(s)
+    if s.kind=="airbase" then
+        local ok,verified=pcall(territoryCapture.native,s,BLUE)
+        if not ok or not verified then
+            territoryCapture.nativeReady[s.id]=nil;warn("capture native transfer uncertain "..s.name);return false
+        end
+    end
+    s.owner="blue";territoryCapture.captured[s.id]=true
+    territoryCapture.hold[s.id]=nil;checkpointRequested=true
+    if s.marked then pcall(territoryMap.mark,s) end
+    log("territory captured "..debugSession.." "..s.id.." "..s.name)
+    if trigger and trigger.action and trigger.action.outTextForCoalition then
+        pcall(trigger.action.outTextForCoalition,BLUE,"Site captured: "..s.name,15)
+    end
+    return true
+end
+function territoryCapture.poll(players,now,mutate)
+    if not next(players) then territoryCapture.hold={};return false end
+    if now<territoryCapture.nextPoll then return false end
+    territoryCapture.nextPoll=now+5
+    local ok,blue,red=pcall(function()return territoryCapture.ground(BLUE),territoryCapture.ground(coalition.side.RED)end)
+    if not ok then territoryCapture.hold={};warn("capture census unavailable");return false end
+    local chosen
+    for _,s in ipairs(territoryMap.sites) do
+        if territoryCapture.eligible(s,blue,red) then
+            local h=territoryCapture.hold[s.id]
+            if not h or now-h.last>7 then h={since=now};territoryCapture.hold[s.id]=h end
+            h.last=now
+            if now-h.since>=territoryCapture.holdSeconds and not chosen then chosen=s end
+        else territoryCapture.hold[s.id]=nil end
+    end
+    if mutate and chosen then return territoryCapture.claim(chosen) end
     return false
 end
 local outcomes={}
@@ -2767,14 +2884,20 @@ local function checksum(s)
 end
 function StasiDebug.restore(packet)
     if ready then return "loaded" end
-    local key,session,seconds,rows,flight,stands,position,inventory,manifest,lossWire,carry,defeated,hash=packet:match("^(%x+);(%x+);(%d+);([^;]+);([^;]+);([^;]+);([^;]+);([^;]+);([^;]+);([^;]+);(%d+):([01]);(%x+)$")
+    local key,session,seconds,rows,flight,stands,position,inventory,manifest,lossWire,captureWire,carry,defeated,hash=packet:match("^(%x+);(%x+);(%d+);([^;]+);([^;]+);([^;]+);([^;]+);([^;]+);([^;]+);([^;]+);([^;]+);(%d+):([01]);(%x+)$")
+    if not key then
+        key,session,seconds,rows,flight,stands,position,inventory,manifest,lossWire,carry,defeated,hash=packet:match("^(%x+);(%x+);(%d+);([^;]+);([^;]+);([^;]+);([^;]+);([^;]+);([^;]+);([^;]+);(%d+):([01]);(%x+)$")
+        captureWire="none"
+    end
     if not key then
         key,session,seconds,rows,flight,stands,position,inventory,manifest,carry,defeated,hash=packet:match("^(%x+);(%x+);(%d+);([^;]+);([^;]+);([^;]+);([^;]+);([^;]+);([^;]+);(%d+):([01]);(%x+)$")
-        lossWire="none"
+        lossWire="none";captureWire="none"
     end
     if not key or tonumber(carry)>=600 then return "invalid" end
     local restoredLosses=garrison.parse(lossWire)
     if not restoredLosses then return "invalid" end
+    local restoredCaptures=territoryCapture.parse(captureWire,restoredLosses)
+    if not restoredCaptures then return "invalid" end
     if key~=boot or #session~=32 or checksum(packet:sub(1,-10))~=hash then return "invalid" end
     local supplies=depot.parse(inventory)
     if not supplies then return "invalid" end
@@ -2843,6 +2966,7 @@ function StasiDebug.restore(packet)
     end
     depot.desired=supplies
     garrison.lost=restoredLosses
+    territoryCapture.restore(restoredCaptures)
     fleet=restored
     debugSession=session
     campaignOffset=tonumber(seconds)
@@ -2894,7 +3018,7 @@ local function checkpoint(now)
     end
     for id,state in pairs(outcomes) do results[#results+1]=id..":"..state end
     local lossWire=garrison.wire()
-    local data=table.concat(rows,"|")..";"..table.concat(results,"|")..";"..captureWorld()..(lossWire~="none" and ";"..lossWire or "")..";"..table.concat(depot.stock or depot.desired,":")
+    local data=table.concat(rows,"|")..";"..table.concat(results,"|")..";"..captureWorld()..";"..lossWire..";"..territoryCapture.wire()..";"..table.concat(depot.stock or depot.desired,":")
     sequenceNo=sequenceNo+1
     local prefix="save "..debugSession.." "..sequenceNo.." "
     local n=math.ceil(#data/700)
@@ -3022,7 +3146,9 @@ local function tick(_,now)
         -- new/retired group per safe poll, never during isolated diagnostics.
         if not landingTests.active then
             if garrison.poll(players,now,safe and not busy and now>=pauseSyncUntil and next(players)~=nil) then busy=true end
-        end
+            if territoryCapture.poll(players,now,safe and not busy and now>=pauseSyncUntil) then busy=true end
+            if safe and not busy and now>=pauseSyncUntil and territoryCapture.syncNative(now) then busy=true end
+        else territoryCapture.hold={} end
         -- Preserve the normal bridge heartbeat while tests are active.
         if now-debugLastReport>=5 then log("debug ready session="..debugSession);debugLastReport=now end
         if safe and now>=pauseSyncUntil then

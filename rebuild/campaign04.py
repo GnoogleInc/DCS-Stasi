@@ -61,6 +61,8 @@ def validate(data):
         inventory05.validate_stock(data["inventory"])
     if data["version"]>=2:
         world04.valid_world(data)
+    if data['version']==5:
+        territory06.validate_capture_losses(data['territory'],data['world'].get('garrisonLosses',[]))
     return data
 
 
@@ -134,7 +136,7 @@ class Campaign(Management,world04.HostWorld):
         flight='|'.join(o['id']+':'+o['kind'] for o in data['orders'] if o['status']=='restart') or 'none' 
         wire=';'.join([boot,session,str(data['seconds']),data['fleet'],flight])
         wire+=';'+';'.join(world04.wire(data)+inventory05.restore(data))
-        wire+=';'+territory06.loss_wire(data)
+        wire+=';'+territory06.loss_wire(data)+';'+territory06.capture_wire(self.territory)
         wire+=';%d:%d'%(self.economy['carry'],self.economy['defeated'])
         with self.b.lock:
             self.defeat_file.unlink(missing_ok=True)
@@ -184,16 +186,23 @@ class Campaign(Management,world04.HostWorld):
                         continue
                 state=('collected' if o['action']=='receipt' else 'restart') if result=='applied' else result
             orders.append(dict(o,status=state))
-        stock=inventory05.parse(extra.pop()) if len(extra) in (4,5) else inventory05.stock_for(dict(orders=orders))
+        stock=inventory05.parse(extra.pop()) if len(extra) in (4,5,6) else inventory05.stock_for(dict(orders=orders))
+        capture_wire=extra.pop() if len(extra)==5 else None
         next_world=world04.snapshot(extra,orders)
         if not set(getattr(self,'garrison_losses',[])).issubset(next_world.get('garrisonLosses',[])):
             raise ValueError('Garrison losses cannot regenerate')
+        next_territory=territory06.from_capture_wire(capture_wire,next_world.get('garrisonLosses',[])) if capture_wire is not None else self.territory.copy()
+        if not set(territory06.captured_ids(self.territory)).issubset(territory06.captured_ids(next_territory)):
+            raise ValueError('Blue territory cannot silently revert')
+        # New territory applies only after the verified checkpoint.
         next_economy=economy05.advance(self.economy,self.saved_seconds,seconds,orders,CONFIG,self.territory)
-        data=validate(dict(version=5,territory=self.territory.copy(),inventory=stock,theatre='Syria',seconds=seconds,fleet=rows,orders=orders,
+        data=validate(dict(version=5,territory=next_territory,inventory=stock,theatre='Syria',seconds=seconds,fleet=rows,orders=orders,
                            world=next_world,economy=next_economy))
         with self.b.lock:
             self.store(data)
             self.economy=next_economy
+            self.territory=next_territory
+            self.b.territory_view=(self.session,next_territory.copy())
             self.b.economy_view=(self.session,next_economy.copy(),orders,seconds)
             self.b.saved_receipts=(self.session,{o['id']:o['kind'] for o in orders
                                   if o['action'] in ('supplier','aircraft') and o['status']=='complete'})

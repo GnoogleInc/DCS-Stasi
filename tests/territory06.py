@@ -21,7 +21,15 @@ class Territory(unittest.TestCase):
         self.assertEqual(economy05.policy({'territory_rate':5000},s),dict(rate=5000,factory_discount=0))
         bad=s.copy();bad.pop(next(iter(bad)))
         with self.assertRaises(ValueError):territory06.validate(bad)
-        bad=s.copy();bad[next(k for k,v in bad.items() if v=='red')]='blue'
+        neutral=next(k for k,v in s.items() if v=='neutral')
+        captured=territory06.from_capture_wire(neutral,[])
+        self.assertEqual(captured[neutral],'blue')
+        self.assertEqual(territory06.capture_wire(captured),neutral)
+        red=next(k for k,v in s.items() if v=='red')
+        with self.assertRaises(ValueError):territory06.from_capture_wire(red,[])
+        losses=sorted(x for x in territory06.GARRISON_SLOTS if x.startswith(red+':'))
+        self.assertEqual(territory06.from_capture_wire(red,losses)[red],'blue')
+        bad=s.copy();bad[red]='neutral'
         with self.assertRaises(ValueError):territory06.validate(bad)
         config={'territory_rate':5000,'starting_cash':250000,'cash_reserve':0}
         e=economy05.initial({'orders':[]},config)

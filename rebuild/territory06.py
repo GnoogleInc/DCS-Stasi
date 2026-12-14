@@ -46,8 +46,10 @@ def opening():
     return {str(s['id']):s['owner'] for s in SITES}
 
 def validate(state):
-    if not isinstance(state,dict) or state!=opening():
-        raise ValueError('Territory differs from the supported opening layout')
+    start=opening()
+    if not isinstance(state,dict) or set(state)!=set(start) or any(
+        owner not in (start[key],'blue') for key,owner in state.items()):
+        raise ValueError('Invalid territory ownership transition')
     return state
 
 def initial(data):
@@ -68,3 +70,28 @@ def validate_losses(losses):
 
 def loss_wire(data):
     return '|'.join(validate_losses(data.get('world',{}).get('garrisonLosses',[]))) or 'none'
+
+def captured_ids(state):
+    validate(state)
+    start=opening()
+    return sorted(k for k,v in state.items() if v=='blue' and start[k]!='blue')
+
+def capture_wire(state):
+    return '|'.join(captured_ids(state)) or 'none'
+
+def from_capture_wire(raw,losses):
+    ids=[] if raw=='none' else raw.split('|')
+    start=opening()
+    if ids!=sorted(set(ids)) or any(k not in start or start[k]=='blue' for k in ids):
+        raise ValueError('Invalid capture ledger')
+    for k in ids:
+        start[k]='blue'
+    validate_capture_losses(start,losses)
+    return start
+
+def validate_capture_losses(state,losses):
+    lost=set(validate_losses(losses))
+    captured=set(captured_ids(state))
+    if any(slot.split(':')[0] in captured and slot not in lost for slot in GARRISON_SLOTS):
+        raise ValueError('Captured Red site retains defenders')
+    return state
