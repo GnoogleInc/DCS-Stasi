@@ -77,7 +77,7 @@ class Supplies(unittest.TestCase):
             market03.prepare(bridge,CONFIG,dict(revision=1,kind='C-130',
                 basket={'supplies':100}),'c'*32)
             receipt=bridge.book['orders'][-1]
-            self.assertEqual((receipt['cost'],receipt['mass'],receipt['price_version']),(10000,500,4))
+            self.assertEqual((receipt['cost'],receipt['mass'],receipt['price_version']),(10000,500,freight_prices.CURRENT))
             self.assertEqual(market03.summary(bridge,CONFIG)['supplies']['free'],0)
             with self.assertRaises(RuntimeError):
                 market03.prepare(bridge,CONFIG,dict(revision=2,kind='C-130',

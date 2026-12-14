@@ -8,6 +8,10 @@ import warehouse_catalog
 import opening_stock
 import ground06
 import visibility07
+import enemy07
+import sandbox_economy11
+import civilian12
+from lua_syntax07 import check_numeric_concat
 
 TEMPLATE=release.MISSION
 EPOCH=datetime(2020,6,4,11,10)
@@ -101,7 +105,13 @@ def stamp(data, slot='', offset=0, liveries=None, fog_of_war=False):
     # Bind the prepared MIZ to its exact validated checkpoint and campaign.
     # Time/weather alone collide for unrelated saves and fresh campaigns.
     from campaign04 import encode
-    payload=dict(release=release.CURRENT,slot=slot,data=data,warehouse=warehouse_catalog.fingerprint(),opening=opening_stock.fleet(),ground=ground06.fingerprint(),enemy_flights=__import__('enemy07').fingerprint(),sandbox_economy=__import__('sandbox_economy11').fingerprint(),civilian_traffic=__import__('civilian12').fingerprint(),opening_policy=territory06.OPENING_POLICY,opening_sites=sorted(territory06.PROMOTED),fog_of_war=fog_of_war)
+    payload=dict(
+        release=release.CURRENT, slot=slot, data=data, fog_of_war=fog_of_war,
+        warehouse=warehouse_catalog.fingerprint(), opening=opening_stock.fleet(),
+        ground=ground06.fingerprint(), enemy_flights=enemy07.fingerprint(),
+        sandbox_economy=sandbox_economy11.fingerprint(),
+        civilian_traffic=civilian12.fingerprint(),
+        opening_policy=territory06.OPENING_POLICY, opening_sites=sorted(territory06.PROMOTED))
     if offset:
         payload['clock_offset']=offset
     if liveries:
@@ -170,6 +180,15 @@ def finite_munition_warehouses(raw):
     return raw
 
 
+def patch_runtime(raw):
+    """Apply the host patches in dependency order to the immutable template."""
+    for module in (territory06, warehouse_catalog, opening_stock, ground06,
+                   enemy07, sandbox_economy11, civilian12):
+        raw=module.patch_runtime(raw)
+    check_numeric_concat(raw)
+    return raw
+
+
 def prepare(dest,data,identity=None,offset=0,liveries=None,fog_of_war=False):
     from campaign04 import atomic
     dest.parent.mkdir(parents=True,exist_ok=True)
@@ -186,23 +205,13 @@ def prepare(dest,data,identity=None,offset=0,liveries=None,fog_of_war=False):
                 raw=scrub_aircraft_warehouses(raw)
                 raw=finite_munition_warehouses(raw)
             if info.filename==SCRIPT:
-                raw=territory06.patch_runtime(raw)
-                raw=warehouse_catalog.patch_runtime(raw)
-                raw=opening_stock.patch_runtime(raw)
-                raw=ground06.patch_runtime(raw)
-                import enemy07
-                raw=enemy07.patch_runtime(raw)
-                import sandbox_economy11
-                raw=sandbox_economy11.patch_runtime(raw)
-                import civilian12
-                raw=civilian12.patch_runtime(raw)
-                # Reject ambiguous numeral/concatenation tokens before creating a host mission.
-                from lua_syntax07 import check_numeric_concat
-                check_numeric_concat(raw)
-                assert raw.count(b'local worldStamp="template"')==1
+                raw=patch_runtime(raw)
+                if raw.count(b'local worldStamp="template"')!=1:
+                    raise ValueError('Expected one mission identity marker')
                 raw=raw.replace(b'local worldStamp="template"',b'local worldStamp="'+((identity or stamp(data,offset=offset,liveries=liveries,fog_of_war=fog_of_war))+":"+dest.stem[-1]).encode()+b'"')
                 marker=b'supplierOptions.liveries={}'
-                assert raw.count(marker)==1
+                if raw.count(marker)!=1:
+                    raise ValueError('Expected one supplier livery marker')
                 raw=raw.replace(marker,b'supplierOptions.liveries='+liveries07.lua_table(liveries or {}).encode('ascii'))
             target.writestr(info,raw)
     with zipfile.ZipFile(buf) as z:

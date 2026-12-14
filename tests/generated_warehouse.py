@@ -36,6 +36,7 @@ local other=warehouse({[depot.items[4]]=17})
 local b={getWarehouse=function()return main end}
 local secondary={getWarehouse=function()return other end,getCoalition=function()return 2 end}
 Airbase={getByName=function(name)assert(name=="Test Field");return secondary end}
+world={getAirbases=function()return {b,secondary} end}
 local initial={}
 for i=1,#depot.items do initial[i]=i==4 and 160 or i==1 and 5 or 0 end
 depot.desired=initial

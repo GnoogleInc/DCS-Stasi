@@ -10,22 +10,21 @@ sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'rebuild'))
 import lua_syntax07
 import release
 import territory06
-import ground06
-import enemy07
-import sandbox_economy11
-import civilian12
-import opening_stock
-import warehouse_catalog
+import world04
 
 
 def generated():
     with zipfile.ZipFile(release.MISSION) as z:
-        raw=z.read(release.SCRIPT)
-    raw=territory06.patch_runtime(raw)
-    return civilian12.patch_runtime(sandbox_economy11.patch_runtime(enemy07.patch_runtime(ground06.patch_runtime(opening_stock.patch_runtime(warehouse_catalog.patch_runtime(raw))))))
+        return world04.patch_runtime(z.read(release.SCRIPT))
 
 
 class LuaSyntax(unittest.TestCase):
+    def test_generated_site_owners_match_catalogue(self):
+        import re
+        owners=re.findall(rb'\{id=(\d+),name="[^"]+",kind="[^"]+",owner="([a-z]+)"',generated())
+        self.assertEqual(len(owners),len(territory06.SITES))
+        self.assertEqual({key.decode():owner.decode() for key,owner in owners},territory06.opening())
+
     def test_numeric_concat(self):
         with self.assertRaises(ValueError):
             lua_syntax07.check_numeric_concat(b'return cargo.amount*5.." kg"')
