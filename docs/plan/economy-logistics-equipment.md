@@ -17,15 +17,14 @@ real-world equipment prices. Do not silently change existing saves.
   physical CTLD transport. CIWS, NASAMS, Patriot and individual vehicles are
   requested catalogue candidates. Player CTLD access must not require host UI
   permission for each routine use of already purchased resources.
-- Owner raised the option of generic supplies instead of buying individual
-  ground equipment. Recommended design: adopt one finite supply stock per zone,
-  purchase bulk supplies, convert them to deployed ground assets exactly once.
-  This replaces the earlier proposed dual vehicle-stock-plus-construction-fee
-  scheme if accepted. No separate equipment charge. Aircraft remain individually
-  owned and ammunition remains native. Final supply model awaits confirmation.
-- Support moving existing ground assets, including compatible CTLD pickup and
-  redeployment. Preserve identity, condition and surviving components; no free
-  repair or refunds through repeated packing. Use verified game cargo limits.
+- General supplies are the chosen ground equipment currency: one finite stock
+  per zone, bulk purchases, and construction from supplies without a separate
+  equipment charge. Deployed equipment can be recovered into supplies.
+  Aircraft remain individually owned; aircraft ammunition remains native.
+- Support moving existing ground assets through Combined Arms and compatible
+  CTLD. Recovery into supplies retires the asset exactly once; damaged or
+  destroyed assets must not create value by repeated conversion. Exact refund
+  valuation and native cargo limits remain open.
 - Red uses shared income and prices, finite inventories and instantaneous
   purchases at its bases. Site upgrades improve defences only. Where earlier
   agreed proximity rules require physical delivery, use an actual helicopter
@@ -53,12 +52,13 @@ construction delivery, not a bypass. Factories discount weapons under D33;
 passive production of supplies was floated but is NOT approved. Fuel remains
 unlimited. General supplies are not native aircraft ammunition.
 
-Construction consumes the full recipe's points. Repair of surviving ground
-assets is provisionally 5/15/30% of replacement cost for light/moderate/heavy
-damage, only if a reliable native repair path exists. Destroyed components
-require replacement. Repacking and redeployment consume no new construction
-points and cannot change condition. Native aircraft repair remains unchanged
-unless owner approves a tested alternative.
+Construction consumes the recipe's points. Supply storage can be expanded
+through construction. No individual active ground repair system; preserve
+damage across loading and rehosting if supported. An optional zone-wide
+repair action consumes supplies, repairs surviving assets only, and requires
+native feasibility tests. Destroyed components require replacement. Ground
+asset recovery into supplies is allowed; valuation and anti-duplication rules
+remain open. Native aircraft repair remains unchanged.
 
 Default local placement radius proposed 2 km, configurable; validate owner,
 eligible supplying zone, available supplies, terrain and occupancy, and
@@ -82,10 +82,11 @@ atomically. No replay of ambiguous DCS changes.
   and before any supported unloading/repacking. Restore last saved positions,
   not original construction positions. Preserve dormant Red records and keep
   friendly deployed equipment loaded.
-- Air defence ammunition is finite in DCS. When a surviving unit exhausts its
-  ammunition, it enters a timed rearm cooldown, then replenishes for free (no
-  money or supplies). Apply to both sides as a shared gameplay rule; exact
-  duration and whether multi-unit systems need grouped handling are open.
+- All ordinary ground combat equipment uses finite native ammunition and
+  the same free cooldown-based replenishment rule on exhaustion. Apply to
+  both sides; duration and multi-unit handling remain open. Strategic missile
+  systems (e.g. Scud) are a separate paid-per-launch exception; their game
+  accounting and prices remain to be implemented.
   Save observed per-unit ammunition and remaining cooldown in simulation time.
   No offline advancement or free refill on restart, streaming or repacking.
   Never restore destroyed components or repair damage through rearming.
@@ -95,6 +96,29 @@ atomically. No replay of ambiguous DCS changes.
   Combined Arms movement, rehost and streaming before enabling this feature.
   Do not silently substitute full ammo or claim exact restoration. Keep
   aircraft ammunition separately purchased and native warehouse-backed.
+
+## Recovery, capture and zone rules (confirmed, 14 December)
+
+- Capturing a zone transfers surviving supplies. Ground equipment left within
+  captured territory converts to supplies for the new owner, symmetrically.
+  Capture eligibility, asset boundaries, damage-adjusted conversion values,
+  exclusions, capacity overflow and contested transitions need a rules review.
+  Retire converted assets once, never credit destroyed assets or duplicate
+  retained units. Aircraft are governed by separate fleet rules.
+- FARPs may be constructed through CTLD where native support permits; players
+  can load generic supplies into eligible aircraft and unload at destinations.
+- Prefab recipes stay fixed. A zone can gain additional or better systems,
+  rather than upgrade or mutate an existing prefab in place.
+- On player disconnect away from an airbase, detect surviving aircraft,
+  attempt an AI return to HQ with the identical model/airframe identity, using
+  a replacement native representation only after the original is safely
+  reconciled. No duplication, resurrection of confirmed losses or free rearm.
+  Aircraft safely landed at another friendly airbase are stored and spawnable
+  there, not automatically returned to HQ. Native handoff and failure recovery
+  need testing.
+- Friendly fire has the normal friendly-fire consequence: actual damage and
+  permanent loss where destroyed, with no additional campaign penalty
+  specified.
 
 ## Candidate deployable ground catalogue
 
@@ -182,13 +206,14 @@ old saves. Test economic balance in simulation hours, not wall time.
 ## Implementation sequence
 
 1. Expand verified native DCS warehouses and version save/restore.
-2. Confirm generic supply model and introduce finite per-zone supply
+2. Implement the confirmed generic supply model and finite per-zone supply
    transactions and migration from delivered historical crates.
 3. Add tested ground recipes, CTLD loading, movement and persistence.
 4. Add local map marker deployment, Commander inventory and Prefabs UI.
    Verify actual Combined Arms positions, individual survival and native ammo
    persistence; test time-only air defence rearm without restoring damage.
-5. Add repair and zone upgrade transactions, with no free replacement.
+5. Add recovery, capture conversion, storage expansion and optional zone-wide
+   repair; fixed prefab recipes; test aircraft disconnect and friendly-base storage.
 6. Connect Red supply purchases, native dispatch and range-dependent streaming.
 7. Validate native strategic game events separately with performance caps.
 

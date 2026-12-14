@@ -185,7 +185,7 @@ D69: No loans, debt, refinancing, bailouts or emergency grants. The faction lose
 
 ## 14 December 2026 — subsequent discussion
 
-See [economy, logistics and equipment](economy-logistics-equipment.md). Owner specifically requested native DCS warehouses, local F10 deployment with remote CTLD transport, broad ground prefabs and movable assets, early advanced fighter availability with cautious commitment, and native early Scud/later Iskander game events. The generic supply-only model is recommended but remains a proposal for owner confirmation, as do new prices and income limits. D33 factory discount-only and D23 unlimited fuel remain in force. Do not mistake a planning entry for an implemented feature.
+See [economy, logistics and equipment](economy-logistics-equipment.md). Owner specifically requested native DCS warehouses, local F10 deployment with remote CTLD transport, broad ground prefabs and movable assets, early advanced fighter availability with cautious commitment, and native early Scud/later Iskander game events. The generic supply-only model was initially proposed and is now adopted by D73 below. New prices and income limits remain proposals. D33 factory discount-only and D23 unlimited fuel remain in force. Do not mistake a planning entry for an implemented feature.
 
 
 ## Ground equipment and rearming — 14 December 2026
@@ -193,3 +193,17 @@ See [economy, logistics and equipment](economy-logistics-equipment.md). Owner sp
 - D70: Allow air defence vehicles/SAM prefabs and ground armour. Exclude ordinary ground transports from the purchasable deployment catalogue. Existing internal logistics carrier policy is separate; do not remove it without a specific decision.
 - D71: Persist actual deployed unit positions, including Combined Arms movement. Save individual heading, identity, survival and observed condition at checkpoints; never reset to placement coordinates or resurrect destroyed units.
 - D72: Air defence rearming costs time only: finite native ammunition, cooldown on exhaustion, free replenishment of surviving units. Save ammunition and remaining simulation-time cooldown; rehost/streaming cannot bypass it. Shared rule for both sides proposed as implementation interpretation; exact duration and native restoration feasibility pending. Aircraft ammunition remains finite and paid via native warehouses. No live implementation yet.
+
+## Supply recovery and remaining gameplay decisions — 14 December 2026
+
+- D73: Generic per-zone supplies fund ground construction; deployed equipment can convert back into supplies. Exact conversion rates and damage handling open. No double credit or recovery of destroyed equipment.
+- D74: Capture transfers surviving supplies; stranded ground assets convert into supplies for the capturing side, symmetrically. Review ownership/capture boundaries, exclusions, conversion valuation and capacity overflow before implementation. Supersedes retention of captured ground assets where conflicting; aircraft remain separate.
+- D75: Expand zone supply capacity through construction.
+- D76: Preserve ground damage across loads if native support allows. No individual active repair; optional zone-wide repair for supplies, surviving assets only. Cost and feasibility open.
+- D77: All ordinary ground combat ammunition uses the same free cooldown rule as D72; strategic missile systems such as Scud are separately charged per launch. Aircraft ammo remains paid/native.
+- D78: CTLD can construct FARPs where supported and load generic supplies aboard eligible player aircraft.
+- D79: Disconnect away from an airbase: reconcile the surviving aircraft and use AI with the identical model/identity to return to HQ. If safely landed at a friendly airbase, store it and make it spawnable there instead. Never duplicate or resurrect a confirmed loss; native handoff/failure behavior pending.
+- D80: Prefabs are fixed; add new or better systems to a zone rather than upgrading an existing prefab.
+- D81: Friendly fire retains normal consequences; no extra campaign fine specified.
+
+These are gameplay decisions, not implementation claims. See the linked economy/logistics plan for technical uncertainties.

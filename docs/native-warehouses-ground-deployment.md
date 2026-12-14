@@ -1,6 +1,6 @@
 # Native warehouse and player ground deployment design
 
-Status: agreed direction / implementation pending. **Update 14 December:** the [new supply-only proposal](plan/economy-logistics-equipment.md) would supersede the equipment-specific ground stock and component charge described below, pending owner confirmation. Native warehouse authority and local/remote deployment boundary remain unchanged. All equipment and commands
+Status: agreed direction / implementation pending. **Update 14 December:** the [confirmed supply-only model](plan/economy-logistics-equipment.md) supersedes equipment-specific ground stock and separate component charges. Native warehouse authority and local/remote deployment boundary remain unchanged. All equipment and commands
 refer solely to virtual DCS campaign assets.
 
 ## Inventory authority
@@ -12,11 +12,10 @@ refer solely to virtual DCS campaign assets.
   of verified DCS item identifiers and per-airbase stocks. Check warehouse
   limits and native rearming in a test mission; do not assume that every
   weapon or AI loadout is supported. Purchases enter the actual warehouse.
-- Ground equipment and CTLD crates share a separate finite per-location
-  deployable inventory because a vehicle is not aircraft rearmable ammunition.
-  Delivered-to-date order totals are not available stock. Maintain a
-  transactional ground stock ledger; start from explicitly delivered items
-  and migrate historical receipts once. No duplicated CTLD or marker pool.
+- Ground construction and CTLD share one finite generic supply stock per zone.
+  Construction consumes supplies; recovered equipment converts back into
+  supplies exactly once. Delivered-to-date totals are not available stock.
+  Migrate historical receipts once. No duplicated CTLD or marker pool.
 
 ## Local marker deployment
 Proposed user-facing syntax (not yet implemented):
@@ -37,7 +36,7 @@ outside the authorised local area; use CTLD transport and unloading there.
 
 Single vehicles and complete predefined game groups use explicit recipes.
 A CIWS alias must refer to an actual tested ground unit in the DCS catalogue;
-multi-unit systems consume all required components atomically. Validate
+multi-unit systems consume the fixed recipe's supply cost atomically. Validate
 in-game terrain and placement, reject occupied or invalid locations, and
 check the requester is an authorised Blue player. Use confirmation before
 committing a marker request, especially for complete groups. Show clear
@@ -52,12 +51,17 @@ Failed placement releases reservations; lost cargo does not refund stock.
 A successful placement creates a persistent unique game group ID with
 position, model/recipe, ownership and surviving unit state. Deletion of
 a marker does not delete the unit. Save alongside existing campaign
-checkpoints; restore exactly once on rehost. No refund by destroying units.
+checkpoints; restore exactly once on rehost. No refund by destroying units. Recover surviving equipment into supplies;
+zone capture transfers surviving supplies and converts stranded ground assets
+for the new owner. Exact valuation and capture edge cases remain open.
 Blue deployed units stay loaded under the previously agreed streaming rule.
 Save each actual unit position and heading, including Combined Arms movement,
 plus observed ammunition and cooldown. Exclude purchasable ordinary ground
-transports. Air defence rearm is time-only, free after exhaustion; exact native
-ammo restore and rearm require validation. See D70–D72 and the current plan.
+transports. Ordinary ground ammunition rearms for free after cooldown; strategic missile
+launches are a separate paid exception. Preserve damage if native support
+allows; no individual repair system, optional zone-wide paid-in-supplies repair.
+Fixed prefab definitions; storage capacity expands through construction.
+CTLD supply loading and FARP construction require native tests. See D70–D81.
 
 ## Delivery order
 1. Version the warehouse protocol and test real in-game rearm/restore.
