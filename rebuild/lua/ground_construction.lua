@@ -91,6 +91,28 @@ end
 -- A native four-pad FARP foundation. It is not a fleet destination until
 -- CTLD, per-location stock and the native slot lifecycle are integrated.
 function ground.farpName(id) return "Stasi FARP "..id end
+-- Generic simulator terrain checks for field infrastructure, independent
+-- of the HQ radius. Do not create game objects on paved surfaces.
+function ground.remoteFarpPosition(b,p,rad)
+    if not point(p) or math.abs(p.x)>1000000 or math.abs(p.z)>1000000 then return false end
+    if land.getSurfaceType({x=p.x,y=p.z})~=1 then return false end
+    for _,a in pairs(world.getAirbases() or {}) do
+        if a:isExist() and distance(p,a:getPoint())<4000^2 and a:getDesc().category==Airbase.Category.AIRDROME then
+            local rs,ps=a:getRunways(),a:getParking(false)
+            if type(rs)~="table" or not next(rs) or type(ps)~="table" or not next(ps) then return false end
+            for _,r in pairs(rs) do
+                if not r.position or not finite(r.course) or not finite(r.length) or not finite(r.width) then return false end
+            end
+            if not garrison.clearField(p,rs,ps) then return false end
+        end
+    end
+    p.y=land.getHeight({x=p.x,y=p.z})
+    if not finite(p.y) then return false end
+    for _,o in ipairs({{12,0},{-12,0},{0,12},{0,-12}}) do
+        if math.abs(land.getHeight({x=p.x+o[1],y=p.z+o[2]})-p.y)>2 then return false end
+    end
+    return clear(p,rad)
+end
 function ground.spawnFarp(b,r,restore)
     if not r.alive then return true end
     local name=ground.farpName(r.id)
@@ -100,7 +122,9 @@ function ground.spawnFarp(b,r,restore)
     -- Check the whole generic pad footprint, not just its centre.
     for _,offset in ipairs({{0,0},{55,0},{-55,0},{0,55},{0,-55},{55,55},{-55,55},{55,-55},{-55,-55}}) do
         local p={x=r.x+offset[1],y=0,z=r.z+offset[2]}
-        if not ground.position(b,p,nil,restore) or land.getSurfaceType({x=p.x,y=p.z})~=1 then return false,"FARP footprint unavailable" end
+        local valid
+        if r.recipe=="farp_field" then valid=ground.remoteFarpPosition(b,p,10) else valid=ground.position(b,p,nil,restore) end
+        if not valid or land.getSurfaceType({x=p.x,y=p.z})~=1 then return false,"FARP footprint unavailable" end
         if math.abs(p.y-land.getHeight({x=r.x,y=r.z}))>2 then return false,"FARP terrain not level" end
     end
     for _,other in ipairs(ground.records) do
@@ -442,6 +466,10 @@ function ground.poll(b,now,mutate)
     if q.recover then
         if q.action=="repair" then return ground.repair(b,q) end
         return ground.recover(b,q,now)
+    end
+    if q.recipe=="farp" and distance(q,b:getPoint())>ground.radius^2 then
+        if ground.buildFieldFarp then return ground.buildFieldFarp(b,q) end
+        return false
     end
     local package=ground.packages[ground.build[q.recipe]]
     local cost=ground.recipes[package[1]].points

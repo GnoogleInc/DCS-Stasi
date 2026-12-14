@@ -79,7 +79,8 @@ assert(prefabView().includes('4 (2 ammo trucks)'));
 state.checkpointInventory.ground.push({id:5,recipe:'hawk_supply__3',alive:true,health:10000,x:0,z:0});assert(groundView().includes('M818 ammunition truck · component 3'));
 reference.construction.recipes.push({id:'farp',label:'FARP',category:'Construction',points:250,native:'FARP',static_farp:true});
 assert(prefabView().includes('deploy farp (foundation test only)'));
-state.checkpointInventory.ground.push({id:6,recipe:'farp',alive:true,health:10000,x:5,z:6});assert(groundView().includes('FARP foundation · slots disabled'));assert(mapUnitRows().some(r=>r.group==='Stasi FARP 6'));
+state.checkpointInventory.ground.push({id:6,recipe:'farp',alive:true,health:10000,x:5,z:6});assert(groundView().includes('FARP foundation · slots disabled'));
+state.checkpointInventory.ground.push({id:7,recipe:'farp_field',alive:true,health:10000,x:10,z:20});assert(groundView().includes('Field cache'));assert(mapUnitRows().some(r=>r.group==='Stasi FARP 7'));assert(mapUnitRows().some(r=>r.group==='Stasi FARP 6'));
 prefabFaction='red';assert(prefabView().includes('Tor-M2'));assert(!prefabView().includes('deploy tor_m2'));assert(!prefabView().includes('C-RAM'));
 
 state={status:'recent',hook:'active',fogOfWar:false,unitMap:{seconds:30,limited:false,units:[

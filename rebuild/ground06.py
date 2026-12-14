@@ -39,6 +39,8 @@ for r in RULES['recipes']:
                 keys.append(key)
             PACKAGES[parent]=keys
             BUILD[r['id']]=parent
+RECIPES['farp_field']=dict(RECIPES['farp'],id='farp_field',parent='farp_field',points=0)
+PACKAGES['farp_field']=['farp_field']
 HQ=str(next(s['id'] for s in territory06.SITES if s['name']=='RAYAK'))
 LIMIT=RULES['deployment']['max_records']
 FIELDS=('id','site','recipe','alive','x','z','heading','health')
@@ -155,9 +157,11 @@ def runtime():
     packages='{'+','.join('['+json.dumps(k)+']={'+','.join(json.dumps(x) for x in ids)+'}'
                          for k,ids in sorted(PACKAGES.items()))+'}'
     build='{'+','.join('['+json.dumps(k)+']='+json.dumps(v) for k,v in sorted(BUILD.items()))+'}'
+    carriers='{'+','.join('['+json.dumps(k)+']={'+','.join(map(str,v))+'}' for k,v in RULES['transport']['load_options'].items())+'}'
+    amounts='{'+','.join('['+str(n)+']=true' for n in RULES['transport']['amounts'])+'}'
     return ((ROOT/'rebuild/lua/ground_construction.lua').read_text(encoding='ascii')
             .replace('__RECIPES__',recipes).replace('__PACKAGES__',packages).replace('__BUILD__',build).replace('__HQ__',HQ)
-            .replace('__LIMIT__',str(LIMIT)).replace('__RADIUS__',str(RULES['deployment']['radius_m']))) + '\n' + (ROOT/'rebuild/lua/supply_transport.lua').read_text(encoding='ascii')
+            .replace('__LIMIT__',str(LIMIT)).replace('__RADIUS__',str(RULES['deployment']['radius_m']))) + '\n' + (ROOT/'rebuild/lua/supply_transport.lua').read_text(encoding='ascii').replace('__CARRIERS__',carriers).replace('__AMOUNTS__',amounts)
 
 
 def fingerprint():

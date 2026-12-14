@@ -1,6 +1,6 @@
 -- Stasi internal supply cargo. CTLD-style radio controls using native DCS
 -- internal-cargo mass; not an imported CTLD library or physical crate.
-local transport={records={},menus={},active={},limit=512,capacity=2000}
+local transport={records={},menus={},active={},limit=512,capacity=2000,carriers=__CARRIERS__,amounts=__AMOUNTS__}
 function transport.split(raw)
     local a,b=raw:match("^([^~]+)~([^~]+)$")
     if a then return a,b end
@@ -14,33 +14,51 @@ function transport.debit(records)
 end
 ground.transportDebit=function()return transport.debit(transport.records)end
 function transport.parse(raw,records,credit)
-    if raw=="none" then return {} end
-    if type(raw)~="string" or #raw>20000 or raw:sub(1,1)=="|" or raw:sub(-1)=="|" or raw:find("||",1,true) then return nil end
-    local rows,stock={},{}
+    if raw=="none" then raw="" end
+    if type(raw)~="string" or #raw>24000 or raw:sub(1,1)=="|" or raw:sub(-1)=="|" or raw:find("||",1,true) then return nil end
+    local rows,stock,funded,fields={},{},{},{}
     for item in raw:gmatch("[^|]+") do
-        local i,n,state,d=item:match("^(%d+):(%d+):([ldx]):(%d+)$")
-        i,n,d=tonumber(i),tonumber(n),tonumber(d)
-        if not i or i~=#rows+1 or i>transport.limit or (n~=25 and n~=50 and n~=100) then return nil end
-        if state=="d" then
-            if not records[d] or records[d].recipe~="farp" then return nil end
+        local i,n,state,d,x,z=item:match("^(%d+):(%d+):([fb]):(%d+):(-?%d+):(-?%d+)$")
+        if not i then i,n,state,d=item:match("^(%d+):(%d+):([ldx]):(%d+)$") end
+        i,n,d,x,z=tonumber(i),tonumber(n),tonumber(d),tonumber(x),tonumber(z)
+        if not i or i~=#rows+1 or i>transport.limit or not transport.amounts[n] then return nil end
+        if state=="f" or state=="b" then
+            if not x or not z or math.abs(x)>1000000 or math.abs(z)>1000000 then return nil end
+        end
+        if state=="f" then
+            if d~=0 then return nil end
+            local k=x..":"..z;fields[k]=(fields[k] or 0)+n
+            if fields[k]>2250 then return nil end
+        elseif state=="d" or state=="b" then
+            local base=records[d]
+            if not base or not ground.recipes[base.recipe].staticFarp then return nil end
+            if state=="b" then
+                if base.recipe~="farp_field" or distance(base,{x=x,z=z})>150^2 then return nil end
+                funded[d]=(funded[d] or 0)+n
+            end
             stock[d]=(stock[d] or 0)+n
-            if stock[d]>transport.capacity then return nil end
         elseif d~=0 then return nil end
-        -- A live player slot cannot survive a rehost; debit remains.
-        rows[i]={id=i,amount=n,state=state=="l" and "x" or state,destination=d}
+        rows[i]={id=i,amount=n,state=state=="l" and "x" or state,destination=d,x=x,z=z}
+    end
+    for _,r in ipairs(records) do
+        if ground.recipes[r.recipe].staticFarp then
+            local cost=r.recipe=="farp_field" and 250 or 0
+            if (funded[r.id] or 0)<cost or (stock[r.id] or 0)-cost>transport.capacity then return nil end
+        end
     end
     if ground.cost(records)+transport.debit(rows)>credit then return nil end
     return rows
 end
 function transport.snapshot()
     local parts={}
-    for i,r in ipairs(transport.records) do parts[i]=table.concat({r.id,r.amount,r.state,r.destination},":") end
+    for i,r in ipairs(transport.records) do parts[i]=table.concat({r.id,r.amount,r.state,r.destination},":")..((r.state=="f" or r.state=="b") and (":"..r.x..":"..r.z) or "") end
     return #parts>0 and table.concat(parts,"|") or "none"
 end
 function transport.stock(id)
-    local total=0
+    local base=ground.records[id]
+    local total=base and base.recipe=="farp_field" and -250 or 0
     for _,r in ipairs(transport.records) do
-        if r.state=="d" and r.destination==id then total=total+r.amount end
+        if (r.state=="d" or r.state=="b") and r.destination==id then total=total+r.amount end
     end
     return total
 end
@@ -50,7 +68,7 @@ end
 function transport.resolve(args)
     if not ready or terminal or ground.blocked then return nil end
     local u=Unit.getByName(args.name)
-    if not u or not u:isExist() or u:getLife()<=0 or u:getCoalition()~=BLUE or key(u)~=args.key or u:getTypeName()~="Mi-24P" then return nil end
+    if not u or not u:isExist() or u:getLife()<=0 or u:getCoalition()~=BLUE or key(u)~=args.key or not transport.carriers[u:getTypeName()] then return nil end
     local owned=active[args.key]
     if not owned or owned.state~="occupied" or owned.kind~=u:getTypeName() then return nil end
     local g=u:getGroup()
@@ -78,6 +96,9 @@ function transport.command(args)
         if not transport.stationary(u) then transport.message(args.gid,"Land and stop before handling supplies");return end
         local p=u:getPoint()
         if args.action=="load" then
+            local allowed=false
+            for _,n in ipairs(transport.carriers[u:getTypeName()] or {}) do if n==args.amount then allowed=true end end
+            if not allowed then return end
             local b=base()
             if not b or distance(p,b:getPoint())>ground.radius^2 then transport.message(args.gid,"Load at Rayak");return end
             if cargo then transport.message(args.gid,"Unload your current cargo first");return end
@@ -88,11 +109,32 @@ function transport.command(args)
             local r={id=#transport.records+1,amount=args.amount,state="l",destination=0,name=args.name,key=args.key}
             transport.records[r.id]=r;transport.active[args.key]=r;checkpointRequested=true
             transport.message(args.gid,"Loaded "..r.amount.." points ("..r.amount*5.." kg); HQ debited")
+        elseif args.action=="field" then
+            if not cargo then transport.message(args.gid,"No supplies aboard");return end
+            local b=base()
+            if not b or not point(p) or land.getSurfaceType({x=p.x,y=p.z})~=1 then transport.message(args.gid,"Field deposit requires suitable unoccupied land nearby");return end
+            local x,z=math.floor(p.x+0.5),math.floor(p.z+0.5)
+            -- Deposit beside the aircraft, not under it. Candidate is checked separately.
+            local found=false
+            for _,o in ipairs({{35,0},{-35,0},{0,35},{0,-35}}) do
+                local q={x=x+o[1],y=0,z=z+o[2]}
+                if ground.remoteFarpPosition(b,q,10) then x,z=q.x,q.z;found=true;break end
+            end
+            if not found then transport.message(args.gid,"No clear deposit position");return end
+            local total=0
+            for _,r in ipairs(transport.records) do
+                if r.state=="f" and distance({x=x,z=z},r)<=100^2 then x,z=r.x,r.z;break end
+            end
+            for _,r in ipairs(transport.records) do if r.state=="f" and r.x==x and r.z==z then total=total+r.amount end end
+            if total+cargo.amount>2250 then transport.message(args.gid,"Field cache capacity reached");return end
+            if not transport.mass(u,0) then transport.message(args.gid,"Native unloading unavailable");return end
+            cargo.state="f";cargo.x=x;cargo.z=z;transport.active[args.key]=nil;checkpointRequested=true
+            transport.message(args.gid,"Field deposit: "..(total+cargo.amount).." points at "..x..", "..z.."; deploy farp within 150 m when funded")
         elseif args.action=="unload" then
             if not cargo then transport.message(args.gid,"No supplies aboard");return end
             local best,dist=nil,150^2
             for _,r in ipairs(ground.records) do
-                if r.recipe=="farp" and r.alive and r.spawned and not r.missingFarp then
+                if ground.recipes[r.recipe].staticFarp and r.alive and r.spawned and not r.missingFarp then
                     local a=Airbase.getByName(ground.farpName(r.id))
                     local d=distance(p,r)
                     if a and a:isExist() and a:getCoalition()==BLUE and d<=dist and transport.stock(r.id)+cargo.amount<=transport.capacity then best=r;dist=d end
@@ -113,7 +155,7 @@ function transport.poll(b,now)
         local seen={}
         for _,u in pairs(coalition.getPlayers(BLUE) or {}) do
             local k=key(u)
-            if u:getTypeName()=="Mi-24P" and active[k] and active[k].state=="occupied" then
+            if transport.carriers[u:getTypeName()] and active[k] and active[k].state=="occupied" then
                 local g=u:getGroup()
                 if g then
                     local gid=g:getID()
@@ -121,10 +163,11 @@ function transport.poll(b,now)
                     if not transport.menus[k] then
                         local path=missionCommands.addSubMenuForGroup(gid,"Stasi supplies")
                         transport.menus[k]={gid=gid,path=path}
-                        for _,n in ipairs({25,50,100}) do
+                        for _,n in ipairs(transport.carriers[u:getTypeName()]) do
                             missionCommands.addCommandForGroup(gid,"Load "..n.." supply points",path,transport.command,{name=u:getName(),key=k,gid=gid,action="load",amount=n})
                         end
                         missionCommands.addCommandForGroup(gid,"Unload at FARP",path,transport.command,{name=u:getName(),key=k,gid=gid,action="unload"})
+                        missionCommands.addCommandForGroup(gid,"Unload field supplies",path,transport.command,{name=u:getName(),key=k,gid=gid,action="field"})
                         missionCommands.addCommandForGroup(gid,"Cargo status",path,transport.command,{name=u:getName(),key=k,gid=gid,action="status"})
                     end
                 end
@@ -148,4 +191,27 @@ function transport.poll(b,now)
         end
     end)
     if not ok then warn("Supply transport poll failed: "..tostring(err)) end
+end
+
+-- Called only by the ordinary construction queue, after checkpoint-safe
+-- native placement checks. Field receipts are assigned atomically on success.
+ground.buildFieldFarp=function(b,q)
+    local p={x=math.floor(q.x+0.5),y=0,z=math.floor(q.z+0.5)}
+    local selected,total={},0
+    for _,r in ipairs(transport.records) do
+        if r.state=="f" and distance(p,r)<=150^2 then
+            selected[#selected+1]=r;total=total+r.amount
+        end
+    end
+    if total<250 or total>2250 or #ground.records>=ground.limit then
+        ground.say("Field FARP needs 250-2250 deposited points within 150 m and a free construction ID");return false
+    end
+    local r={id=#ground.records+1,site=ground.hq,recipe="farp_field",alive=true,x=p.x,z=p.z,heading=0,health=10000}
+    local ok,why=ground.spawnFarp(b,r,false)
+    if not ok then ground.say("Field FARP refused: "..why);return true end
+    ground.records[#ground.records+1]=r
+    for _,cargo in ipairs(selected) do cargo.state="b";cargo.destination=r.id end
+    checkpointRequested=true
+    ground.say("Field FARP "..r.id.." built | "..(total-250).." local supplies remaining")
+    return true
 end

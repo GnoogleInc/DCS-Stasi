@@ -112,7 +112,7 @@ def projection(ledger,saved,live):
                 total=sum(row['stock'] for row in ledger['sites'].values()),
                 free=max(0,hq['capacity']-hq['stock']-outstanding),
                 price=RULES['point_price'],mass=RULES['point_mass'],recoveryWaiting=ledger.get('recovery_waiting',0),
-                transports=ledger.get('transfers',[]),inTransit=sum(r['amount'] for r in ledger.get('transfers',[]) if r['state']=='loaded'))
+                transports=ledger.get('transfers',[]),fieldCaches=transport07.field_stock(ledger.get('transfers',[])),inTransit=sum(r['amount'] for r in ledger.get('transfers',[]) if r['state']=='loaded'))
 
 
 def quote(ledger,site,recipe,quantity=1):

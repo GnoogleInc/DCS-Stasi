@@ -574,7 +574,7 @@
     "coverage_hint_m": 200
   },
   "farp": {
-    "scope": "rayak_foundation_only",
+    "scope": "field_deposit_or_rayak",
     "helicopter_only": true,
     "parking_target": 4,
     "capacity": 2000,
@@ -582,20 +582,59 @@
     "ctld": "stasi_internal_cargo_candidate",
     "warehouse_transfer": false,
     "dynamic_spawn": false,
-    "supply_transfer": "rayak_to_registered_farp_only"
+    "supply_transfer": "rayak_to_field_or_registered_farp",
+    "field_build_cost": 250
   },
   "transport": {
     "max_records": 512,
     "aircraft": {
-      "Mi-24P": 100
+      "Mi-24P": 100,
+      "UH-1H": 200,
+      "Mi-8MT": 500,
+      "CH-47Fbl1": 1000,
+      "C-130J-30": 2000
     },
     "amounts": [
       25,
       50,
-      100
+      100,
+      200,
+      250,
+      500,
+      1000,
+      2000
     ],
     "mass_per_point": 5,
     "rehost": "loaded_cargo_lost",
-    "return_to_hq": false
+    "return_to_hq": false,
+    "load_options": {
+      "Mi-24P": [
+        25,
+        50,
+        100
+      ],
+      "UH-1H": [
+        50,
+        100,
+        200
+      ],
+      "Mi-8MT": [
+        100,
+        250,
+        500
+      ],
+      "CH-47Fbl1": [
+        250,
+        500,
+        1000
+      ],
+      "C-130J-30": [
+        250,
+        500,
+        1000,
+        2000
+      ]
+    },
+    "field_deposits": true
   }
 }
