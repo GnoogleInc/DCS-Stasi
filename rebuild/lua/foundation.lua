@@ -140,9 +140,9 @@ local nextRamp=started+5
 local warned={}
 local retryAt={}
 local lastRampReport=""
-local function log(s) env.info("[STASI-06a11] "..s) end
+local function log(s) env.info("[STASI-06a12] "..s) end
 local function warn(s)
-    if not warned[s] then warned[s]=true;env.warning("[STASI-06a11] "..s) end
+    if not warned[s] then warned[s]=true;env.warning("[STASI-06a12] "..s) end
 end
 -- Generated from sites06.json; legacy Crossfire circle/quad rendering.
 local territoryMap={sites={
@@ -662,7 +662,7 @@ local function status(event)
     local parts={}
     for k,n in pairs(stock) do parts[#parts+1]=k..":"..n end
     table.sort(parts)
-    local line=string.format("[STASI-06a11] elapsed=%.1f %s Rayak | stock=%s | occupied=%d | parked=%d | held=%d | lost=%d",
+    local line=string.format("[STASI-06a12] elapsed=%.1f %s Rayak | stock=%s | occupied=%d | parked=%d | held=%d | lost=%d",
         (terminalTime or timer.getTime()-started+campaignOffset),event,table.concat(parts,","),sum.occupied,sum.parked,sum.held,sum.lost)
     env.info(line);return line
 end
@@ -699,6 +699,7 @@ local debugQueue={}
 local debugSeen={}
 local debugTotal=0
 local debugFlights={}
+local landingTests={straightIn=true,serial=0}
 local debugFlightSerial=0
 local debugLastReport=-100
 local checkpointRequested=false
@@ -838,6 +839,9 @@ function StasiDebug.submit(session,id,action,kind,quantity,manifest)
     if type(kind)~="string" or #kind<1 or #kind>80 or not kind:match("^[%w _/%-%.]+$") or
         type(quantity)~="number" or quantity~=math.floor(quantity) or quantity<1 or quantity>10 or
         (action~="add" and action~="remove" and action~="receipt" and action~="supplier" and action~="aircraft") then return "invalid" end
+    if landingTests.requested or landingTests.active then
+        debugAck(id,"rejected","isolated landing test active; retry after cleanup");return "limit"
+    end
     if action=="aircraft" then
         if quantity~=1 or (manifest and manifest~="") then return "invalid" end
         local info=spec(kind)
@@ -1104,6 +1108,100 @@ function supplierOptions.applyDirectSpeed(f,g,pos,safe,busy)
 end
 -- Cinematic game effects only; no threat simulation.
 local visualArrivalFlares=true
+-- MOOSE landing options are native DCS option 36: 0 straight-in, 1 pair.
+-- Use a waypoint action rather than touching a freshly spawned controller.
+function landingTests.option(wp,value)
+    local tasks=wp.task.params.tasks
+    tasks[#tasks+1]={enabled=true,auto=false,id="WrappedAction",number=#tasks+1,
+        params={action={id="Option",params={name=36,value=value}}}}
+end
+landingTests.cases={
+    {label="Single F-16 straight-in",types={"F-16C_50"},mode=0},
+    {label="Two F-16s",types={"F-16C_50","F-16C_50"},mode=1},
+    {label="F-16 + F/A-18",types={"F-16C_50","FA-18C_hornet"},mode=1},
+    {label="F-16 + MiG-29",types={"F-16C_50","MiG-29A"},mode=1},
+    {label="Four mixed fighters",types={"F-16C_50","FA-18C_hornet","MiG-29A","F-15C"},mode=1}
+}
+function landingTests.say(s)
+    log("landing test "..s)
+    if trigger and trigger.action and trigger.action.outTextForCoalition then
+        trigger.action.outTextForCoalition(BLUE,"Landing test: "..s,12)
+    end
+end
+function landingTests.spawn(b,q,now,data,plan)
+    local case=q.testCase
+    if not plan then return false,"runway planner unavailable" end
+    local leader=data.units[1]
+    local units,expected={},{}
+    local speed=leader.speed
+    landingTests.serial=landingTests.serial+1
+    local name=string.format("Stasi Landing Test %03d",landingTests.serial)
+    for i,kind in ipairs(case.types) do
+        local info=spec(kind)
+        if not info or info.mode~="plane" then return false,"model unavailable: "..kind end
+        local d=info.desc or {}
+        local v=tonumber(d.speedMax0)
+        if not v or not finite(v) or v<=0 then v=tonumber(d.speedMax) end
+        if v and finite(v) and v>0 then speed=math.min(speed,v) end
+        local u={}
+        for k,x in pairs(leader) do u[k]=x end
+        u.name=name.." "..i;u.type=kind
+        -- Separate spawn positions; DCS controls actual formation.
+        local offset=(i-1)*100
+        u.x=leader.x-math.sin(leader.heading)*offset
+        u.y=leader.y+math.cos(leader.heading)*offset
+        local surface=land.getSurfaceType({x=u.x,y=u.y})
+        if surface~=2 and surface~=3 then return false,"test spawn is not offshore" end
+        u.callsign={1,9,i,name="Enfield9"..i}
+        u.onboard_num=string.format("%03d",i)
+        u.payload={pylons={},fuel=math.min(18000,tonumber(d.fuelMassMax) or 18000),flare=0,chaff=0,gun=0}
+        local skins=supplierOptions.liveries[kind:lower()]
+        u.livery_id=skins and skins[1] or nil
+        units[i]=u;expected[u.name]={kind=kind,index=i}
+    end
+    for _,u in ipairs(units) do u.speed=speed end
+    for _,wp in ipairs(data.route.points) do
+        if wp.type=="Turning Point" then wp.speed=math.min(wp.speed,speed) end
+    end
+    data.name=name;data.units=units
+    landingTests.active={name=name,expected=expected,count=#units,started=now,case=case,
+        deadline=now+3600,phase="inbound"}
+    landingTests.say("BEFORE addGroup "..name.." "..table.concat(case.types,","))
+    local ok,g=pcall(coalition.addGroup,country.id.CJTF_BLUE,Group.Category.AIRPLANE,data)
+    if not ok or not g then
+        landingTests.active.phase="review"
+        landingTests.say("Spawn uncertain; restart before further tests.")
+        return false,"uncertain test spawn"
+    end
+    landingTests.say("AFTER addGroup "..name.."; waiting for verified native aircraft")
+    return true,"test dispatched"
+end
+function landingTests.status()
+    local t=landingTests.active
+    if not t then return landingTests.requested and ("queued "..landingTests.requested.label) or landingTests.last or "idle" end
+    local count=0
+    for _,u in pairs(t.expected) do if u.touch then count=count+1 end end
+    return t.case.label..": "..t.phase.."; touchdown "..count.."/"..t.count
+end
+function landingTests.event(e,name,touch,death)
+    local t=landingTests.active
+    local u=t and t.expected[name]
+    if not u then return false end
+    if t.phase~="inbound" then return true end
+    if death then
+        t.phase="review";landingTests.say(name.." lost; restart before further tests.")
+        return true
+    end
+    local ok,place=pcall(function()return e.place:getName()end)
+    if ok and place=="Rayak" then
+        if (touch and not u.runwayEvent) or not u.touch then
+            u.touch=timer.getTime()
+            u.runwayEvent=not not touch
+            landingTests.say(name.." "..(touch and "runway touch" or "land").." event at +"..string.format("%.1f",u.touch-t.started).." s")
+        end
+    end
+    return true
+end
 local function startSupplier(b,q,now)
     local delivery=q.action=="aircraft"
     if q.quantity~=1 or (not delivery and not supplierTypes[q.kind]) then return false,"invalid supplier type" end
@@ -1232,6 +1330,8 @@ local function startSupplier(b,q,now)
             if wp~=first then wp.ETA_locked=false end
         end
     end
+    if q.testCase then landingTests.option(first,q.testCase.mode)
+    elseif landingTests.straightIn then landingTests.option(first,0) end
     local roundtrip=q.cargo and supplierOptions.roundtrip
     if roundtrip then
         stop.type="LandReFuAr";stop.action="LandingReFuAr";stop.timeReFuAr=2
@@ -1241,6 +1341,12 @@ local function startSupplier(b,q,now)
         log(string.format("supplier final alignment and slowdown %s: gateSpeed=%.1f slowSpeed=%.1f",name,gate.speed,slowdown.speed))
     end
     log("supplier approach "..(plan and "terrain planned" or compact and "compact" or "standard").." landing="..stop.type.." transit="..string.format("%.1f",speed).." m/s spawn="..string.format("%.1f",spawnSpeed).." callsign="..callsign.name)
+    local groupData={
+        name=name,task="Transport",route={routeRelativeTOT=true,points=route},units={{name=unitName,type=q.kind,livery_id=livery,
+        x=start.x,y=start.z,alt=start.y,speed=spawnSpeed,heading=heading,psi=-heading,skill="High",
+        callsign=callsign,onboard_num=string.format("%03d",(debugFlightSerial-1)%999+1),
+        payload={pylons={},fuel=math.min(18000,tonumber(info.desc and info.desc.fuelMassMax) or 18000),flare=0,chaff=0,gun=0}}}}
+    if q.testCase then return landingTests.spawn(b,q,now,groupData,plan) end
     local f={id=q.id,kind=q.kind,cargo=q.cargo,aircraft=delivery,name=name,unitName=unitName,started=now,deadline=now+math.ceil(length/110)+2700,state="spawning"}
     f.resumePoint=start==candidate and candidate or nil
     f.slot=slot
@@ -1255,11 +1361,7 @@ local function startSupplier(b,q,now)
     log(string.format("supplier %s x=%.0f z=%.0f altitude=%.0f route=%.1fkm",name,start.x,start.z,start.y,length/1000))
     flightReport(f,"spawning")
     log("BEFORE debug supplier addGroup "..name)
-    local ok,g=pcall(coalition.addGroup,country.id.CJTF_BLUE,Group.Category.AIRPLANE,{
-        name=name,task="Transport",route={routeRelativeTOT=true,points=route},units={{name=unitName,type=q.kind,livery_id=livery,
-        x=start.x,y=start.z,alt=start.y,speed=spawnSpeed,heading=heading,psi=-heading,skill="High",
-        callsign=callsign,onboard_num=string.format("%03d",(debugFlightSerial-1)%999+1),
-        payload={pylons={},fuel=math.min(18000,tonumber(info.desc and info.desc.fuelMassMax) or 18000),flare=0,chaff=0,gun=0}}}})
+    local ok,g=pcall(coalition.addGroup,country.id.CJTF_BLUE,Group.Category.AIRPLANE,groupData)
     log("AFTER debug supplier addGroup "..name.." returned="..tostring(ok and g~=nil))
     if not ok or not g then
         -- Keep uncertain flights blocking another dispatch until mission restart.
@@ -1292,6 +1394,72 @@ local function onArrivalField(b,p)
     end
     return false
 end
+function landingTests.poll(b,now,safe,busy)
+    local t=landingTests.active
+    if not t then return false end
+    if t.phase=="review" then return true end
+    if now-t.started<60 or not safe or busy then return true end
+    local g=Group.getByName(t.name)
+    if t.phase=="retiring" then
+        if not g or not g:isExist() then
+            landingTests.last=t.result
+            landingTests.active=nil
+            landingTests.say(t.result.."; cleanup confirmed")
+        elseif now-t.retireAt>30 then
+            t.phase="review";landingTests.say("Cleanup uncertain; restart.")
+        end
+        return true
+    end
+    if now>t.deadline then t.phase="review";landingTests.say("Timed out; restart.");return true end
+    if not g or not g:isExist() then
+        t.phase="review";landingTests.say("Group missing; restart.");return true
+    end
+    if not t.groupId then t.groupId=g:getID() end
+    if g:getID()~=t.groupId then t.phase="review";landingTests.say("Group identity changed; restart.");return true end
+    local actual=g:getUnits()
+    if #actual~=t.count then
+        t.phase="review";landingTests.say("Native group count "..#actual.." expected "..t.count.."; restart.");return true
+    end
+    local allStopped,allTouched=true,true
+    for _,u in ipairs(actual) do
+        local name=u:getName()
+        local row=t.expected[name]
+        if not row or not u:isExist() or u:getPlayerName() or u:getTypeName()~=row.kind or
+            (row.id and row.id~=u:getID()) then
+            t.phase="review";landingTests.say("Native unit identity/type mismatch: "..name.."; restart.");return true
+        end
+        if not row.id then row.id=u:getID();landingTests.say("verified "..name.." "..row.kind) end
+        local p,v=u:getPoint(),u:getVelocity()
+        local onGround=not u:inAir() and distance(p,b:getPoint())<4000^2
+        if onGround and not row.touch and onArrivalField(b,p) then
+            -- Coarse ground observation is not a precise touchdown timestamp.
+            row.touch=now;row.polled=true
+            landingTests.say(name.." grounded; touchdown time approximate")
+        end
+        if not row.touch then allTouched=false end
+        if not onGround or v.x^2+v.z^2>=0.25 or u:getLife()<=0 then allStopped=false end
+    end
+    if allTouched and not t.result then
+        local times,approx={},false
+        for _,row in pairs(t.expected) do
+            times[#times+1]=row.touch;approx=approx or not row.runwayEvent
+        end
+        table.sort(times)
+        local gaps={}
+        for i=2,#times do gaps[#gaps+1]=string.format("%.1f",times[i]-times[i-1]) end
+        t.result=t.case.label..": "..#times.."/"..t.count.." touchdown observations; gaps ["..table.concat(gaps,",").."] s"..(approx and " (approximate)" or " (runway events)")
+        landingTests.say(t.result)
+    end
+    if allTouched and allStopped then
+        t.stopped=t.stopped or now
+        if now-t.stopped>=20 then
+            t.phase="retiring";t.retireAt=now
+            landingTests.say("BEFORE cleanup "..t.name);g:destroy();landingTests.say("AFTER cleanup "..t.name)
+        end
+    else t.stopped=nil end
+    return true
+end
+
 local function trackFlight(b,now,safe,busy)
     -- Observe only after settling; never interrogate a freshly created controller.
     for _,f in pairs(debugFlights) do
@@ -1526,6 +1694,7 @@ world.addEventHandler({onEvent=function(_,e)
     if not e.initiator or not (touch or death or e.id==E.S_EVENT_LAND) then return end
     local ok,name=pcall(function() return e.initiator:getName() end)
     if not ok then return end
+    if landingTests.event(e,name,touch,death) then return end
     for _,f in pairs(debugFlights) do
         if not f.finished and f.state~="retiring" and name==(f.unitName or f.name.."_1") then
             if f.unitId then
@@ -1744,7 +1913,21 @@ local function tick(_,now)
         local players=roster(b)
         local safe=reconcile(b,players)
         local busy=updateDisplays(now,players)
-        busy=debugPoll(b,now,safe and now>=pauseSyncUntil,busy)
+        -- Test flights are isolated from the paid dispatcher and ramp refresh.
+        if landingTests.requested and safe and not busy and now>=pauseSyncUntil then
+            local case=landingTests.requested;landingTests.requested=nil
+            local ok,started,why=pcall(startSupplier,b,{action="aircraft",kind=case.types[1],quantity=1,testCase=case,id="diagnostic"},now)
+            if not ok or not started then landingTests.say("Test not dispatched: "..tostring(ok and why or started)) end
+            busy=true
+        elseif landingTests.active then
+            local ok,err=pcall(landingTests.poll,b,now,safe and now>=pauseSyncUntil,busy)
+            if not ok then landingTests.active.phase="review";landingTests.say("Observation error; restart: "..tostring(err)) end
+            busy=true
+        else
+            busy=debugPoll(b,now,safe and now>=pauseSyncUntil,busy)
+        end
+        -- Preserve the normal bridge heartbeat while tests are active.
+        if now-debugLastReport>=5 then log("debug ready session="..debugSession);debugLastReport=now end
         if safe and now>=pauseSyncUntil then
             local stock=Fleet.counts(fleet);publish(b,stock)
             if not busy and not rampDisabled and now>=nextRamp and not arrivalActive(b) then
@@ -1786,6 +1969,31 @@ local function tick(_,now)
     end)
     if not ok then warn("poll error: "..tostring(err)) end
     return now+2
+end
+missionCommands.addCommandForCoalition(BLUE,"Stasi | Toggle straight-in landing",nil,function()
+    landingTests.straightIn=not landingTests.straightIn
+    landingTests.say("Normal arrival straight-in request: "..tostring(landingTests.straightIn))
+end)
+function landingTests.request(case)
+    if not ready or terminal or landingTests.active or landingTests.requested or #debugQueue>0 or aircraftCount()>0 then
+        landingTests.say("Wait for an idle campaign and no outstanding deliveries.");return
+    end
+    for _,f in pairs(debugFlights) do
+        if not f.finished then landingTests.say("Wait for all deliveries to finish.");return end
+    end
+    for _,o in pairs(paid) do
+        if not o.done then landingTests.say("Wait for cargo settlement.");return end
+    end
+    landingTests.requested=case
+    landingTests.say("Queued "..case.label.."; no cash or stock credit. Mixed groups may crash DCS.")
+end
+-- F10 menu is optional; existing offline fixtures may only mock addCommand.
+if missionCommands.addSubMenuForCoalition then
+    local menu=missionCommands.addSubMenuForCoalition(BLUE,"Stasi | Landing diagnostics",nil)
+    for i,case in ipairs(landingTests.cases) do
+        missionCommands.addCommandForCoalition(BLUE,i.." - "..case.label,menu,function(c) landingTests.request(c) end,case)
+    end
+    missionCommands.addCommandForCoalition(BLUE,"Test status",menu,function()landingTests.say(landingTests.status())end)
 end
 missionCommands.addCommandForCoalition(BLUE,"Stasi | Toggle supplier approach",nil,function()
     compactEnabled=not compactEnabled

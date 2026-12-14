@@ -27,6 +27,8 @@ assert(debugPoll(b,2,true,false))
 assert(#created==1 and #fleet.records==initial and outcomes[id]=='applied')
 local route=created[1].route.points
 assert(route[#route].type=='Land' and route[#route].airdromeId==32)
+local option=route[1].task.params.tasks[4].params.action
+assert(option.id=='Option' and option.params.name==36 and option.params.value==0)
 assert(created[1].units[1].payload.fuel==4000)
 local f=debugFlights[created[1].name];assert(f.aircraft and not f.cargo)
 local exists=true
@@ -118,7 +120,44 @@ for i=1,5 do
 end
 assert(supplierSlot()>=6)
 for n in pairs(occupied) do debugFlights[n]=nil end
-print('PASS: aircraft handoff and loss, fast cargo route, runway override, unbounded slots, optional round trip')
+-- Diagnostic groups do not touch normal flight/order records.
+local n=0;for _ in pairs(debugFlights) do n=n+1 end
+local originalCount=#fleet.records
+local case=landingTests.cases[5]
+assert(startSupplier(b,{id='diagnostic',action='aircraft',quantity=1,kind=case.types[1],testCase=case},130))
+local mixed=created[#created]
+assert(#mixed.units==4 and mixed.units[2].type=='FA-18C_hornet' and mixed.units[3].type=='MiG-29A' and mixed.units[4].type=='F-15C')
+assert(mixed.units[1].name~=mixed.units[2].name and mixed.units[1].y~=mixed.units[2].y)
+assert(mixed.route.points[1].task.params.tasks[4].params.action.params.value==1)
+assert(landingTests.active.count==4 and #fleet.records==originalCount and outcomes.diagnostic==nil)
+local after=0;for _ in pairs(debugFlights) do after=after+1 end
+assert(n==after)
+assert(landingTests.event({place={getName=function()return 'Rayak'end}},mixed.units[2].name,true,false))
+assert(landingTests.active.expected[mixed.units[2].name].runwayEvent)
+assert(not landingTests.event({},'ordinary aircraft',true,false))
+-- Exercise the observer's real lexical reference to onArrivalField,
+-- native type verification, per-unit ground observation, cleanup and isolation.
+local native={}
+for i,data in ipairs(mixed.units) do
+    local idx,record=i,data
+    native[i]={getName=function()return record.name end,getTypeName=function()return record.type end,
+        isExist=function()return true end,getPlayerName=function()end,getID=function()return 100+idx end,
+        getPoint=function()return {x=0,y=800,z=0}end,getVelocity=function()return {x=0,z=0}end,
+        getLife=function()return 100 end,inAir=function()return false end}
+end
+local present=true
+Group.getByName=function(name)
+    if name==mixed.name and present then
+        return {isExist=function()return true end,getID=function()return 10 end,getUnits=function()return native end,
+            destroy=function()present=false end}
+    end
+end
+assert(landingTests.poll(b,200,true,false))
+assert(landingTests.active.result and landingTests.active.stopped==200)
+assert(landingTests.poll(b,220,true,false) and not present)
+assert(landingTests.poll(b,222,true,false) and not landingTests.active)
+assert(#fleet.records==originalCount and outcomes.diagnostic==nil)
+print('PASS: aircraft handoff, route, straight-in option and isolated mixed group payload')
 ]]
 local f=assert(io.open('rebuild/lua/foundation.lua','r'));local src=f:read('*a');f:close()
 assert((loadstring or load)(header..'\n'..src..'\n'..test))()
