@@ -38,12 +38,12 @@ header{background:var(--panel);padding:13px max(22px,calc((100% - 1540px)/2))}
 .brand svg{width:34px;background:none;border:0;color:var(--accent)}
 h1{font-size:19px;letter-spacing:-.4px}
 .brand .tag{padding-left:12px;border-left:1px solid var(--line)}
-#status:before{content:"";display:inline-block;background:currentColor;width:7px;height:7px;border-radius:50%;margin:0 8px 1px 0}
+#status:before{content:"";display:inline-block;background:currentColor;width:7px;height:7px;border-radius:0;margin:0 8px 1px 0}
 main{max-width:1584px;display:grid;grid-template-columns:186px minmax(0,1fr);gap:22px;padding:18px 22px;align-items:start}
 #tabs{position:sticky;top:10px;display:grid;gap:1px;border:0;max-height:calc(100dvh - 20px);overflow:auto;scrollbar-width:thin;padding:4px}
 .group{color:var(--muted);font-size:10px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;margin:14px 10px 5px}
 .group:first-child{margin-top:0}
-button,input,select{border-radius:6px;background:#1c2b3a;max-width:100%;min-width:0}
+button,input,select{border-radius:0;background:#1c2b3a;max-width:100%;min-width:0}
 button{font-weight:500}
 button:enabled:hover,summary:hover{color:var(--accent);border-color:var(--accent)}
 #tabs button{text-align:left;border:0;border-left:3px solid transparent;padding:5px 10px;background:none;color:#bfcedc}
@@ -51,7 +51,7 @@ button:enabled:hover,summary:hover{color:var(--accent);border-color:var(--accent
 #tabs button[aria-selected=true]{background:#193637;color:var(--accent);border-color:var(--accent);font-weight:600}
 .jump{display:none}
 .content,.panel,.subpanel,.grid2>*,.overview>*,.toolbar>*{min-width:0;overflow-wrap:anywhere}
-.metrics,.panel,.subpanel,.notice,.stock-preview{border-radius:9px}
+.metrics,.panel,.subpanel,.notice,.stock-preview{border-radius:0}
 .metrics{overflow:hidden;margin-bottom:10px}
 .metric{padding:11px 15px}
 .metric strong{margin-top:1px;font-size:21px}
@@ -94,6 +94,51 @@ summary{font-weight:600}
 }
 .guide{max-width:960px;line-height:1.5}.guide h3{margin:24px 0 8px}.command-list>div{display:grid;grid-template-columns:minmax(185px,32%) 1fr;gap:16px;padding:10px 0;border-bottom:1px solid var(--line)}.guide code{color:var(--accent);user-select:all;overflow-wrap:anywhere;white-space:normal;font-size:13px}
 @media(max-width:720px){.command-list>div{grid-template-columns:1fr;gap:4px}}
+*,*::before,*::after{border-radius:0!important}
+#tabs button{padding:9px 11px}
+.subviews{display:flex;gap:0;flex-wrap:wrap;border-bottom:1px solid var(--line);margin:0 0 18px}
+.subviews button{background:none;border:0;border-bottom:2px solid transparent;color:var(--muted)}
+.subviews button[aria-pressed=true]{color:var(--accent);border-bottom-color:currentColor;background:#193637}
+main.mapping{max-width:none;grid-template-columns:156px minmax(0,1fr);padding:10px;gap:10px}
+.mapping :is(#topMetrics,#connection,#notice,#worldHost,footer,#body>h2){display:none}
+.mapping #body{margin:0;padding:0;border:0}
+.mapbar,.mapstrip,.maptools{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.mapbar,.mapstrip{padding:8px 10px;background:#131f2a}
+.mapbar :is(button,select,input),.maptools button,.inspector button{font-size:13px;padding:7px 10px}
+.mapbar input{flex:1;min-width:125px}
+.mapbar strong{margin-right:8px}
+.mapstrip{font:12px ui-monospace,monospace;color:var(--muted);justify-content:space-between}
+.maplayout{display:grid;grid-template-columns:minmax(0,1fr) clamp(260px,21vw,350px);height:max(520px,calc(100dvh - 183px));border-block:1px solid var(--line)}
+.stage{position:relative;isolation:isolate;min-width:0;overflow:hidden}
+#theatre{width:100%;height:100%;max-height:none;background:#0b1823;touch-action:none;cursor:grab;border:none}
+#theatre:active{cursor:grabbing}
+#theatre.measuring,#theatre.measuring *{cursor:crosshair}
+.map-site:hover,.map-site:focus{filter:brightness(1.65);outline:none}
+.maptools{position:absolute;left:10px;top:10px;right:40px;gap:2px;pointer-events:none}
+.maptools button,.scale,.north{background:#0b1722ee;pointer-events:auto}
+.maptools button[aria-pressed=true]{background:#183f40;color:var(--accent)}
+.scale,.north{position:absolute;padding:5px 9px;font:12px monospace;pointer-events:none}
+.scale{bottom:10px;left:10px}.north{right:10px;top:10px;color:var(--accent);text-align:center}
+.inspector{border-left:1px solid var(--line);padding:13px;overflow:auto;scrollbar-width:thin;font-size:13px}
+.inspector h3{margin:6px 0 10px;font-size:16px}
+.inspector table{min-width:0;font-size:12px}.inspector td,.inspector th{padding:6px}
+.inspector label{display:block;margin-top:10px;color:var(--muted)}
+.inspector select{margin-top:5px;width:100%;padding:4px;font-size:13px}
+.inspector option{padding:4px}
+.inspector .key{display:grid;grid-template-columns:1fr 1fr;gap:5px;color:var(--muted);margin:8px 0}
+.inspector .key b{display:inline-block;color:var(--text);width:20px}
+.inspector code{color:var(--accent);user-select:all}
+.inspector hr{border:0;border-top:1px solid var(--line);margin:14px 0}
+.mapwide #tabs,.mapwide .jump,body:has(.mapwide)>header{display:none}
+main.mapwide{display:block;padding:0}.mapwide #body{position:fixed;inset:0;z-index:20;display:flex;flex-direction:column;overflow:auto}
+.mapwide .maplayout{flex:1;min-height:320px;height:auto}
+@media(max-width:1020px){.maplayout{height:max(480px,calc(100dvh - 254px))}}
+@media(max-width:760px){
+ .maplayout{display:block;height:auto}.stage{height:65dvh;min-height:340px}
+ .inspector{border:0;border-top:1px solid var(--line)}.mapwide .maplayout{overflow:auto}
+ .mapbar strong{display:none}.mapbar input{flex-basis:55%}.mapbar :is(button,select,input),.maptools button{padding:6px;font-size:12px}
+}
+.near{display:flex;width:100%;justify-content:space-between;margin-top:3px}.inspector button[aria-pressed=true]{color:var(--accent)}
 </style>
 </head>
 <body>
@@ -121,14 +166,20 @@ const money=x=>Number.isFinite(x)?'$'+number(x):'—';
 const table=(cols,rows)=>rows.length?'<div class="tablewrap"><table><thead><tr>'+cols.map(c=>'<th>'+esc(c)+'</th>').join('')+'</tr></thead><tbody>'+rows.map(r=>'<tr>'+r.map(v=>'<td>'+esc(v)+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>':'<p>No records available.</p>';
 const metrics=items=>'<div class="metrics">'+items.map(([k,v])=>'<div class="metric"><small>'+esc(k)+'</small><strong>'+esc(v)+'</strong></div>').join('')+'</div>';
 const sections={
- 'Operations':['Overview','Map','Headquarters','Ground forces','Enemy','Quick reference'],
- 'Stock':['Inventory','Aircraft','Warehouse','Supplies','Prefabs','CTLD stock'],
- 'Trade & transport':['Market','Orders','Logistics','Treasury'],
- 'Management':['Campaign','Debug']
+ 'Operations':['Overview','Map','Ground forces','Enemy'],
+ 'Resources':['Inventory','Market'],
+ 'Management':['Campaign','Quick reference','Debug']
 };
 const tabs=Object.values(sections).flat();
+const views={
+ 'Inventory':[['Inventory','Stock'],['Supplies','Supplies & transport'],['Warehouse','Warehouse audit']],
+ 'Ground forces':[['Ground forces','Deployed'],['Prefabs','Construction']],
+ 'Market':[['Market','Purchase'],['Orders','Deliveries'],['Treasury','Finances']]
+};
+const parentTab=name=>tabs.find(t=>views[t]?.some(([k])=>k===name))||name;
 function openSection(name){
- if(!tabs.includes(name))return;
+ if(!tabs.includes(parentTab(name)))return;
+ if(name!=='Map'){mapWide=false;mapDragging=false}
  tab=name;nav();header();render();
  window.scrollTo(0,0);
 }
@@ -149,20 +200,20 @@ function nav(){
     }
     jump.onchange=()=>openSection(jump.value);
     rail.onkeydown=e=>{
-      const items=rail.querySelectorAll('button'),i=tabs.indexOf(tab);
+      const items=rail.querySelectorAll('button'),i=tabs.indexOf(parentTab(tab));
       const next={ArrowDown:(i+1)%tabs.length,ArrowUp:(i+tabs.length-1)%tabs.length,Home:0,End:tabs.length-1}[e.key];
       if(Number.isInteger(next)){e.preventDefault();items[next].click();items[next].focus()}
     };
   }
   for(const b of rail.querySelectorAll('button')){
-    const active=b.textContent===tab;
+    const active=b.textContent===parentTab(tab);
     b.setAttribute('aria-selected',String(active));b.tabIndex=active?0:-1;
     if(active&&rail.clientHeight){
       if(b.offsetTop<rail.scrollTop||b.offsetTop+b.offsetHeight>rail.scrollTop+rail.clientHeight)
         rail.scrollTop=b.offsetTop-rail.clientHeight/2;
     }
   }
-  jump.value=tab;
+  jump.value=parentTab(tab);
   $('body').setAttribute('aria-label',tab);
 }
 function header(){
@@ -285,12 +336,12 @@ function inventoryView(){
  const all=inventoryLocation==='all',selected=airbases.find(l=>l.name===inventoryLocation),partial=airbases.some(l=>l.name!=='Rayak'&&!secondaryAmmo(l))||Object.values(ctx.ammo||{}).some(v=>v===null),unreported=!all&&inventoryLocation!=='Rayak'&&!secondaryAmmo(selected);
  const options=[['all','All locations — total stock'],...airbases.map(l=>[l.name,l.name+(l.name==='Rayak'?' · HQ':l.kind==='farp'?' · supplies only':secondaryAmmo(l)?' · ammo tracked':' · stock not reported')])];
  return '<div class="inventory-layout"><aside class="inventory-sidebar"><h3>Airbases</h3><div class="inventory-locations" role="group" aria-label="Select inventory location">'+options.map(([k,v])=>'<button data-inventory-location="'+esc(k)+'" aria-pressed="'+(k===inventoryLocation)+'">'+esc(v)+'</button>').join('')+'</div><p>Friendly airbases · '+airbases.length+'</p></aside>'+
- '<div class="inventory-main"><div class="section-head"><h3>'+esc(all?'All locations — total inventory':inventoryLocation+' inventory')+'</h3><div class="stock-links"><button data-tab="Market">Market</button><button data-tab="Orders">Deliveries</button></div></div>'+
+ '<div class="inventory-main"><div class="section-head"><h3>'+esc(all?'All locations — total inventory':inventoryLocation+' inventory')+'</h3><div class="stock-links">'+(selected?.kind==='airbase'?'<button id="showBase">Show on map</button>':'')+'<button data-tab="Market">Market</button><button data-tab="Orders">Deliveries</button></div></div>'+
  '<p class="stock-source">'+esc(unreported?'No inventory feed for this airbase':inventoryLocation!=='all'&&inventoryLocation!=='Rayak'?'Secondary airbase ammunition · '+ctx.source:ctx.source)+' · Ordered = pending deliveries. Total stock = current stock across all locations, excluding orders. — = unknown.</p>'+
  (partial?'<p class="notice">Totals cover reported stock only. Some items or friendly airbase inventories are unverified.</p>':'')+
  (unreported?'<p class="notice">Stock at this base is not reported. No quantities have been assumed.</p>':'')+
  '<div class="toolbar"><label>Find equipment<input id="inventorySearch" type="search" value="'+esc(inventorySearch)+'" placeholder="Search stock"></label></div><div id="inventoryRows">'+inventoryTable(filteredInventory())+'</div>'+
- '<p>Only equipment in stock or ordered is listed, plus general supplies. Historical CTLD receipts are excluded. Supply balances are tracked for all friendly zones. Aircraft relocation and deployed ground equipment are not connected yet.</p></div></div>';
+ '<p>Only equipment in stock or ordered is listed, plus general supplies. Historical CTLD receipts are excluded. Supply balances are tracked for all friendly zones. See Ground forces for deployed equipment.</p></div></div>';
 }
 function bindInventory(){
  document.querySelectorAll('[data-inventory-location]').forEach(el=>{el.onclick=()=>{inventoryLocation=el.dataset.inventoryLocation;render()}});
@@ -304,19 +355,7 @@ function overview(){
  table(['Aircraft','DCS type','Base','Available'],fleetRows())+
  '<p>Join via dynamic slots in DCS. Available aircraft include those on the ramp.</p></div>'+
  '<div><h3>Fleet status</h3>'+metrics([['In reserve',Number.isFinite(s.available)&&Number.isFinite(s.parked)?number(s.available-s.parked):'—'],['Occupied',number(s.occupied)],['Held',number(s.held)],['Lost',number(s.lost)]])+
- '<h3>Campaign state</h3>'+table(['Field','Current report'],[['Campaign time',Number.isFinite(s.elapsed)?Math.floor(s.elapsed/60)+' min '+Math.floor(s.elapsed%60)+' sec':'—'],['Income',Number.isFinite(s.market?.rate)?money(s.market.rate)+' / 10 min':'Not reported'],['Open orders',number(s.market?.orders?.filter(o=>pendingStates.has(o.status)).length)],['Autosave',esc(s.autosave||'Not reported')]])+'</div></div>';
-}
-function aircraft(){
- const s=state||{};
- return '<p>Shared aircraft stock at '+esc(s.hq||'the reported airbase')+'. Individual serials, pilot assignments and stand numbers are not yet supplied by this bridge.</p>'+
- table(['Aircraft','DCS type','Last base','Available'],fleetRows())+
- metrics([['Occupied',number(s.occupied)],['On ramp',number(s.parked)],['Held',number(s.held)],['Lost',number(s.lost)]])+
- '<p>Aircraft not displayed on the ramp may still be available through native slots.</p>';
-}
-function hq(){
- const s=state||{};
- return table(['Field','Value'],[['Current headquarters',s.hq||'—'],['External delivery destination',s.hq||'—'],['Fuel policy','Unlimited (campaign design)'],['Other owned airbases','Not reported']])+
- '<h3>Relocate headquarters</h3><div class="toolbar"><label>Destination<select disabled><option>Awaiting owned-site feed</option></select></label><button disabled>Move HQ</button></div><p>Changing HQ will not move stored aircraft or equipment. The relocation command is not connected.</p>';
+ '<h3>Headquarters</h3><p>'+esc(s.hq||'Awaiting HQ')+' · Aircraft and supply deliveries</p><button data-hq>Locate HQ on map</button><h3>Campaign state</h3>'+table(['Field','Current report'],[['Campaign time',Number.isFinite(s.elapsed)?Math.floor(s.elapsed/60)+' min '+Math.floor(s.elapsed%60)+' sec':'—'],['Income',Number.isFinite(s.market?.rate)?money(s.market.rate)+' / 10 min':'Not reported'],['Open orders',number(s.market?.orders?.filter(o=>pendingStates.has(o.status)).length)],['Autosave',esc(s.autosave||'Not reported')]])+'</div></div>';
 }
 function option(v,label,selected){return '<option value="'+esc(v)+'"'+(v===selected?' selected':'')+'>'+esc(label)+'</option>'}
 const entries=Object.entries;
@@ -337,7 +376,7 @@ function marketView(){
  return '<h3>'+(s.free?'Free debug deliveries to Rayak':'Delivery to Rayak')+'</h3>'+(s.free?'<p>Same catalogue, ferry grouping, cargo flights and verified handoff as Market. All orders cost $0 and are saved in the campaign.</p>':'')+'<div class="notice">Existing parked aircraft stay in place unless a compatible arrival stand must be freed. Cargo suppliers use a direct native landing by default and a model-specific transit speed. Paid cargo arrives on landing or automatically if transport fails. Maximum wait is 15 minutes of mission time. General supplies are credited on the verified delivery checkpoint. Legacy CTLD receipts remain historical. Purchased fixed-wing aircraft fly to Rayak and enter stock only after verified handoff. Helicopter deliveries are not yet supported. The selected release restores only its own verified campaign saves.</div>'+
  '<p role="status">'+esc(marketMessage)+'</p>'+(!s.connected?'<p>Orders paused. Host the current mission, unpause and wait for an active hook and a free command queue.</p>':'')+
  (!state?.depot||state.depot==='blocked'?'<p>Waiting for a verified native warehouse report. Freight dispatch is paused.</p>':'')+
- ('<p class="stock-source">'+esc(stockContext().source)+'</p><p>Pending deliveries · '+s.inbound+' · Track cargo in Orders. Suppliers use native DCS ATC.</p>')+
+ ('<p class="stock-source">'+esc(stockContext().source)+'</p><p>Pending deliveries · '+s.inbound+' · Track cargo under Deliveries. Suppliers use native DCS ATC.</p>')+
  '<div id="freight"></div><p>'+(s.free?'Debug pricing: <strong>Free</strong>':'Spendable funds <strong>'+money(s.availableCash)+'</strong>')+'</p>'+
  '<h3>Aircraft delivery</h3><div class="toolbar"><label>Receiving airport <select disabled><option>Rayak</option></select></label>'+
  '<input id="airSearch" type="search" placeholder="Find aircraft by name or ID" value="'+esc(aircraftQuery)+'"></div><div id="airTable"></div>'+
@@ -392,7 +431,7 @@ async function submitAircraftBatch(kind,quantity,session,revision,free,onProgres
     }
     await pause(650);
    }
-   if(!confirmed)throw Error('Acknowledgement timed out; inspect Orders');
+   if(!confirmed)throw Error('Acknowledgement timed out; inspect Market → Deliveries');
   }
   return {accepted};
  }catch(e){return {accepted,error:e.message}}
@@ -407,7 +446,7 @@ async function placeAircraftBatch(kind,quantity){
  };
  try{
   const result=await submitAircraftBatch(kind,quantity,m.session,m.revision,s.free,progress);
-  marketMessage=result.error?'Acknowledged '+result.accepted+' / '+quantity+'. '+result.error+'. Check Orders before submitting any remaining aircraft.':'All '+quantity+' aircraft orders acknowledged. Track each delivery in Orders.';
+  marketMessage=result.error?'Acknowledged '+result.accepted+' / '+quantity+'. '+result.error+'. Check Market → Deliveries before submitting any remaining aircraft.':'All '+quantity+' aircraft orders acknowledged. Track each delivery in Market → Deliveries.';
   if(!result.error)aircraftQuantity=1;
   try{state=await get('/api/state')}catch{networkError=true}
  }finally{busy=false;render()}
@@ -420,10 +459,10 @@ async function placeOrder(kind,basket){
   const r=await fetch(free?'/api/debug-market':'/api/market',{method:'POST',headers:{'Content-Type':'application/json','X-Stasi-Debug':debugToken,'X-Stasi-Session':m.session},body:JSON.stringify({kind,basket,revision:m.revision})});
   const result=await r.json();
   if(!r.ok)throw Error(result.error||'Order declined');
-  marketMessage=Object.keys(basket).length?'Cargo order submitted. Submit another matching carrier after acknowledgement to form a pair; check Orders.':'Aircraft order submitted. Order another after the queue acknowledgement; compatible aircraft will share a ferry flight.';
+  marketMessage=Object.keys(basket).length?'Cargo order submitted. Submit another matching carrier after acknowledgement to form a pair; check Market → Deliveries.':'Aircraft order submitted. Order another after the queue acknowledgement; compatible aircraft will share a ferry flight.';
   if(Object.keys(basket).length)cart={};
   m.enabled=false;
- }catch(e){marketMessage=e.message+' Check Orders before retrying.'}
+ }catch(e){marketMessage=e.message+' Check Market → Deliveries before retrying.'}
  finally{busy=false;render()}
 }
 function warehouseAudit(){
@@ -541,11 +580,11 @@ function treasury(){
 }
 let siteCatalogue=[],siteFrontEdges=[],mapError='',mapKind='all',mapOwner='all',mapSearch='',mapCenter=null,mapLayer='both',mapGroup='',mapUnit='',mapRefundBusy=false,mapRefundMessage='',mapDragging=false;
 const MAP_MAX_ZOOM=256;
-const siteColors={blue:'#609ad5',red:'#d87979',neutral:'#a6adb2'};
+const siteColors={blue:'#63c7ff',red:'#ff8979',neutral:'#cad1cd'};
 const kindNames={airbase:'Airbase',outpost:'Outpost',sam:'SAM site',oil:'Oil field',factory:'Factory'};
 function mapTransform(){
  const xs=siteCatalogue.map(s=>s.x),zs=siteCatalogue.map(s=>s.z),xmin=Math.min(...xs)-15000,xmax=Math.max(...xs)+15000,zmin=Math.min(...zs)-15000,zmax=Math.max(...zs)+15000;
- const scale=Math.min(760/(zmax-zmin),480/(xmax-xmin));
+ const scale=Math.min(470/(zmax-zmin),480/(xmax-xmin));
  return {scale,xy:(x,z)=>[400+(z-(zmin+zmax)/2)*scale,260-(x-(xmin+xmax)/2)*scale]};
 }
 function mapUnitRows(){
@@ -584,7 +623,7 @@ function mapDetails(groups,units){
  const repairEligible=Boolean(u&&u.id&&u.repair>0&&enabled);
  const receipt=state?.recoveryControl?.last;
  const status=mapRefundMessage||(receipt?receipt.result+' · '+receipt.detail:'');
- return '<h3>Groups and units</h3><label>Native group <select id="mapGroup" size="7" style="width:100%">'+groups.map(r=>option(r.key,r.name+' · '+r.units.length+' units',mapGroup)).join('')+'</select></label>'+
+ return '<h3>Groups and units</h3>'+(u&&u.id?'<p>Ground ID <code>#'+number(u.id)+'</code></p>':'')+'<label>Group <select id="mapGroup" size="7" style="width:100%">'+groups.map(r=>option(r.key,r.name+' · '+r.units.length+' units',mapGroup)).join('')+'</select></label>'+
  (g?'<label>Individual units <select id="mapUnit" size="6" style="width:100%">'+g.units.map(r=>option(unitKey(r),r.type+(r.id?' #'+r.id:''),mapUnit)).join('')+'</select></label>':'<p>Select a group on the map or in the list.</p>')+
  (u?table(['Field','Value'],[['Unit',u.name],['Type',u.type],['Group',u.group],['Condition',Math.round(u.health/100)+'%'],['Position',u.x+', '+u.z],['Estimated refund',u.refund?number(u.refund)+' supplies':'Unavailable']])+
  (u.id?'<button id="mapRefund" '+(eligible?'':'disabled')+'>Recover selected unit · '+number(u.refund)+' supplies</button><p>Recovery requires a stopped, unoccupied friendly unit at Rayak. Native removal and checkpoint credit are verified separately.</p>':'<p>Not a recoverable campaign construction.</p>'):'')+
@@ -606,80 +645,234 @@ async function refundMapUnit(action='recover',grouped=false){
  }catch(e){mapRefundMessage=e.message||'Recovery request outcome unknown; inspect the map before retrying.'}
  finally{mapRefundBusy=false;render()}
 }
+let mapWide=false, measuring=false, ruler=[], followUnit=false, showLabels=true, mapCells=null;
+const smallIcons={outpost:'M0 -3.6L3.6 0 0 3.6 -3.6 0Z',factory:'M-3 -3H3V3H-3ZM-1 -1V1H1V-1Z',oil:'M0 -4Q6 3 0 3Q-6 3 0 -4Z',sam:'M0 -4L3.7 3H-3.7Z'};
+const mapIcons={airbase:'✈',factory:'▥',outpost:'◆',oil:'●',sam:'▲'};
+const mapDistance=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
+const km=d=>d<1000?Math.round(d)+' m':(d/1000).toFixed(1)+' km';
+function headquarters(){
+ return siteCatalogue.find(s=>s.name.toUpperCase()===(state?.hq||'Rayak').toUpperCase());
+}
+function resetFilters(){
+ mapLayer='both';mapKind=mapOwner='all';mapSearch='';
+}
+function clearPick(){
+ siteSelected=false;mapUnit=mapGroup=mapRefundMessage='';followUnit=false;
+}
+function focusBase(s){
+ resetFilters();clearPick();measuring=false;ruler=[];
+ if(s){siteSelected=s.id;mapCenter=mapTransform().xy(s.x,s.z);zoom=8}
+ openSection('Map');
+}
+// Intersect nearest-site half planes once. Ownership can change without rebuilding geometry.
+function territoryCells(xy){
+ const points=siteCatalogue.map(s=>xy(s.x,s.z));
+ return points.map(([x,y],i)=>{
+   let poly=[[153,13],[647,13],[647,507],[153,507]];
+   for(const [a,b] of points){
+     const d=([u,v])=>(u-(a+x)/2)*(a-x)+(v-(b+y)/2)*(b-y);
+     const out=[];
+     for(let n=0;n<poly.length;n++){
+       const p=poly[n],q=poly[(n+1)%poly.length],l=d(p),r=d(q);
+       if(l<=0)out.push(p);
+       if((l<=0)!==(r<=0))out.push([p[0]+(q[0]-p[0])*l/(l-r),p[1]+(q[1]-p[1])*l/(l-r)]);
+     }
+     poly=out;
+   }
+   return poly.map(p=>p.map(v=>v.toFixed(3)).join(',')).join(' ');
+ });
+}
+function mapBox(){
+ const [x,y]=mapCenter||[400,260],w=500/zoom,h=520/zoom;
+ return [x-w/2,y-h/2,w,h].join(' ');
+}
+function sitePanel(s,hq,sites){
+ if(!s)return '';
+ const nearby=sites.filter(t=>t.id!==s.id).sort((a,b)=>mapDistance(s,a)-mapDistance(s,b)).slice(0,3);
+ const base=stockLocations().find(l=>l.id===s.id&&l.kind==='airbase');
+ return '<div class="tag" style="color:'+siteColors[s.owner]+'">'+esc(s.owner)+' · '+esc(kindNames[s.kind])+'</div><h3>'+esc(s.name)+'</h3>'+
+ '<p>'+(s.id===hq?.id?'Headquarters':hq?km(mapDistance(s,hq))+' from HQ':'')+' · '+money((s.kind==='oil'?2:1)*5000)+' / 10 min if owned</p>'+
+ '<div class="stock-links"><button id="zoomSite">Zoom to site</button>'+(base?'<button id="baseStock">View stock</button>':'')+'<button id="clearPick">Clear</button></div>'+
+ (s.owner!=='blue'?'<p>In DCS, place a Blue F10 marker inside the boundary with <code>capture</code> (120 supplies) or <code>capture 12</code> to reuse vehicle #12. Hold the cleared site for 20 seconds.</p>':'')+
+ '<small>Nearby sites</small>'+nearby.map(t=>'<button class="near" data-near="'+t.id+'"><span style="color:'+siteColors[t.owner]+'">'+mapIcons[t.kind]+' '+esc(t.name)+'</span> '+km(mapDistance(s,t))+'</button>').join('')+'<hr>';
+}
 function mapView(){
  if(!siteCatalogue.length)return '<p>'+esc(mapError||'Loading the Syria site catalogue…')+'</p>';
+ const live=!networkError&&state?.status==='recent'&&state?.hook==='active'&&state?.unitMap;
  const sites=siteCatalogue.map(s=>({...s,owner:(state?.territoryReady||state?.status==='preview')&&state.territory?.[s.id]||s.owner}));
- const selected=sites.find(s=>s.id===siteSelected),visible=sites.filter(s=>(mapKind==='all'||s.kind===mapKind)&&(mapOwner==='all'||s.owner===mapOwner)&&s.name.toLowerCase().includes(mapSearch.toLowerCase()));
- const units=mapUnitRows().filter(u=>(mapOwner==='all'||({0:'neutral',1:'red',2:'blue'})[u.side]===mapOwner)&&(!mapSearch||[u.group,u.name,u.type].some(v=>v.toLowerCase().includes(mapSearch.toLowerCase()))));
- const groups=mapGroups(units),g=groups.find(r=>r.key===mapGroup);
+ const hq=headquarters(),term=mapSearch.trim().toLowerCase(),match=v=>String(v).toLowerCase().includes(term);
+ const visible=mapLayer==='units'?[]:sites.filter(s=>(mapKind==='all'||s.kind===mapKind)&&(mapOwner==='all'||s.owner===mapOwner)&&match(s.name));
+ const selected=visible.find(s=>s.id===siteSelected);
+ const units=mapLayer==='sites'?[]:mapUnitRows().filter(u=>(mapOwner==='all'||['neutral','red','blue'][u.side]===mapOwner)&&[u.group,u.name,u.type,u.id?'#'+u.id:''].some(match));
+ const groups=mapGroups(units),g=groups.find(r=>r.key===mapGroup),unit=units.find(u=>unitKey(u)===mapUnit);
  const {scale,xy}=mapTransform();
- const center=mapCenter||[400,260],w=800/zoom,h=520/zoom;
+ if(followUnit&&unit)mapCenter=xy(unit.x,unit.z);
+ if(!unit||!live)followUnit=false;
+ const center=mapCenter||[400,260];
+ const gridKm=[200,100,50,25,10,5,2,1,.5,.2].find(n=>n*1000*scale*zoom<85)||.1;
+ const step=gridKm*1000*scale;
+ const grid='<defs><pattern patternUnits="userSpaceOnUse" id="grid" width="'+step+'" height="'+step+'"><path d="M0 '+step+'V0H'+step+'" fill="none" stroke="#678ba6" stroke-opacity=".25" stroke-width="'+1/zoom+'"/></pattern></defs><rect x="-1500" y="-1500" width="3800" height="3600" fill="url(#grid)"/>';
  const ownerById=new Map(sites.map(s=>[s.id,s.owner]));
+ if(!mapCells)mapCells=territoryCells(xy);
+ const cells=mapLayer==='units'?'':sites.map((s,i)=>'<polygon points="'+mapCells[i]+'" fill="'+siteColors[s.owner]+'" fill-opacity="'+(s.id===selected?.id?'.21':s.owner==='neutral'?'.035':'.085')+'" stroke="#9db3c0" stroke-opacity=".08" stroke-width=".6" vector-effect="non-scaling-stroke"/>').join('');
  const fronts=mapLayer==='units'?'':siteFrontEdges.map(e=>{
   const a=ownerById.get(e[0]),b=ownerById.get(e[1]);if(!a||!b||a===b)return '';
-  const front=(a==='blue'&&b==='red')||(a==='red'&&b==='blue');
+  const front=a!=='neutral'&&b!=='neutral';
   const [x,y]=xy(e[2],e[3]),[X,Y]=xy(e[4],e[5]);
-  return '<line x1="'+x+'" y1="'+y+'" x2="'+X+'" y2="'+Y+'" stroke="'+(front?'#ffad4d':'#929ba5')+'" stroke-opacity="'+(front?'.95':'.55')+'" stroke-width="'+(front?'2':'1')+'" '+(front?'':'stroke-dasharray="5 4" ')+'vector-effect="non-scaling-stroke" pointer-events="none"/>';
+  return '<path d="M'+x+' '+y+'L'+X+' '+Y+'" stroke="'+(front?'#ffc267':'#94a7b8')+'" stroke-width="'+(front?'2':'1')+'" '+(front?'':'stroke-dasharray="4 5" ')+'vector-effect="non-scaling-stroke"/>';
  }).join('');
- const marks=(mapLayer==='units'?[]:visible).map(s=>{
-   const [x,y]=xy(s.x,s.z),color=siteColors[s.owner],active=s.id===siteSelected;
-   const boundary=s.shape===2?'<polygon points="'+s.vertices.map(p=>xy(p[0],p[1]).join(',')).join(' ')+'" fill="'+color+'" fill-opacity=".13" stroke="'+color+'" stroke-width=".5"/>':'<circle cx="'+x+'" cy="'+y+'" r="'+s.radius*scale+'" fill="'+color+'" fill-opacity=".13" stroke="'+color+'" stroke-width=".5"/>';
-   const size=(active?5:s.kind==='airbase'?3.8:2.6)/zoom;
-   const mark=s.kind==='airbase'?'<rect x="'+(x-size)+'" y="'+(y-size)+'" width="'+2*size+'" height="'+2*size+'" fill="'+color+'" stroke="'+(active?'#f9d98a':'#111719')+'"/>':'<circle cx="'+x+'" cy="'+y+'" r="'+size+'" fill="'+color+'" stroke="'+(active?'#f9d98a':'#111719')+'"/>';
-   return '<g class="map-site" role="button" tabindex="0" data-site="'+s.id+'" aria-label="'+esc(s.name)+'">'+boundary+mark+'<title>'+esc(s.name+' · '+kindNames[s.kind]+' · '+s.owner)+'</title>'+((active||s.name==='RAYAK')?'<text x="'+(x+6)+'" y="'+(y-5)+'" fill="#e6eded" font-size="'+10/Math.sqrt(zoom)+'">'+esc(s.name)+'</text>':'')+'</g>';
- }).join('');
- const objects=(mapLayer==='sites'?[]:groups).map(g=>{
-  const [x,y]=xy(g.x,g.z),color=siteColors[({0:'neutral',1:'red',2:'blue'})[g.side]],r=5/zoom;
-  return '<g role="button" tabindex="0" class="map-site" data-mapgroup="'+esc(g.key)+'"><rect x="'+(x-r)+'" y="'+(y-r)+'" width="'+2*r+'" height="'+2*r+'" rx="'+r/3+'" fill="'+color+'" stroke="'+(g.key===mapGroup?'#f9d98a':'#111719')+'" stroke-width="'+1/zoom+'"/><title>'+esc(g.name+' · '+g.units.length+' units')+'</title></g>';
- }).join('')+(mapLayer==='sites'?[]:units.filter(u=>zoom>=16||groupKey(u)===mapGroup)).map(u=>{
-  const [x,y]=xy(u.x,u.z),color=siteColors[({0:'neutral',1:'red',2:'blue'})[u.side]],r=3.5/zoom;
-  return '<g role="button" tabindex="0" class="map-site" data-mapunit="'+esc(unitKey(u))+'"><circle cx="'+x+'" cy="'+y+'" r="'+r+'" fill="'+color+'" stroke="'+(unitKey(u)===mapUnit?'#f9d98a':'#111719')+'" stroke-width="'+1/zoom+'"/><title>'+esc(u.type+' · '+u.name)+'</title></g>';
- }).join('');
- const totals=['blue','red','neutral'].map(o=>[o[0].toUpperCase()+o.slice(1),sites.filter(s=>s.owner===o).length]);
- return '<p>'+(state?.status==='preview'?'Offline ownership preview.':state?.territoryReady?'Verified campaign ownership · Capture requires friendly ground presence for 20 seconds and no surviving Red defenders.':'Opening scenario preview — no current territory session.')+' All roles are fictional campaign locations.</p>'+
- metrics(totals.map(([k,n])=>[k,number(n)]))+(state?.garrisons?'<p>Garrison simulation: '+number(state.garrisons.active)+' active or under review · '+number(state.garrisons.cleared)+' cleared · '+number(state.garrisons.review)+' need review. Neutral sites have no garrisons.</p>':'')+
- '<p>'+(!networkError&&state?.status==='recent'&&state?.hook==='active'&&state?.unitMap?'Live native census · '+number(units.length)+' units · '+number(groups.length)+' groups'+(state.unitMap.limited?' · report capped':''):'Saved friendly equipment only · no verified live census')+' · '+(state?.fogOfWar?'Fog of war: enemy units hidden':'Development visibility')+'</p>'+
- '<div class="toolbar"><label>Layer<select id="mapLayer">'+[['both','Sites and units'],['sites','Sites only'],['units','Groups and units']].map(([k,v])=>option(k,v,mapLayer)).join('')+'</select></label><label>Site type<select id="mapKind">'+[['all','All types'],...Object.entries(kindNames)].map(([k,v])=>option(k,v,mapKind)).join('')+'</select></label><label>Owner<select id="mapOwner">'+[['all','All owners'],['blue','Blue'],['red','Red'],['neutral','Neutral']].map(([k,v])=>option(k,v,mapOwner)).join('')+'</select></label><label>Search<input id="mapSearch" value="'+esc(mapSearch)+'" placeholder="Find site"></label><button id="zoomOut" '+(zoom<=1?'disabled':'')+'>− Zoom</button><button id="zoomIn" '+(zoom>=MAP_MAX_ZOOM?'disabled':'')+'>+ Zoom</button><button id="zoomReset">Reset</button><small>'+Math.round(zoom*100)+'% · '+visible.length+' sites</small></div>'+
- '<div class="grid2"><div><svg id="theatre" viewBox="'+[center[0]-w/2,center[1]-h/2,w,h].join(' ')+'" role="group" aria-label="Syria campaign site map" style="max-height:650px;touch-action:none">'+fronts+marks+objects+'</svg><p>Solid orange: Blue–Red front. Dashed grey: neutral boundary. Lines indicate approximate site ownership, not exact unit positions. Mouse wheel zooms at the cursor; drag the background to pan. Select groups to inspect individual units. Zoom in for individual unit markers.</p></div>'+
- '<aside class="subpanel"><h3>Site details</h3>'+(selected?table(['Field','Value'],[['Site',selected.name],['Type',kindNames[selected.kind]],['Owner',selected.owner],['Role',selected.name==='RAYAK'?'Headquarters':'Campaign site'],['Income if owned',money((selected.kind==='oil'?2:1)*5000)+' / 10 min']])+(selected.name==='RAYAK'?'<div class="stock-links"><button id="openHQ">View headquarters</button><button data-tab="Inventory">View inventory</button></div>':'<p>Capture is verified through native ground presence; logistics to secondary bases are not yet enabled.</p>'):'<p>Select a site on the map or in the list.</p>')+'<label>Visible sites<select id="siteList" size="10" style="width:100%">'+visible.map(s=>option(String(s.id),s.name+' · '+kindNames[s.kind],String(siteSelected))).join('')+'</select></label>'+mapDetails(groups,units)+'</aside></div>';
+ const labels=[],occupied=[],zones=[],marks=[];
+ const priority=s=>s.id===selected?.id?4:s.id===hq?.id?3:s.kind==='airbase'?2:1;
+ const near=(x,y)=>Math.abs(y-center[1])*zoom<550&&Math.abs(x-center[0])*zoom<1200;
+ const transform=(x,y)=>'translate('+x+' '+y+') scale('+(1/zoom)+')';
+ const ring='<path d="M-10 -4V-10H-4M4 -10H10V-4M10 4V10H4M-4 10H-10V4" fill="none" stroke="#ffdb82" stroke-width="1.7"/>';
+ for(const s of [...visible].sort((a,b)=>priority(b)-priority(a))){
+   const [x,y]=xy(s.x,s.z),color=siteColors[s.owner],active=s.id===selected?.id;
+   if(!near(x,y))continue;
+   if(active||zoom>=5){
+     const shape=s.shape===2?'<polygon points="'+s.vertices.map(p=>xy(p[0],p[1]).join(',')).join(' ')+'"':'<circle cx="'+x+'" cy="'+y+'" r="'+s.radius*scale+'"';
+     zones.push(shape+' fill="'+color+'" fill-opacity=".13" stroke="'+(active?'#ffdb82':color)+'" stroke-width="'+(active?2:1)+'" vector-effect="non-scaling-stroke"/>');
+   }
+   const large=priority(s)>1||zoom>=3||term||visible.length<=15;
+   const icon=large?'<text y="4" text-anchor="middle" font-size="13" fill="'+color+'" stroke="#0c141e" stroke-width="2" paint-order="stroke">'+mapIcons[s.kind]+'</text>':'<path d="'+smallIcons[s.kind]+'" fill-rule="evenodd" fill="'+color+'" stroke="#121e2b" stroke-width=".6"/>';
+   marks.unshift('<g transform="'+transform(x,y)+'" class="map-site" role="button" tabindex="0" data-site="'+s.id+'" aria-label="'+esc(s.name)+'"><title>'+esc(s.name+' · '+kindNames[s.kind]+' · '+s.owner)+'</title><rect x="-6" y="-6" width="12" height="12" fill="transparent"/>'+icon+(active?ring:'')+'</g>');
+   if(active||showLabels&&large){
+     const name=(s.id===hq?.id?'HQ · ':'')+s.name;
+     const left=x*zoom+8,top=y*zoom-13,right=left+name.length*6.3;
+     if(active||!occupied.some(([l,t,r])=>left<r+5&&right+5>l&&Math.abs(t-top)<15)){
+       occupied.push([left,top,right]);
+       labels.push('<text transform="'+transform(x,y)+'" x="8" y="-4" fill="'+(active?'#ffdb82':'#ecf3f9')+'" font-size="10" font-weight="600" stroke="#0a151e" stroke-width="3" paint-order="stroke">'+esc(name)+'</text>');
+     }
+   }
+ }
+ const objects=[];
+ function marker(r,key,type,active,label){
+   const [x,y]=xy(r.x,r.z);if(!near(x,y))return;
+   const color=siteColors[['neutral','red','blue'][r.side]]||siteColors.neutral;
+   const symbol=type==='mapunit'?'<circle r="4" fill="'+color+'" stroke="#101923"/>':'<rect x="-5" y="-4" width="10" height="8" fill="#0c1721" stroke="'+color+'" stroke-width="1.6"/><path d="M-3 0H3" stroke="'+color+'"/>';
+   objects.push('<g role="button" tabindex="0" class="map-site" aria-label="'+esc(label)+'" transform="'+transform(x,y)+'" data-'+type+'="'+esc(key)+'"><title>'+esc(label)+'</title>'+symbol+(active?ring:'')+'</g>');
+ }
+ for(const row of groups)if(zoom<16&&row.key!==g?.key)marker(row,row.key,'mapgroup',false,row.name+' · '+row.units.length+' units');
+ for(const u of units)if(zoom>=16||groupKey(u)===g?.key)marker(u,unitKey(u),'mapunit',u===unit,u.type+' · '+u.name);
+ const measure=ruler.map(([x,y])=>'<circle cx="'+x+'" cy="'+y+'" r="'+4/zoom+'" fill="#ffe094"/>').join('')+(ruler.length===2?'<polyline points="'+ruler.join(' ')+'" fill="none" stroke="#ffe094" stroke-width="2" vector-effect="non-scaling-stroke"/>':'');
+ const distanceText=ruler.length===2?km(Math.hypot(ruler[1][0]-ruler[0][0],ruler[1][1]-ruler[0][1])/scale):ruler.length?'Choose end point':'Choose start point';
+ const legend=Object.entries(siteColors).map(([k,c])=>'<span style="color:'+c+'">'+k.toUpperCase()+' '+sites.filter(s=>s.owner===k).length+'</span>').join(' · ');
+ const selector=(id,label,items,value)=>'<select aria-label="'+label+'" id="'+id+'">'+items.map(([k,v])=>option(k,v,value)).join('')+'</select>';
+ return '<div class="mapbar"><strong>Syria</strong><input aria-label="Search map" type="search" id="mapSearch" placeholder="Find site, group or unit…" value="'+esc(mapSearch)+'">'+
+ selector('mapLayer','Layers',[['both','Sites + units'],['sites','Sites only'],['units','Units only']],mapLayer)+
+ selector('mapKind','Site type',[['all','All types'],...Object.entries(kindNames)],mapKind)+
+ selector('mapOwner','Owner',[['all','All owners'],['blue','Blue'],['red','Red'],['neutral','Neutral']],mapOwner)+
+ '<button id="resetFilters">Clear filters</button><button id="expandMap">'+(mapWide?'Exit full map':'Full map')+'</button></div>'+
+ '<div class="maplayout"><div class="stage"><svg id="theatre" class="'+(measuring?'measuring':'')+'" viewBox="'+mapBox()+'" role="group" aria-label="Syria campaign map"><g pointer-events="none">'+cells+grid+fronts+zones.join('')+'</g>'+marks.join('')+objects.join('')+'<g pointer-events="none">'+labels.join('')+measure+'</g></svg>'+
+ '<div class="maptools"><button id="zoomOut" aria-label="Zoom out">−</button><button id="zoomIn" aria-label="Zoom in">+</button><button id="zoomReset">Fit</button><button data-hq>HQ</button><button id="mapLabels" aria-pressed="'+showLabels+'">Labels</button><button id="measure" aria-pressed="'+measuring+'">Measure</button></div>'+
+ '<div class="north">↑<br>N</div><div class="scale">'+(measuring?distanceText+' · Esc to clear':'Grid '+km(gridKm*1000)+' · '+zoom.toFixed(1)+'×')+'</div></div>'+
+ '<aside class="inspector" id="mapInfo">'+sitePanel(selected,hq,sites)+
+ (g?'<div class="stock-links">'+(unit&&live?'<button id="follow" aria-pressed="'+followUnit+'">'+(followUnit?'Stop following':'Follow unit')+'</button>':'')+'<button id="clearPick">Clear selection</button></div>':'')+
+ (!selected&&!g?'<h3>Map guide</h3><div class="key">'+Object.entries(kindNames).map(([k,v])=>'<span><b>'+mapIcons[k]+'</b>'+v+'</span>').join('')+'<span><b>⊟</b>Group</span></div><p>Drag to pan. Scroll to zoom. Double-click to zoom in. Select a site or group to inspect it.</p><p>Use Measure and click two points for distance. Esc clears the ruler or exits full map.</p><p>Shading shows approximate ownership. Orange lines separate Blue and Red. Dashed lines border neutral territory. Zoom in for capture boundaries.</p>':'')+
+ (mapLayer!=='units'?'<label>Sites · '+visible.length+'<select size="6" id="siteList">'+[...visible].sort((a,b)=>a.name.localeCompare(b.name)).map(s=>option(String(s.id),s.name+' · '+kindNames[s.kind],String(siteSelected))).join('')+'</select></label>':'')+
+ (mapLayer!=='sites'?mapDetails(groups,units):'')+
+ (state?.garrisons?'<p>Garrisons · '+number(state.garrisons.active)+' active or under review · '+number(state.garrisons.cleared)+' cleared</p>':'')+
+ '<button data-tab="Quick reference">F10 marker commands</button></aside></div>'+
+ '<div class="mapstrip"><span>'+legend+'</span><span>'+(networkError?'Disconnected':state?.territoryReady?'Campaign ownership':'Opening preview')+' · '+(live?units.length+' units / '+groups.length+' groups'+(live.limited?' · capped':''):'Saved units only')+(state?.fogOfWar?' · Enemy units hidden':'')+'</span></div>';
 }
 function bindMap(){
  if(!siteCatalogue.length)return;
- const centerSite=id=>{
-   siteSelected=Number(id);
-   const s=siteCatalogue.find(v=>v.id===siteSelected);
-   if(s)mapCenter=mapTransform().xy(s.x,s.z);
-   render();
- };
- $('zoomIn').onclick=()=>{mapZoomAt(zoom*1.5);render()};
- $('zoomOut').onclick=()=>{mapZoomAt(zoom/1.5);render()};
- $('zoomReset').onclick=()=>{zoom=1;mapCenter=null;render()};
- $('mapLayer').onchange=e=>{mapLayer=e.target.value;render()};
- $('mapKind').onchange=e=>{mapKind=e.target.value;render()};
- $('mapOwner').onchange=e=>{mapOwner=e.target.value;render()};
- $('mapSearch').onchange=e=>{mapSearch=e.target.value;render()};
- $('siteList').onchange=e=>centerSite(e.target.value);
- document.querySelectorAll('[data-site]').forEach(el=>{el.onclick=()=>centerSite(el.dataset.site);el.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();centerSite(el.dataset.site)}}});
  const svg=$('theatre');
+ function focusPoint(p,min){
+   mapCenter=mapTransform().xy(p.x,p.z);zoom=Math.max(zoom,min);render();
+ }
+ function centerSite(id,min=3){
+   const s=siteCatalogue.find(v=>v.id===Number(id));if(!s)return;
+   clearPick();siteSelected=s.id;focusPoint(s,min);
+ }
+ const click=(id,fn)=>{if($(id))$(id).onclick=fn};
+ click('zoomIn',()=>{mapZoomAt(zoom*1.5);render()});
+ click('zoomOut',()=>{mapZoomAt(zoom/1.5);render()});
+ click('zoomReset',()=>{followUnit=false;zoom=1;mapCenter=null;render()});
+ click('zoomSite',()=>centerSite(siteSelected,32));
+ click('baseStock',()=>{
+   const base=stockLocations().find(l=>l.id===siteSelected);
+   if(base){inventoryLocation=base.name;inventorySearch='';openSection('Inventory')}
+ });
+ click('clearPick',()=>{clearPick();render()});
+ click('follow',()=>{followUnit=!followUnit;render()});
+ click('expandMap',()=>{mapWide=!mapWide;render()});
+ click('mapLabels',()=>{showLabels=!showLabels;render()});
+ click('measure',()=>{measuring=!measuring;ruler=[];followUnit=false;render()});
+ click('resetFilters',()=>{resetFilters();clearPick();render()});
+ document.querySelectorAll('[data-near]').forEach(el=>el.onclick=()=>{resetFilters();centerSite(el.dataset.near)});
+ $('mapLayer').onchange=e=>{mapLayer=e.target.value;clearPick();render()};
+ $('mapKind').disabled=mapLayer==='units';
+ $('mapKind').onchange=e=>{mapKind=e.target.value;clearPick();render()};
+ $('mapOwner').onchange=e=>{mapOwner=e.target.value;clearPick();render()};
+ $('mapSearch').oninput=e=>{
+   const pos=e.target.selectionStart;
+   mapSearch=e.target.value;clearPick();render();
+   $('mapSearch').focus({preventScroll:true});$('mapSearch').setSelectionRange(pos,pos);
+ };
+ $('mapSearch').onkeydown=e=>{
+   if(e.key==='Enter'){
+     const options=Array.from($('siteList')?.options||[]);
+     const site=options.find(o=>o.text.split(' · ')[0].toLowerCase()===mapSearch.trim().toLowerCase())||options[0],group=$('mapGroup')?.options[0];
+     if(site)centerSite(site.value,8);else if(group)selectGroup(group.value)
+   }
+ };
+ if($('siteList'))$('siteList').onchange=e=>centerSite(e.target.value,8);
  const svgPoint=e=>{const p=svg.createSVGPoint();p.x=e.clientX;p.y=e.clientY;return p.matrixTransform(svg.getScreenCTM().inverse())};
- svg.addEventListener('wheel',e=>{e.preventDefault();const p=svgPoint(e);mapZoomAt(zoom*Math.exp(-Math.max(-160,Math.min(160,e.deltaY))*.005),[p.x,p.y]);render()},{passive:false});
+ function zoomHere(e,factor){
+   const p=svgPoint(e);followUnit=false;mapZoomAt(zoom*factor,[p.x,p.y]);render(true)
+ }
+ svg.addEventListener('wheel',e=>{e.preventDefault();if(!mapDragging)zoomHere(e,Math.exp(-Math.max(-160,Math.min(160,e.deltaY))*.005))},{passive:false});
+ svg.ondblclick=e=>{if(!measuring)zoomHere(e,2)};
  let drag=null;
- svg.addEventListener('pointerdown',e=>{if(e.button!==0||e.target.closest('[data-site],[data-mapgroup],[data-mapunit]'))return;const m=svg.getScreenCTM();if(!m)return;drag={x:e.clientX,y:e.clientY,center:mapCenter||[400,260],sx:m.a,sy:m.d};mapDragging=true;svg.setPointerCapture(e.pointerId)});
- svg.addEventListener('pointermove',e=>{if(!drag)return;mapCenter=[drag.center[0]-(e.clientX-drag.x)/drag.sx,drag.center[1]-(e.clientY-drag.y)/drag.sy];svg.setAttribute('viewBox',[mapCenter[0]-400/zoom,mapCenter[1]-260/zoom,800/zoom,520/zoom].join(' '))});
- const finish=()=>{if(drag){drag=null;mapDragging=false;render()}};
- svg.addEventListener('pointerup',finish);svg.addEventListener('pointercancel',finish);svg.addEventListener('lostpointercapture',finish);
- const selectGroup=key=>{mapGroup=key;mapUnit='';const g=mapGroups(mapUnitRows()).find(r=>r.key===key);if(g){mapCenter=mapTransform().xy(g.x,g.z);zoom=Math.max(zoom,24)}render()};
- const selectUnit=key=>{const u=mapUnitRows().find(r=>unitKey(r)===key);if(u){mapGroup=groupKey(u);mapUnit=key;mapCenter=mapTransform().xy(u.x,u.z);zoom=Math.max(zoom,48);mapRefundMessage=''}render()};
- $('mapGroup').onchange=e=>selectGroup(e.target.value);
+ svg.addEventListener('pointerdown',e=>{
+   if(e.button!==0||drag||(!measuring&&e.target.closest('.map-site')))return;
+   const m=svg.getScreenCTM();if(!m)return;
+   drag={id:e.pointerId,x:e.clientX,y:e.clientY,center:mapCenter||[400,260],sx:m.a,sy:m.d};
+   mapDragging=true;svg.setPointerCapture(e.pointerId)
+ });
+ svg.addEventListener('pointermove',e=>{
+   if(!drag||e.pointerId!==drag.id)return;
+   if(!drag.moved&&Math.hypot(e.clientX-drag.x,e.clientY-drag.y)<4)return;
+   drag.moved=true;followUnit=false;
+   mapCenter=[drag.center[0]-(e.clientX-drag.x)/drag.sx,drag.center[1]-(e.clientY-drag.y)/drag.sy];
+   svg.setAttribute('viewBox',mapBox())
+ });
+ const finish=e=>{
+   if(!drag||drag.id!==e.pointerId)return;
+   const moved=drag.moved;drag=null;mapDragging=false;
+   if(!moved&&measuring&&e.type==='pointerup'){
+     const p=svgPoint(e);if(ruler.length===2)ruler=[];
+     ruler.push([p.x,p.y]);render()
+   }else if(moved)render(true)
+ };
+ for(const type of ['pointerup','pointercancel','lostpointercapture'])svg.addEventListener(type,finish);
+ function selectGroup(key){
+   const g=mapGroups(mapUnitRows()).find(r=>r.key===key);
+   if(g){clearPick();mapGroup=key;if(g.units.length===1)mapUnit=unitKey(g.units[0]);focusPoint(g,24)}
+ }
+ function selectUnit(key){
+   const u=mapUnitRows().find(r=>unitKey(r)===key);
+   if(u){clearPick();mapGroup=groupKey(u);mapUnit=key;focusPoint(u,48)}
+ }
+ if($('mapGroup'))$('mapGroup').onchange=e=>selectGroup(e.target.value);
  if($('mapUnit'))$('mapUnit').onchange=e=>selectUnit(e.target.value);
- document.querySelectorAll('[data-mapgroup]').forEach(el=>{el.onclick=()=>selectGroup(el.dataset.mapgroup);el.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();selectGroup(el.dataset.mapgroup)}}});
- document.querySelectorAll('[data-mapunit]').forEach(el=>{el.onclick=()=>selectUnit(el.dataset.mapunit);el.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();selectUnit(el.dataset.mapunit)}}});
- if($('mapRefund'))$('mapRefund').onclick=()=>refundMapUnit('recover');
- if($('mapRepair'))$('mapRepair').onclick=()=>refundMapUnit('repair');
- if($('mapRefundGroup'))$('mapRefundGroup').onclick=()=>refundMapUnit('recover',true);
- if($('mapRepairGroup'))$('mapRepairGroup').onclick=()=>refundMapUnit('repair',true);
- if($('openHQ'))$('openHQ').onclick=()=>{openSection('Headquarters')};
+ for(const [key,fn] of [['site',centerSite],['mapgroup',selectGroup],['mapunit',selectUnit]]){
+   document.querySelectorAll('[data-'+key+']').forEach(el=>{
+     el.onclick=()=>{if(!measuring)fn(el.dataset[key])};
+     el.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();el.onclick()}}
+   })
+ }
+ click('mapRefund',()=>refundMapUnit('recover'));
+ click('mapRepair',()=>refundMapUnit('repair'));
+ click('mapRefundGroup',()=>refundMapUnit('recover',true));
+ click('mapRepairGroup',()=>refundMapUnit('repair',true));
 }
+document.addEventListener('keydown',e=>{
+ if(tab!=='Map'||e.key!=='Escape')return;
+ if(measuring){measuring=false;ruler=[]}else if(mapWide)mapWide=false;else clearPick();
+ render()
+});
 const debugToken=document.querySelector('meta[name="stasi-debug-token"]').content;
 let debugState=null,debugModel='Su-25T',debugQty=1,debugSupplier='C-130J-30',debugBusy=false,debugError='';
 const supplierList=['C-130','C-130J-30','C-17A','IL-76MD'];
@@ -936,10 +1129,13 @@ function groundView(){
  const rows=state?.checkpointInventory?.ground||[],recipes=reference?.construction?.recipes||[];
  const label=r=>{if(r.recipe.startsWith('farp_support__'))return ['FARP communications vehicle','FARP fuel tanker','FARP ground crew truck'][Number(r.recipe.split('__')[1])-1]||r.recipe;const [raw,index]=(r.recipe==='farp_field'?'farp':r.recipe).split('__'),key=raw.replace(/_supply$/,''),recipe=recipes.find(x=>x.id===key),truck=raw!==key&&Number(index)>Number(recipe?.components?.length||0);return (truck?'M818 ammunition truck':recipe?.label||key)+(index?' · component '+index:'')};
  const bases=rows.filter(r=>['farp','farp_field'].includes(r.recipe));
+ const mapped=new Set(mapUnitRows().filter(u=>u.side===2&&u.id).map(u=>u.id));
+ const tracked=siteCatalogue.length?rows.filter(r=>r.alive&&mapped.has(r.id)):[];
  const status=(r,i)=>{const u=rows.find(u=>Number(u.site)===1000+r.id&&u.recipe==='farp_support__'+i);return !r.alive?'Base destroyed':!u?'Pending':!u.alive?'Destroyed':Math.hypot(u.x-r.x,u.z-r.z)>150?'Out of range':'Present (native test pending)'};
- return '<p class="stock-source">Verified saved ground equipment · positions and observed condition update on checkpoints. Destruction is permanent.</p>'+(bases.length?'<h3>FARP service equipment (saved)</h3>'+table(['FARP','Communications','Fuel','Ground crew'],bases.map(r=>['FARP '+r.id,status(r,1),status(r,2),status(r,3)]))+'<p>Included support vehicles do not respawn after losses. Fuel and free servicing supplies are renewable; paid ammunition transfers and helicopter slots are not enabled.</p>':'')+
+ return (tracked.length?'<div class="toolbar"><label>Locate equipment<select id="locateUnit">'+tracked.map(r=>option(String(r.id),'#'+r.id+' · '+label(r),'')).join('')+'</select></label><button id="showGround">Show on map</button></div>':'')+
+ '<p class="stock-source">Verified saved ground equipment · positions and observed condition update on checkpoints. Destruction is permanent.</p>'+(bases.length?'<h3>FARP service equipment (saved)</h3>'+table(['FARP','Communications','Fuel','Ground crew'],bases.map(r=>['FARP '+r.id,status(r,1),status(r,2),status(r,3)]))+'<p>Included support vehicles do not respawn after losses. Fuel and free servicing supplies are renewable; paid ammunition transfers and helicopter slots are not enabled.</p>':'')+
  table(['ID','Equipment','Construction site','Status','Condition','Saved position'],rows.map(r=>['#'+r.id,label(r),r.recipe==='farp_field'?'Field cache':Number(r.site)>1000?'FARP '+(Number(r.site)-1000):'Rayak',r.alive?(['farp','farp_field'].includes(r.recipe)?'FARP foundation · slots disabled':'Surviving'):r.salvage?'Recovered (+'+number(r.salvage)+')':'Destroyed',Math.round(r.health/100)+'%',r.x+', '+r.z]))+
- '<p>Recovery: stop and leave the vehicle at Rayak, then place a Blue F10 marker recover &lt;ID&gt; within 100 m. Refund is 50% of its allocated supply cost, reduced by observed damage. Native verification pending. Native damage restoration, ground ammunition cooldown and CTLD remain pending.</p>';
+ '<p>To recover equipment, stop and leave the vehicle at Rayak, then place a Blue F10 marker recover &lt;ID&gt; within 100 m. Refund is 50% of its allocated supply cost, reduced by observed damage. Native verification pending. Native damage restoration, ground ammunition cooldown and CTLD remain pending.</p>';
 }
 function prefabView(){
  const v=supplyContext(),r=(reference?.construction?.recipes||[]).filter(x=>x.faction==='both'||(x.faction||'blue')===prefabFaction);
@@ -957,44 +1153,60 @@ function quickReference(){
  '<h3>Capture a site</h3><p>Place the marker on open ground or a road inside the target boundary. The vehicle drives to your marker. Blue must hold the site for 20 seconds with its garrison cleared and no Red ground units inside.</p>'+
  commands([['capture','Spend 120 Rayak supplies to dispatch a new M113. Each new marker orders another vehicle.'],['capture 12','Redirect your unoccupied M113 #12 at no extra cost. Find its ID in Ground forces.']])+
  '<p>Track progress on Map. If the vehicle gets stuck, choose another point inside the site and reuse its ID. After rehosting, reissue unfinished routes by ID.</p>'+
- '<h3>Build and recover</h3><p>Replace the example IDs and recipe names below. Prefabs lists costs and placement commands.</p>'+
+ '<h3>Build and recover</h3><p>Replace the example IDs and recipe names below. Ground forces → Construction lists costs and placement commands.</p>'+
  commands([['deploy help','Show available recipe names in DCS.'],['deploy m113','Build within 2 km of Rayak using HQ supplies.'],['deploy farp','Build a helicopter base for 250 supplies. Outside Rayak, place the marker within 150 m of a field deposit.'],['deploy m113 farp 3','Use local supplies 150–1,000 m from FARP #3.'],['recover 12','Stop and exit unit #12 at Rayak. Place the marker within 100 m of it for a partial refund.']])+
  '<h3>Adjust placement</h3><p>Plans leave two editable markers for three minutes. Edit them in place or use a new marker with the same plan ID. Confirming, cancelling or waiting for expiry removes both.</p>'+
  commands([['plan m113','Preview settings at Rayak. Use deploy farp directly for a foundation.'],['plan m113 farp 3','Plan a build at FARP #3.'],['build 2 spacing=70 radius=300 heading=0','Edit plan #2. Keep this order. Spacing 20–200 m, search radius 0–500 m, heading 0–359°.'],['build 2 action=review','Keep plan #2 open without spending supplies.'],['build 2 action=confirm','Queue the build using your settings.'],['build 2 action=cancel','Discard the plan.']])+
  '<h3>Move supplies</h3><p>In a claimed transport, open F10 Other → Stasi supplies. Load at Rayak, then land and choose Unload at FARP or Unload field supplies. Check Cargo status before leaving. For a new field base, deposit at least 250 points together and use <code>deploy farp</code>.</p>'+
- '<h3>Between flights</h3><p>Buy replacements in Market and check deliveries in Orders. Check the latest checkpoint in Campaign before shutting down. When rehosting, use the file under Next host.</p></div>';
+ '<h3>Between flights</h3><p>Buy replacements in Market and check deliveries in Market → Deliveries. Check the latest checkpoint in Campaign before shutting down. When rehosting, use the file under Next host.</p></div>';
 }
-function render(){
+function render(preserveMap=false){
+ const scroll=preserveMap===true&&tab==='Map'?['mapInfo','siteList','mapGroup','mapUnit'].map(id=>[id,$(id)?.scrollTop||0]):[];
  let body='';
  switch(tab){
  case 'Campaign':body='<input type="file" id="saveUpload" accept=".json,application/json" hidden><div id="campaignDetail"></div>';break;
  case 'Overview':body=overview();break;
  case 'Quick reference':body=quickReference();break;
  case 'Inventory':body=inventoryView();break;
- case 'Aircraft':body=aircraft();break;
- case 'Headquarters':body=hq();break;
  case 'Market':body=marketView();break;
  case 'Treasury':body=treasury();break;
- case 'Warehouse':body=warehouseView();break;
- case 'Supplies':body=suppliesView();break;
+ case 'Warehouse':body=warehouseView()+'<h3>Historical CTLD receipts</h3>'+'<p>General supply transport uses Stasi supplies in the F10 menu; third-party CTLD crates are not enabled. See Supplies & transport for transfer history.</p>'+table(['Base','Component','Received'],entries(state?.market?.stock||{}).filter(([k])=>reference?.goods[k]?.kind==='part').map(([k,n])=>['Rayak',reference.goods[k].label,n]));break;
+ case 'Supplies':{const v=supplyContext();body=suppliesView()+'<h3>Transport</h3>'+'<p>F10 Other → Stasi supplies in a claimed transport aircraft. Load at Rayak, land and unload at a FARP or deposit supplies on suitable field terrain. Place a Blue deploy farp marker within 150 m of at least 250 field points; excess becomes local stock. Fixed-wing slots at FARPs remain disabled. Cargo and mass behaviour require live testing.</p>'+table(['Aircraft','Maximum points','Cargo weight'],[["Mi-24P",100],["UH-1H",200],["Mi-8MT",500],["CH-47Fbl1",1000],["C-130J-30",2000]].map(([k,n])=>[airName(k),number(n),number(n*5)+' kg']))+'<h3>Field caches</h3>'+table(['Position','Points'],(v?.fieldCaches||[]).map(r=>[r.x+', '+r.z,number(r.stock)]))+'<h3>Transfers</h3>'+table(['Transfer','Points','Status','Destination'],(v?.transports||[]).map(r=>['#'+r.id,number(r.amount),r.state,r.destination?'FARP '+r.destination:r.state==='field'?r.x+', '+r.z:'—']));break;}
  case 'Prefabs':body=prefabView();break;
  case 'Orders':body=ordersView();break;
- case 'CTLD stock':body='<p>General supply transport uses Stasi supplies in the F10 menu; third-party CTLD crates are not enabled. See Logistics for transfer history.</p>'+table(['Base','Component','Received'],entries(state?.market?.stock||{}).filter(([k])=>reference?.goods[k]?.kind==='part').map(([k,n])=>['Rayak',reference.goods[k].label,n]));break;
  case 'Ground forces':body=groundView();break;
- case 'Logistics':{const v=supplyContext();body='<p>F10 Other → Stasi supplies in a claimed transport aircraft. Load at Rayak, land and unload at a FARP or deposit supplies on suitable field terrain. Place a Blue deploy farp marker within 150 m of at least 250 field points; excess becomes local stock. Fixed-wing slots at FARPs remain disabled. Cargo and mass behaviour require live testing.</p>'+table(['Aircraft','Maximum points','Cargo weight'],[["Mi-24P",100],["UH-1H",200],["Mi-8MT",500],["CH-47Fbl1",1000],["C-130J-30",2000]].map(([k,n])=>[airName(k),number(n),number(n*5)+' kg']))+'<h3>Field caches</h3>'+table(['Position','Points'],(v?.fieldCaches||[]).map(r=>[r.x+', '+r.z,number(r.stock)]))+'<h3>Transfers</h3>'+table(['Transfer','Points','Status','Destination'],(v?.transports||[]).map(r=>['#'+r.id,number(r.amount),r.state,r.destination?'FARP '+r.destination:r.state==='field'?r.x+', '+r.z:'—']));break;}
  case 'Map':body=mapView();break;
  case 'Enemy':body=enemyView();break;
  case 'Debug':body=debugView();break;
  }
- $('body').innerHTML=(state?.status==='preview'?'<div class="stock-preview">READ-ONLY OFFLINE PREVIEW · '+esc(state.previewLabel||'Example data')+' · no game orders can be sent.</div>':'')+'<h2>'+esc(tab)+'</h2>'+body;
+ const parent=parentTab(tab);
+ const links=views[parent]?.map(([key,label])=>'<button data-tab="'+key+'" aria-pressed="'+(tab===key)+'">'+esc(label)+'</button>').join('');
+ const main=document.querySelector('main');
+ main.className=tab==='Map'?'mapping'+(mapWide?' mapwide':''):'';
+ $('body').innerHTML=(state?.status==='preview'?'<div class="stock-preview">READ-ONLY OFFLINE PREVIEW · '+esc(state.previewLabel||'Example data')+' · no game orders can be sent.</div>':'')+'<h2>'+esc(parent)+'</h2>'+(links?'<div class="subviews">'+links+'</div>':'')+body;
  document.querySelectorAll?.('[data-tab]').forEach(el=>{el.onclick=()=>{openSection(el.dataset.tab)}});
- if(tab==='Inventory')bindInventory();
+ document.querySelectorAll('[data-hq]').forEach(el=>{el.onclick=()=>focusBase(headquarters())});
+ if(tab==='Inventory'){
+   bindInventory();
+   if($('showBase'))$('showBase').onclick=()=>{
+     const base=stockLocations().find(l=>l.name===inventoryLocation);
+     const s=siteCatalogue.find(t=>t.id===base?.id);
+     if(s)focusBase(s);
+   };
+ }
+ if(tab==='Ground forces'&&$('showGround'))$('showGround').onclick=()=>{
+   const unit=mapUnitRows().find(u=>u.side===2&&u.id===Number($('locateUnit').value));
+   if(!unit||!siteCatalogue.length)return;
+   resetFilters();clearPick();measuring=false;ruler=[];
+   mapGroup=groupKey(unit);mapUnit=unitKey(unit);mapCenter=mapTransform().xy(unit.x,unit.z);
+   zoom=48;openSection('Map');
+ };
  if(tab==='Prefabs'){$('prefabSite').onchange=e=>{prefabSite=e.target.value;render()};$('prefabFaction').onchange=e=>{prefabFaction=e.target.value;render()}}
  if(tab==='Market'){
    bindMarket();
  }
  if(tab==='Campaign')bindCampaign();
- if(tab==='Map')bindMap();
+ if(tab==='Map'){bindMap();for(const [id,y] of scroll)if($(id))$(id).scrollTop=y}
  if(tab==='Debug')bindDebug();
  if(tab==='Enemy')bindEnemy();
 }
@@ -1012,11 +1224,11 @@ async function poll(){
    if(next.recoveryControl?.last&&next.recoveryControl.last.result!=='submitted'&&next.recoveryControl.last.result!=='queued')mapRefundMessage='';
    if(wantDebug&&!debugBusy)debugState=next.debug||null;
    state=next;networkError=false;
-   if(marketChanged&&['Market','Debug','Orders','CTLD stock','Treasury','Inventory','Supplies','Prefabs'].includes(tab)&&!debugBusy&&!busy)render();
+   if(marketChanged&&['Market','Debug','Orders','Warehouse','Treasury','Inventory','Supplies','Prefabs'].includes(tab)&&!debugBusy&&!busy)render();
    // Ignore changing age when deciding whether to redraw a view; do not reset filters.
    const signature=JSON.stringify([state.status,state.hq,state.depot,state.depotUnavailable,state.airbaseAmmo,state.warehouseCandidates,state.checkpointInventory,state.market?.supplies,state.stock,state.available,state.parked,state.occupied,state.held,state.lost,state.cash,state.territoryReady,state.territory,state.garrisons,tab==='Map'?state.unitMap:null,tab==='Map'?state.recoveryControl:null,Math.floor((state.elapsed||0)/60)]);
-   if(signature!==lastSignature){lastSignature=signature;if(!['Market','Debug','Campaign','Enemy'].includes(tab)&&!(tab==='Map'&&(mapDragging||mapRefundBusy)))render()}
- }catch{const wasOnline=!networkError;networkError=true;if(wasOnline&&!busy&&!debugBusy&&['Market','Inventory','Warehouse','Overview','Aircraft','Orders','Supplies','Prefabs','Ground forces','Map'].includes(tab))render()}
+   if(signature!==lastSignature){if(!['Market','Debug','Campaign','Enemy'].includes(tab)&&!['inventorySearch','locateUnit'].includes(document.activeElement?.id)&&!(tab==='Map'&&(mapDragging||mapRefundBusy||['mapSearch','mapKind','mapOwner','mapLayer','siteList','mapGroup','mapUnit'].includes(document.activeElement?.id)))){lastSignature=signature;render(true)}}
+ }catch{const wasOnline=!networkError;networkError=true;if(wasOnline&&!busy&&!debugBusy&&['Market','Inventory','Warehouse','Overview','Treasury','Orders','Supplies','Prefabs','Ground forces','Map'].includes(tab))render()}
  finally{
   if(tab==='Debug'&&!debugBusy){if(networkError)debugState={enabled:false,message:'Debug status unavailable'};reportDebug()}
   if(tab==='Enemy')drawEnemy();
@@ -1027,7 +1239,7 @@ async function loadReferences(){
  try{catalog=await get('/api/catalog');if(!Array.isArray(catalog))catalog=[]}catch{catalog=[]}
  try{reference=await get('/api/reference')}catch{referenceError=true}
  try{const c=await get('/api/sites');if(!Array.isArray(c.sites))throw Error('Invalid catalogue');siteCatalogue=c.sites;siteFrontEdges=Array.isArray(c.frontEdges)?c.frontEdges:[]}catch{mapError='Site catalogue unavailable'}
- if(['Market','Debug','Warehouse','Map','Inventory','Overview','Aircraft'].includes(tab))render();
+ if(['Market','Debug','Warehouse','Map','Inventory','Overview','Supplies','Prefabs','Orders','Ground forces'].includes(tab))render();
 }
 nav();header();render();loadReferences();poll();
 </script>
