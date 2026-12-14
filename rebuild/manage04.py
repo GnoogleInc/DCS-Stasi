@@ -157,6 +157,8 @@ class Management:
     def describe(self):
         with self.guard:
             return dict(revision=self.revision,session=self.session,active=self.selection['active'],
+                        release=release.CURRENT,saveDirectory=str(self.root),
+                        archiveDirectory=str(self.archive_root),
                         pending=self.selection['next'],waiting=self.waiting,confirmed=self.confirmed,
                         loaded=self.loaded,history=self.history(),message=self.message)
 

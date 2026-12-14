@@ -60,24 +60,17 @@ assert(fleet.records[2].homeStand==45)
 local rows={{id=1,kind=72,free=true,x=0,z=1},{id=45,kind=72,free=true,x=200,z=1}}
 assert(Parking.choose(rows,{},'plane',8,function()return true end,{},45).id==45)
 assert(Parking.choose(rows,{},'plane',8,function(s)return s.id~=45 end,{},45).id==1)
-assert(#debugQueue==1 and debugQueue[1].resumePoint.z==-27800)
-math.atan2=math.atan2 or math.atan
-Unit={Category={AIRPLANE=0,HELICOPTER=1},getDescByName=function()return {category=0}end}
-country={id={CJTF_BLUE=1}};Group={Category={AIRPLANE=0}}
-local base={getPoint=function()return {x=0,y=0,z=0}end,getID=function()return 32 end}
-coord={LLtoLO=function()return {x=5500,z=-64000,y=3800} end}
-land={getSurfaceType=function()return 3 end,getHeight=function()return 800 end}
-local spawns=0
-coalition.addGroup=function(_,_,g)
-    spawns=spawns+1
-    assert(g.units[1].y==-27800 and g.units[1].speed==144)
-    assert(#g.route.points==4 and g.route.points[3].type=="LandReFuAr" and g.route.points[3].airdromeId==32 and g.route.points[2].speed==125)
-    return {}
-end
-reserve=function() return {},{},{large={id=6}} end
-debugPoll(base,20,true,false)
-debugPoll(base,22,true,false)
-assert(spawns==1 and outcomes[string.rep('b',32)]=='applied')
+assert(#debugQueue==0)
+local id=string.rep('b',32)
+assert(paid[id] and paid[id].reason=='restored paid cargo')
+depot.ready=true
+local receipts=0
+depot.deliver=function()receipts=receipts+1;return true end
+coalition.addGroup=function()error('unexpected restored transport')end
+assert(debugPoll({},20,true,false))
+assert(outcomes[id]=='complete' and receipts==1)
+debugPoll({},22,true,false)
+assert(receipts==1 and #debugQueue==0)
 """)
         self.c.refresh_world()
         self.assertEqual(self.c.ready_path,a)
@@ -104,7 +97,7 @@ country={id={CJTF_BLUE=1}};Group={Category={AIRPLANE=0}}
 coord={LLtoLO=function()return {x=5500,z=-64000,y=3800} end}
 land={getSurfaceType=function()return 3 end,getHeight=function()return 800 end}
 coalition.addGroup=function(_,_,g)
-    assert(g.units[1].y==-64000 and #g.route.points==3)
+    assert(g.units[1].y==-64000 and #g.route.points==2 and g.route.points[2].type=="Land")
     return {}
 end
 local ok=startSupplier(base,{quantity=1,kind='C-130',id=string.rep('d',32),

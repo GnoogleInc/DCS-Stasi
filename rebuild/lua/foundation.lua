@@ -140,9 +140,9 @@ local nextRamp=started+5
 local warned={}
 local retryAt={}
 local lastRampReport=""
-local function log(s) env.info("[STASI-06a] "..s) end
+local function log(s) env.info("[STASI-06a1] "..s) end
 local function warn(s)
-    if not warned[s] then warned[s]=true;env.warning("[STASI-06a] "..s) end
+    if not warned[s] then warned[s]=true;env.warning("[STASI-06a1] "..s) end
 end
 -- Generated from sites06.json; legacy Crossfire circle/quad rendering.
 local territoryMap={sites={
@@ -392,7 +392,7 @@ end
 local radii={["Su-25T"]=12,["A-10A"]=12.45,["MiG-21Bis"]=9.61,["AH-64D_BLK_II"]=13.6,["C-130J-30"]=28}
 local function footprint(desc,fallback)
     local b=desc and desc.box
-    if not b or not b.min or not b.max then return fallback end
+    if not b or not b.min or not b.max or not finite(b.min.x) or not finite(b.max.x) or not finite(b.min.z) or not finite(b.max.z) then return fallback end
     return math.max(fallback,math.sqrt(math.max(math.abs(b.min.x),math.abs(b.max.x))^2+
         math.max(math.abs(b.min.z),math.abs(b.max.z))^2))
 end
@@ -423,11 +423,12 @@ local function clear(s,rad,ignore)
     if Object.Category.CARGO then cats[#cats+1]=Object.Category.CARGO end
     if Object.Category.SCENERY then cats[#cats+1]=Object.Category.SCENERY end
     world.searchObjects(cats,{id=world.VolumeType.SPHERE,params={point=p,radius=rad+65}},function(o)
-        if ignore and o:getName()==ignore then return true end
+        if ignore and o.getName and o:getName()==ignore then return true end
         if not o:isExist() then return true end
         local q=o:getPoint()
-        local r=footprint(o.getDesc and o:getDesc(),18)
-        if not q or (math.abs(p.y-q.y)<32 and distance(p,q)<(rad+r+4)^2) then ok=false;return false end
+        local desc=o.getDesc and o:getDesc()
+        local r=desc and desc.box and footprint(desc,3) or 18
+        if q and math.abs(p.y-q.y)<32 and distance(p,q)<(rad+r+4)^2 then ok=false;return false end
         return true
     end)
     return ok
@@ -445,18 +446,18 @@ local function reserve(b)
     local keep,reserved=Parking.reserve(list,blocks(),clear)
     return list,keep,reserved
 end
-local function failDisplay(r,why)
+local function failDisplay(r,why,isolated)
     -- Uncertain native mutations are not retried; never manufacture stock.
     -- A ramp-display fault holds the airframe for this session only. The display
     -- layer is rebuilt from nothing at the next host, so the fault must not be saved.
-    if r.state=="available" then r.state="held";r.fault=true end
-    rampDisabled=true
-    warn(r.id.." "..why.."; ramp changes suspended")
+    if r.state=="available" then r.state="held" end
+    r.fault=true
+    if not isolated then rampDisabled=true end
+    warn(r.id.." "..why..(isolated and "; airframe display quarantined" or "; ramp changes suspended"))
 end
 local function create(b,r,now,list,keep,reserved)
     local info=spec(r.kind)
     if not info then r.noDisplay=true;warn("no model descriptor "..r.kind);return false end
-    if not reserved.plane and not reserved.large then return false,"no arrival reserve" end
     local excluded={}
     for _,v in ipairs(list) do
         if (retryAt[r.kind..":"..v.id] or 0)>now then excluded[v.id]=true end
@@ -475,13 +476,16 @@ local function create(b,r,now,list,keep,reserved)
     if not fresh or not clear(s,info.rad) then return false,"stand changed" end
     sequence=sequence+1
     local name="AS-PARK-"..r.id.."-"..sequence
+    local calls={"Enfield","Springfield","Uzi","Colt","Dodge","Ford","Chevy","Pontiac"}
+    local call=math.floor((sequence-1)/9)%#calls+1
+    local flight=(sequence-1)%9+1
     local d={name=name,stand=s,rad=info.rad,phase="creating",since=now}
     r.display=d;r.homeStand=s.id
     local p={type="TakeOffParking",action="From Parking Area",airdromeId=b:getID(),
         x=s.x,y=s.z,alt=s.y,alt_type="BARO",speed=0,task={id="ComboTask",params={tasks={}}}}
     local data={name=name.."-GROUP",task="Nothing",uncontrolled=true,lateActivation=false,
         route={points={p}},units={{name=name,type=r.kind,skill="High",parking=s.id,x=s.x,y=s.z,
-        alt=s.y,speed=0,heading=0,psi=0,callsign={1,1,1,name="Enfield11"},
+        alt=s.y,speed=0,callsign={call,flight,1,name=calls[call]..flight.."1"},
         onboard_num=string.format("%03d",sequence%999+1),payload={pylons={},fuel=0,flare=0,chaff=0,gun=0}}}}
     local cat=info.mode=="helicopter" and Group.Category.HELICOPTER or Group.Category.AIRPLANE
     log("BEFORE addGroup "..r.id.." "..r.kind.." stand="..s.id)
@@ -516,7 +520,7 @@ local function updateDisplays(now,players)
     local removeR,removeD
     for _,r in ipairs(fleet.records) do
         local d=r.display
-        if d then
+        if d and not r.fault then
             local u=Unit.getByName(d.name)
             if d.phase=="retiring" then
                 if not u or not u:isExist() then r.display=nil
@@ -534,14 +538,14 @@ local function updateDisplays(now,players)
                             d.blocked=true;removeR,removeD=r,d
                         else log("parked "..r.id.." "..r.kind.." stand="..d.stand.id) end
                     else failDisplay(r,"post-spawn identity not confirmed") end
-                elseif now-d.since>8 then failDisplay(r,"display not observed")
+                elseif now-d.since>8 then failDisplay(r,"display not observed",true)
                 else pending=true end
             elseif d.phase=="visible" then
                 if not u or not u:isExist() or u:getID()~=d.unitId then
                     if losses[d.name.."#"..tostring(d.unitId)] then
                         if r.state=="available" then Fleet.loss(r) end
                         r.display=nil
-                    else failDisplay(r,"display disappeared without verified loss") end
+                    else failDisplay(r,"display disappeared without verified loss",true) end
                 elseif u:getLife()<=0 then
                     if r.state=="available" then Fleet.loss(r) end
                     r.display=nil
@@ -658,7 +662,7 @@ local function status(event)
     local parts={}
     for k,n in pairs(stock) do parts[#parts+1]=k..":"..n end
     table.sort(parts)
-    local line=string.format("[STASI-06a] elapsed=%.1f %s Rayak | stock=%s | occupied=%d | parked=%d | held=%d | lost=%d",
+    local line=string.format("[STASI-06a1] elapsed=%.1f %s Rayak | stock=%s | occupied=%d | parked=%d | held=%d | lost=%d",
         (terminalTime or timer.getTime()-started+campaignOffset),event,table.concat(parts,","),sum.occupied,sum.parked,sum.held,sum.lost)
     env.info(line);return line
 end
@@ -883,9 +887,12 @@ local function flightReport(f,state)
     log("debug flight session="..debugSession.." id="..f.id.." type="..f.kind.." state="..state)
 end
 -- Do not let a ramp refresh claim a taxi destination during an arrival.
-local function arrivalActive()
+local function arrivalActive(b)
     for _,f in pairs(debugFlights) do
-        if not f.finished and f.state~="review" and f.state~="uncertain_spawn" then return true end
+        if not f.finished and f.state~="review" and f.state~="uncertain_spawn" then
+            local far=f.resumePoint and distance(f.resumePoint,b:getPoint())>20000^2
+            if not ((f.state=="inbound" or f.state=="outbound") and far) then return true end
+        end
     end
     return false
 end
@@ -923,25 +930,31 @@ end
 local function prepareArrival(b,now,q)
     if not supplierSlot() then return false,"three transports active" end
     if rampDisabled then return false,"ramp checks unavailable" end
+    local _,_,reserved=reserve(b)
+    local info=q and spec(q.kind)
+    if not info then return false,"arrival model unavailable" end
+    local stand=info.mode=="plane" and (reserved.plane or reserved.large) or reserved.large
+    if stand then
+        log("arrival reserve stand="..stand.id)
+        return true
+    end
+    -- The old implementation emptied the entire ramp. Release at most one
+    -- verified display whose own terminal can actually fit this arrival.
     for _,r in ipairs(fleet.records) do
         local d=r.display
-        if d then
-            if d.phase~="visible" or r.state~="available" then return false,"ramp not ready" end
-            log("clearing display for arrival "..r.id.." stand="..d.stand.id)
+        if d and not r.fault and d.phase=="visible" and r.state=="available" and
+            Parking.fits(d.stand,info.mode) and clear(d.stand,info.rad,d.name) then
+            log("clearing one compatible display for arrival "..r.id.." stand="..d.stand.id)
             r.homeStand=d.stand.id
-            if not retire(r,d,now) then return false,"could not clear ramp" end
+            if not retire(r,d,now) then return false,"could not clear arrival stand" end
             return nil
         end
+        if d and d.phase=="retiring" and not r.fault then return nil end
     end
-    local _,_,reserved=reserve(b)
-    local info=q and q.action=="aircraft" and spec(q.kind)
-    local stand=info and info.mode=="plane" and (reserved.plane or reserved.large) or reserved.large
-    if not stand then return false,"no clear compatible arrival stand at Rayak" end
-    log("arrival ramp clear stand="..stand.id)
-    return true
+    return false,"no clear compatible arrival stand at Rayak"
 end
 
-local compactEnabled=true
+local compactEnabled=false
 -- Cinematic game effects only. No new controller calls or threat simulation.
 local visualArrivalFlares=true
 local function startSupplier(b,q,now)
@@ -998,7 +1011,7 @@ local function startSupplier(b,q,now)
     local stop=flightPoint(bp);stop.type="Land";stop.action="Landing";stop.airdromeId=b:getID();stop.speed=85
     local gate=flightPoint(approach)
     if compact then gate.speed=125 end
-    local route=(compact or length>32000) and {first,gate,stop} or {first,stop}
+    local route=compact and {first,gate,stop} or {first,stop}
     -- A short, lower offshore visual segment is opt-in through the existing
     -- compact approach switch. Preserve the terrain-checked inland route.
     if compactEnabled and start==origin then
@@ -1047,6 +1060,27 @@ local function startSupplier(b,q,now)
 end
 local function transition(f,state)
     if state~=f.state then flightReport(f,state) end
+end
+-- Fallback for DCS builds that omit the landing event. Require a native
+-- ground observation on actual runway/parking geometry, never just proximity.
+local function onArrivalField(b,p)
+    local ok,runways=pcall(function() return b:getRunways() end)
+    if ok and type(runways)=="table" then
+        for _,r in pairs(runways) do
+            if r.position and r.position.x and r.position.z and r.course and r.width and r.length and r.width>0 and r.length>0 then
+                local dx,dz=p.x-r.position.x,p.z-r.position.z
+                local c,s=math.cos(-r.course),math.sin(-r.course)
+                if math.abs(dx*c+dz*s)<=r.length/2+25 and math.abs(dz*c-dx*s)<=r.width/2+15 then return true end
+            end
+        end
+    end
+    local ok2,spots=pcall(function() return b:getParking(false) end)
+    if ok2 and type(spots)=="table" then
+        for _,t in pairs(spots) do
+            if (t.Term_Type==72 or t.Term_Type==104) and t.vTerminalPos and distance(p,t.vTerminalPos)<50^2 then return true end
+        end
+    end
+    return false
 end
 local function trackFlight(b,now,safe,busy)
     -- Observe only after settling; never interrogate a freshly created controller.
@@ -1113,6 +1147,7 @@ local function trackFlight(b,now,safe,busy)
                 if now>f.deadline then flightReport(f,"review");return end
                 local airborne=u:inAir()
                 if airborne then
+                    f.wasAirborne=true;f.groundSince=nil
                     local pos,velocity=u:getPoint(),u:getVelocity()
                     f.resumePoint={x=pos.x,y=pos.y,z=pos.z,speed=math.sqrt(velocity.x^2+velocity.z^2)}
                     -- Signal flares are cosmetic simulator effects, not aircraft
@@ -1124,7 +1159,21 @@ local function trackFlight(b,now,safe,busy)
                             pcall(trigger.action.signalFlare,pos,trigger.flareColor.White,0)
                         end
                     end
-                else f.resumePoint=nil end
+                else
+                    f.resumePoint=nil
+                    if not f.landed and (f.wasAirborne or f.touchAtBase) then
+                        local p,v=u:getPoint(),u:getVelocity()
+                        local terrain=land.getHeight({x=p.x,y=p.z})
+                        if distance(p,b:getPoint())<4000^2 and math.abs(p.y-terrain)<=15 and math.abs(v.y or 0)<=5 and
+                            (f.touchAtBase or onArrivalField(b,p)) then
+                            f.groundSince=f.groundSince or now
+                            if now-f.groundSince>=4 then
+                                f.landed=true;f.touched=true
+                                log("landing confirmed by ground observations "..f.name)
+                            end
+                        else f.groundSince=nil end
+                    end
+                end
                 if f.origin and f.landed and airborne then
                     f.stopped=nil
                     transition(f,"outbound")
@@ -1147,14 +1196,15 @@ local function trackFlight(b,now,safe,busy)
                 -- Stock-only handoff is permitted only after confirmed landing,
                 -- a stationary observation outside the runway, and a verified
                 -- clear local position. Never credit a vanished inbound unit.
-                local reserveStop=f.aircraft and f.landed and not airborne and why=="off stand" and point and
-                    distance(point,b:getPoint())<1500^2 and clear(point,spec(f.kind).rad,u:getName())
+                local reserveStop=f.aircraft and f.landed and not airborne and (why=="off stand" or why=="runway stop") and point and
+                    distance(point,b:getPoint())<4000^2 and clear(point,spec(f.kind).rad,u:getName())
                 if stand or reserveStop then
                     if not f.stopped or stand~=f.standId or distance(point,f.anchor)>2^2 then
                         f.stopped=now;f.standId=stand;f.anchor=point
                     end
                     if f.state~="parked" then flightReport(f,"parked") end
-                    if now-f.stopped>=(f.origin and 600 or 20) and safe and not busy then
+                    local dwell=f.origin and 600 or (why=="runway stop" and 90 or 20)
+                    if now-f.stopped>=dwell and safe and not busy then
                         if f.aircraft then f.handoff=true end
                         f.retireAt=now;flightReport(f,"retiring")
                         log("BEFORE debug supplier retire "..f.name)
@@ -1225,12 +1275,12 @@ local function trackFlight(b,now,safe,busy)
     return true
 end
 local function debugPoll(b,now,safe,busy)
-    local active=trackFlight(b,now,safe,busy)
+    busy=trackFlight(b,now,safe,busy)
     for _,order in pairs(paid) do
         if not order.done then
             local f=order.flight
             local reason=order.reason
-            if f and f.landed then reason="landed"
+            if f and (f.landed or f.touchAtBase) then reason="landed"
             elseif f and f.missing and now-f.missing>=60 then reason="missing"
             elseif now>=order.due then reason="timeout" end
             if reason and ((safe and not busy) or now>=order.due) then
@@ -1245,7 +1295,7 @@ local function debugPoll(b,now,safe,busy)
             end
         end
     end
-    return active
+    return busy
 end
 world.addEventHandler({onEvent=function(_,e)
     local touch=E.S_EVENT_RUNWAY_TOUCH and e.id==E.S_EVENT_RUNWAY_TOUCH
@@ -1268,7 +1318,8 @@ world.addEventHandler({onEvent=function(_,e)
             end
             local known,place=pcall(function() return e.place:getName() end)
             if known and place=="Rayak" then
-                if touch then f.touched=true else f.landed=true end
+                f.touchAtBase=true;f.touched=true
+                if not touch then f.landed=true end
             elseif touch and not e.place then f.touched=true end
             return
         end
@@ -1368,9 +1419,16 @@ function StasiDebug.restore(packet)
         local incoming=0
         for _,q in ipairs(queue) do if q.action=="aircraft" then incoming=incoming+1 end end
         if #restored.records+incoming>250 then return "invalid" end
-        for i,q in ipairs(queue) do
-            debugQueue[i]=q;debugSeen[q.id]=true
-            if q.action=="aircraft" then aircraftPending[q.id]=true else promise(q,timer.getTime()) end
+        for _,q in ipairs(queue) do
+            debugSeen[q.id]=true
+            if q.action=="aircraft" then
+                debugQueue[#debugQueue+1]=q;aircraftPending[q.id]=true
+            else
+                -- Paid cargo is guaranteed. Restore the ledger and settle once;
+                -- never manufacture another cosmetic transport on every reload.
+                promise(q,timer.getTime())
+                paid[q.id].reason="restored paid cargo"
+            end
             outcomes[q.id]="restart"
         end
     end
@@ -1459,7 +1517,7 @@ local function tick(_,now)
         busy=debugPoll(b,now,safe and now>=pauseSyncUntil,busy)
         if safe and now>=pauseSyncUntil then
             local stock=Fleet.counts(fleet);publish(b,stock)
-            if not busy and not rampDisabled and now>=nextRamp and not arrivalActive() then
+            if not busy and not rampDisabled and now>=nextRamp and not arrivalActive(b) then
                 nextRamp=now+15
                 local list,keep,reserved=reserve(b)
                 local tried,waiting,reasons={},{},{}
@@ -1496,7 +1554,7 @@ local function tick(_,now)
         checkpoint(now)
         if now-lastReport>=15 then status("heartbeat");lastReport=now end
     end)
-    if not ok then rampDisabled=true;warn("poll error: "..tostring(err)) end
+    if not ok then warn("poll error: "..tostring(err)) end
     return now+2
 end
 missionCommands.addCommandForCoalition(BLUE,"Stasi | Toggle supplier approach",nil,function()

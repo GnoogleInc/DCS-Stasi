@@ -9,6 +9,7 @@ from campaign04 import Campaign,atomic,encode,read
 from debug_bridge import DebugBridge
 from commander03 import Reader,CONFIG
 from launch03 import MISSION
+import release
 
 class Checkpoints(unittest.TestCase):
     def setUp(self):
@@ -78,7 +79,7 @@ manual();checkpoint(125);assert(sequenceNo==3)
 assert(ready and campaignOffset==125 and #fleet.records==115 and fleet.next==115)
 assert(fleet.records[1].state=='lost' and fleet.records[2].state=='available')
 assert(fleet.records[3].state=='held' and fleet.records[4].state=='removed')
-assert(#debugQueue==1 and debugQueue[1].id==string.rep('b',32))
+assert(#debugQueue==0 and paid[string.rep('b',32)].reason=='restored paid cargo')
 outcomes[string.rep('b',32)]='complete'
 for n=1,7 do checkpoint(60*n) end
 """)
@@ -99,7 +100,7 @@ for n=1,7 do checkpoint(60*n) end
             with self.assertRaises(OSError):
                 self.c.commit(120,'l:Su-25T;')
         self.assertEqual(self.c.load()['seconds'],60)
-        data=dict(self.c.load(),version=4)
+        data=dict(self.c.load(),version=999)
         atomic(self.c.root/'save-000000000002.json',encode(dict(data=data,sha256=hashlib.sha256(encode(data)).hexdigest())))
         with self.assertRaises(RuntimeError):
             self.c.load()
@@ -116,9 +117,9 @@ checkpoint(60);assert(sequenceNo==2)
 
     def test_invalid(self):
         self.c.begin('a'*32)
-        self.c.line(('[STASI-05e] save '+self.c.session+' 1 1 a:A-10A;!').encode())
+        self.c.line((release.prefix().decode()+'save '+self.c.session+' 1 1 a:A-10A;!').encode())
         with self.assertRaises(ValueError):
-            self.c.line(('[STASI-05e] save '+self.c.session+' 1 end 1 60 deadbeef').encode())
+            self.c.line((release.prefix().decode()+'save '+self.c.session+' 1 end 1 60 deadbeef').encode())
         self.assertFalse(list(self.c.root.glob('save-*.json')))
         (self.c.root/'save-000000000001.json').write_text('{}')
         with self.assertRaises(RuntimeError):self.c.load()

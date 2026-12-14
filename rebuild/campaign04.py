@@ -88,7 +88,9 @@ def unpack(envelope):
 class Campaign(Management,world04.HostWorld):
     def __init__(self,bridge):
         self.b=bridge
-        self.root=bridge.profile/'StasiCampaign'/'Syria'
+        self.archive_root=bridge.profile/'StasiCampaign'/'Syria'
+        # Release-scoped storage: an upgrade never silently imports older campaigns.
+        self.root=self.archive_root/release.CURRENT
         self.root.mkdir(exist_ok=True,parents=True)
         self.setup()
         self.packet=bridge.root/'restore.txt'

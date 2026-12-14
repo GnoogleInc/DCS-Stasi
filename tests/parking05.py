@@ -3,6 +3,7 @@ import unittest
 import checkpoints04
 from campaign04 import atomic,encode
 from depot05 import MOCK
+import release
 
 KEY='d'*32
 ORDER="""
@@ -20,10 +21,12 @@ local gone=false
 local u={getID=function()return 8 end,getName=function()return 'cargo_1' end,
 isExist=function()return true end,getLife=function()return 100 end,
 getPlayerName=function()end,inAir=function()return false end,
-getVelocity=function()return {x=23,z=0} end,getPoint=function()return {x=1,z=1} end}
+getVelocity=function()return {x=23,z=0} end,getPoint=function()return {x=1,y=0,z=1} end}
 local g={getID=function()return 9 end,isExist=u.isExist,getUnit=function()return u end}
 Group={getByName=function()if not gone then return g end end}
 b.getName=function()return 'Rayak' end
+b.getPoint=function()return {x=0,y=0,z=0} end
+land={getHeight=function()return 0 end}
 local function event(id,t) observer:onEvent({id=id,time=t,initiator=u,place=b}) end
 debugPoll(b,60,true,false)
 assert(adds==0)
@@ -55,16 +58,16 @@ world.addEventHandler=function(handler) observer=handler end
     def test_land_then_disappear(self):
         self.scenario(FLIGHT+"""
 event(2,752);debugPoll(b,752,true,false)
-assert(adds==0)
+assert(adds==1)
 event(1,767.66);debugPoll(b,768,true,false)
 assert(adds==1 and not f.finished)
 gone=true;debugPoll(b,774,true,false);debugPoll(b,834,true,false)
 """)
 
     def test_saved_receipt_after_log_rollover(self):
-        self.scenario("reserve=function()return {},{},{} end;debugPoll(b,2,true,false)")
-        self.log.write_text(f'[STASI-05e] debug ready session={self.c.session}\n')
-        self.bridge.reader.snapshot=lambda:dict(release='05e',status='recent')
+        self.scenario("reserve=function()return {},{},{} end;debugPoll(b,2,true,false);debugPoll(b,4,true,false)")
+        self.log.write_text(f'{release.prefix().decode()}debug ready session={self.c.session}\n')
+        self.bridge.reader.snapshot=lambda:dict(release=release.CURRENT,status='recent')
         self.bridge.session=self.c.session
         self.bridge.pending=dict(id=KEY)
         self.bridge.status()
@@ -86,13 +89,13 @@ gone=true;f.state='retiring';debugPoll(b,150,true,false)
         self.scenario(FLIGHT+"debugPoll(b,899,true,false);assert(adds==0);debugPoll(b,900,true,false)")
 
     def test_no_parking(self):
-        self.scenario("reserve=function()return {},{},{} end;debugPoll(b,2,true,false)")
+        self.scenario("reserve=function()return {},{},{} end;debugPoll(b,2,true,false);debugPoll(b,4,true,false)")
 
     def test_failed_spawn(self):
         self.scenario("""
 prepareArrival=function()return true end
 startSupplier=function()error('model unavailable')end
-debugPoll(b,2,true,false)
+debugPoll(b,2,true,false);debugPoll(b,4,true,false)
 """)
 
     def test_timeout_in_queue(self):

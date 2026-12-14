@@ -78,9 +78,11 @@ def wire(data):
     return [stands or 'none',flights or 'none']
 
 
-def stamp(data):
-    values=[data['seconds'],*[float(x) for x in data.get('world',{}).get('weather',DEFAULT)]]
-    return hashlib.sha256(json.dumps(values).encode()).hexdigest()[:16]
+def stamp(data, slot=''):
+    # Bind the prepared MIZ to its exact validated checkpoint and campaign.
+    # Time/weather alone collide for unrelated saves and fresh campaigns.
+    from campaign04 import encode
+    return hashlib.sha256(encode(dict(release=release.CURRENT,slot=slot,data=data))).hexdigest()[:16]
 
 
 def replace(text,key,value):
@@ -113,7 +115,7 @@ def patch(text,data):
     return text[:start]+w+text[end:]
 
 
-def prepare(dest,data):
+def prepare(dest,data,identity=None):
     from campaign04 import atomic
     dest.parent.mkdir(parents=True,exist_ok=True)
     buf=io.BytesIO()
@@ -124,7 +126,7 @@ def prepare(dest,data):
                 raw=patch(raw.decode('utf8'),data).encode('utf8')
             if info.filename==SCRIPT:
                 assert raw.count(b'local worldStamp="template"')==1
-                raw=raw.replace(b'local worldStamp="template"',b'local worldStamp="'+(stamp(data)+":"+dest.stem[-1]).encode()+b'"')
+                raw=raw.replace(b'local worldStamp="template"',b'local worldStamp="'+((identity or stamp(data))+":"+dest.stem[-1]).encode()+b'"')
             target.writestr(info,raw)
     with zipfile.ZipFile(buf) as z:
         if z.testzip():
@@ -150,7 +152,7 @@ class HostWorld:
         pending=self.selection['next']
         if pending:
             if pending['reason']=='New campaign':
-                return {'seconds':0}
+                return dict(seconds=0,fleet='new',orders=[])
             from campaign04 import read
             return read(self.folder(pending['slot'])/'save-000000000001.json')
         return self.load()
@@ -160,10 +162,12 @@ class HostWorld:
             return
         try:
             data=self.next_state()
-            key=stamp(data)
+            pending=self.selection['next']
+            slot=pending['slot'] if pending else self.selection['active']
+            key=stamp(data,slot)
             path=self.host_folder/(release.host_name('B') if self.running_path and self.running_path.name==release.host_name('A') else release.host_name('A'))
             if key!=self.ready_stamp or path!=self.ready_path or not path.is_file():
-                prepare(path,data)
+                prepare(path,data,key)
             self.ready_path=path
             self.ready_stamp=key
             self.world_seconds=data['seconds']
