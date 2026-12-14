@@ -195,6 +195,20 @@ function transport.poll(b,now)
     if not ok then warn("Supply transport poll failed: "..tostring(err)) end
 end
 
+-- Show nearby existing field deposits; actual aggregated funding is still
+-- checked by buildFieldFarp, so a circle is not a promise of sufficient stock.
+ground.fieldRangeGuides=function(q)
+    local candidates={}
+    for _,r in ipairs(transport.records) do
+        if r.state=="f" then candidates[#candidates+1]=r end
+    end
+    table.sort(candidates,function(a,b)return distance(q,a)<distance(q,b) end)
+    for i=1,math.min(4,#candidates) do
+        local r=candidates[i]
+        ground.drawGuide(r,150,false,"Field cache - "..r.amount.." supplies / 150 m")
+    end
+end
+
 -- Called only by the ordinary construction queue, after checkpoint-safe
 -- native placement checks. Field receipts are assigned atomically on success.
 ground.buildFieldFarp=function(b,q)
@@ -206,11 +220,11 @@ ground.buildFieldFarp=function(b,q)
         end
     end
     if total<250 or total>2250 or #ground.records>=ground.limit then
-        ground.say("Field FARP needs 250-2250 deposited points within 150 m and a free construction ID");return false
+        ground.say("Field FARP needs 250-2250 deposited points within 150 m and a free construction ID");ground.guideRejected(b,q);return false
     end
     local r={id=#ground.records+1,site=ground.hq,recipe="farp_field",alive=true,x=p.x,z=p.z,heading=0,health=10000}
     local ok,why=ground.spawnFarp(b,r,false)
-    if not ok then ground.say("Field FARP refused: "..why);return true end
+    if not ok then ground.say("Field FARP refused: "..why);ground.guideRejected(b,q);return true end
     ground.records[#ground.records+1]=r
     for _,cargo in ipairs(selected) do cargo.state="b";cargo.destination=r.id end
     checkpointRequested=true

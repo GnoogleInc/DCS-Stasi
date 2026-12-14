@@ -545,7 +545,58 @@ function ground.pollFarpService(now)
         end
     end
 end
+-- Temporary Blue-only placement guides. Replace the previous guide rather
+-- than accumulating map clutter; use a separate range of native markup IDs.
+ground.guides={}
+function ground.clearGuides()
+    local remaining={}
+    for _,id in ipairs(ground.guides) do
+        local ok=pcall(trigger.action.removeMark,id)
+        if not ok then remaining[#remaining+1]=id end
+    end
+    ground.guides=remaining
+    return #remaining==0
+end
+function ground.drawGuide(origin,radius,excluded,label)
+    if not point(origin) or #ground.guides>=12 then return end
+    local id=780000+#ground.guides
+    local pos={x=origin.x,y=0,z=origin.z}
+    local color=excluded and {1,0.3,0.25,0.95} or {0.2,0.95,0.45,0.95}
+    local fill={color[1],color[2],color[3],0.08}
+    ground.guides[#ground.guides+1]=id
+    local ok,err=pcall(trigger.action.circleToAll,BLUE,id,pos,radius,color,fill,1,true)
+    if not ok then warn("construction guide circle: "..tostring(err));return end
+    local textId=id+1
+    ground.guides[#ground.guides+1]=textId
+    pcall(trigger.action.textToAll,BLUE,textId,{x=pos.x+radius,y=0,z=pos.z},color,{0,0,0,0.65},12,true,label)
+end
+function ground.showRanges(b,q)
+    if not ground.clearGuides() then return end
+    ground.guideExpiry=timer.getTime()+90
+    if q.farp then
+        local origin=ground.liveFarp(q.farp)
+        if origin then
+            ground.drawGuide(origin,1000,false,"FARP "..q.farp.." - maximum 1000 m")
+            ground.drawGuide(origin,150,true,"FARP "..q.farp.." - keep outside 150 m")
+        end
+    elseif q.recipe=="farp" and distance(q,b:getPoint())>ground.radius^2 then
+        ground.drawGuide(b:getPoint(),ground.radius,false,"Rayak construction area - 2000 m")
+        if ground.fieldRangeGuides then ground.fieldRangeGuides(q) end
+    else
+        ground.drawGuide(b:getPoint(),ground.radius,false,"Rayak construction area - 2000 m")
+    end
+    if #ground.guides>0 then
+        ground.say("F10 placement guide shown for 90 seconds; use clear, suitable terrain inside green and outside red")
+    end
+end
+function ground.guideRejected(b,q)
+    local ok,err=pcall(ground.showRanges,b,q)
+    if not ok then warn("construction range guide: "..tostring(err)) end
+end
 function ground.poll(b,now,mutate)
+    if #ground.guides>0 and now>=(ground.guideExpiry or 0) then
+        if not ground.clearGuides() then ground.guideExpiry=now+10 end
+    end
     if ground.finishRecovery(now) then return true end
     ground.observe()
     if ground.blocked then
@@ -593,9 +644,9 @@ function ground.poll(b,now,mutate)
         return ground.recover(b,q,now)
     end
     if not q.farp and q.recipe~="farp" and distance(q,b:getPoint())>ground.radius^2 then
-        ground.say("Deployment outside Rayak construction area (2 km); use local FARP supplies or move the marker");return false
+        ground.say("Deployment outside Rayak construction area (2 km); use local FARP supplies or move the marker");ground.guideRejected(b,q);return false
     end
-    if q.recipe=="farp" and q.farp then ground.say("New FARPs require field deposits or HQ construction");return false end
+    if q.recipe=="farp" and q.farp then ground.say("New FARPs require field deposits or HQ construction");ground.guideRejected(b,{recipe="farp",x=q.x,z=q.z});return false end
     if q.recipe=="farp" and distance(q,b:getPoint())>ground.radius^2 then
         if ground.buildFieldFarp then return ground.buildFieldFarp(b,q) end
         return false
@@ -604,17 +655,17 @@ function ground.poll(b,now,mutate)
     if q.farp then
         local origin=ground.liveFarp(q.farp)
         if not origin or distance(q,origin)>1000^2 or distance(q,origin)<150^2 then
-            ground.say("Select a registered friendly FARP and place the marker 150-1000 m from it");return false
+            ground.say("Select a registered friendly FARP and place the marker 150-1000 m from it");ground.guideRejected(b,q);return false
         end
         site=1000+q.farp
     end
     local package=ground.packages[ground.build[q.recipe]]
     local cost=ground.recipes[package[1]].points
-    if #ground.records+#package>ground.limit then ground.say("Construction record limit reached");return false end
+    if #ground.records+#package>ground.limit then ground.say("Construction record limit reached");ground.guideRejected(b,q);return false end
     local available=ground.siteAvailable(site)
     if available<cost then
         ground.say("Insufficient verified supplies: need "..cost..", available "..available.." at "..(site==ground.hq and "Rayak" or ("FARP "..(site-1000))))
-        return false
+        ground.guideRejected(b,q);return false
     end
     -- A generic bounded game-object placement grid; no combat optimization.
     local records={}
@@ -628,7 +679,7 @@ function ground.poll(b,now,mutate)
             x=math.floor(q.x+offsetX+0.5),z=math.floor(q.z+offsetZ+0.5),heading=0,health=10000}
     end
     local ok,why=ground.spawn(b,records,false)
-    if not ok then ground.say("Deployment refused: "..why);return true end
+    if not ok then ground.say("Deployment refused: "..why);ground.guideRejected(b,q);return true end
     for _,r in ipairs(records) do ground.records[#ground.records+1]=r end
     checkpointRequested=true
     ground.say("Deployed "..q.recipe.." #"..records[1].id.." | "..cost.." supplies from "..(site==ground.hq and "Rayak" or "FARP "..(site-1000)))
@@ -664,9 +715,15 @@ function ground.marker(e)
         end
         return
     end
-    if not ready or terminal then ground.say("Campaign not ready: wait for Campaign READY, then create a new marker");return end
-    if type(e.idx)~="number" or not point(e.pos) then ground.say("Marker position or identity unavailable; create a new F10 marker");return end
+    if type(e.idx)~="number" then ground.say("Marker identity unavailable; create a new F10 marker");return end
     if ground.seen[e.idx] then return end
+    -- Consume authorised command markers on both acceptance and rejection.
+    -- Set seen first to prevent duplicate MARK_CHANGE events from deploying twice.
+    ground.seen[e.idx]=true
+    local ok,err=pcall(trigger.action.removeMark,e.idx)
+    if not ok then warn("construction command marker removal failed: "..tostring(err)) end
+    if not ready or terminal then ground.say("Campaign not ready: wait for Campaign READY, then create a new marker");return end
+    if not point(e.pos) then ground.say("Marker position unavailable; create a new F10 marker");return end
     local recovery=tonumber(text:match("^recover%s+(%d+)$"))
     local recipe,farp=text:match("^deploy%s+([%w_]+)%s+farp%s+(%d+)$")
     if not recipe then recipe=text:match("^deploy%s+([%w_]+)$") end
