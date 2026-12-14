@@ -245,3 +245,23 @@ does not validate native credit, rearming, or restore for those items. New
 candidate IDs cannot consume money until explicitly activated in a tested
 price edition and catalogue. No new save or release directory is required.
 Tests: python -B tests/generated_warehouse.py and tests/warehouse_pricing.py.
+
+## Opening stock discussion — 14 December
+
+Confirmed: add two Ka-50 (original module) to the fresh Rayak fleet. Opening
+fleet now 4 Su-25T, 4 A-10A, 4 MiG-21Bis, 2 Apache, 2 Ka-50, 1 C-130J
+(17 total). The configured opening_fleet generates the fresh host mission
+and Commander preview. Preserve existing saved fleet serials and native
+warehouse counts. Pinned legacy defaults and release template remain unchanged.
+
+Proposed opening generic supplies (not activated): Blue Rayak 2000, Red
+ordinary airbase 500, Red factory 400, Red SAM site 250, Red outpost 100,
+Red oil site 100, neutral sites 0. Red preplaced garrisons remain distinct
+from unspent supplies; no automatic free aircraft at every enemy airfield.
+Captured locations retain surviving supplies and converted equipment under
+D74; never regenerate an opening allocation on capture. Opening aircraft
+ammunition at Rayak remains the existing four tracked items (16 AIM-120C,
+16 AIM-9X, 12 GBU-12, 24 Mk-82). Proposed expanded opening ammunition should
+prioritise existing starter aircraft over advanced weapons; native activation
+and balancing quantities remain pending. No initial ammo is invented for
+unreported secondary airbases. Keep enemy stocks hidden from Commander (D66).

@@ -96,8 +96,8 @@ def inventory_view(data):
             kind=row[2:]
             fleet[kind]=fleet.get(kind,0)+1
     if data.get('fleet')=='new':
-        from commander03 import OPENING
-        fleet=OPENING.copy()
+        from opening_stock import fleet as opening_fleet
+        fleet=opening_fleet()
     received={}
     for order in data['orders']:
         if order['status']=='complete':

@@ -207,3 +207,7 @@ See [economy, logistics and equipment](economy-logistics-equipment.md). Owner sp
 - D81: Friendly fire retains normal consequences; no extra campaign fine specified.
 
 These are gameplay decisions, not implementation claims. See the linked economy/logistics plan for technical uncertainties.
+
+## Opening fleet amendment — 14 December 2026
+
+D82: Add two native `Ka-50` Black Sharks to the 15-aircraft Rayak opening fleet. Fresh campaigns start with 17 aircraft; retain all existing types and quantities. Use the original Ka-50 module ID, not Ka-50_3, unless owner chooses otherwise. Existing saved aircraft are not granted additional aircraft automatically. The generated host mission and Commander preview share the configured opening preset; raw pinned control mission remains unchanged. Starting ammunition and general supply quantities for all locations are still a balance decision.

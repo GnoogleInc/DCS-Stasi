@@ -1,0 +1,35 @@
+"""Opening stock parity and preservation of the pinned control."""
+import sys
+import unittest
+import zipfile
+from pathlib import Path
+sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'rebuild'))
+import opening_stock as opening
+import release
+from campaign04 import inventory_view
+from commander03 import OPENING
+
+
+class OpeningStock(unittest.TestCase):
+    def test_opening(self):
+        expected={'A-10A':4,'AH-64D_BLK_II':2,'C-130J-30':1,
+                  'Ka-50':2,'MiG-21Bis':4,'Su-25T':4}
+        self.assertEqual(opening.fleet(),expected)
+        self.assertEqual(OPENING,expected)
+        self.assertEqual(inventory_view(dict(seconds=0,fleet='new',orders=[]))['fleet'],expected)
+        with zipfile.ZipFile(release.MISSION) as z:
+            raw=z.read(release.SCRIPT)
+        patched=opening.patch_runtime(raw)
+        self.assertIn(b'["Ka-50"]=2',patched)
+        self.assertEqual(patched.replace(opening.lua_opening(),opening.TEMPLATE,1),raw)
+
+    def test_saved_fleet(self):
+        data=dict(seconds=60,fleet='a:Su-25T|l:Ka-50|o:A-10A',orders=[],
+                  inventory={'aim120':5,'aim9x':4,'gbu12':3,'mk82':2})
+        view=inventory_view(data)
+        self.assertEqual(view['fleet'],{'Su-25T':1})
+        self.assertEqual(view['ammo'],data['inventory'])
+
+
+if __name__=='__main__':
+    unittest.main()

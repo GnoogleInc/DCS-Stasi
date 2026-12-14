@@ -267,5 +267,13 @@
     "gbu12": 12,
     "mk82": 24
   },
-  "territory_rate": 5000
+  "territory_rate": 5000,
+  "opening_fleet": {
+    "A-10A": 4,
+    "AH-64D_BLK_II": 2,
+    "C-130J-30": 1,
+    "Ka-50": 2,
+    "MiG-21Bis": 4,
+    "Su-25T": 4
+  }
 }
