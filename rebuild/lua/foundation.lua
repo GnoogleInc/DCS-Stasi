@@ -140,9 +140,9 @@ local nextRamp=started+5
 local warned={}
 local retryAt={}
 local lastRampReport=""
-local function log(s) env.info("[STASI-06a23] "..s) end
+local function log(s) env.info("[STASI-06a24] "..s) end
 local function warn(s)
-    if not warned[s] then warned[s]=true;env.warning("[STASI-06a23] "..s) end
+    if not warned[s] then warned[s]=true;env.warning("[STASI-06a24] "..s) end
 end
 -- Generated from sites06.json; legacy Crossfire circle/quad rendering.
 local territoryMap={sites={
@@ -662,7 +662,7 @@ local function status(event)
     local parts={}
     for k,n in pairs(stock) do parts[#parts+1]=k..":"..n end
     table.sort(parts)
-    local line=string.format("[STASI-06a23] elapsed=%.1f %s Rayak | stock=%s | occupied=%d | parked=%d | held=%d | lost=%d",
+    local line=string.format("[STASI-06a24] elapsed=%.1f %s Rayak | stock=%s | occupied=%d | parked=%d | held=%d | lost=%d",
         (terminalTime or timer.getTime()-started+campaignOffset),event,table.concat(parts,","),sum.occupied,sum.parked,sum.held,sum.lost)
     env.info(line);return line
 end
@@ -1362,8 +1362,14 @@ landingTests.cases={
     {label="Two F-16s",types={"F-16C_50","F-16C_50"},mode=1},
     {label="F-16 + F/A-18",types={"F-16C_50","FA-18C_hornet"},mode=1},
     {label="F-16 + MiG-29",types={"F-16C_50","MiG-29A"},mode=1},
-    {label="Four mixed fighters",types={"F-16C_50","FA-18C_hornet","MiG-29A","F-15C"},mode=1}
+    {label="Four mixed fighters",types={"F-16C_50","FA-18C_hornet","MiG-29A","F-15C"},mode=1},
+    {label="Two C-130J-30s",types={"C-130J-30","C-130J-30"},mode=1,transport=true},
+    {label="Two C-130s",types={"C-130","C-130"},mode=1,transport=true},
+    {label="Two IL-76MDs",types={"IL-76MD","IL-76MD"},mode=1,transport=true},
+    {label="Two C-17As",types={"C-17A","C-17A"},mode=1,transport=true}
 }
+landingTests.fighterCount=5
+landingTests.transportCases={PairC130J=6,PairC130=7,PairIL76=8,PairC17=9}
 function landingTests.say(s)
     log("landing test "..s)
     -- Diagnostics are reported through Commander and the mission log.
@@ -1378,7 +1384,7 @@ function landingTests.spawn(b,q,now,data,plan)
     local name=string.format("Stasi Landing Test %03d",landingTests.serial)
     for i,kind in ipairs(case.types) do
         local info=spec(kind)
-        if not info or info.mode~="plane" then return false,"model unavailable: "..kind end
+        if not info or (info.mode~="plane" and not (case.transport and info.mode=="large")) then return false,"model unavailable: "..kind end
         local d=info.desc or {}
         local v=tonumber(d.speedMax0)
         if not v or not finite(v) or v<=0 then v=tonumber(d.speedMax) end
@@ -1387,10 +1393,16 @@ function landingTests.spawn(b,q,now,data,plan)
         for k,x in pairs(leader) do u[k]=x end
         u.name=name.." "..i;u.type=kind
         -- Separate spawn positions; DCS controls actual formation.
-        local offset=(i-1)*100
+        local offset=(i-1)*(case.transport and math.max(200,2*info.rad+100) or 100)
         u.x=leader.x-math.sin(leader.heading)*offset
         u.y=leader.y+math.cos(leader.heading)*offset
         local surface=land.getSurfaceType({x=u.x,y=u.y})
+        if case.transport and i>1 and surface~=2 and surface~=3 then
+            -- Try the other side before declining an unsafe coastal spawn.
+            u.x=leader.x+math.sin(leader.heading)*offset
+            u.y=leader.y-math.cos(leader.heading)*offset
+            surface=land.getSurfaceType({x=u.x,y=u.y})
+        end
         if surface~=2 and surface~=3 then return false,"test spawn is not offshore" end
         local flight=q.testIndex or 5
         u.callsign={1,flight,i,name="Enfield"..flight..i}
@@ -1407,7 +1419,7 @@ function landingTests.spawn(b,q,now,data,plan)
     data.name=name;data.units=units
     landingTests.active=landingTests.active or {}
     local t={name=name,expected=expected,count=#units,started=now,case=case,
-        deadline=now+3600,phase="inbound",plannedRunway=landingTests.runwayLabel(plan.observation.x,plan.observation.z),speed=speed,lowProfile=true,mode=case.mode}
+        deadline=now+3600,phase="inbound",plannedRunway=landingTests.runwayLabel(plan.observation.x,plan.observation.z),speed=speed,lowProfile=not case.transport,mode=case.mode}
     landingTests.active[q.testIndex or 5]=t
     landingTests.say("BEFORE addGroup "..name.." "..table.concat(case.types,","))
     local ok,g=pcall(coalition.addGroup,country.id.CJTF_BLUE,Group.Category.AIRPLANE,data)
@@ -1630,7 +1642,7 @@ local function startSupplier(b,q,now)
         end
     end
     local plan
-    local lowProfile=delivery and info.mode=="plane" and not supplierTypes[q.kind]
+    local lowProfile=delivery and info.mode=="plane" and not supplierTypes[q.kind] and not (q.testCase and q.testCase.transport)
     do
         -- Both normal and diagnostic arrivals default to runway 22.
         -- Live controls can select 04 or observed automatic routing.
@@ -2747,7 +2759,7 @@ local function tick(_,now)
                     landingTests.active[i]=landingTests.active[i] or {phase="skipped"}
                     landingTests.say("Case "..i.." not dispatched: "..tostring(ok and why or started))
                 end
-                landingTests.requested=i<#landingTests.cases and i+1 or nil
+                landingTests.requested=i<(landingTests.lastCase or landingTests.fighterCount) and i+1 or nil
                 busy=true
                 -- Unknown native spawn outcome: no further native spawns.
                 if not ok or landingTests.active[i].phase=="review" then
@@ -2868,7 +2880,8 @@ function landingTests.control(id,kind,quantity,manifest)
     return "queued"
 end
 function landingTests.submit(id,kind,quantity,manifest)
-    if not ({All=true,AllNormal=true,AllSilent=true,OccupiedNormal=true,OccupiedSilent=true})[kind] or quantity~=1 or (manifest and manifest~="") then return "invalid" end
+    local pair=landingTests.transportCases[kind]
+    if not (pair or ({All=true,AllNormal=true,AllSilent=true,OccupiedNormal=true,OccupiedSilent=true})[kind]) or quantity~=1 or (manifest and manifest~="") then return "invalid" end
     local function reject(reason)
         log("debug ack session="..debugSession.." id="..id.." result=rejected detail="..reason)
         return "limit"
@@ -2884,12 +2897,18 @@ function landingTests.submit(id,kind,quantity,manifest)
     end
     if debugTotal>=500 then return reject("debug command limit") end
     debugSeen[id]=true;debugTotal=debugTotal+1
-    landingTests.run=id;landingTests.active={};landingTests.results=nil;landingTests.requested=1;landingTests.cancelled=nil
-    landingTests.setup=kind~="All" and kind or nil
+    landingTests.run=id;landingTests.active={};landingTests.results=nil;landingTests.requested=pair or 1;landingTests.cancelled=nil
+    landingTests.lastCase=pair or landingTests.fighterCount
+    for i=1,#landingTests.cases do
+        if i<landingTests.requested or i>landingTests.lastCase then landingTests.active[i]={phase="skipped"} end
+    end
+    -- Single transport pairs use the existing ATC setting, so normal/silent
+    -- comparisons don't need a second suite or a blocker.
+    landingTests.setup=not pair and kind~="All" and kind or nil
     landingTests.blockerState="none";landingTests.waitBlocker=nil
     landingTests.publish()
     -- Diagnostic receipts are not persisted in campaign outcomes.
-    log("debug ack session="..debugSession.." id="..id.." result=applied detail=Five parallel landing tests queued")
+    log("debug ack session="..debugSession.." id="..id.." result=applied detail="..(pair and "One paired transport landing test queued" or "Five parallel landing tests queued"))
     return "queued"
 end
 missionCommands.addCommandForCoalition(BLUE,"Stasi | Toggle supplier approach",nil,function()

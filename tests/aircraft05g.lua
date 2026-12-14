@@ -209,7 +209,8 @@ assert(landingTests.poll(b,222,true,false,landingTests.active[5]) and landingTes
 assert(#fleet.records==originalCount and outcomes.diagnostic==nil)
 -- Five independent groups can coexist, with distinct group identities.
 landingTests.active={};local n0=#created
-for i,case in ipairs(landingTests.cases) do
+for i=1,landingTests.fighterCount do
+    local case=landingTests.cases[i]
     assert(startSupplier(b,{id='diagnostic',action='aircraft',quantity=1,kind=case.types[1],testCase=case,testIndex=i},300+i*2))
 end
 local total=0
@@ -220,6 +221,20 @@ end
 assert(total==11 and #created==n0+5)
 assert(#fleet.records==originalCount and outcomes.diagnostic==nil)
 landingTests.publish()
+-- One transport pair, same native landing option but wider spacing.
+landingTests.active={}
+for key,i in pairs(landingTests.transportCases) do
+    local case=landingTests.cases[i]
+    assert(case.transport and #case.types==2 and case.mode==1)
+    assert(startSupplier(b,{id='diagnostic',action='aircraft',quantity=1,kind=case.types[1],testCase=case,testIndex=i},400+i))
+    local pair=created[#created]
+    assert(#pair.units==2 and pair.units[1].type==case.types[1] and pair.units[2].type==case.types[2])
+    local dx,dz=pair.units[1].x-pair.units[2].x,pair.units[1].y-pair.units[2].y
+    assert(dx*dx+dz*dz>=200^2-0.01)
+    assert(pair.route.points[1].task.params.tasks[4].params.action.params.value==1)
+    assert(landingTests.active[i].lowProfile==false)
+    assert(#fleet.records==originalCount and outcomes.diagnostic==nil)
+end
 -- Real module compilation and atomic rollback without native DCS calls.
 landingTests.active=nil
 local moduleSource=assert(moduleFixture)

@@ -1,0 +1,7 @@
+# Foundation 06a24 — paired transport diagnostics
+
+Debug now offers isolated native landing-option-36 value-1 tests for two identical C-130J-30, C-130, IL-76MD, or C-17A aircraft. Each button runs only its selected pair, using current runway preference (22 by default) and current ATC setting. Existing fighter suite still launches only its original five groups. Test transports use the standard terrain-planned altitude profile and 8 NM final gate; spawn spacing is at least 200 metres or twice the model's footprint radius plus 100 metres, with the opposite side tried if needed. The existing native DCS route option requests paired landing; DCS may still land sequentially.
+
+The suite records both native identities, touchdown events or approximate ground observations, observed runway direction and touchdown gaps. Automatic cleanup waits for both verified aircraft to touch down and stop. No new per-unit retirement is attempted in this baseline diagnostic; it is intended to reveal native paired behavior before introducing transport-specific handoff changes. If blocked, use Remove all test aircraft, which verifies exact diagnostic identity. Neither test aircraft nor cargo is added to fleet or campaign records. Normal purchases and cargo delivery behavior are unchanged.
+
+Restart required for core/host/hook changes. Added offline fixture for all four transport models, paired option, profile and spacing; live DCS test and full regression execution remain outstanding.

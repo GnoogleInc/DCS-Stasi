@@ -67,7 +67,7 @@ def runway_manifest(lines,session):
             continue
     return dict(active='-',realign=False,counts={'04':0,'22':0},realigned=0,rows=[])
 
-LANDING_CASES=('Single F-16 straight-in','Two F-16s','F-16 + F/A-18','F-16 + MiG-29','Four mixed fighters')
+LANDING_CASES=('Single F-16 straight-in','Two F-16s','F-16 + F/A-18','F-16 + MiG-29','Four mixed fighters','Two C-130J-30s','Two C-130s','Two IL-76MDs','Two C-17As')
 LANDING=re.compile(re.escape(release.prefix())+rb'landing suite ([a-f0-9]{32}) ([a-f0-9]{32}|-) (idle|running|review|complete|clearing|cancelled) ([^\r\n]{1,700})$')
 
 def landing_status(lines,session):
@@ -268,7 +268,7 @@ class DebugBridge:
             if kind not in ('Normal','Silent','RapidOn','RapidOff','ClearBlocker','Runway04','Runway22','CancelTests','RunwayAuto','AlignOn','AlignOff') or qty!=1:
                 raise ValueError('Invalid airfield control')
         elif action=='landing_tests':
-            if kind not in ('All','AllNormal','AllSilent','OccupiedNormal','OccupiedSilent') or qty!=1:
+            if kind not in ('All','AllNormal','AllSilent','OccupiedNormal','OccupiedSilent','PairC130J','PairC130','PairIL76','PairC17') or qty!=1:
                 raise ValueError('Choose a landing test mode')
         elif action=='supplier':
             if kind not in SUPPLIERS or qty!=1:
