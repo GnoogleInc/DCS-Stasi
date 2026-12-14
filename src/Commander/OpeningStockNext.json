@@ -64,7 +64,8 @@
       "quantity": 64,
       "aircraft": [
         "A-10A",
-        "F-15C"
+        "F-15C",
+        "A-10C"
       ],
       "native_id": "weapons.missiles.AIM_9",
       "sku": "aim9m"
@@ -83,7 +84,8 @@
       "label": "AGM-65D",
       "quantity": 96,
       "aircraft": [
-        "A-10A"
+        "A-10A",
+        "A-10C"
       ],
       "native_id": "weapons.missiles.AGM_65D",
       "sku": "agm65d"
@@ -139,7 +141,8 @@
       "label": "Mk-82",
       "quantity": 160,
       "aircraft": [
-        "A-10A"
+        "A-10A",
+        "A-10C"
       ],
       "native_id": "weapons.bombs.Mk_82",
       "sku": "mk82"
@@ -148,7 +151,8 @@
       "label": "Mk-82 AIR",
       "quantity": 48,
       "aircraft": [
-        "A-10A"
+        "A-10A",
+        "A-10C"
       ],
       "native_id": "weapons.bombs.MK_82AIR",
       "sku": "mk82air"
@@ -157,7 +161,8 @@
       "label": "Mk-84",
       "quantity": 32,
       "aircraft": [
-        "A-10A"
+        "A-10A",
+        "A-10C"
       ],
       "native_id": "weapons.bombs.Mk_84",
       "sku": "mk84"
@@ -180,7 +185,8 @@
       "unit": "individual rounds",
       "aircraft": [
         "A-10A",
-        "AH-64D_BLK_II"
+        "AH-64D_BLK_II",
+        "A-10C"
       ],
       "native_id": "weapons.nurs.HYDRA_70_M151",
       "sku": "hydra151"
@@ -221,6 +227,7 @@
     "Only new campaigns use this preset once activated; existing saves retain stock.",
     "Owner approved preceding five-player stock preset and requested two Mi-24P. Additional Hind quantities are balancing defaults, pending native validation.",
     "Expanded catalogue uses native resource-map checks per item. Missing IDs preserve intended stock for future restoration but are not sellable or reported as live available. FAB-500 and S-8 OFP2 mappings are candidates, not verified by a live installation.",
-    "Four F-15Cs added to fresh campaign; existing shared AIM-9M stock stays at 64. No extra missile grant pending balance decision."
+    "Four F-15Cs added to fresh campaign; existing shared AIM-9M stock stays at 64. No extra missile grant pending balance decision.",
+    "Opening A-10 allocation split into two A-10A and two original A-10C (not A-10C_2); existing shared ammunition quantities unchanged."
   ]
 }

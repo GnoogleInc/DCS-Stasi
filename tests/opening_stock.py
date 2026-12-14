@@ -12,7 +12,7 @@ from commander03 import OPENING
 
 class OpeningStock(unittest.TestCase):
     def test_opening(self):
-        expected={'A-10A':4,'AH-64D_BLK_II':2,'C-130J-30':1,'F-15C':4,
+        expected={'A-10A':2,'A-10C':2,'AH-64D_BLK_II':2,'C-130J-30':1,'F-15C':4,
                   'Ka-50':2,'Mi-24P':2,'MiG-21Bis':4,'Su-25T':4}
         self.assertEqual(opening.fleet(),expected)
         self.assertEqual(OPENING,expected)
@@ -22,6 +22,8 @@ class OpeningStock(unittest.TestCase):
         patched=opening.patch_runtime(raw)
         self.assertIn(b'["Ka-50"]=2',patched)
         self.assertIn(b'["Mi-24P"]=2',patched)
+        self.assertIn(b'["A-10A"]=2',patched)
+        self.assertIn(b'["A-10C"]=2',patched)
         self.assertIn(b'["F-15C"]=4',patched)
         self.assertEqual(sum(expected.values()),23)
         self.assertEqual(patched.replace(opening.lua_opening(),opening.TEMPLATE,1),raw)

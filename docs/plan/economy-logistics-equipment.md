@@ -487,3 +487,7 @@ Included service vehicles are Hummer (communications), M978 HEMTT Tanker (fuel) 
 ## Opening F-15C addition
 
 Fresh campaigns now start with four F-15Cs at Rayak, making 23 airframes. Native type `F-15C` already exists in the aircraft price and parking catalogue. Existing shared AIM-9M stock remains 64; no additional starting missiles are granted. Existing saved fleets are unchanged. Opening parity test updated; native and Python execution pending.
+
+## Opening A-10 split
+
+Fresh campaigns now start with two A-10As and two original A-10Cs at Rayak. The total remains 23 aircraft. Shared existing ammunition quantities and saved fleets are unchanged. Native verification and Python execution pending.
