@@ -42,7 +42,7 @@ function ground.position(b,p,desc,restore)
         if not r.position or not finite(r.course) or not finite(r.length) or not finite(r.width) then return false end
     end
     local surface=land.getSurfaceType({x=p.x,y=p.z})
-    if surface~=1 or not garrison.clearField(p,rs,ps) then return false end
+    if (surface~=1 and not (restore and surface==4)) or not garrison.clearField(p,rs,ps) then return false end
     p.y=land.getHeight({x=p.x,y=p.z})
     if not finite(p.y) then return false end
     for _,o in ipairs({{12,0},{-12,0},{0,12},{0,-12}}) do
@@ -69,7 +69,10 @@ function ground.spawn(b,r,restore)
     end)
     if not check or not valid then
         ground.blocked=true
-        if ok and g then pcall(function() g:destroy() end) end
+        pcall(function()
+            local partial=Group.getByName(name) or (ok and g)
+            if partial and partial:isExist() then partial:destroy() end
+        end)
         return false,"native spawn uncertain; construction paused"
     end
     r.spawned=true
@@ -115,6 +118,8 @@ function ground.poll(b,now,mutate)
                 if not ok then r.retry=now+30;ground.say("Restore "..r.id..": "..why) end
                 return true
             end
+            -- Never construct new units while saved identities await restoration.
+            return false
         end
     end
     if #ground.queue==0 then return false end
@@ -134,7 +139,7 @@ function ground.poll(b,now,mutate)
     return true
 end
 world.addEventHandler({onEvent=function(_,e)
-    if not ready or terminal or not e or e.coalition~=BLUE or type(e.idx)~="number" or type(e.text)~="string" then return end
+    if not ready or terminal or not e or not e.id or e.coalition~=BLUE or type(e.idx)~="number" or type(e.text)~="string" then return end
     if e.id~=E.S_EVENT_MARK_ADDED and e.id~=E.S_EVENT_MARK_CHANGE then return end
     local recipe=e.text:lower():match("^%s*deploy%s+([%w_]+)%s*$")
     if not recipe or ground.seen[e.idx] then return end

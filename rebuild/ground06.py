@@ -19,7 +19,7 @@ def validate(records,territory):
     for i,r in enumerate(records,1):
         if not isinstance(r,dict) or set(r)!=set(FIELDS) or type(r['id']) is not int or r['id']!=i:
             raise ValueError('Invalid ground identity')
-        if r['site']!=HQ or territory.get(r['site'])!='blue' or r['recipe'] not in RECIPES:
+        if r['site']!=HQ or territory.get(r['site'])!='blue' or not isinstance(r['recipe'],str) or r['recipe'] not in RECIPES:
             raise ValueError('Invalid construction origin or recipe')
         if type(r['alive']) is not bool or any(type(r[k]) is not int for k in ('x','z','heading','health')):
             raise ValueError('Invalid ground state')

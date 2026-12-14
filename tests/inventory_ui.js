@@ -57,6 +57,13 @@ inventoryLocation='Second base';assert.strictEqual(filteredInventory()[0].availa
 assert.strictEqual(filteredInventory()[0].incoming,0);
 assert(suppliesView().includes('7,500'));
 assert(prefabView().includes('C-RAM'));
-assert(prefabView().includes('preview only'));
+assert(prefabView().includes('live DCS verification pending'));
+reference.construction.recipes[0].native='candidate';
+prefabSite='1';assert(prefabView().includes('deploy ciws'));
+prefabSite='2';assert(!prefabView().includes('deploy ciws'));
+state.checkpointInventory={ground:[{id:1,recipe:'ciws',alive:true,health:7600,x:123,z:456},{id:2,recipe:'ciws',alive:false,health:0,x:321,z:654}]};
+assert(groundView().includes('76%'));
+assert(groundView().includes('Destroyed'));
+assert(groundView().includes('123, 456'));
 `,context);
 console.log('Inventory rendering passed');

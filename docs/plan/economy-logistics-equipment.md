@@ -433,3 +433,5 @@ native damage restoration is not implemented; recorded damage never silently
 improves. Candidate types and runtime behaviour require live DCS validation.
 Recovery/refunds, multi-unit SAM recipes, CTLD, supply transfers, and cooldowns
 remain separate work. No changes to historical campaign grants or orders.
+
+Follow-up: construction waits until all surviving saved identities are restored; road surfaces are accepted for restoration only. Added offline ground ledger/movement/loss/overspend tests and updated Commander UI tests. JavaScript rendering tests passed; Python fixture and native DCS spawn tests remain unexecuted here. The first 12 native type IDs are runtime candidates, not live-verified models. A 300-record cap includes destroyed records; later recovery/compaction will need explicit migration. Recipe costs for persisted identities must not be silently repriced.

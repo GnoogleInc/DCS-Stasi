@@ -700,7 +700,7 @@ function suppliesView(){
  const rows=supplyRows();
  return '<p class="stock-source">Verified checkpoint supply points; incoming includes paid deliveries awaiting checkpoint credit. No automatic supply generation.</p><div class="stock-summary"><div class="subpanel"><small>Total supplies</small><strong>'+number(v.total)+'</strong></div><div class="subpanel"><small>Incoming at HQ</small><strong>'+number(v.incoming)+'</strong></div><div class="subpanel"><small>HQ free capacity</small><strong>'+number(v.free)+'</strong></div></div>'+
  table(['Location','In stock','Capacity','Ordered'],Object.entries(v.sites).map(([id,row],i)=>[rows[i].location,number(row.stock),number(row.capacity),number(id===v.hq?v.incoming:0)]))+
- '<p>'+money(v.price)+' per supply point · '+v.mass+' kg game freight weight. External deliveries go to Rayak. Transfers, recovery and construction spending are not connected yet.</p><div class="stock-links"><button data-tab="Market">Buy supplies</button><button data-tab="Prefabs">Construction catalogue</button></div>';
+ '<p>'+money(v.price)+' per supply point · '+v.mass+' kg game freight weight. External deliveries go to Rayak. Single-unit construction at Rayak spends supply points; transfers and recovery remain pending.</p><div class="stock-links"><button data-tab="Market">Buy supplies</button><button data-tab="Prefabs">Construction catalogue</button></div>';
 }
 function groundView(){
  const rows=state?.checkpointInventory?.ground||[],recipes=reference?.construction?.recipes||[];
@@ -714,7 +714,7 @@ function prefabView(){
  if(!sites.some(([id])=>id===prefabSite))prefabSite=v?.hq||'';
  const stock=v?.sites?.[prefabSite]?.stock;
  const name=id=>id===v?.hq?'Rayak':siteCatalogue.find(s=>String(s.id)===id)?.name||'Site '+id;
- return '<p class="notice">Single-unit construction candidates: use a Blue coalition F10 marker deploy &lt;recipe&gt; within the Rayak deployment area. Native model checks apply. Other recipes remain locked.</p><label>Friendly location <select id="prefabSite">'+sites.map(([id])=>option(id,name(id),prefabSite)).join('')+'</select></label><p>Available supplies: <strong>'+number(stock)+'</strong></p>'+
+ return '<p class="notice">Single-unit construction (live DCS verification pending): use a Blue coalition F10 marker deploy &lt;recipe&gt; within the Rayak deployment area. Native model checks apply. Other recipes remain locked.</p><label>Friendly location <select id="prefabSite">'+sites.map(([id])=>option(id,name(id),prefabSite)).join('')+'</select></label><p>Available supplies: <strong>'+number(stock)+'</strong></p>'+
  table(['Equipment / prefab','Category','Supply cost','Affordable quantity','Placement'],r.map(x=>[x.label,x.category,number(x.points),Number.isFinite(stock)?number(Math.floor(stock/x.points)):'—',x.native&&prefabSite===v?.hq?'deploy '+x.id+' (native check)':'Pending']))+
  '<p>Fixed recipe costs. No points are consumed by viewing this catalogue. Deployment is charged only after native verification; supply recovery and larger prefabs are pending.</p>';
 }
@@ -766,7 +766,7 @@ async function poll(){
    // Ignore changing age when deciding whether to redraw a view; do not reset filters.
    const signature=JSON.stringify([state.status,state.hq,state.depot,state.depotUnavailable,state.airbaseAmmo,state.warehouseCandidates,state.checkpointInventory,state.market?.supplies,state.stock,state.available,state.parked,state.occupied,state.held,state.lost,state.cash,state.territoryReady,state.territory,state.garrisons,Math.floor((state.elapsed||0)/60)]);
    if(signature!==lastSignature){lastSignature=signature;if(!['Market','Debug','Campaign','Enemy'].includes(tab))render()}
- }catch{const wasOnline=!networkError;networkError=true;if(wasOnline&&!busy&&!debugBusy&&['Market','Inventory','Warehouse','Overview','Aircraft','Orders'].includes(tab))render()}
+ }catch{const wasOnline=!networkError;networkError=true;if(wasOnline&&!busy&&!debugBusy&&['Market','Inventory','Warehouse','Overview','Aircraft','Orders','Supplies','Prefabs','Ground forces'].includes(tab))render()}
  finally{
   if(tab==='Debug'&&!debugBusy){try{const fresh=await get('/api/debug');if(!debugBusy)debugState=fresh}catch{debugState={...debugState,enabled:false,message:'Debug status unavailable'}}reportDebug()}
   if(tab==='Enemy')drawEnemy();
