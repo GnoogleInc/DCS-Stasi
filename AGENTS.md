@@ -14,6 +14,18 @@ Keep the existing project acceptance gates in `docs/plan/roadmap.md`. Distinguis
 
 Every new playable increment is a normal mission release. Commit its built `.miz` under `releases/` with SHA256, retain older versions as fallbacks, and point `Start Stasi.cmd` at the latest release. Do not require a separate launcher testing mode or manual build on the user's PC. Internal offline checks and live verification remain necessary; label limitations honestly.
 
+## Lessons and clean campaign testing (owner requirement)
+
+- Read [LEARNED.md](LEARNED.md) before related implementation or troubleshooting.
+- Add or update short entries for meaningful failures, verified fixes, native
+  DCS constraints and unsuccessful approaches. Distinguish observed results,
+  code/API findings and pending live verification. Link supporting notes.
+- Every changed playable development build must start a new campaign by
+  default. The launcher fingerprints runtime and Commander sources and stages
+  a fresh save slot on change. Preserve old saves; restarting the same build
+  resumes normally. Do not reuse old progress unless the owner explicitly
+  requests a compatibility, restore or continuation test.
+
 ## Legacy-first development (owner requirement)
 
 Before implementing or changing a feature, inspect the equivalent implementation in the latest pre-rebuild Stasi version and relevant earlier versions. Compare behaviour, native DCS integration, stability, performance and complexity against the current approach. Reuse or adapt proven code where it is better; improve it when a concrete deficiency is found. Do not rewrite blindly or reintroduce known crash paths. Record the reference files, chosen approach and reason in the change notes; validate the result before release.

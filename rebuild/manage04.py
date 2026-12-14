@@ -111,6 +111,9 @@ class Management:
     def select(self,active,pending):
         from campaign04 import atomic,encode
         new=dict(active=active,next=pending)
+        build=getattr(self,'development_build',None) or self.selection.get('build')
+        if build:
+            new['build']=build
         if self.blocked:
             if not pending:
                 raise RuntimeError('Select a verified backup or a new campaign.')
@@ -120,6 +123,31 @@ class Management:
         self.selection=new
         self.world_dirty=True
         self.revision=secrets.token_hex(12)
+
+    def stage_development_build(self,build):
+        """Stage one fresh slot per changed playable build, without deleting saves."""
+        if not isinstance(build,str) or not re.fullmatch('[a-f0-9]{64}',build):
+            raise ValueError('Invalid development build fingerprint')
+        self.development_build=build
+        if self.blocked:
+            # Damaged selection still requires an explicit recovery decision.
+            return False
+        if self.selection.get('build')==build:
+            return False
+        active=self.selection['active']
+        pending=self.selection['next']
+        if pending and pending['reason']=='New campaign' and not self.files(self.folder(pending['slot'])):
+            # An already staged, unused fresh slot is sufficient.
+            self.select(active,pending)
+        elif not pending and not self.files(self.root) and not self.selector.exists():
+            # First ever launch in this release directory: original is fresh.
+            self.select(active,None)
+        else:
+            slot=secrets.token_hex(8)
+            (self.base/slot).mkdir()
+            self.select(active,dict(slot=slot,reason='New campaign'))
+        self.message='New development build. Fresh campaign selected for next host.'
+        return True
 
     def activate(self):
         from campaign04 import read
