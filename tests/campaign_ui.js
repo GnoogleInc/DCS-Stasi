@@ -21,10 +21,11 @@ vm.runInNewContext(script+`
  assert(ordersView().includes('outbound')&&ordersView().includes('complete'));
  await refreshCampaign();
  const el=$('campaignDetail');
- for(const text of ['00:01:30','Save now','New campaign','Import save','Load','Export','Verified','Unreadable','Save location','C:/StasiCampaign/Syria/'+release,'original/save-000000000002.json'])assert(el.innerHTML.includes(text),text);
+ for(const text of ['00:01:30','Save now','Time of day · next host','Night','Set time…','New campaign','Import save','Load','Export','Verified','Unreadable','Save location','C:/StasiCampaign/Syria/'+release,'original/save-000000000002.json'])assert(el.innerHTML.includes(text),text);
  assert(!el.innerHTML.match(/data-operation="save"[^>]*disabled/));
  state.release='old';drawCampaign();assert(el.innerHTML.match(/data-operation="save"[^>]*disabled/));
  state.release=release;drawCampaign();
+ await campaignAction('time','22:00');
  await campaignAction('save','');
  assert(el.innerHTML.includes('Waiting for a verified checkpoint'));
-})()`,context).then(()=>{assert(calls.some(q=>q.action==='save'&&q.session==='abc'));console.log('Campaign UI simulation passed')}).catch(e=>{console.error(e);process.exitCode=1});
+})()`,context).then(()=>{assert(calls.some(q=>q.action==='time'&&q.seconds===79200&&q.session==='abc'));assert(calls.some(q=>q.action==='save'&&q.session==='abc'));console.log('Campaign UI simulation passed')}).catch(e=>{console.error(e);process.exitCode=1});

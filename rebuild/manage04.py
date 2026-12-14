@@ -168,6 +168,11 @@ class Management:
             if not isinstance(q,dict) or q.get('revision')!=self.revision or q.get('session')!=self.session:
                 raise RuntimeError('Campaign changed. Refresh and try again.')
             action=q.get('action')
+            if action=='time':
+                if not hasattr(self,'host_folder'):
+                    raise RuntimeError('Mission preparation is unavailable.')
+                self.stage_clock(q.get('seconds'))
+                return dict(message='Mission time set for next host. Save before leaving the current mission, then rehost the displayed file.')
             if action=='save':
                 if getattr(self,'economy',{}).get('defeated'):
                     raise RuntimeError('Campaign defeated; final save is preserved.')

@@ -2,7 +2,7 @@
 import hashlib,subprocess,unittest,zipfile
 import checkpoints04
 from campaign04 import atomic,encode,validate
-from world04 import DEFAULT,clock,prepare,SCRIPT,TEMPLATE,stamp
+from world04 import DEFAULT,clock,prepare,SCRIPT,TEMPLATE,stamp,time_offset
 
 class World(unittest.TestCase):
     setUp=checkpoints04.Checkpoints.setUp
@@ -122,6 +122,28 @@ checkpoint(60)
         data['world']['stands']={}
         data['world']['flight']=['b'*32,0,3000,15000,120]
         with self.assertRaises(ValueError):validate(data)
+
+    def test_clock_only(self):
+        self.c.setup_world()
+        self.c.refresh_world()
+        before=self.c.next_state()
+        original=self.c.ready_stamp
+        with self.assertRaises(ValueError):
+            self.c.stage_clock(86400)
+        self.c.command(dict(action='time',seconds=79200,revision=self.c.revision,session=self.c.session))
+        self.assertEqual(self.c.next_state(),before)
+        self.assertEqual(clock(self.c.world_seconds,self.c.world_offset).strftime('%H:%M'),'22:00')
+        self.assertNotEqual(original,self.c.ready_stamp)
+        with zipfile.ZipFile(self.c.ready_path) as z:
+            self.assertRegex(z.read('mission').decode(),r'\["start_time"\]\s*=\s*79200,')
+        tag=self.c.ready_stamp+':'+self.c.ready_path.stem[-1]
+        self.assertTrue(self.c.accept_world(tag))
+        self.assertEqual(self.c.running_offset,self.c.world_offset)
+        self.assertIsNone(self.c.clock_settings(self.c.next_slot())['next'])
+        self.c.refresh_world()
+        self.assertEqual(clock(60,self.c.world_offset).strftime('%H:%M'),'22:01')
+        self.assertEqual(clock(0,time_offset(0,0,0)).strftime('%H:%M'),'00:00')
+        self.assertEqual(self.c.next_state(),before)
 
     def test_staging(self):
         self.c.setup_world()

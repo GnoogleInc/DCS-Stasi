@@ -11,8 +11,16 @@ DEFAULT=[29,760,80000,0,2.0616,190,7.2156,221,9,265,2500,200,0]
 BOUNDS=[(-80,80),(600,900),(0,200000),(0,200)]+[(0,150),(0,360)]*3+[(0,20000),(0,20000),(0,10)]
 
 
-def clock(seconds):
-    return EPOCH+timedelta(seconds=seconds)
+def clock(seconds, offset=0):
+    return EPOCH+timedelta(seconds=seconds+offset)
+
+
+def time_offset(seconds, offset, target):
+    """Change only the wall clock, retaining the current simulated date."""
+    if type(target) is not int or not 0<=target<86400:
+        raise ValueError('Time must be between 00:00 and 23:59')
+    now=clock(seconds,offset)
+    return offset+target-(now.hour*3600+now.minute*60+now.second)
 
 
 def positions(f):
@@ -78,11 +86,14 @@ def wire(data):
     return [stands or 'none',flights or 'none']
 
 
-def stamp(data, slot=''):
+def stamp(data, slot='', offset=0):
     # Bind the prepared MIZ to its exact validated checkpoint and campaign.
     # Time/weather alone collide for unrelated saves and fresh campaigns.
     from campaign04 import encode
-    return hashlib.sha256(encode(dict(release=release.CURRENT,slot=slot,data=data))).hexdigest()[:16]
+    payload=dict(release=release.CURRENT,slot=slot,data=data)
+    if offset:
+        payload['clock_offset']=offset
+    return hashlib.sha256(encode(payload)).hexdigest()[:16]
 
 
 def replace(text,key,value):
@@ -93,8 +104,8 @@ def replace(text,key,value):
     return text
 
 
-def patch(text,data):
-    when=clock(data['seconds'])
+def patch(text,data,offset=0):
+    when=clock(data['seconds'],offset)
     for key,num in zip(('Year','Month','Day','start_time'),(when.year,when.month,when.day,when.hour*3600+when.minute*60+when.second)):
         text=replace(text,key,num)
     start=text.index('["weather"] =')
@@ -115,7 +126,7 @@ def patch(text,data):
     return text[:start]+w+text[end:]
 
 
-def prepare(dest,data,identity=None):
+def prepare(dest,data,identity=None,offset=0):
     from campaign04 import atomic
     dest.parent.mkdir(parents=True,exist_ok=True)
     buf=io.BytesIO()
@@ -123,10 +134,10 @@ def prepare(dest,data,identity=None):
         for info in source.infolist():
             raw=source.read(info)
             if info.filename=='mission':
-                raw=patch(raw.decode('utf8'),data).encode('utf8')
+                raw=patch(raw.decode('utf8'),data,offset).encode('utf8')
             if info.filename==SCRIPT:
                 assert raw.count(b'local worldStamp="template"')==1
-                raw=raw.replace(b'local worldStamp="template"',b'local worldStamp="'+((identity or stamp(data))+":"+dest.stem[-1]).encode()+b'"')
+                raw=raw.replace(b'local worldStamp="template"',b'local worldStamp="'+((identity or stamp(data,offset=offset))+":"+dest.stem[-1]).encode()+b'"')
             target.writestr(info,raw)
     with zipfile.ZipFile(buf) as z:
         if z.testzip():
@@ -145,6 +156,45 @@ class HostWorld:
         self.world_dirty=True
         self.world_seconds=0
         self.world_weather=DEFAULT.copy()
+        self.world_offset=0
+        self.running_offset=0
+        self.ready_clock_slot=None
+
+    def next_slot(self):
+        pending=self.selection['next']
+        return pending['slot'] if pending else self.selection['active']
+
+    def clock_settings(self,slot):
+        path=self.folder(slot)/'clock.json'
+        if not path.exists():
+            return dict(offset=0,next=None)
+        if path.is_symlink() or path.stat().st_size>1024:
+            raise ValueError('Invalid mission clock settings')
+        value=json.loads(path.read_bytes())
+        if (not isinstance(value,dict) or set(value)!={'offset','next'} or
+                type(value['offset']) is not int or
+                not -3155760000<=value['offset']<=3155760000 or
+                (value['next'] is not None and
+                 (type(value['next']) is not int or not 0<=value['next']<86400))):
+            raise ValueError('Invalid mission clock settings')
+        return value
+
+    def save_clock(self,slot,value):
+        from campaign04 import atomic,encode
+        atomic(self.folder(slot)/'clock.json',encode(value))
+
+    def stage_clock(self,target):
+        if self.blocked:
+            raise ValueError('Select a campaign first')
+        time_offset(0,0,target)  # Validate before persisting.
+        slot=self.next_slot()
+        value=self.clock_settings(slot)
+        value['next']=target
+        self.save_clock(slot,value)
+        self.world_dirty=True
+        self.refresh_world()
+        if self.world_error:
+            raise RuntimeError(self.world_error)
 
     def next_state(self):
         if self.blocked:
@@ -162,15 +212,20 @@ class HostWorld:
             return
         try:
             data=self.next_state()
-            pending=self.selection['next']
-            slot=pending['slot'] if pending else self.selection['active']
-            key=stamp(data,slot)
+            slot=self.next_slot()
+            settings=self.clock_settings(slot)
+            offset=settings['offset']
+            if settings['next'] is not None:
+                offset=time_offset(data['seconds'],offset,settings['next'])
+            key=stamp(data,slot,offset)
             path=self.host_folder/(release.host_name('B') if self.running_path and self.running_path.name==release.host_name('A') else release.host_name('A'))
             if key!=self.ready_stamp or path!=self.ready_path or not path.is_file():
-                prepare(path,data,key)
+                prepare(path,data,key,offset)
             self.ready_path=path
             self.ready_stamp=key
             self.world_seconds=data['seconds']
+            self.world_offset=offset
+            self.ready_clock_slot=slot
             self.world_weather=data.get('world',{}).get('weather',DEFAULT)
             self.world_dirty=False
             self.world_error=''
@@ -185,6 +240,11 @@ class HostWorld:
         if self.world_error or key!=self.ready_stamp or slot not in ('A','B'):
             self.message=self.world_error or 'Wrong mission copy. Rehost '+str(self.ready_path)
             return False
+        # Commit a staged clock only after the correct mission copy starts.
+        settings=self.clock_settings(self.ready_clock_slot)
+        if settings['next'] is not None:
+            self.save_clock(self.ready_clock_slot,dict(offset=self.world_offset,next=None))
+        self.running_offset=self.world_offset
         self.running_path=self.host_folder/release.host_name(slot)
         self.world_dirty=True
         return True

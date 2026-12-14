@@ -139,10 +139,10 @@ def connection(reader, debug):
         c=debug.campaign
         if hasattr(c,'host_folder'):
             data['nextMission']=c.world_error or ('Preparing mission…' if c.world_dirty else str(c.ready_path))
-            data['nextTime']=world04.clock(c.world_seconds).isoformat(' ')
+            data['nextTime']=world04.clock(c.world_seconds,c.world_offset).isoformat(' ')
             data['weather']=c.world_weather
             if 'elapsed' in data:
-                data['worldTime']=world04.clock(int(data['elapsed'])).isoformat(' ')
+                data['worldTime']=world04.clock(int(data['elapsed']),c.running_offset).isoformat(' ')
         data['autosave']=('Recovered backup · ' if c.fallback else '')+c.message
         if (data.get('release') in release.COMPATIBLE and data.get('status')=='recent'
             and c.saved_seconds is not None and data['elapsed']>c.saved_seconds+75):

@@ -357,6 +357,9 @@ function drawCampaign(){
  const el=$('campaignDetail'), expanded=$('olderRuns')?.open;
  const html=metrics([['Campaign playtime',playtime(live?state.elapsed:latest?.seconds)],['Mission clock',esc((live?state.worldTime:state?.nextTime)||'—')],['Last verified save',latest?esc(saveDate(latest.time)):'No saves yet'],['Autosave','60 s'],['Valid backups',active.filter(r=>r.valid).length+' / '+active.length]])+
  '<div class="toolbar">'+button('save',c.waiting?'Saving…':'Save now',!live||!!c.waiting||state?.hook!=='active'||state?.defeated)+button('new','New campaign')+button('import','Import save')+'</div>'+
+ '<h3>Time of day · next host</h3><p>Next mission: <strong>'+esc(state?.nextTime||'Preparing…')+'</strong></p>'+
+ '<div class="toolbar">'+button('time','Midnight',false,'00:00')+button('time','Dawn',false,'06:00')+button('time','Noon',false,'12:00')+button('time','Night',false,'22:00')+button('time','Set time…',false,'custom')+'</div>'+
+ '<p>Changes apply on rehost only. Aircraft, cash, orders, weather and campaign playtime remain unchanged.</p>'+
  '<p role="status">'+esc(campaignError||campaignNote||c.message)+'</p>'+
  (c.pending?'<div class="notice">Next mission · '+esc(c.pending.reason)+' '+button('cancel','Cancel selection')+'</div>':'')+
  '<p>Load, import and new campaign take effect when you host the file shown under Next host. Your current mission continues saving separately.</p>'+
@@ -384,6 +387,13 @@ async function campaignAction(action,id,file){
  if(!campaign||campaignBusy||campaignError)return;
  if(action==='import'&&!file){$('saveUpload').click();return}
  const current=campaign;
+ let requestedTime;
+ if(action==='time'){
+  const value=id==='custom'?prompt('Time of day for the next mission (24-hour HH:MM):','22:00'):id;
+  if(value===null)return;
+  if(!/^([01][0-9]|2[0-3]):[0-5][0-9]$/.test(value)){campaignNote='Enter a valid 24-hour time, e.g. 22:00.';drawCampaign();return}
+  const [h,m]=value.split(':').map(Number);requestedTime=h*3600+m*60;
+ }
  if(['new','load','import'].includes(action)){
   const label=action==='new'?'Start a fresh campaign':action==='load'?'Load '+id:'Import '+file.name;
   if(!confirm(label+' next time you host '+current.release+'? This replaces any pending selection. Existing saves stay available.'))return;
@@ -391,6 +401,7 @@ async function campaignAction(action,id,file){
  campaignBusy=true;campaignNote='Working…';drawCampaign();
  try{
   const q={action,id,revision:current.revision,session:current.session};
+  if(action==='time')q.seconds=requestedTime;
   if(file){
    if(file.size>8388608)throw Error('Choose a JSON save no larger than 8 MiB.');
    q.file=JSON.parse(await file.text());
