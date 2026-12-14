@@ -115,7 +115,7 @@ def stamp(data, slot='', offset=0, liveries=None, fog_of_war=False):
         ground=ground06.fingerprint(), enemy_flights=enemy07.fingerprint(),
         sandbox_economy=sandbox_economy11.fingerprint(),
         civilian_traffic=civilian12.fingerprint(), frontline=frontline21.fingerprint(),
-        player_recovery=recovery26.fingerprint(), player_menus=player_menus.fingerprint(), site_scenery=site_scenery.fingerprint(), opening_policy=territory06.OPENING_POLICY, enemy_label_style='name-only-v1', opening_sites=sorted(territory06.PROMOTED))
+        player_recovery=recovery26.fingerprint(), player_menus=player_menus.fingerprint(), site_scenery=site_scenery.fingerprint(), opening_policy=territory06.OPENING_POLICY, unit_labels=visibility07.labels_fingerprint(), opening_sites=sorted(territory06.PROMOTED))
     if offset:
         payload['clock_offset']=offset
     if liveries:
@@ -201,12 +201,14 @@ def prepare(dest,data,identity=None,offset=0,liveries=None,fog_of_war=False):
     buf=io.BytesIO()
     with zipfile.ZipFile(TEMPLATE) as source,zipfile.ZipFile(buf,'w') as target:
         for info in source.infolist():
+            if info.filename.replace('\\','/').lower()==visibility07.LABELS_PATH.lower():
+                continue
             raw=source.read(info)
             if info.filename=='mission':
                 raw=patch(raw.decode('utf8'),data,offset).encode('utf8')
-                raw=visibility07.patch(raw,fog_of_war)
+                raw=visibility07.patch(raw,fog_of_war,names_only=True)
             if info.filename=='options':
-                raw=visibility07.patch(raw,fog_of_war,mission=False)
+                raw=visibility07.patch(raw,fog_of_war,mission=False,names_only=True)
             if info.filename=='warehouses':
                 raw=scrub_aircraft_warehouses(raw)
                 raw=finite_munition_warehouses(raw)
@@ -220,6 +222,7 @@ def prepare(dest,data,identity=None,offset=0,liveries=None,fog_of_war=False):
                     raise ValueError('Expected one supplier livery marker')
                 raw=raw.replace(marker,b'supplierOptions.liveries='+liveries07.lua_table(liveries or {}).encode('ascii'))
             target.writestr(info,raw)
+        target.writestr(visibility07.LABELS_PATH,visibility07.LABELS_SOURCE.read_bytes())
     with zipfile.ZipFile(buf) as z:
         if z.testzip():
             raise ValueError('Bad generated mission')

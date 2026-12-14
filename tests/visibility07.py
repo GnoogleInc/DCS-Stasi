@@ -20,6 +20,21 @@ class Visibility(unittest.TestCase):
         self.assertIn(b'["labels"] = 0',v.patch(raw,True))
         self.assertIn(b'["forcedOptions"]',v.patch(b'mission = {}',False))
 
+    def test_name_only_mission_labels(self):
+        for raw in (b'mission = {}', b'mission = { ["forcedOptions"] = {} }',
+                    b'mission = { ["forcedOptions"] = { ["labels"] = 4, ["other"] = true, }, }'):
+            result=v.patch(raw,True,names_only=True)
+            self.assertIn(b'["labels"] = 1',result)
+            self.assertIn(b'optview_allies',result)
+            self.assertEqual(result.count(b'["labels"]'),1)
+            self.assertEqual(v.patch(result,True,names_only=True),result)
+        options=b'options = { ["difficulty"] = { ["labels"] = 0, }, }'
+        self.assertEqual(v.patch(options,False,mission=False,names_only=True),options.replace(b' = 0',b' = 1'))
+        source=v.LABELS_SOURCE.read_text()
+        self.assertIn('"%N"',source)
+        self.assertNotIn('%D',source)
+        self.assertNotIn('%P',source)
+
     def test_archive_and_invalid(self):
         raw=b'options = { ["difficulty"] = { ["optionsView"] = "optview_all", }, }'
         self.assertEqual(v.patch(raw,True,mission=False),raw.replace(b'optview_all',b'optview_allies'))
