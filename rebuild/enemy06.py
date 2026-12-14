@@ -306,7 +306,7 @@ def summary(state, seconds, territory, losses, config, settings=None):
     rows = state.get('airframes', [])
     stage = progression(territory, settings)
     ops=state.get('operations',{})
-    labels={'a':'Reserve','f':'Flying / committed','l':'Lost','h':'Held — unverified'}
+    labels={'a':'Reserve','f':'Flying / committed','p':'Active CAP','l':'Lost','h':'Held — unverified'}
     airframes = [dict(row, baseName=SITES[row['base']]['name'],
                       available=territory[row['base']]=='red' and str(row['at']) not in ops,
                       status=labels[ops.get(str(row['at']),'a')] if str(row['at']) in ops or territory[row['base']]=='red' else 'Unavailable — base captured',
@@ -315,7 +315,7 @@ def summary(state, seconds, territory, losses, config, settings=None):
                 spent=sum(row['cost'] for row in rows), progression=stage,
                 ammunition=enemy_ammo08.summary(state,territory,config),
                 airframes=airframes, availableAircraft=sum(a['available'] for a in airframes),
-                activeAircraft=sum(v=='f' for v in ops.values()), lostAircraft=sum(v=='l' for v in ops.values()),
+                activeAircraft=sum(v in ('f','p') for v in ops.values()), activePatrols=sum(v=='p' for v in ops.values()), lostAircraft=sum(v=='l' for v in ops.values()),
                 heldAircraft=sum(v=='h' for v in ops.values()),
                 nextIncome=PERIOD - state['carry'], seconds=seconds,
                 sites=sum(owner == 'red' for owner in territory.values()),

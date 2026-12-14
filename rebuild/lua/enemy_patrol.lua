@@ -1,0 +1,28 @@
+-- DCS mission-editor tasks only; no scripted combat outcomes.
+-- Injected inside the same scope as enemyAir.
+function enemyAir.patrolTasks(enabled,x,z,altitude,speed)
+    local function combo(tasks)
+        for i,t in ipairs(tasks) do t.number=i;t.enabled=true;t.auto=false end
+        return {id="ComboTask",params={tasks=tasks}}
+    end
+    local function roe(value)
+        return {id="WrappedAction",params={action={id="Option",params={name=AI.Option.Air.id.ROE,value=value}}}}
+    end
+    if not enabled then
+        return combo({}),combo({}),combo({})
+    end
+    local hold=AI.Option.Air.val.ROE.WEAPON_HOLD
+    local open=AI.Option.Air.val.ROE.OPEN_FIRE
+    local start=combo({roe(hold)})
+    local patrol=combo({
+        roe(open),
+        {id="ControlledTask",params={
+            task={id="EngageTargets",params={targetTypes={"Air"},priority=0}},
+            stopCondition={duration=180}}},
+        {id="ControlledTask",params={
+            task={id="Orbit",params={pattern="Circle",point={x=x,y=z},altitude=altitude,speed=speed}},
+            stopCondition={duration=180}}}
+    })
+    local finish=combo({roe(hold)})
+    return start,patrol,finish
+end

@@ -28,3 +28,7 @@ and unlocked models, individual airframes, spending and assigned bases.
 
 Test: `python -B tests/enemy06.py`, plus existing checkpoint and economy
 tests. Live mission behavior remains unverified.
+
+## Native implementation update (D104)
+
+Purchased fighter aircraft with a supported loadout can now request a paid local ammunition issue and fly a native DCS CAP. Initial support is MiG-21Bis only. Other models remain in reserve until their loadouts are validated. At most two flights are active, with a 120-second launch-attempt interval and 300-second turnaround. Confirmed losses persist, and uncertain native outcomes are held. The CAP uses the DCS waypoint task system with a bounded patrol duration and return to the assigned airbase. No scripted damage, strike tasking, or recon intelligence is implemented by this change. See decisions D101–D104; the earlier description above is historical.

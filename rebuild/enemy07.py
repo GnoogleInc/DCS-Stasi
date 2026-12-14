@@ -4,7 +4,8 @@ import enemy_loadout09
 from pathlib import Path
 
 SOURCE=Path(__file__).resolve().parent/'lua'/'enemy_flights.lua'
-STATES={'f','l','h'}
+PATROL_SOURCE=SOURCE.with_name('enemy_patrol.lua')
+STATES={'f','p','l','h'}
 TERMINAL={'l','h'}
 
 
@@ -50,7 +51,7 @@ def manifest(session,state,territory,grants=None):
 
 
 def fingerprint():
-    return hashlib.sha256(SOURCE.read_bytes()+enemy_loadout09.source()).hexdigest()
+    return hashlib.sha256(SOURCE.read_bytes()+PATROL_SOURCE.read_bytes()+enemy_loadout09.source()).hexdigest()
 
 
 def patch_runtime(raw):
@@ -58,6 +59,10 @@ def patch_runtime(raw):
     if source.count(b'__RED_LOADOUT_PROFILES__')!=1:
         raise ValueError('Red loadout profile anchor changed')
     source=source.replace(b'__RED_LOADOUT_PROFILES__',enemy_loadout09.source())
+    marker=b'-- __RED_PATROL_TASKS__'
+    if source.count(marker)!=1:
+        raise ValueError('Red patrol task anchor changed')
+    source=source.replace(marker,PATROL_SOURCE.read_bytes())
     for old,new in (
         (b'function StasiDebug.restore(packet)',source+b'\nfunction StasiDebug.restore(packet)'),
         (b'..ground.snapshot().."~"..transport.snapshot()',b'..ground.snapshot().."~"..transport.snapshot()..";"..enemyAir.snapshot()'),

@@ -1,6 +1,7 @@
--- Native simulator test flights; one model can use a prepaid test payload.
+-- Native DCS flights; prepaid and verified aircraft can conduct local CAP.
 local enemyAir={manifest={},states={},flights={},cooldown={},next=0,serial=0,synced=false,blocked=false,
     requests={},grants={},requestSerial=0,profiles=__RED_LOADOUT_PROFILES__}
+-- __RED_PATROL_TASKS__
 function enemyAir.supports(model)
     for _,p in pairs(enemyAir.profiles) do if p.model==model then return true end end
     return false
@@ -31,7 +32,7 @@ function StasiDebug.enemyAircraft(session,wire)
     if wire~="none" then
         if wire:sub(1,1)=="|" or wire:sub(-1)=="|" or wire:find("||",1,true) then return "invalid" end
         for row in wire:gmatch("[^|]+") do
-            local id,baseId,model,state=row:match("^(%d+):(%d+):([%w _/%-%.]+):([aflhx])$")
+            local id,baseId,model,state=row:match("^(%d+):(%d+):([%w _/%-%.]+):([afplhx])$")
             local site=baseId and territoryCapture.byId[tonumber(baseId)]
             if not id or incoming[id] or #id>12 or #model>80 or not site or site.kind~="airbase" or site.openingOwner~="red" then return "invalid" end
             local prior=enemyAir.manifest[id]
@@ -114,22 +115,22 @@ function enemyAir.launch(r,now,grant)
     local p=b:getPoint()
     local x,z=p.x+8000,p.z+8000
     local altitude=math.max(p.y,land.getHeight({x=x,y=z}))+1500
-    local task={id="ComboTask",params={tasks={}}}
+    local takeoffTask,patrolTask,landingTask=enemyAir.patrolTasks(grant~=nil,x,z,altitude,130)
     enemyAir.serial=enemyAir.serial+1
     local name="STASI-RED-"..debugSession:sub(1,8).."-"..r.id.."-"..enemyAir.serial
     local groupName=name.."-GROUP"
     if Group.getByName(groupName) or Unit.getByName(name) then return false end
     local route={
-        {type="TakeOffParking",action="From Parking Area",airdromeId=b:getID(),x=stand.x,y=stand.z,alt=stand.y,alt_type="BARO",speed=0,task=task},
-        {type="Turning Point",action="Turning Point",x=x,y=z,alt=altitude,alt_type="BARO",speed=130,task=task},
-        {type="Land",action="Landing",airdromeId=b:getID(),x=p.x,y=p.z,alt=p.y,alt_type="BARO",speed=90,task=task}}
+        {type="TakeOffParking",action="From Parking Area",airdromeId=b:getID(),x=stand.x,y=stand.z,alt=stand.y,alt_type="BARO",speed=0,task=takeoffTask},
+        {type="Turning Point",action="Turning Point",x=x,y=z,alt=altitude,alt_type="BARO",speed=130,task=patrolTask},
+        {type="Land",action="Landing",airdromeId=b:getID(),x=p.x,y=p.z,alt=p.y,alt_type="BARO",speed=90,task=landingTask}}
     local pylons={}
     if grant then
         local profile=enemyAir.profiles[grant.profile]
         if not profile or profile.model~=r.model or enemyAir.requests[r.id]~=grant.nonce then return false end
         for _,index in ipairs(profile.pylons) do pylons[index]={CLSID=profile.clsid} end
     end
-    local data={name=groupName,task="Nothing",lateActivation=false,uncontrolled=false,route={points=route},
+    local data={name=groupName,task=grant and "CAP" or "Nothing",lateActivation=false,uncontrolled=false,route={points=route},
         units={{name=name,type=r.model,skill="High",parking=stand.id,x=stand.x,y=stand.z,alt=stand.y,speed=0,
         onboard_num=string.format("%03d",enemyAir.serial%999+1),
         payload={pylons=pylons,fuel=info.desc.fuelMassMax or 2000,flare=0,chaff=0,gun=0}}}}
@@ -145,8 +146,8 @@ function enemyAir.launch(r,now,grant)
     local u=g:getUnit(1)
     if not u or not u:isExist() or u:getName()~=name or u:getTypeName()~=r.model or u:getCoalition()~=coalition.side.RED then return true end
     if grant then
-        -- This initial paid circuit is not a combat assignment. A mismatch
-        -- or failed native controller call quarantines the aircraft.
+        -- Hold fire on the ground; native patrol waypoint tasks enable
+        -- engagement only after takeoff. Failed verification quarantines.
         local controller=g:getController()
         if not controller then return true end
         controller:setOption(AI.Option.Air.id.ROE,AI.Option.Air.val.ROE.WEAPON_HOLD)
@@ -159,10 +160,10 @@ function enemyAir.launch(r,now,grant)
             pcall(function()g:destroy()end)
             return true
         end
-        log("red prepaid payload verified "..r.id.." "..grant.profile)
+        log("red prepaid CAP payload verified "..r.id.." "..grant.profile)
     end
     enemyAir.flights[r.id]={id=r.id,base=r.base,name=name,group=groupName,unitId=u:getID(),started=now}
-    enemyAir.change(r.id,"f");enemyAir.blocked=false
+    enemyAir.change(r.id,grant and "p" or "f");enemyAir.blocked=false
     return true
 end
 function enemyAir.poll(players,now,mutate)
@@ -185,7 +186,7 @@ function enemyAir.poll(players,now,mutate)
         table.sort(ids,function(a,b)return tonumber(a)<tonumber(b)end)
         for _,id in ipairs(ids) do
             local r=enemyAir.manifest[id]
-            if (r.status=="a" or r.status=="f") and not enemyAir.states[id] and now>=(enemyAir.cooldown[id] or 0) then
+            if (r.status=="a" or r.status=="f" or r.status=="p") and not enemyAir.states[id] and now>=(enemyAir.cooldown[id] or 0) then
                 if enemyAir.supports(r.model) then
                     local grant=enemyAir.grants[id]
                     if grant and enemyAir.requests[id]==grant.nonce then
@@ -195,7 +196,7 @@ function enemyAir.poll(players,now,mutate)
                         enemyAir.requests[id]=tostring(enemyAir.requestSerial)
                         checkpointRequested=true;pending=pending+1
                     end
-                elseif n+pending<2 and enemyAir.launch(r,now) then return true end
+                end
             end
         end
         return false
