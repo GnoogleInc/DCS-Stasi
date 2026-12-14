@@ -1491,6 +1491,1574 @@
       "label": "S-5KP",
       "mass": 20,
       "price": 15
+    },
+    "z7b001": {
+      "item": "weapons.bombs.250-2",
+      "kind": "weapon",
+      "label": "250-2",
+      "mass": 300,
+      "price": 1000
+    },
+    "z7b002": {
+      "item": "weapons.bombs.250-3",
+      "kind": "weapon",
+      "label": "250-3",
+      "mass": 300,
+      "price": 1000
+    },
+    "z7b003": {
+      "item": "weapons.bombs.AGM_62_I",
+      "kind": "weapon",
+      "label": "AGM 62 I",
+      "mass": 300,
+      "price": 1000
+    },
+    "z7b004": {
+      "item": "weapons.bombs.AN_M66",
+      "kind": "weapon",
+      "label": "AN M66",
+      "mass": 300,
+      "price": 1000
+    },
+    "z7b005": {
+      "item": "weapons.bombs.AO_25SL",
+      "kind": "weapon",
+      "label": "AO 25SL",
+      "mass": 300,
+      "price": 1000
+    },
+    "z7b006": {
+      "item": "weapons.bombs.BAP-100",
+      "kind": "weapon",
+      "label": "BAP-100",
+      "mass": 300,
+      "price": 1000
+    },
+    "z7b007": {
+      "item": "weapons.bombs.BAP_100",
+      "kind": "weapon",
+      "label": "BAP 100",
+      "mass": 300,
+      "price": 1000
+    },
+    "z7b008": {
+      "item": "weapons.bombs.BAT-120",
+      "kind": "weapon",
+      "label": "BAT-120",
+      "mass": 300,
+      "price": 1000
+    },
+    "z7b009": {
+      "item": "weapons.bombs.BDU_45LGB",
+      "kind": "weapon",
+      "label": "BDU 45LGB",
+      "mass": 300,
+      "price": 1000
+    },
+    "z7b010": {
+      "item": "weapons.bombs.BEER_BOMB",
+      "kind": "weapon",
+      "label": "BEER BOMB",
+      "mass": 300,
+      "price": 1000
+    },
+    "z7b011": {
+      "item": "weapons.bombs.BETAB-500M",
+      "kind": "weapon",
+      "label": "BETAB-500M",
+      "mass": 300,
+      "price": 1000
+    },
+    "z7b012": {
+      "item": "weapons.bombs.BETAB-500S",
+      "kind": "weapon",
+      "label": "BETAB-500S",
+      "mass": 300,
+      "price": 1000
+    },
+    "z7b013": {
+      "item": "weapons.bombs.BIN_200",
+      "kind": "weapon",
+      "label": "BIN 200",
+      "mass": 300,
+      "price": 1000
+    },
+    "z7b014": {
+      "item": "weapons.bombs.BKF_AO2_5RT",
+      "kind": "weapon",
+      "label": "BKF AO2 5RT",
+      "mass": 300,
+      "price": 1000
+    },
+    "z7b015": {
+      "item": "weapons.bombs.BKF_PTAB2_5KO",
+      "kind": "weapon",
+      "label": "BKF PTAB2 5KO",
+      "mass": 300,
+      "price": 1000
+    },
+    "z7b016": {
+      "item": "weapons.bombs.BLG66",
+      "kind": "weapon",
+      "label": "BLG66",
+      "mass": 300,
+      "price": 1000
+    },
+    "z7b017": {
+      "item": "weapons.bombs.BLG66_BELOUGA",
+      "kind": "weapon",
+      "label": "BLG66 BELOUGA",
+      "mass": 300,
+      "price": 1000
+    },
+    "z7b018": {
+      "item": "weapons.bombs.BLG66_EG",
+      "kind": "weapon",
+      "label": "BLG66 EG",
+      "mass": 300,
+      "price": 1000
+    },
+    "z7b019": {
+      "item": "weapons.bombs.BLU-3B_GROUP",
+      "kind": "weapon",
+      "label": "BLU-3B GROUP",
+      "mass": 300,
+      "price": 1000
+    },
+    "z7b020": {
+      "item": "weapons.bombs.BLU-3_GROUP",
+      "kind": "weapon",
+      "label": "BLU-3 GROUP",
+      "mass": 300,
+      "price": 1000
+    },
+    "z7b021": {
+      "item": "weapons.bombs.BLU-4B_GROUP",
+      "kind": "weapon",
+      "label": "BLU-4B GROUP",
+      "mass": 300,
+      "price": 1000
+    },
+    "z7b022": {
+      "item": "weapons.bombs.BL_755",
+      "kind": "weapon",
+      "label": "BL 755",
+      "mass": 300,
+      "price": 1000
+    },
+    "z7b023": {
+      "item": "weapons.bombs.British_GP_250LB_Bomb_Mk1",
+      "kind": "weapon",
+      "label": "British GP 250LB Bomb Mk1",
+      "mass": 300,
+      "price": 1000
+    },
+    "z7b024": {
+      "item": "weapons.bombs.British_GP_250LB_Bomb_Mk4",
+      "kind": "weapon",
+      "label": "British GP 250LB Bomb Mk4",
+      "mass": 300,
+      "price": 1000
+    },
+    "z7b025": {
+      "item": "weapons.bombs.British_GP_250LB_Bomb_Mk5",
+      "kind": "weapon",
+      "label": "British GP 250LB Bomb Mk5",
+      "mass": 300,
+      "price": 1000
+    },
+    "z7b026": {
+      "item": "weapons.bombs.British_GP_500LB_Bomb_Mk1",
+      "kind": "weapon",
+      "label": "British GP 500LB Bomb Mk1",
+      "mass": 300,
+      "price": 1000
+    },
+    "z7b027": {
+      "item": "weapons.bombs.British_GP_500LB_Bomb_Mk4",
+      "kind": "weapon",
+      "label": "British GP 500LB Bomb Mk4",
+      "mass": 300,
+      "price": 1000
+    },
+    "z7b028": {
+      "item": "weapons.bombs.British_GP_500LB_Bomb_Mk4_Short",
+      "kind": "weapon",
+      "label": "British GP 500LB Bomb Mk4 Short",
+      "mass": 300,
+      "price": 1000
+    },
+    "z7b029": {
+      "item": "weapons.bombs.British_GP_500LB_Bomb_Mk5",
+      "kind": "weapon",
+      "label": "British GP 500LB Bomb Mk5",
+      "mass": 300,
+      "price": 1000
+    },
+    "z7b030": {
+      "item": "weapons.bombs.British_MC_250LB_Bomb_Mk1",
+      "kind": "weapon",
+      "label": "British MC 250LB Bomb Mk1",
+      "mass": 300,
+      "price": 1000
+    },
+    "z7b031": {
+      "item": "weapons.bombs.British_MC_250LB_Bomb_Mk2",
+      "kind": "weapon",
+      "label": "British MC 250LB Bomb Mk2",
+      "mass": 300,
+      "price": 1000
+    },
+    "z7b032": {
+      "item": "weapons.bombs.British_MC_500LB_Bomb_Mk1_Short",
+      "kind": "weapon",
+      "label": "British MC 500LB Bomb Mk1 Short",
+      "mass": 300,
+      "price": 1000
+    },
+    "z7b033": {
+      "item": "weapons.bombs.British_MC_500LB_Bomb_Mk2",
+      "kind": "weapon",
+      "label": "British MC 500LB Bomb Mk2",
+      "mass": 300,
+      "price": 1000
+    },
+    "z7b034": {
+      "item": "weapons.bombs.British_SAP_250LB_Bomb_Mk5",
+      "kind": "weapon",
+      "label": "British SAP 250LB Bomb Mk5",
+      "mass": 300,
+      "price": 1000
+    },
+    "z7b035": {
+      "item": "weapons.bombs.British_SAP_500LB_Bomb_Mk5",
+      "kind": "weapon",
+      "label": "British SAP 500LB Bomb Mk5",
+      "mass": 300,
+      "price": 1000
+    },
+    "z7b036": {
+      "item": "weapons.bombs.Durandal",
+      "kind": "weapon",
+      "label": "Durandal",
+      "mass": 300,
+      "price": 1000
+    },
+    "z7b037": {
+      "item": "weapons.bombs.FAB-250M54",
+      "kind": "weapon",
+      "label": "FAB-250M54",
+      "mass": 300,
+      "price": 1000
+    },
+    "z7b038": {
+      "item": "weapons.bombs.FAB-500M54",
+      "kind": "weapon",
+      "label": "FAB-500M54",
+      "mass": 300,
+      "price": 1000
+    },
+    "z7b039": {
+      "item": "weapons.bombs.FAB-500M54TU",
+      "kind": "weapon",
+      "label": "FAB-500M54TU",
+      "mass": 300,
+      "price": 1000
+    },
+    "z7b040": {
+      "item": "weapons.bombs.FAB-500SL",
+      "kind": "weapon",
+      "label": "FAB-500SL",
+      "mass": 300,
+      "price": 1000
+    },
+    "z7b041": {
+      "item": "weapons.bombs.FAB-500TA",
+      "kind": "weapon",
+      "label": "FAB-500TA",
+      "mass": 300,
+      "price": 1000
+    },
+    "z7b042": {
+      "item": "weapons.bombs.FAB_100",
+      "kind": "weapon",
+      "label": "FAB 100",
+      "mass": 300,
+      "price": 1000
+    },
+    "z7b043": {
+      "item": "weapons.bombs.FAB_1500",
+      "kind": "weapon",
+      "label": "FAB 1500",
+      "mass": 300,
+      "price": 1000
+    },
+    "z7b044": {
+      "item": "weapons.bombs.FAB_250",
+      "kind": "weapon",
+      "label": "FAB 250",
+      "mass": 300,
+      "price": 1000
+    },
+    "z7b045": {
+      "item": "weapons.bombs.GBU_15_V_1_B",
+      "kind": "weapon",
+      "label": "GBU 15 V 1 B",
+      "mass": 300,
+      "price": 1000
+    },
+    "z7b046": {
+      "item": "weapons.bombs.GBU_15_V_31_B",
+      "kind": "weapon",
+      "label": "GBU 15 V 31 B",
+      "mass": 300,
+      "price": 1000
+    },
+    "z7b047": {
+      "item": "weapons.bombs.GBU_27",
+      "kind": "weapon",
+      "label": "GBU 27",
+      "mass": 300,
+      "price": 1000
+    },
+    "z7b048": {
+      "item": "weapons.bombs.GBU_28",
+      "kind": "weapon",
+      "label": "GBU 28",
+      "mass": 300,
+      "price": 1000
+    },
+    "z7b049": {
+      "item": "weapons.bombs.GBU_39",
+      "kind": "weapon",
+      "label": "GBU 39",
+      "mass": 300,
+      "price": 1000
+    },
+    "z7b050": {
+      "item": "weapons.bombs.GBU_43",
+      "kind": "weapon",
+      "label": "GBU 43",
+      "mass": 300,
+      "price": 1000
+    },
+    "z7b051": {
+      "item": "weapons.bombs.HB_F4E_GBU15V1",
+      "kind": "weapon",
+      "label": "HB F4E GBU15V1",
+      "mass": 300,
+      "price": 1000
+    },
+    "z7b052": {
+      "item": "weapons.bombs.HEBOMB",
+      "kind": "weapon",
+      "label": "HEBOMB",
+      "mass": 300,
+      "price": 1000
+    },
+    "z7b053": {
+      "item": "weapons.bombs.HEBOMBD",
+      "kind": "weapon",
+      "label": "HEBOMBD",
+      "mass": 300,
+      "price": 1000
+    },
+    "z7b054": {
+      "item": "weapons.bombs.IAB-500",
+      "kind": "weapon",
+      "label": "IAB-500",
+      "mass": 300,
+      "price": 1000
+    },
+    "z7b055": {
+      "item": "weapons.bombs.KAB-500Kr",
+      "kind": "weapon",
+      "label": "KAB-500Kr",
+      "mass": 300,
+      "price": 1000
+    },
+    "z7b056": {
+      "item": "weapons.bombs.KAB_1500Kr",
+      "kind": "weapon",
+      "label": "KAB 1500Kr",
+      "mass": 300,
+      "price": 1000
+    },
+    "z7b057": {
+      "item": "weapons.bombs.KAB_1500LG",
+      "kind": "weapon",
+      "label": "KAB 1500LG",
+      "mass": 300,
+      "price": 1000
+    },
+    "z7b058": {
+      "item": "weapons.bombs.KAB_1500T",
+      "kind": "weapon",
+      "label": "KAB 1500T",
+      "mass": 300,
+      "price": 1000
+    },
+    "z7b059": {
+      "item": "weapons.bombs.KAB_500",
+      "kind": "weapon",
+      "label": "KAB 500",
+      "mass": 300,
+      "price": 1000
+    },
+    "z7b060": {
+      "item": "weapons.bombs.KAB_500KrOD",
+      "kind": "weapon",
+      "label": "KAB 500KrOD",
+      "mass": 300,
+      "price": 1000
+    },
+    "z7b061": {
+      "item": "weapons.bombs.KAB_500S",
+      "kind": "weapon",
+      "label": "KAB 500S",
+      "mass": 300,
+      "price": 1000
+    },
+    "z7b062": {
+      "item": "weapons.bombs.LS_6_100",
+      "kind": "weapon",
+      "label": "LS 6 100",
+      "mass": 300,
+      "price": 1000
+    },
+    "z7b063": {
+      "item": "weapons.bombs.LUU_2B",
+      "kind": "weapon",
+      "label": "LUU 2B",
+      "mass": 300,
+      "price": 1000
+    },
+    "z7b064": {
+      "item": "weapons.bombs.LYSBOMB 11086",
+      "kind": "weapon",
+      "label": "LYSBOMB 11086",
+      "mass": 300,
+      "price": 1000
+    },
+    "z7b065": {
+      "item": "weapons.bombs.LYSBOMB 11087",
+      "kind": "weapon",
+      "label": "LYSBOMB 11087",
+      "mass": 300,
+      "price": 1000
+    },
+    "z7b066": {
+      "item": "weapons.bombs.LYSBOMB 11088",
+      "kind": "weapon",
+      "label": "LYSBOMB 11088",
+      "mass": 300,
+      "price": 1000
+    },
+    "z7b067": {
+      "item": "weapons.bombs.LYSBOMB 11089",
+      "kind": "weapon",
+      "label": "LYSBOMB 11089",
+      "mass": 300,
+      "price": 1000
+    },
+    "z7b068": {
+      "item": "weapons.bombs.MK106",
+      "kind": "weapon",
+      "label": "MK106",
+      "mass": 300,
+      "price": 1000
+    },
+    "z7b069": {
+      "item": "weapons.bombs.MK76",
+      "kind": "weapon",
+      "label": "MK76",
+      "mass": 300,
+      "price": 1000
+    },
+    "z7b070": {
+      "item": "weapons.bombs.Mk_83CT",
+      "kind": "weapon",
+      "label": "Mk 83CT",
+      "mass": 300,
+      "price": 1000
+    },
+    "z7b071": {
+      "item": "weapons.bombs.ODAB-500PM",
+      "kind": "weapon",
+      "label": "ODAB-500PM",
+      "mass": 300,
+      "price": 1000
+    },
+    "z7b072": {
+      "item": "weapons.bombs.OFAB-100 Jupiter",
+      "kind": "weapon",
+      "label": "OFAB-100 Jupiter",
+      "mass": 300,
+      "price": 1000
+    },
+    "z7b073": {
+      "item": "weapons.bombs.PTAB_2_5KO",
+      "kind": "weapon",
+      "label": "PTAB 2 5KO",
+      "mass": 300,
+      "price": 1000
+    },
+    "z7b074": {
+      "item": "weapons.bombs.RBK_500AO",
+      "kind": "weapon",
+      "label": "RBK 500AO",
+      "mass": 300,
+      "price": 1000
+    },
+    "z7b075": {
+      "item": "weapons.bombs.RBK_500U_OAB_2_5RT",
+      "kind": "weapon",
+      "label": "RBK 500U OAB 2 5RT",
+      "mass": 300,
+      "price": 1000
+    },
+    "z7b076": {
+      "item": "weapons.bombs.RN-24",
+      "kind": "weapon",
+      "label": "RN-24",
+      "mass": 300,
+      "price": 1000
+    },
+    "z7b077": {
+      "item": "weapons.bombs.RN-28",
+      "kind": "weapon",
+      "label": "RN-28",
+      "mass": 300,
+      "price": 1000
+    },
+    "z7b078": {
+      "item": "weapons.bombs.ROCKEYE",
+      "kind": "weapon",
+      "label": "ROCKEYE",
+      "mass": 300,
+      "price": 1000
+    },
+    "z7b079": {
+      "item": "weapons.bombs.SAB_100MN",
+      "kind": "weapon",
+      "label": "SAB 100MN",
+      "mass": 300,
+      "price": 1000
+    },
+    "z7b080": {
+      "item": "weapons.bombs.SAB_250_200",
+      "kind": "weapon",
+      "label": "SAB 250 200",
+      "mass": 300,
+      "price": 1000
+    },
+    "z7b081": {
+      "item": "weapons.bombs.SC_250_T3_J",
+      "kind": "weapon",
+      "label": "SC 250 T3 J",
+      "mass": 300,
+      "price": 1000
+    },
+    "z7b082": {
+      "item": "weapons.bombs.SC_50",
+      "kind": "weapon",
+      "label": "SC 50",
+      "mass": 300,
+      "price": 1000
+    },
+    "z7b083": {
+      "item": "weapons.bombs.SONOBUOY",
+      "kind": "weapon",
+      "label": "SONOBUOY",
+      "mass": 300,
+      "price": 1000
+    },
+    "z7m001": {
+      "item": "weapons.missiles.ADM_141B",
+      "kind": "weapon",
+      "label": "ADM 141B",
+      "mass": 200,
+      "price": 2000
+    },
+    "z7m002": {
+      "item": "weapons.missiles.AGM_114",
+      "kind": "weapon",
+      "label": "AGM 114",
+      "mass": 200,
+      "price": 2000
+    },
+    "z7m003": {
+      "item": "weapons.missiles.AGM_114N",
+      "kind": "weapon",
+      "label": "AGM 114N",
+      "mass": 200,
+      "price": 2000
+    },
+    "z7m004": {
+      "item": "weapons.missiles.AGM_119",
+      "kind": "weapon",
+      "label": "AGM 119",
+      "mass": 200,
+      "price": 2000
+    },
+    "z7m005": {
+      "item": "weapons.missiles.AGM_122",
+      "kind": "weapon",
+      "label": "AGM 122",
+      "mass": 200,
+      "price": 2000
+    },
+    "z7m006": {
+      "item": "weapons.missiles.AGM_12C_ED",
+      "kind": "weapon",
+      "label": "AGM 12C ED",
+      "mass": 200,
+      "price": 2000
+    },
+    "z7m007": {
+      "item": "weapons.missiles.AGM_130",
+      "kind": "weapon",
+      "label": "AGM 130",
+      "mass": 200,
+      "price": 2000
+    },
+    "z7m008": {
+      "item": "weapons.missiles.AGM_154",
+      "kind": "weapon",
+      "label": "AGM 154",
+      "mass": 200,
+      "price": 2000
+    },
+    "z7m009": {
+      "item": "weapons.missiles.AGM_154B",
+      "kind": "weapon",
+      "label": "AGM 154B",
+      "mass": 200,
+      "price": 2000
+    },
+    "z7m010": {
+      "item": "weapons.missiles.AGM_65E",
+      "kind": "weapon",
+      "label": "AGM 65E",
+      "mass": 200,
+      "price": 2000
+    },
+    "z7m011": {
+      "item": "weapons.missiles.AGM_65F",
+      "kind": "weapon",
+      "label": "AGM 65F",
+      "mass": 200,
+      "price": 2000
+    },
+    "z7m012": {
+      "item": "weapons.missiles.AGM_65H",
+      "kind": "weapon",
+      "label": "AGM 65H",
+      "mass": 200,
+      "price": 2000
+    },
+    "z7m013": {
+      "item": "weapons.missiles.AGM_65K",
+      "kind": "weapon",
+      "label": "AGM 65K",
+      "mass": 200,
+      "price": 2000
+    },
+    "z7m014": {
+      "item": "weapons.missiles.AGM_65L",
+      "kind": "weapon",
+      "label": "AGM 65L",
+      "mass": 200,
+      "price": 2000
+    },
+    "z7m015": {
+      "item": "weapons.missiles.AGM_78A",
+      "kind": "weapon",
+      "label": "AGM 78A",
+      "mass": 200,
+      "price": 2000
+    },
+    "z7m016": {
+      "item": "weapons.missiles.AGM_78B",
+      "kind": "weapon",
+      "label": "AGM 78B",
+      "mass": 200,
+      "price": 2000
+    },
+    "z7m017": {
+      "item": "weapons.missiles.AGM_84A",
+      "kind": "weapon",
+      "label": "AGM 84A",
+      "mass": 200,
+      "price": 2000
+    },
+    "z7m018": {
+      "item": "weapons.missiles.AGM_86",
+      "kind": "weapon",
+      "label": "AGM 86",
+      "mass": 200,
+      "price": 2000
+    },
+    "z7m019": {
+      "item": "weapons.missiles.AGM_86C",
+      "kind": "weapon",
+      "label": "AGM 86C",
+      "mass": 200,
+      "price": 2000
+    },
+    "z7m020": {
+      "item": "weapons.missiles.AGM_88",
+      "kind": "weapon",
+      "label": "AGM 88",
+      "mass": 200,
+      "price": 2000
+    },
+    "z7m021": {
+      "item": "weapons.missiles.AGR_20A",
+      "kind": "weapon",
+      "label": "AGR 20A",
+      "mass": 200,
+      "price": 2000
+    },
+    "z7m022": {
+      "item": "weapons.missiles.AGR_20_M282",
+      "kind": "weapon",
+      "label": "AGR 20 M282",
+      "mass": 200,
+      "price": 2000
+    },
+    "z7m023": {
+      "item": "weapons.missiles.AIM_54",
+      "kind": "weapon",
+      "label": "AIM 54",
+      "mass": 200,
+      "price": 2000
+    },
+    "z7m024": {
+      "item": "weapons.missiles.AKD-10",
+      "kind": "weapon",
+      "label": "AKD-10",
+      "mass": 200,
+      "price": 2000
+    },
+    "z7m025": {
+      "item": "weapons.missiles.ALARM",
+      "kind": "weapon",
+      "label": "ALARM",
+      "mass": 200,
+      "price": 2000
+    },
+    "z7m026": {
+      "item": "weapons.missiles.AM39",
+      "kind": "weapon",
+      "label": "AM39",
+      "mass": 200,
+      "price": 2000
+    },
+    "z7m027": {
+      "item": "weapons.missiles.ASM_N_2",
+      "kind": "weapon",
+      "label": "ASM N 2",
+      "mass": 200,
+      "price": 2000
+    },
+    "z7m028": {
+      "item": "weapons.missiles.BGM_109B",
+      "kind": "weapon",
+      "label": "BGM 109B",
+      "mass": 200,
+      "price": 2000
+    },
+    "z7m029": {
+      "item": "weapons.missiles.BRM-1_90MM",
+      "kind": "weapon",
+      "label": "BRM-1 90MM",
+      "mass": 200,
+      "price": 2000
+    },
+    "z7m030": {
+      "item": "weapons.missiles.CATM_65K",
+      "kind": "weapon",
+      "label": "CATM 65K",
+      "mass": 200,
+      "price": 2000
+    },
+    "z7m031": {
+      "item": "weapons.missiles.CHAP_AIM92",
+      "kind": "weapon",
+      "label": "CHAP AIM92",
+      "mass": 200,
+      "price": 2000
+    },
+    "z7m032": {
+      "item": "weapons.missiles.CM-400AKG",
+      "kind": "weapon",
+      "label": "CM-400AKG",
+      "mass": 200,
+      "price": 2000
+    },
+    "z7m033": {
+      "item": "weapons.missiles.CM-802AKG",
+      "kind": "weapon",
+      "label": "CM-802AKG",
+      "mass": 200,
+      "price": 2000
+    },
+    "z7m034": {
+      "item": "weapons.missiles.CM_802AKG",
+      "kind": "weapon",
+      "label": "CM 802AKG",
+      "mass": 200,
+      "price": 2000
+    },
+    "z7m035": {
+      "item": "weapons.missiles.DWS39_MJ1",
+      "kind": "weapon",
+      "label": "DWS39 MJ1",
+      "mass": 200,
+      "price": 2000
+    },
+    "z7m036": {
+      "item": "weapons.missiles.DWS39_MJ1_MJ2",
+      "kind": "weapon",
+      "label": "DWS39 MJ1 MJ2",
+      "mass": 200,
+      "price": 2000
+    },
+    "z7m037": {
+      "item": "weapons.missiles.DWS39_MJ2",
+      "kind": "weapon",
+      "label": "DWS39 MJ2",
+      "mass": 200,
+      "price": 2000
+    },
+    "z7m038": {
+      "item": "weapons.missiles.HB-AIM-7E",
+      "kind": "weapon",
+      "label": "HB-AIM-7E",
+      "mass": 200,
+      "price": 2000
+    },
+    "z7m039": {
+      "item": "weapons.missiles.HB-AIM-7E-2",
+      "kind": "weapon",
+      "label": "HB-AIM-7E-2",
+      "mass": 200,
+      "price": 2000
+    },
+    "z7m040": {
+      "item": "weapons.missiles.HB_AGM_78",
+      "kind": "weapon",
+      "label": "HB AGM 78",
+      "mass": 200,
+      "price": 2000
+    },
+    "z7m041": {
+      "item": "weapons.missiles.HJ-12",
+      "kind": "weapon",
+      "label": "HJ-12",
+      "mass": 200,
+      "price": 2000
+    },
+    "z7m042": {
+      "item": "weapons.missiles.Igla_1E",
+      "kind": "weapon",
+      "label": "Igla 1E",
+      "mass": 200,
+      "price": 2000
+    },
+    "z7m043": {
+      "item": "weapons.missiles.KD_20",
+      "kind": "weapon",
+      "label": "KD 20",
+      "mass": 200,
+      "price": 2000
+    },
+    "z7m044": {
+      "item": "weapons.missiles.KD_63",
+      "kind": "weapon",
+      "label": "KD 63",
+      "mass": 200,
+      "price": 2000
+    },
+    "z7m045": {
+      "item": "weapons.missiles.KD_63B",
+      "kind": "weapon",
+      "label": "KD 63B",
+      "mass": 200,
+      "price": 2000
+    },
+    "z7m046": {
+      "item": "weapons.missiles.Kh-66_Grom",
+      "kind": "weapon",
+      "label": "Kh-66 Grom",
+      "mass": 200,
+      "price": 2000
+    },
+    "z7m047": {
+      "item": "weapons.missiles.Kh25MP_PRGS1VP",
+      "kind": "weapon",
+      "label": "Kh25MP PRGS1VP",
+      "mass": 200,
+      "price": 2000
+    },
+    "z7m048": {
+      "item": "weapons.missiles.Kormoran",
+      "kind": "weapon",
+      "label": "Kormoran",
+      "mass": 200,
+      "price": 2000
+    },
+    "z7m049": {
+      "item": "weapons.missiles.LS_6",
+      "kind": "weapon",
+      "label": "LS 6",
+      "mass": 200,
+      "price": 2000
+    },
+    "z7m050": {
+      "item": "weapons.missiles.MICA_R",
+      "kind": "weapon",
+      "label": "MICA R",
+      "mass": 200,
+      "price": 2000
+    },
+    "z7m051": {
+      "item": "weapons.missiles.MICA_T",
+      "kind": "weapon",
+      "label": "MICA T",
+      "mass": 200,
+      "price": 2000
+    },
+    "z7m052": {
+      "item": "weapons.missiles.Matra Super 530D",
+      "kind": "weapon",
+      "label": "Matra Super 530D",
+      "mass": 200,
+      "price": 2000
+    },
+    "z7m053": {
+      "item": "weapons.missiles.OH_6_FIM_92",
+      "kind": "weapon",
+      "label": "OH 6 FIM 92",
+      "mass": 200,
+      "price": 2000
+    },
+    "z7m054": {
+      "item": "weapons.missiles.PL-12",
+      "kind": "weapon",
+      "label": "PL-12",
+      "mass": 200,
+      "price": 2000
+    },
+    "z7m055": {
+      "item": "weapons.missiles.PL-8A",
+      "kind": "weapon",
+      "label": "PL-8A",
+      "mass": 200,
+      "price": 2000
+    },
+    "z7m056": {
+      "item": "weapons.missiles.PL-8B",
+      "kind": "weapon",
+      "label": "PL-8B",
+      "mass": 200,
+      "price": 2000
+    },
+    "z7m057": {
+      "item": "weapons.missiles.P_24R",
+      "kind": "weapon",
+      "label": "P 24R",
+      "mass": 200,
+      "price": 2000
+    },
+    "z7m058": {
+      "item": "weapons.missiles.P_24T",
+      "kind": "weapon",
+      "label": "P 24T",
+      "mass": 200,
+      "price": 2000
+    },
+    "z7m059": {
+      "item": "weapons.missiles.P_33E",
+      "kind": "weapon",
+      "label": "P 33E",
+      "mass": 200,
+      "price": 2000
+    },
+    "z7m060": {
+      "item": "weapons.missiles.P_40R",
+      "kind": "weapon",
+      "label": "P 40R",
+      "mass": 200,
+      "price": 2000
+    },
+    "z7m061": {
+      "item": "weapons.missiles.P_40T",
+      "kind": "weapon",
+      "label": "P 40T",
+      "mass": 200,
+      "price": 2000
+    },
+    "z7m062": {
+      "item": "weapons.missiles.P_60",
+      "kind": "weapon",
+      "label": "P 60",
+      "mass": 200,
+      "price": 2000
+    },
+    "z7m063": {
+      "item": "weapons.missiles.R_550",
+      "kind": "weapon",
+      "label": "R 550",
+      "mass": 200,
+      "price": 2000
+    },
+    "z7m064": {
+      "item": "weapons.missiles.R_550_M1",
+      "kind": "weapon",
+      "label": "R 550 M1",
+      "mass": 200,
+      "price": 2000
+    },
+    "z7m065": {
+      "item": "weapons.missiles.Rb 04E (for A.I.)",
+      "kind": "weapon",
+      "label": "Rb 04E (for A.I.)",
+      "mass": 200,
+      "price": 2000
+    },
+    "z7m066": {
+      "item": "weapons.missiles.Rb 15F (for A.I.)",
+      "kind": "weapon",
+      "label": "Rb 15F (for A.I.)",
+      "mass": 200,
+      "price": 2000
+    },
+    "z7m067": {
+      "item": "weapons.missiles.Rb_04",
+      "kind": "weapon",
+      "label": "Rb 04",
+      "mass": 200,
+      "price": 2000
+    },
+    "z7m068": {
+      "item": "weapons.missiles.SD-10",
+      "kind": "weapon",
+      "label": "SD-10",
+      "mass": 200,
+      "price": 2000
+    },
+    "z7m069": {
+      "item": "weapons.missiles.SPIKE_ER",
+      "kind": "weapon",
+      "label": "SPIKE ER",
+      "mass": 200,
+      "price": 2000
+    },
+    "z7m070": {
+      "item": "weapons.missiles.SPIKE_ER2",
+      "kind": "weapon",
+      "label": "SPIKE ER2",
+      "mass": 200,
+      "price": 2000
+    },
+    "z7m071": {
+      "item": "weapons.missiles.Sea_Eagle",
+      "kind": "weapon",
+      "label": "Sea Eagle",
+      "mass": 200,
+      "price": 2000
+    },
+    "z7m072": {
+      "item": "weapons.missiles.Super_530F",
+      "kind": "weapon",
+      "label": "Super 530F",
+      "mass": 200,
+      "price": 2000
+    },
+    "z7m073": {
+      "item": "weapons.missiles.TGM_65D",
+      "kind": "weapon",
+      "label": "TGM 65D",
+      "mass": 200,
+      "price": 2000
+    },
+    "z7m074": {
+      "item": "weapons.missiles.TGM_65G",
+      "kind": "weapon",
+      "label": "TGM 65G",
+      "mass": 200,
+      "price": 2000
+    },
+    "z7m075": {
+      "item": "weapons.missiles.TGM_65H",
+      "kind": "weapon",
+      "label": "TGM 65H",
+      "mass": 200,
+      "price": 2000
+    },
+    "z7m076": {
+      "item": "weapons.missiles.TOW",
+      "kind": "weapon",
+      "label": "TOW",
+      "mass": 200,
+      "price": 2000
+    },
+    "z7m077": {
+      "item": "weapons.missiles.V-1",
+      "kind": "weapon",
+      "label": "V-1",
+      "mass": 200,
+      "price": 2000
+    },
+    "z7m078": {
+      "item": "weapons.missiles.X_101",
+      "kind": "weapon",
+      "label": "X 101",
+      "mass": 200,
+      "price": 2000
+    },
+    "z7m079": {
+      "item": "weapons.missiles.X_22",
+      "kind": "weapon",
+      "label": "X 22",
+      "mass": 200,
+      "price": 2000
+    },
+    "z7m080": {
+      "item": "weapons.missiles.X_25MR",
+      "kind": "weapon",
+      "label": "X 25MR",
+      "mass": 200,
+      "price": 2000
+    },
+    "z7m081": {
+      "item": "weapons.missiles.X_28",
+      "kind": "weapon",
+      "label": "X 28",
+      "mass": 200,
+      "price": 2000
+    },
+    "z7m082": {
+      "item": "weapons.missiles.X_31A",
+      "kind": "weapon",
+      "label": "X 31A",
+      "mass": 200,
+      "price": 2000
+    },
+    "z7m083": {
+      "item": "weapons.missiles.X_31P",
+      "kind": "weapon",
+      "label": "X 31P",
+      "mass": 200,
+      "price": 2000
+    },
+    "z7m084": {
+      "item": "weapons.missiles.X_35",
+      "kind": "weapon",
+      "label": "X 35",
+      "mass": 200,
+      "price": 2000
+    },
+    "z7m085": {
+      "item": "weapons.missiles.X_41",
+      "kind": "weapon",
+      "label": "X 41",
+      "mass": 200,
+      "price": 2000
+    },
+    "z7m086": {
+      "item": "weapons.missiles.X_555",
+      "kind": "weapon",
+      "label": "X 555",
+      "mass": 200,
+      "price": 2000
+    },
+    "z7m087": {
+      "item": "weapons.missiles.X_58",
+      "kind": "weapon",
+      "label": "X 58",
+      "mass": 200,
+      "price": 2000
+    },
+    "z7m088": {
+      "item": "weapons.missiles.X_59M",
+      "kind": "weapon",
+      "label": "X 59M",
+      "mass": 200,
+      "price": 2000
+    },
+    "z7m089": {
+      "item": "weapons.missiles.X_65",
+      "kind": "weapon",
+      "label": "X 65",
+      "mass": 200,
+      "price": 2000
+    },
+    "z7m090": {
+      "item": "weapons.missiles.YJ-12",
+      "kind": "weapon",
+      "label": "YJ-12",
+      "mass": 200,
+      "price": 2000
+    },
+    "z7m091": {
+      "item": "weapons.missiles.YJ-83K",
+      "kind": "weapon",
+      "label": "YJ-83K",
+      "mass": 200,
+      "price": 2000
+    },
+    "z7r001": {
+      "item": "weapons.nurs.ARF8M3API",
+      "kind": "weapon",
+      "label": "ARF8M3API",
+      "mass": 20,
+      "price": 15
+    },
+    "z7r002": {
+      "item": "weapons.nurs.ARF8M3HEI",
+      "kind": "weapon",
+      "label": "ARF8M3HEI",
+      "mass": 20,
+      "price": 15
+    },
+    "z7r003": {
+      "item": "weapons.nurs.ARF8M3TPSM",
+      "kind": "weapon",
+      "label": "ARF8M3TPSM",
+      "mass": 20,
+      "price": 15
+    },
+    "z7r004": {
+      "item": "weapons.nurs.British_AP_25LBNo1_3INCHNo1",
+      "kind": "weapon",
+      "label": "British AP 25LBNo1 3INCHNo1",
+      "mass": 20,
+      "price": 15
+    },
+    "z7r005": {
+      "item": "weapons.nurs.British_HE_60LBFNo1_3INCHNo1",
+      "kind": "weapon",
+      "label": "British HE 60LBFNo1 3INCHNo1",
+      "mass": 20,
+      "price": 15
+    },
+    "z7r006": {
+      "item": "weapons.nurs.British_HE_60LBSAPNo2_3INCHNo1",
+      "kind": "weapon",
+      "label": "British HE 60LBSAPNo2 3INCHNo1",
+      "mass": 20,
+      "price": 15
+    },
+    "z7r007": {
+      "item": "weapons.nurs.C_13",
+      "kind": "weapon",
+      "label": "C 13",
+      "mass": 20,
+      "price": 15
+    },
+    "z7r008": {
+      "item": "weapons.nurs.C_24",
+      "kind": "weapon",
+      "label": "C 24",
+      "mass": 20,
+      "price": 15
+    },
+    "z7r009": {
+      "item": "weapons.nurs.C_25",
+      "kind": "weapon",
+      "label": "C 25",
+      "mass": 20,
+      "price": 15
+    },
+    "z7r010": {
+      "item": "weapons.nurs.C_5",
+      "kind": "weapon",
+      "label": "C 5",
+      "mass": 20,
+      "price": 15
+    },
+    "z7r011": {
+      "item": "weapons.nurs.C_8",
+      "kind": "weapon",
+      "label": "C 8",
+      "mass": 20,
+      "price": 15
+    },
+    "z7r012": {
+      "item": "weapons.nurs.C_8CM",
+      "kind": "weapon",
+      "label": "C 8CM",
+      "mass": 20,
+      "price": 15
+    },
+    "z7r013": {
+      "item": "weapons.nurs.C_8CM_BU",
+      "kind": "weapon",
+      "label": "C 8CM BU",
+      "mass": 20,
+      "price": 15
+    },
+    "z7r014": {
+      "item": "weapons.nurs.C_8CM_GN",
+      "kind": "weapon",
+      "label": "C 8CM GN",
+      "mass": 20,
+      "price": 15
+    },
+    "z7r015": {
+      "item": "weapons.nurs.C_8CM_RD",
+      "kind": "weapon",
+      "label": "C 8CM RD",
+      "mass": 20,
+      "price": 15
+    },
+    "z7r016": {
+      "item": "weapons.nurs.C_8CM_VT",
+      "kind": "weapon",
+      "label": "C 8CM VT",
+      "mass": 20,
+      "price": 15
+    },
+    "z7r017": {
+      "item": "weapons.nurs.C_8CM_WH",
+      "kind": "weapon",
+      "label": "C 8CM WH",
+      "mass": 20,
+      "price": 15
+    },
+    "z7r018": {
+      "item": "weapons.nurs.C_8CM_YE",
+      "kind": "weapon",
+      "label": "C 8CM YE",
+      "mass": 20,
+      "price": 15
+    },
+    "z7r019": {
+      "item": "weapons.nurs.FFAR M156 WP",
+      "kind": "weapon",
+      "label": "FFAR M156 WP",
+      "mass": 20,
+      "price": 15
+    },
+    "z7r020": {
+      "item": "weapons.nurs.FFAR Mk1 HE",
+      "kind": "weapon",
+      "label": "FFAR Mk1 HE",
+      "mass": 20,
+      "price": 15
+    },
+    "z7r021": {
+      "item": "weapons.nurs.FFAR Mk5 HEAT",
+      "kind": "weapon",
+      "label": "FFAR Mk5 HEAT",
+      "mass": 20,
+      "price": 15
+    },
+    "z7r022": {
+      "item": "weapons.nurs.FFAR_Mk61",
+      "kind": "weapon",
+      "label": "FFAR Mk61",
+      "mass": 20,
+      "price": 15
+    },
+    "z7r023": {
+      "item": "weapons.nurs.HVAR",
+      "kind": "weapon",
+      "label": "HVAR",
+      "mass": 20,
+      "price": 15
+    },
+    "z7r024": {
+      "item": "weapons.nurs.HVAR USN Mk28 Mod4",
+      "kind": "weapon",
+      "label": "HVAR USN Mk28 Mod4",
+      "mass": 20,
+      "price": 15
+    },
+    "z7r025": {
+      "item": "weapons.nurs.HYDRA_70_M282",
+      "kind": "weapon",
+      "label": "HYDRA 70 M282",
+      "mass": 20,
+      "price": 15
+    },
+    "z7r026": {
+      "item": "weapons.nurs.HYDRA_70_MK61",
+      "kind": "weapon",
+      "label": "HYDRA 70 MK61",
+      "mass": 20,
+      "price": 15
+    },
+    "z7r027": {
+      "item": "weapons.nurs.HYDRA_70_WTU1B",
+      "kind": "weapon",
+      "label": "HYDRA 70 WTU1B",
+      "mass": 20,
+      "price": 15
+    },
+    "z7r028": {
+      "item": "weapons.nurs.M8rocket",
+      "kind": "weapon",
+      "label": "M8rocket",
+      "mass": 20,
+      "price": 15
+    },
+    "z7r029": {
+      "item": "weapons.nurs.Mi28NE_BL13L",
+      "kind": "weapon",
+      "label": "Mi28NE BL13L",
+      "mass": 20,
+      "price": 15
+    },
+    "z7r030": {
+      "item": "weapons.nurs.R4M",
+      "kind": "weapon",
+      "label": "R4M",
+      "mass": 20,
+      "price": 15
+    },
+    "z7r031": {
+      "item": "weapons.nurs.RS-82",
+      "kind": "weapon",
+      "label": "RS-82",
+      "mass": 20,
+      "price": 15
+    },
+    "z7r032": {
+      "item": "weapons.nurs.Rkt_90-1_HE",
+      "kind": "weapon",
+      "label": "Rkt 90-1 HE",
+      "mass": 20,
+      "price": 15
+    },
+    "z7r033": {
+      "item": "weapons.nurs.S-24A",
+      "kind": "weapon",
+      "label": "S-24A",
+      "mass": 20,
+      "price": 15
+    },
+    "z7r034": {
+      "item": "weapons.nurs.S-25-O",
+      "kind": "weapon",
+      "label": "S-25-O",
+      "mass": 20,
+      "price": 15
+    },
+    "z7r035": {
+      "item": "weapons.nurs.S-5M",
+      "kind": "weapon",
+      "label": "S-5M",
+      "mass": 20,
+      "price": 15
+    },
+    "z7r036": {
+      "item": "weapons.nurs.S5M1_HEFRAG_FFAR",
+      "kind": "weapon",
+      "label": "S5M1 HEFRAG FFAR",
+      "mass": 20,
+      "price": 15
+    },
+    "z7r037": {
+      "item": "weapons.nurs.S5MO_HEFRAG_FFAR",
+      "kind": "weapon",
+      "label": "S5MO HEFRAG FFAR",
+      "mass": 20,
+      "price": 15
+    },
+    "z7r038": {
+      "item": "weapons.nurs.SNEB_TYPE251_F1B",
+      "kind": "weapon",
+      "label": "SNEB TYPE251 F1B",
+      "mass": 20,
+      "price": 15
+    },
+    "z7r039": {
+      "item": "weapons.nurs.SNEB_TYPE252_F1B",
+      "kind": "weapon",
+      "label": "SNEB TYPE252 F1B",
+      "mass": 20,
+      "price": 15
+    },
+    "z7r040": {
+      "item": "weapons.nurs.SNEB_TYPE253_F1B",
+      "kind": "weapon",
+      "label": "SNEB TYPE253 F1B",
+      "mass": 20,
+      "price": 15
+    },
+    "z7r041": {
+      "item": "weapons.nurs.SNEB_TYPE254_F1B_GREEN",
+      "kind": "weapon",
+      "label": "SNEB TYPE254 F1B GREEN",
+      "mass": 20,
+      "price": 15
+    },
+    "z7r042": {
+      "item": "weapons.nurs.SNEB_TYPE254_F1B_RED",
+      "kind": "weapon",
+      "label": "SNEB TYPE254 F1B RED",
+      "mass": 20,
+      "price": 15
+    },
+    "z7r043": {
+      "item": "weapons.nurs.SNEB_TYPE254_F1B_YELLOW",
+      "kind": "weapon",
+      "label": "SNEB TYPE254 F1B YELLOW",
+      "mass": 20,
+      "price": 15
+    },
+    "z7r044": {
+      "item": "weapons.nurs.SNEB_TYPE256_F1B",
+      "kind": "weapon",
+      "label": "SNEB TYPE256 F1B",
+      "mass": 20,
+      "price": 15
+    },
+    "z7r045": {
+      "item": "weapons.nurs.SNEB_TYPE257_F1B",
+      "kind": "weapon",
+      "label": "SNEB TYPE257 F1B",
+      "mass": 20,
+      "price": 15
+    },
+    "z7r046": {
+      "item": "weapons.nurs.SNEB_TYPE259E_F1B",
+      "kind": "weapon",
+      "label": "SNEB TYPE259E F1B",
+      "mass": 20,
+      "price": 15
+    },
+    "z7r047": {
+      "item": "weapons.nurs.S_5M",
+      "kind": "weapon",
+      "label": "S 5M",
+      "mass": 20,
+      "price": 15
+    },
+    "z7r048": {
+      "item": "weapons.nurs.Tiny Tim",
+      "kind": "weapon",
+      "label": "Tiny Tim",
+      "mass": 20,
+      "price": 15
+    },
+    "z7r049": {
+      "item": "weapons.nurs.WGr21",
+      "kind": "weapon",
+      "label": "WGr21",
+      "mass": 20,
+      "price": 15
+    },
+    "z7r050": {
+      "item": "weapons.nurs.Zuni_127",
+      "kind": "weapon",
+      "label": "Zuni 127",
+      "mass": 20,
+      "price": 15
     }
   },
   "delivery_limit": 2,

@@ -96,8 +96,8 @@ function callbacks.onSimulationFrame()
     end
     local resume=io.open(lfs.writedir().."StasiDebug/restore.txt","rb")
     if resume then
-        local packet=resume:read(131072);resume:close()
-        if not packet or #packet>=131072 or not packet:match("^[%w _/%-%.:;|~]+$") then
+        local packet=resume:read(262144);resume:close()
+        if not packet or #packet>=262144 or not packet:match("^[%w _/%-%.:;|~]+$") then
             reportRestore("invalid restore file")
             return
         end

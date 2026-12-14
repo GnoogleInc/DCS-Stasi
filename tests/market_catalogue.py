@@ -20,6 +20,11 @@ class MarketCatalogue(unittest.TestCase):
         source = json.loads((ROOT/'src/Commander/WeaponCompatibility.json').read_text(encoding='utf8'))
         items = {CONFIG['catalog'][k]['item'] for k in warehouse.KEYS}
         self.assertTrue(set(source['items']) <= items)
+        self.assertGreaterEqual(len(items), 408)
+        self.assertEqual(len(inventory.EDITION_6_KEYS), 184)
+        self.assertLess(len(inventory.counts(dict.fromkeys(warehouse.KEYS,1000000))),4096)
+        with self.assertRaises(ValueError):
+            freight_prices.quote({'z7b001':1},6)
         for ids in source['aircraft'].values():
             self.assertTrue(set(ids) <= items)
         self.assertEqual(len(items), len(warehouse.KEYS))
@@ -34,7 +39,7 @@ class MarketCatalogue(unittest.TestCase):
                 self.assertEqual(order['price_version'], freight_prices.CURRENT)
 
     def test_inventory(self):
-        for keys in (warehouse.CORE_KEYS, inventory.PRE_F104_KEYS, inventory.PRE_EXPANSION_KEYS):
+        for keys in (warehouse.CORE_KEYS, inventory.PRE_F104_KEYS, inventory.PRE_EXPANSION_KEYS, inventory.EDITION_6_KEYS):
             old = {k: i+1 for i,k in enumerate(sorted(keys))}
             new = inventory.validate_stock(old)
             self.assertEqual(new, {k: old.get(k,0) for k in warehouse.KEYS})

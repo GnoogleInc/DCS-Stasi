@@ -463,7 +463,7 @@ class Campaign(Management,world04.HostWorld):
         if seq<=self.latest:
             return
         if part!='end':
-            if not rest.endswith('!') or len(rest)>701 or not 1<=int(part)<=200:
+            if not rest.endswith('!') or len(rest)>701 or not 1<=int(part)<=375:
                 raise ValueError('Bad checkpoint chunk')
             # Lua emits one complete sequence at a time. A missing end line
             # must not retain abandoned snapshots for the rest of a long host.
@@ -478,7 +478,7 @@ class Campaign(Management,world04.HostWorld):
         fields=rest.split()
         count,seconds,digest=fields[:3]
         request=fields[3] if len(fields)==4 else None
-        if not 1<=int(count)<=200:
+        if not 1<=int(count)<=375:
             raise ValueError('Bad checkpoint size')
         if self.parts and seq < next(iter(self.parts))[0]:
             return
