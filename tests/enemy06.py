@@ -77,7 +77,8 @@ class EnemyTests(unittest.TestCase):
         self.assertIn('J-11A', stage['preferred']['fighter'])
 
     def test_purchase_debits_and_survives_checkpoint_restore(self):
-        first = enemy06.procure(self.enemy, 300, self.territory, CONFIG)
+        elapsed = self.advance(self.enemy, 0, 300)
+        first = enemy06.procure(elapsed, 300, self.territory, CONFIG)
         self.assertEqual(len(first['airframes']), 1)
         row = first['airframes'][0]
         self.assertEqual(row['model'], 'Mi-8MT')

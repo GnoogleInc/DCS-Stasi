@@ -35,9 +35,10 @@ class Transport(unittest.TestCase):
         old['sites'].pop('farp:1')
         self.assertEqual(s.validate(old,territory,[],ground)['sites']['farp:1']['stock'],0)
     def test_capacity(self):
-        ground=[dict(id=1,recipe='farp',alive=True)]
+        ground=[dict(id=1,site=g.HQ,recipe='farp',alive=True,x=0,z=0,heading=0,health=10000)]
         rows=[dict(id=i,amount=100,state='delivered',destination=1) for i in range(1,22)]
-        with self.assertRaises(ValueError):
+        self.assertEqual(t.validate(rows[:-1],ground),rows[:-1])
+        with self.assertRaisesRegex(ValueError,'capacity'):
             t.validate(rows,ground)
 
 if __name__=='__main__':

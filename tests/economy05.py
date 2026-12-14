@@ -28,6 +28,44 @@ class Economy(unittest.TestCase):
         raw='a:Su-25T;'+('|'.join(k+':'+v for k,v in (states or {}).items()))+';;;;'+counts({'aim120':16,'aim9x':16,'gbu12':12,'mk82':24})
         self.c.commit(seconds,raw)
         return self.c.load()
+    def test_missing_end_and_late_chunks_do_not_poison_next_save(self):
+        from unittest.mock import patch
+        def send(text):
+            self.c.line(release.prefix()+f'save {self.c.session} {text}'.encode())
+        raw='a:Su-25T'+';'*9
+        for seq in range(1,101):
+            send(f'{seq} 1 abandoned!')
+        self.assertEqual(len(self.c.parts),1)
+        with patch.object(self.c,'commit') as commit:
+            send('101 1 '+raw[:5]+'!')
+            send('100 2 late!')
+            send('100 end 2 50 bad')
+            send('101 2 '+raw[5:]+'!')
+            send(f'101 end 2 60 {checksum(raw)}')
+            send(f'101 end 2 60 {checksum(raw)}')
+            send('102 1 partial!')
+            with self.assertRaisesRegex(ValueError,'Incomplete'):
+                send('102 end 2 61 bad')
+            commit.assert_called_once_with(60,raw)
+        self.assertFalse(self.c.parts)
+
+    def test_damaged_newest_recovers_previous_and_new_slot_is_clean(self):
+        first=self.cut(60)
+        self.cut(120)
+        newest,previous=self.c.files(self.c.root)
+        newest.write_bytes(b'{')
+        with self.assertLogs(level='WARNING'):
+            self.assertEqual(self.c.load(),first)
+        self.assertTrue(self.c.fallback)
+        row=next(r for r in self.c.history() if r['id'].endswith(previous.name))
+        self.assertTrue(row['protected'])
+        self.c.command(dict(action='new',session=self.c.session,revision=self.c.revision))
+        self.c.begin('b'*32)
+        self.assertEqual(self.c.saved_seconds,0)
+        self.assertFalse(self.c.fallback)
+        self.assertIsNone(self.c.checkpoint_data)
+        self.assertEqual(read(previous),first)
+
     def test_enemy_policy_and_checkpoint_rehost(self):
         import enemy06
         settings=enemy06.default_settings()

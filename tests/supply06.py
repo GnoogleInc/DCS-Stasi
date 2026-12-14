@@ -56,7 +56,8 @@ class Supplies(unittest.TestCase):
         self.assertFalse(s.quote(updated,site,'ciws')['affordable'])
         self.assertTrue(s.quote(updated,s.HQ,'ciws',4)['affordable'])
         self.assertFalse(s.quote(updated,s.HQ,'ciws',5)['affordable'])
-        self.assertFalse(s.quote(updated,s.HQ,'ciws')['canDeploy'])
+        self.assertTrue(s.quote(updated,s.HQ,'ciws')['canDeploy'])
+        self.assertFalse(s.quote(updated,site,'ciws')['canDeploy'])
         with self.assertRaises(ValueError):
             s.quote(self.fresh,site,'ciws')
 

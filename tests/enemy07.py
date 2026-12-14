@@ -14,7 +14,7 @@ class EnemyFlights(unittest.TestCase):
 
     def test_manifest_and_lifecycle(self):
         self.assertEqual(enemy07.manifest('a'*32,self.state,self.territory),
-                         b'a'*32+b'|300:4:MiG-21Bis:a|600:5:Mi-8MT:x')
+                         b'a'*32+b'|300:4:MiG-21Bis:a|600:5:Mi-8MT:a')
         self.state['operations']=enemy07.advance(self.state,'300:f')
         self.assertEqual(enemy07.advance(self.state,'none'),{})
         self.state['operations']=enemy07.advance(self.state,'300:l')
@@ -30,6 +30,8 @@ class EnemyFlights(unittest.TestCase):
             enemy07.advance(self.state,'none')
         self.state.pop('operations')
         self.territory['4']='blue'
+        self.territory['5']='blue'
+        self.assertIn(b'600:5:Mi-8MT:x',enemy07.manifest('a'*32,self.state,self.territory))
         self.assertIn(b'300:4:MiG-21Bis:x',enemy07.manifest('a'*32,self.state,self.territory))
 
 
