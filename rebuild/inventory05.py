@@ -1,6 +1,7 @@
 """Ordered quantities for the four configured native game items."""
 from manage04 import CONFIG
 from warehouse_catalog import KEYS, CORE_KEYS
+import territory06
 
 
 def validate_stock(stock):
@@ -41,6 +42,32 @@ def parse_report(raw):
     return parse(counts_raw),{key for key,flag in zip(KEYS,mask) if flag=='0'}
 
 
+def validate_sites(sites, territory):
+    eligible={str(s['id']) for s in territory06.SITES if s['kind']=='airbase'
+              and s['name']!='RAYAK' and territory.get(str(s['id']))=='blue'}
+    if not isinstance(sites,dict) or not set(sites)<=eligible:
+        raise ValueError('Invalid friendly airbase inventory')
+    return {site:validate_stock(stock) for site,stock in sites.items()}
+
+
+def snapshot_wire(stock, sites):
+    return '|'.join([counts(stock)]+[site+':'+counts(sites[site]) for site in sorted(sites)])
+
+
+def parse_snapshot(raw):
+    fields=raw.split('|')
+    if len(fields)>44:
+        raise ValueError('Too many airbase inventories')
+    sites={}
+    for field in fields[1:]:
+        site,sep,wire=field.partition(':')
+        if not sep or not site.isascii() or not site.isdigit() or len(site)>6 or site!=str(int(site)) or site in sites:
+            raise ValueError('Invalid or duplicate airbase stock')
+        sites[site]=parse(wire)
+    return parse(fields[0]),sites
+
+
 def restore(data):
     pending='|'.join('aircraft' if o['action']=='aircraft' else counts(o['basket']) for o in data['orders'] if o['status']=='restart')
-    return [counts(stock_for(data)),pending or counts({})]
+    sites=validate_sites(data.get('airbase_inventory',{}),territory06.initial(data))
+    return [snapshot_wire(stock_for(data),sites),pending or counts({})]

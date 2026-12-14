@@ -48,7 +48,7 @@ def runtime_block():
 
 
 def fingerprint():
-    return hashlib.sha256(runtime_block().encode('ascii')).hexdigest()
+    return hashlib.sha256((runtime_block()+'|secondary-1').encode('ascii')).hexdigest()
 
 
 def patch_runtime(raw):
@@ -56,7 +56,17 @@ def patch_runtime(raw):
     old=TEMPLATE_BLOCK+NATIVE_BLOCK
     if text.count(old) != 1:
         raise ValueError('Warehouse template changed; refusing an ambiguous patch')
-    return text.replace(old, runtime_block()+'\n').encode('utf8')
+    text=text.replace(old, runtime_block()+'\n')
+    patches=(
+        ('local supplies=depot.parse(inventory)','local supplies,secondary=depot.parseSnapshot(inventory,restoredCaptures)'),
+        ('    depot.desired=supplies','    depot.desired=supplies\n    depot.secondary=secondary'),
+        ('..table.concat(depot.stock or depot.desired,":")','..depot.snapshot()'),
+    )
+    for before,after in patches:
+        if text.count(before)!=1:
+            raise ValueError('Warehouse checkpoint anchor changed')
+        text=text.replace(before,after)
+    return text.encode('utf8')
 
 
 def parse_audit(raw):

@@ -72,6 +72,7 @@ function depot.sync(b,now,force)
         depot.stock=current
         log("depot "..debugSession.." "..table.concat(current,":").."|"..depot.mask)
     end)
+    if ok then depot.syncSecondary() end
     if not ok then
         depot.blocked=true
         log("depot "..debugSession.." blocked")
@@ -100,4 +101,72 @@ function depot.deliver(b,f,now)
     depot.sync(b,now,true)
     if not ok then warn("warehouse receipt under review "..f.id.." "..tostring(err)) end
     return ok and not depot.blocked
+end
+
+-- Captured friendly airfields retain independent native ammunition balances.
+depot.secondary={}
+function depot.parseSnapshot(raw,captured)
+    local main,tail=raw:match("^([^|]+)(.*)$")
+    local supplies=main and depot.parse(main)
+    if not supplies then return nil end
+    local sites={}
+    if tail~="" then
+        if tail:sub(1,1)~="|" or tail:sub(-1)=="|" or tail:find("||",1,true) then return nil end
+        for row in tail:gmatch("[^|]+") do
+            local key,wire=row:match("^(%d+):(.+)$")
+            local id=tonumber(key)
+            local site=id and territoryCapture.byId[id]
+            local stock=wire and depot.parse(wire)
+            if not site or site.kind~="airbase" or not captured[id] or tostring(id)~=key or sites[id] or not stock then return nil end
+            sites[id]={stock=stock,ready=false}
+        end
+    end
+    return supplies,sites
+end
+function depot.snapshot()
+    local parts={table.concat(depot.stock or depot.desired,":")}
+    local ids={}
+    for id,entry in pairs(depot.secondary) do
+        if entry.stock then ids[#ids+1]=id end
+    end
+    table.sort(ids)
+    for _,id in ipairs(ids) do parts[#parts+1]=id..":"..table.concat(depot.secondary[id].stock,":") end
+    return table.concat(parts,"|")
+end
+function depot.syncSecondary()
+    for id in pairs(territoryCapture.captured) do
+        local site=territoryCapture.byId[id]
+        if site and site.kind=="airbase" then
+            local entry=depot.secondary[id] or {}
+            depot.secondary[id]=entry
+            local ok,err=pcall(function()
+                local b=assert(Airbase.getByName(garrison.airbases[id]),"airbase unavailable")
+                assert(b:getCoalition()==BLUE,"not friendly")
+                local w=assert(b:getWarehouse(),"warehouse unavailable")
+                if not entry.ready and entry.stock then
+                    for i,n in ipairs(entry.stock) do
+                        if depot.support[i] then
+                            w:setItem(depot.items[i],n)
+                            assert(w:getItemCount(depot.items[i])==n,"secondary restore mismatch")
+                        end
+                    end
+                end
+                local stock={}
+                for i,item in ipairs(depot.items) do
+                    if depot.support[i] then
+                        local n=w:getItemCount(item)
+                        assert(type(n)=="number" and n>=0 and n<=1000000 and n==math.floor(n),"invalid secondary count")
+                        stock[i]=n
+                    else stock[i]=entry.stock and entry.stock[i] or 0 end
+                end
+                entry.stock=stock
+                entry.ready=true
+                log("depot site "..debugSession.." "..id.." "..table.concat(stock,":").."|"..depot.mask)
+            end)
+            if not ok then
+                log("depot site "..debugSession.." "..id.." blocked")
+                if not entry.warned then warn("secondary warehouse "..id.." "..tostring(err));entry.warned=true end
+            else entry.warned=nil end
+        end
+    end
 end

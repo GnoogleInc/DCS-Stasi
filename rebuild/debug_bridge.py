@@ -4,6 +4,7 @@ import market03
 import release
 import inventory05
 import warehouse_catalog
+import territory06
 import os
 import re
 import secrets
@@ -205,6 +206,7 @@ class DebugBridge:
                     self.clear_request()
         self.depot=None
         self.depot_unavailable=set()
+        self.depot_sites={}
         if getattr(self,'candidate_session',None)!=session:
             self.candidate_session=session
             self.warehouse_candidates=None
@@ -218,6 +220,24 @@ class DebugBridge:
                         self.depot,self.depot_unavailable=inventory05.parse_report(raw.decode('ascii'))
                     except ValueError:
                         self.depot='blocked'
+                    break
+        if session:
+            site_prefix=release.prefix()+b'depot site '+session.encode()+b' '
+            view=getattr(self,'territory_view',(None,{}))
+            eligible={str(s['id']) for s in territory06.SITES if s['kind']=='airbase' and s['name']!='RAYAK' and view[0]==session and view[1].get(str(s['id']))=='blue'}
+            for line in reversed(lines):
+                if site_prefix not in line:
+                    continue
+                key,sep,raw=line.split(site_prefix,1)[1].partition(b' ')
+                site=key.decode('ascii','replace')
+                if not sep or site not in eligible or site in self.depot_sites:
+                    continue
+                try:
+                    stock,missing=inventory05.parse_report(raw.decode('ascii'))
+                    self.depot_sites[site]={k:None if k in missing else v for k,v in stock.items()}
+                except ValueError:
+                    self.depot_sites[site]=None
+                if len(self.depot_sites)==len(eligible):
                     break
         if session and getattr(self,'warehouse_candidates',None) is None:
             candidate_prefix=release.prefix()+b'warehouse candidates '+session.encode()+b' '

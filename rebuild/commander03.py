@@ -163,6 +163,7 @@ def connection(reader, debug):
             data['depot']=({k:None if k in debug.depot_unavailable else v for k,v in debug.depot.items()}
                            if isinstance(debug.depot,dict) else debug.depot)
             data['depotUnavailable']=sorted(debug.depot_unavailable)
+            data['airbaseAmmo']=debug.depot_sites
             data['checkpointInventory']=getattr(getattr(debug,'campaign',None),'inventory_view',None)
             data['warehouseCandidates']=getattr(debug,'warehouse_candidates',None)
             data['garrisons']=debug.garrison_status(status['session'])
@@ -272,7 +273,7 @@ def main():
                 received=view['received']
                 return dict(status='preview',previewLabel='Verified saved checkpoint' if a.save else 'Opening configuration example',
                             hq='Rayak',stock=fleet,available=sum(fleet.values()),depot=view['ammo'],
-                            elapsed=view['seconds'],territory=view['territory'],checkpointInventory=view,
+                            elapsed=view['seconds'],territory=view['territory'],checkpointInventory=view,airbaseAmmo=view['airbaseAmmo'],
                             cash=data.get('economy',{}).get('cash',CONFIG['starting_cash']),
                             market=dict(session='preview',enabled=False,orders=orders,stock=received,revision=len(orders),
                                         availableCash=data.get('economy',{}).get('cash',CONFIG['starting_cash'])),

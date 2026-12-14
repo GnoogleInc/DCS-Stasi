@@ -60,6 +60,10 @@ def validate(data):
     verify_orders(data)
     if data["version"]>=3:
         inventory05.validate_stock(data["inventory"])
+    if 'airbase_inventory' in data:
+        if data['version']!=5:
+            raise ValueError('Secondary stock requires a territory checkpoint')
+        inventory05.validate_sites(data['airbase_inventory'],data['territory'])
     if data["version"]>=2:
         world04.valid_world(data)
     if data['version']==5:
@@ -104,7 +108,8 @@ def inventory_view(data):
             for key,count in order['basket'].items():
                 received[key]=received.get(key,0)+count
     return dict(seconds=data['seconds'],fleet=fleet,ammo=inventory05.stock_for(data),
-                territory=territory06.initial(data),orders=data['orders'],received=received)
+                territory=territory06.initial(data),orders=data['orders'],received=received,
+                airbaseAmmo=inventory05.validate_sites(data.get('airbase_inventory',{}),territory06.initial(data)))
 
 
 class Campaign(Management,world04.HostWorld):
@@ -132,6 +137,7 @@ class Campaign(Management,world04.HostWorld):
         self.latest=0
         self.saved_seconds=None
         self.inventory_view=None
+        self.secondary_inventory={}
         self.fallback=False
 
     def read_enemy_settings(self):
@@ -197,6 +203,7 @@ class Campaign(Management,world04.HostWorld):
             self.b.economy_view=(session,self.economy.copy(),data['orders'],data['seconds'])
             self.b.saved_orders=(session,{o['id']:o['status'] for o in data['orders']})
             self.inventory_view=inventory_view(data)
+            self.secondary_inventory=self.inventory_view['airbaseAmmo']
             atomic(self.b.root/('market-'+session+'.json'),encode(dict(session=session,orders=data['orders'])))
             atomic(self.packet,(wire+';'+checksum(wire)).encode('ascii'))
         self.session,self.boot=session,boot
@@ -240,7 +247,13 @@ class Campaign(Management,world04.HostWorld):
                         continue
                 state=('collected' if o['action']=='receipt' else 'restart') if result=='applied' else result
             orders.append(dict(o,status=state))
-        stock=inventory05.parse(extra.pop()) if len(extra) in (4,5,6) else inventory05.stock_for(dict(orders=orders))
+        if len(extra) in (4,5,6):
+            stock,secondary=inventory05.parse_snapshot(extra.pop())
+        else:
+            stock=inventory05.stock_for(dict(orders=orders))
+            secondary=self.secondary_inventory.copy()
+        if not set(self.secondary_inventory)<=set(secondary):
+            raise ValueError('Previously observed airbase inventory missing from checkpoint')
         capture_wire=extra.pop() if len(extra)==5 else None
         next_world=world04.snapshot(extra,orders)
         if not set(getattr(self,'garrison_losses',[])).issubset(next_world.get('garrisonLosses',[])):
@@ -256,7 +269,7 @@ class Campaign(Management,world04.HostWorld):
             next_enemy=enemy06.procure(next_enemy,seconds,next_territory,CONFIG,self.enemy_settings)
         enemy_view=enemy06.summary(next_enemy,seconds,next_territory,next_world.get('garrisonLosses',[]),CONFIG,self.enemy_settings)
         data=validate(dict(version=5,territory=next_territory,inventory=stock,theatre='Syria',seconds=seconds,fleet=rows,orders=orders,
-                           world=next_world,economy=next_economy,enemy=next_enemy))
+                           world=next_world,economy=next_economy,enemy=next_enemy,airbase_inventory=secondary))
         with self.b.lock:
             self.store(data)
             self.economy=next_economy
@@ -271,6 +284,7 @@ class Campaign(Management,world04.HostWorld):
             self.baseline={o['id']:o['status'] for o in orders}
             self.b.saved_orders=(self.session,self.baseline.copy())
             self.inventory_view=inventory_view(data)
+            self.secondary_inventory=self.inventory_view['airbaseAmmo']
         self.saved_seconds=seconds
         self.world_dirty=True
         self.message='Campaign defeated · bankruptcy · final save verified' if self.economy['defeated'] else 'Saved at %ds · %s'%(seconds,time.strftime('%H:%M:%S'))

@@ -360,3 +360,14 @@ absolute-restore fallback for paid deliveries is retained. Mission preparation
 sets finite munitions, never global unlimited weapons. Current implementation
 covers Rayak; secondary base persistence and the explicit free servicing-item
 allowlist remain to be completed and tested. Do not claim live DCS validation.
+
+## Secondary airbase ammunition
+
+Version-5 checkpoints optionally include airbase_inventory, keyed by captured
+friendly airbase site ID. Existing saves require no field migration. The
+native runtime reads independent inventories at captured bases, restores
+saved quantities on rehost, and includes them in the regular checkpoint.
+Unverified bases retain saved quantities and do not report invented zeros.
+Commander aggregates known ammunition across bases. External deliveries
+still go to HQ only. Enemy stock is not exposed. Aircraft relocation and
+internal ammo transfers remain separate work. Native validation pending.
