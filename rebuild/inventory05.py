@@ -4,8 +4,10 @@ from warehouse_catalog import KEYS, CORE_KEYS
 import territory06
 
 
+PRE_F104_KEYS=set(KEYS)-{'w_aim_9j','w_mk_82snakeye'}
+
 def validate_stock(stock):
-    if not isinstance(stock,dict) or set(stock) not in (set(CORE_KEYS),set(KEYS)) or any(type(n)!=int or not 0<=n<=1000000 for n in stock.values()):
+    if not isinstance(stock,dict) or set(stock) not in (set(CORE_KEYS),PRE_F104_KEYS,set(KEYS)) or any(type(n)!=int or not 0<=n<=1000000 for n in stock.values()):
         raise ValueError('Invalid Rayak stock')
     return {key:stock.get(key,0) for key in KEYS}
 

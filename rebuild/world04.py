@@ -101,7 +101,7 @@ def stamp(data, slot='', offset=0, liveries=None, fog_of_war=False):
     # Bind the prepared MIZ to its exact validated checkpoint and campaign.
     # Time/weather alone collide for unrelated saves and fresh campaigns.
     from campaign04 import encode
-    payload=dict(release=release.CURRENT,slot=slot,data=data,warehouse=warehouse_catalog.fingerprint(),opening=opening_stock.fleet(),ground=ground06.fingerprint(),enemy_flights=__import__('enemy07').fingerprint(),sandbox_economy=__import__('sandbox_economy11').fingerprint(),civilian_traffic=__import__('civilian12').fingerprint(),fog_of_war=fog_of_war)
+    payload=dict(release=release.CURRENT,slot=slot,data=data,warehouse=warehouse_catalog.fingerprint(),opening=opening_stock.fleet(),ground=ground06.fingerprint(),enemy_flights=__import__('enemy07').fingerprint(),sandbox_economy=__import__('sandbox_economy11').fingerprint(),civilian_traffic=__import__('civilian12').fingerprint(),opening_policy=territory06.OPENING_POLICY,opening_sites=sorted(territory06.PROMOTED),fog_of_war=fog_of_war)
     if offset:
         payload['clock_offset']=offset
     if liveries:
@@ -186,6 +186,7 @@ def prepare(dest,data,identity=None,offset=0,liveries=None,fog_of_war=False):
                 raw=scrub_aircraft_warehouses(raw)
                 raw=finite_munition_warehouses(raw)
             if info.filename==SCRIPT:
+                raw=territory06.patch_runtime(raw)
                 raw=warehouse_catalog.patch_runtime(raw)
                 raw=opening_stock.patch_runtime(raw)
                 raw=ground06.patch_runtime(raw)

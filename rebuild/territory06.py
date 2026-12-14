@@ -42,6 +42,38 @@ def validate_catalogue(c):
 validate_catalogue(CATALOGUE)
 SITES=tuple(CATALOGUE['sites'])
 
+# Versioned opening change: previously neutral sites within 50 km of Rayak.
+OPENING_POLICY=2
+PROMOTED=frozenset(["1968","1969","1972","741","746","747","870","871"])
+
+def patch_runtime(raw):
+    # The immutable release MIZ predates this opening policy. Update only
+    # the exact catalogue owner fields, before any native garrison initialisation.
+    import re
+    for key in sorted(PROMOTED):
+        pattern=rb'(\{id='+key.encode('ascii')+rb',name="[^"\r\n]+",kind="[^"\r\n]+",owner=")(?:neutral|red)(")'
+        raw,n=re.subn(pattern,rb'\g<1>red\g<2>',raw)
+        if n!=1:
+            raise ValueError('Opening territory anchor changed: '+key)
+    return raw
+
+def migrate_opening(data):
+    if data.get('version')!=5 or 'opening_policy' in data:
+        return data
+    # Old campaigns may already own an originally neutral location. Preserve
+    # that capture; mark newly introduced defender slots as grandfathered
+    # absent, without creating new enemy observations or retroactive income.
+    owners=data['territory'].copy()
+    world=data['world'].copy()
+    losses=set(world.get('garrisonLosses',[]))
+    for key in PROMOTED:
+        if owners.get(key)=='neutral':
+            owners[key]='red'
+        elif owners.get(key)=='blue':
+            losses.update(slot for slot in GARRISON_SLOTS if slot.startswith(key+':'))
+    world['garrisonLosses']=sorted(losses)
+    return dict(data,territory=owners,world=world,opening_policy=OPENING_POLICY)
+
 def opening():
     return {str(s['id']):s['owner'] for s in SITES}
 

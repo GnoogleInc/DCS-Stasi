@@ -107,7 +107,7 @@ def unpack(envelope):
     data=envelope['data']
     if hashlib.sha256(encode(data)).hexdigest()!=envelope['sha256']:
         raise ValueError('Digest mismatch')
-    return validate(data)
+    return validate(territory06.migrate_opening(data))
 
 
 def inventory_view(data):
@@ -338,7 +338,7 @@ class Campaign(Management,world04.HostWorld):
         next_ground=ground06.advance(self.ground,ground06.parse(ground_wire,next_territory) if ground_wire is not None else [],next_territory)
         next_transfers=transport07.advance(self.transfers,transport07.parse(cargo_wire,next_ground) if cargo_wire is not None else [],next_ground)
         next_supplies=supply06.advance(self.supplies,next_territory,orders,next_ground,next_transfers)
-        data=validate(dict(version=5,territory=next_territory,inventory=stock,theatre='Syria',seconds=seconds,fleet=rows,orders=orders,
+        data=validate(dict(version=5,opening_policy=territory06.OPENING_POLICY,territory=next_territory,inventory=stock,theatre='Syria',seconds=seconds,fleet=rows,orders=orders,
                            world=next_world,economy=next_economy,enemy=next_enemy,airbase_inventory=secondary,supply_ledger=next_supplies,ground=next_ground))
         with self.b.lock:
             self.store(data)

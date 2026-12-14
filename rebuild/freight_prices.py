@@ -1,10 +1,11 @@
 """Immutable freight price editions. Old receipts retain their paid prices."""
 LEGACY = {"aim120":3500,"aim9x":1500,"avenger":12000,"gbu12":1200,"humvee":8000,"infantry":1000,"mk82":500,"truck":6000}
-CURRENT = 4
+CURRENT = 5
 EDITION_2 = {**LEGACY, 'gbu12': 1500}
 EDITION_3 = {**EDITION_2, **{"w_betab_500":500,"w_fab_100sv":250,"fab500":500,"fab250m62":500,"fab250m54tu":500,"w_gbu_10":1500,"w_gbu_16":1500,"w_gbu_24":1500,"w_gbu_31":2000,"w_gbu_38":2000,"w_gbu_54_v_1b":2000,"w_kab_500kr":1500,"w_mk_81":250,"mk82air":500,"w_mk_83":500,"mk84":900,"ofab100":250,"hellfire":3000,"w_agm_65a":3000,"w_agm_65b":3000,"agm65d":3000,"w_agm_65g":3000,"w_aim_120":2000,"w_aim_7":2000,"aim9m":750,"w_aim_9l":750,"shturm":3000,"w_p_27p":2000,"w_p_27pe":3500,"w_p_27t":2000,"w_p_27te":3500,"r73":1500,"r13m":750,"w_r_13m1":750,"r3r":750,"r3s":400,"r60":400,"w_s_25l":3000,"vikhr":3000,"w_x_25ml":3000,"w_x_25mp":3000,"w_x_29l":3000,"w_x_29t":3000,"s8ofp2":15,"hydra151":15,"hydra229":15}}
 EDITION_4 = {**EDITION_3, 'supplies': 100}
-VERSIONS = {1: LEGACY, 2: EDITION_2, 3: EDITION_3, 4: EDITION_4}
+EDITION_5 = {**EDITION_4, 'w_aim_9j': 750, 'w_mk_82snakeye': 500}
+VERSIONS = {1: LEGACY, 2: EDITION_2, 3: EDITION_3, 4: EDITION_4, 5: EDITION_5}
 
 
 def prices(edition):

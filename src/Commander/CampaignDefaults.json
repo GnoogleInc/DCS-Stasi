@@ -77,7 +77,8 @@
     "Su-33": "plane",
     "TF-51D": "plane",
     "UH-1H": "helicopter",
-    "Yak-52": "plane"
+    "Yak-52": "plane",
+    "F-104G": "plane"
   },
   "aircraft_prices": {
     "A-10A": 65000,
@@ -163,7 +164,8 @@
     "Yak-52": 65000,
     "RQ-1A Predator": 35000,
     "MQ-9 Reaper": 55000,
-    "WingLoong-I": 45000
+    "WingLoong-I": 45000,
+    "F-104G": 65000
   },
   "cash_reserve": 0,
   "catalog": {
@@ -551,6 +553,20 @@
       "label": "General supplies",
       "mass": 5,
       "price": 100
+    },
+    "w_aim_9j": {
+      "item": "weapons.missiles.AIM-9J",
+      "kind": "weapon",
+      "label": "AIM-9J Sidewinder",
+      "mass": 80,
+      "price": 750
+    },
+    "w_mk_82snakeye": {
+      "item": "weapons.bombs.MK_82SNAKEYE",
+      "kind": "weapon",
+      "label": "Mk-82 Snakeye",
+      "mass": 250,
+      "price": 500
     }
   },
   "delivery_limit": 2,

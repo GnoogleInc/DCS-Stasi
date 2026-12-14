@@ -816,7 +816,11 @@
       "weapons.nurs.HYDRA_70_MK1",
       "weapons.nurs.HYDRA_70_MK5"
     ],
-    "Yak-52": []
+    "Yak-52": [],
+    "F-104G": [
+      "weapons.bombs.MK_82SNAKEYE",
+      "weapons.missiles.AIM-9J"
+    ]
   },
   "items": {
     "weapons.bombs.BetAB_500": {

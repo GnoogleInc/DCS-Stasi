@@ -11,8 +11,8 @@ class Territory(unittest.TestCase):
         self.assertEqual(len(sites),201)
         self.assertEqual(sum(s['kind']=='airbase' for s in sites),44)
         self.assertEqual(sum(s['shape']==2 for s in sites),43)
-        self.assertEqual(sum(s['owner']=='red' for s in sites),74)
-        self.assertEqual(sum(s['owner']=='neutral' for s in sites),126)
+        self.assertEqual(sum(s['owner']=='red' for s in sites),82)
+        self.assertEqual(sum(s['owner']=='neutral' for s in sites),118)
         self.assertEqual(territory06.owned_kinds(territory06.opening()),('airbase',))
         self.assertEqual(territory06.initial({}),territory06.opening())
     def test_save_and_income(self):
@@ -37,6 +37,19 @@ class Territory(unittest.TestCase):
         self.assertEqual(e['cash'],250000)
         e=economy05.advance(e,599,600,[],config,s)
         self.assertEqual(e['cash'],255000)
+    def test_hostile_opening_and_legacy_capture(self):
+        owners=territory06.opening()
+        self.assertEqual(len(territory06.PROMOTED),8)
+        hq=next(s for s in territory06.SITES if s['name']=='RAYAK')
+        self.assertTrue(all(s['owner']=='red' for s in territory06.SITES if s!=hq and (s['x']-hq['x'])**2+(s['z']-hq['z'])**2<=50000**2))
+        key=next(iter(territory06.PROMOTED))
+        legacy=dict(owners,**{k:'neutral' for k in territory06.PROMOTED})
+        legacy[key]='blue'
+        migrated=territory06.migrate_opening(dict(version=5,territory=legacy,world={}))
+        self.assertEqual(migrated['territory'][key],'blue')
+        self.assertEqual(migrated['world']['garrisonLosses'],sorted(x for x in territory06.GARRISON_SLOTS if x.startswith(key+':')))
+        territory06.validate_capture_losses(migrated['territory'],migrated['world']['garrisonLosses'])
+        self.assertEqual(territory06.migrate_opening(migrated),migrated)
     def test_embedded_map(self):
         source=(ROOT/'rebuild/lua/foundation.lua').read_text()
         for s in territory06.SITES:

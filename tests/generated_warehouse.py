@@ -88,7 +88,9 @@ class GeneratedWarehouse(unittest.TestCase):
         freight_prices.check_catalog(w.CONFIG)
         opening=inv.stock_for(dict(fleet='new',orders=[]))
         self.assertEqual(sum(opening.values()),5496)
-        self.assertEqual(len(opening),50)
+        self.assertEqual(len(opening),52)
+        previous={k:v for k,v in opening.items() if k not in ('w_aim_9j','w_mk_82snakeye')}
+        self.assertEqual(inv.validate_stock(previous),opening)
         legacy=inv.stock_for(dict(inventory={'aim120':3,'aim9x':4,'gbu12':5,'mk82':6},orders=[]))
         self.assertEqual(sum(legacy.values()),18)
         self.assertEqual(legacy['vikhr'],0)
