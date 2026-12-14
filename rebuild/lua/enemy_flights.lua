@@ -4,6 +4,7 @@ local enemyAir={manifest={},states={},flights={},cooldown={},next=0,serial=0,syn
     drones={['RQ-1A Predator']=true,['MQ-9 Reaper']=true,['WingLoong-I']=true}}
 -- __RED_PATROL_TASKS__
 -- __RED_RECON_TASKS__
+-- __RED_UPGRADE_TASKS__
 function enemyAir.supports(model)
     for _,p in pairs(enemyAir.profiles) do if p.model==model then return true end end
     return false
@@ -16,11 +17,11 @@ function enemyAir.snapshot()
     local requests={}
     for id,nonce in pairs(enemyAir.requests) do requests[#requests+1]=id..":"..nonce end
     table.sort(requests)
-    return (#parts>0 and table.concat(parts,"|") or "none").."~"..(#requests>0 and table.concat(requests,"|") or "none").."~"..enemyAir.reconWire()
+    return (#parts>0 and table.concat(parts,"|") or "none").."~"..(#requests>0 and table.concat(requests,"|") or "none").."~"..enemyAir.reconWire().."~"..enemyAir.upgradeWire()
 end
 function StasiDebug.enemyAircraft(session,wire)
     if not ready or terminal or session~=debugSession or type(wire)~="string" or #wire>=131072 then return "unavailable" end
-    local incoming,grants,targets,qrf={},{},{},{}
+    local incoming,grants,targets,qrf,upgrades={},{},{},{},{}
     local split=wire:find("~",1,true)
     if split then
         local tail=wire:sub(split+1)
@@ -31,6 +32,17 @@ function StasiDebug.enemyAircraft(session,wire)
             local last=targetWire:find("~",1,true)
             if last then
                 local qrfWire=targetWire:sub(last+1);targetWire=targetWire:sub(1,last-1)
+                local more=qrfWire:find("~",1,true)
+                if more then
+                    local upgradeWire=qrfWire:sub(more+1);qrfWire=qrfWire:sub(1,more-1)
+                    for token in upgradeWire:gmatch("[^|]+") do
+                        local raw,status=token:match("^(%d+):([ap])$")
+                        local id=tonumber(raw)
+                        if not id or not garrison.sites[id] or upgrades[id] then return "invalid" end
+                        upgrades[id]=status
+                    end
+                end
+                if qrfWire=="none" then qrfWire="" end
                 local seen={}
                 for token in qrfWire:gmatch("[^|]+") do
                     local raw,stamp=token:match("^(%d+):(%d+)$")
@@ -71,6 +83,11 @@ function StasiDebug.enemyAircraft(session,wire)
     end
     for id,g in pairs(grants) do
         if not incoming[id] or enemyAir.profiles[g.profile].model~=incoming[id].model then return "invalid" end
+    end
+    for id in pairs(enemyAir.upgrades) do if not upgrades[id] then return "invalid" end end
+    enemyAir.upgrades=upgrades
+    for id,status in pairs(upgrades) do
+        if status=="a" and not enemyAir.upgradeApplied[id] then enemyAir.installUpgrade(id,true) end
     end
     enemyAir.manifest=incoming;enemyAir.grants=grants;enemyAir.reconTargets=targets;enemyAir.qrfQueue=qrf;enemyAir.synced=true
     return "accepted"

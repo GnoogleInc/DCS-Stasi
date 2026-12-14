@@ -8,6 +8,7 @@ import enemy07
 import enemy_ammo08
 import enemy_loadout09
 import enemy_intel13
+import enemy_upgrade16
 import territory06
 import supply06
 import ground06
@@ -298,6 +299,7 @@ class Campaign(Management,world04.HostWorld):
         next_economy=economy05.advance(self.economy,self.saved_seconds,seconds,orders,CONFIG,self.territory)
         next_enemy=enemy06.advance(self.enemy,self.saved_seconds,seconds,self.territory,
                                    getattr(self,'garrison_losses',[]),next_world.get('garrisonLosses',[]),CONFIG)
+        flight_wire,upgrade_wire=enemy_upgrade16.split(flight_wire)
         flight_wire,recon_wire=enemy_intel13.split(flight_wire)
         flight_states,loadout_requests=enemy_loadout09.split(flight_wire)
         operations=enemy07.advance(self.enemy,flight_states)
@@ -308,9 +310,13 @@ class Campaign(Management,world04.HostWorld):
         intel=enemy_intel13.merge(self.enemy.get('intel',{}),recon_wire,next_enemy['airframes'],seconds)
         if intel:
             next_enemy['intel']=intel
+        upgrades=enemy_upgrade16.confirm(self.enemy.get('upgrades',{}),upgrade_wire,seconds)
+        if upgrades:
+            next_enemy['upgrades']=upgrades
         if seconds>self.saved_seconds:
             next_enemy=enemy06.procure(next_enemy,seconds,next_territory,CONFIG,self.enemy_settings)
             next_enemy=enemy_ammo08.procure(next_enemy,seconds,next_territory,CONFIG,self.enemy_settings['reservePercent'])
+            next_enemy=enemy_upgrade16.procure(next_enemy,seconds,next_territory,next_world.get('garrisonLosses',[]),CONFIG,self.enemy_settings['reservePercent'])
         next_grants=self.enemy_grants
         if flight_states not in (None,'pending'):
             next_enemy,next_grants=enemy_loadout09.authorize(next_enemy,loadout_requests,self.enemy_grants,next_territory,CONFIG)
