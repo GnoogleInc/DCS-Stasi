@@ -211,3 +211,8 @@ These are gameplay decisions, not implementation claims. See the linked economy/
 ## Opening fleet amendment — 14 December 2026
 
 D82: Add two native `Ka-50` Black Sharks to the 15-aircraft Rayak opening fleet. Fresh campaigns start with 17 aircraft; retain all existing types and quantities. Use the original Ka-50 module ID, not Ka-50_3, unless owner chooses otherwise. Existing saved aircraft are not granted additional aircraft automatically. The generated host mission and Commander preview share the configured opening preset; raw pinned control mission remains unchanged. Starting ammunition and general supply quantities for all locations are still a balance decision.
+
+## Player opening stock — 14 December 2026
+
+- D83: Opening player ammunition should support several early sorties and mistakes without excessive difficulty or immediate compulsory purchases. Reusable equipment pods, gun ammunition and countermeasures are unlimited at resupply, with ordinary native onboard capacity retained. Fuel remains unlimited per D23. Native warehouse handling of these categories must be verified; do not make all expendable weapons unlimited.
+- D84: The four opening Su-25Ts need defensive air-to-air weapons and accessible ground-attack options. Vikhr is their only guided air-to-ground weapon in the starting allocation; all other guided air-to-ground weapons start at zero for that aircraft's allocation. This is a starting-stock rule, not a permanent market restriction. Exact quantities and shared stock with other aircraft remain subject to owner review.

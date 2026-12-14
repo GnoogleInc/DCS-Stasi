@@ -265,3 +265,31 @@ ammunition at Rayak remains the existing four tracked items (16 AIM-120C,
 prioritise existing starter aircraft over advanced weapons; native activation
 and balancing quantities remain pending. No initial ammo is invented for
 unreported secondary airbases. Keep enemy stocks hidden from Commander (D66).
+
+## Player opening ammunition review — Su-25T
+
+Confirmed scope is the shared player HQ stock, not a new allocation at every
+site. Earlier site supply values remain proposals only. Opening gameplay
+should accommodate learning, missed shots and multiple sorties before a
+purchase becomes necessary. Unlimited reusable pods, gun ammunition and
+countermeasures at servicing; retain normal native onboard load limits.
+Do not set the entire weapon warehouse to unlimited. Fuel remains unlimited.
+
+Proposed contribution from the four Su-25Ts to the single Rayak opening
+warehouse, pending owner approval (game inventory quantities only):
+- R-60: 32; R-73: 16 (self-defence).
+- Vikhr: 96 (only guided air-to-ground option in opening Su-25T allocation).
+- FAB-250: 80; FAB-500: 24 (unguided bombs).
+- Basic S-8 rockets: 480 individual rounds, subject to verification of native
+  inventory unit/variant; not 480 pods.
+- Other guided air-to-ground items: zero in the Su-25T opening allocation
+  (Kh-25, Kh-29, Kh-58, KAB-500Kr, S-25L). No permanent purchase ban.
+- Specialist unguided bombs/rockets can be purchased later; no opening grant
+  proposed. Native gun ammunition and countermeasures remain unlimited.
+
+Review shared R-60, FAB and Vikhr counts again when balancing MiG-21 and
+Ka-50. Do not create separate per-aircraft or duplicate native stock.
+Actual opening counts and unlimited resource rules have not been activated.
+The existing compatibility reference omits some Su-25T items, including
+Vikhr; Eagle Dynamics Su-25T manual confirms its in-game compatibility,
+not its native warehouse ID or round accounting. Validate before activation.
