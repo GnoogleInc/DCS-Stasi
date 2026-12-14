@@ -315,28 +315,38 @@ do
     local wing=debugFlights[shared.units[2].name]
     assert(lead.grouped and wing.grouped and lead.id==first and wing.id==second and lead.slot==wing.slot)
     assert(lead.name==wing.name and lead.unitName~=wing.unitName and aircraftCount()==2)
-    local present=true
-    local wingUnit={isExist=function()return true end,getName=function()return wing.unitName end}
+    local present,wingAirborne=true,true
     local pos={x=5,y=800,z=5}
-    local leadUnit={isExist=function()return present end,getName=function()return lead.unitName end,
-        getID=function()return 501 end,getTypeName=function()return lead.kind end,getPlayerName=function()end,
-        getLife=function()return 100 end,inAir=function()return false end,
-        getPoint=function()return pos end,getVelocity=function()return {x=0,y=0,z=0}end,
+    local wingPos={x=50,y=800,z=50}
+    local function unit(f,id,p,isAirborne)
+        return {isExist=function()return present end,getName=function()return f.unitName end,
+            getID=function()return id end,getTypeName=function()return f.kind end,getPlayerName=function()end,
+            getLife=function()return 100 end,inAir=isAirborne,
+            getPoint=function()return p end,getVelocity=function()return {x=0,y=0,z=0}end,
+            destroy=function()error("individual retirement destroys shared route")end}
+    end
+    local leadUnit=unit(lead,501,pos,function()return false end)
+    local wingUnit=unit(wing,502,wingPos,function()return wingAirborne end)
+    local group={isExist=function()return present end,getID=function()return 500 end,
+        getUnits=function()return present and {wingUnit,leadUnit} or {} end,
         destroy=function()present=false end}
-    local group={isExist=function()return true end,getID=function()return 500 end,
-        getUnits=function()return present and {wingUnit,leadUnit} or {wingUnit} end,
-        destroy=function()error("must not remove whole ferry")end}
     assert(supplierOptions.flightUnit(group,lead)==leadUnit and supplierOptions.flightUnit(group,wing)==wingUnit)
-    Group.getByName=function(n)if n==shared.name then return group end end
+    Group.getByName=function(n)if n==shared.name and present then return group end end
     lead.landed=true;lead.runwayObserved=true;lead.stopped=1090;lead.standId=7;lead.anchor=pos
-    wing.started=1110
-    arrivalStand=function()return 7,pos,"stand 7"end
+    arrivalStand=function(_,u)if u==leadUnit then return 7,pos,"stand 7" else return 8,wingPos,"stand 8" end end
     local stock=#fleet.records
     trackFlight(b,1110,true,false)
-    assert(not present and lead.state=='retiring' and not wing.finished and #fleet.records==stock)
+    assert(present and lead.state=='parked' and not wing.finished and #fleet.records==stock)
     assert(supplierOptions.flightUnit(group,wing)==wingUnit)
+    wingAirborne=false;wing.landed=true;wing.runwayObserved=true
     trackFlight(b,1112,true,false)
-    assert(lead.finished and outcomes[first]=='complete' and not wing.finished and aircraftPending[second] and #fleet.records==stock+1)
+    assert(present and not lead.finished and not wing.finished)
+    trackFlight(b,1150,true,false)
+    assert(not present and lead.state=='retiring' and wing.state=='retiring' and #fleet.records==stock)
+    trackFlight(b,1152,true,false)
+    trackFlight(b,1154,true,false)
+    assert(lead.finished and wing.finished and outcomes[first]=='complete' and outcomes[second]=='complete')
+    assert(#fleet.records==stock+2)
 end
 -- Cargo and aircraft orders have separate compatible batches.
 do

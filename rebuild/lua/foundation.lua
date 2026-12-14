@@ -140,9 +140,9 @@ local nextRamp=started+5
 local warned={}
 local retryAt={}
 local lastRampReport=""
-local function log(s) env.info("[STASI-06a29] "..s) end
+local function log(s) env.info("[STASI-06a30] "..s) end
 local function warn(s)
-    if not warned[s] then warned[s]=true;env.warning("[STASI-06a29] "..s) end
+    if not warned[s] then warned[s]=true;env.warning("[STASI-06a30] "..s) end
 end
 -- Generated from sites06.json; legacy Crossfire circle/quad rendering.
 local territoryMap={sites={
@@ -677,7 +677,7 @@ local function status(event)
     local parts={}
     for k,n in pairs(stock) do parts[#parts+1]=k..":"..n end
     table.sort(parts)
-    local line=string.format("[STASI-06a29] elapsed=%.1f %s Rayak | stock=%s | occupied=%d | parked=%d | held=%d | lost=%d",
+    local line=string.format("[STASI-06a30] elapsed=%.1f %s Rayak | stock=%s | occupied=%d | parked=%d | held=%d | lost=%d",
         (terminalTime or timer.getTime()-started+campaignOffset),event,table.concat(parts,","),sum.occupied,sum.parked,sum.held,sum.lost)
     env.info(line);return line
 end
@@ -2593,7 +2593,39 @@ function landingTests.realignPoll(b,now)
     end
     return false
 end
+-- A native formation shares a route. Never destroy individual members
+-- during successful handoff: DCS may discard the surviving members' route.
+function supplierOptions.retireFormation(g,name,now)
+    if not g or not g:isExist() then return false end
+    local members={}
+    local gid=g:getID()
+    for _,u in pairs(g:getUnits() or {}) do
+        if u:isExist() and u:getLife()>0 then
+            local f
+            for _,other in pairs(debugFlights) do
+                if other.grouped and other.name==name and other.unitName==u:getName() then
+                    f=other;break
+                end
+            end
+            if not f or f.finished or f.destroyed or f.state=="review" or f.state=="retiring" or
+                f.groupId~=gid or f.unitId~=u:getID() or u:getPlayerName() or
+                f.kind~=u:getTypeName() or f.readyToRetire~=now then return false end
+            members[#members+1]=f
+        end
+    end
+    if #members==0 then return false end
+    for _,f in ipairs(members) do
+        if f.aircraft then f.handoff=true end
+        f.retireAt=now;flightReport(f,"retiring")
+    end
+    log("BEFORE formation retirement "..name.." members="..#members)
+    g:destroy()
+    log("AFTER formation retirement "..name)
+    return true
+end
 local function trackFlight(b,now,safe,busy)
+    local formations={}
+    for _,f in pairs(debugFlights) do f.readyToRetire=nil end
     -- Observe only after settling; never interrogate a freshly created controller.
     for _,f in pairs(debugFlights) do
         if not f.finished and f.state~="uncertain_spawn" and f.state~="review" and (f.destroyed or now-f.started>=60) then
@@ -2704,11 +2736,15 @@ local function trackFlight(b,now,safe,busy)
                 if f.origin and f.landed and airborne then
                     f.stopped=nil
                     transition(f,"outbound")
-                    if safe and not busy and distance(f.resumePoint,f.origin)<10000^2 then
-                        f.retireAt=now;flightReport(f,"retiring")
-                        busy=true
-                        log("supplier offshore retirement "..f.id)
-                        if f.grouped then u:destroy() else g:destroy() end
+                    if distance(f.resumePoint,f.origin)<10000^2 then
+                        if f.grouped then
+                            f.readyToRetire=now;formations[f.name]=true
+                        elseif safe and not busy then
+                            f.retireAt=now;flightReport(f,"retiring")
+                            busy=true
+                            log("supplier offshore retirement "..f.id)
+                            g:destroy()
+                        end
                     end
                     return
                 end
@@ -2735,15 +2771,19 @@ local function trackFlight(b,now,safe,busy)
                         ((landingTests.rapid and (landingTests.inbound or 0)>0) or
                          supplierOptions.followingArrival(f,b,now))
                     if early then dwell=arrivalModule.earlyDwell end
-                    if now-f.stopped>=dwell and safe and not busy then
-                        if early then landingTests.cleared=landingTests.cleared+1;log("early runway handoff "..f.name) end
-                        if f.aircraft then f.handoff=true end
-                        f.retireAt=now;flightReport(f,"retiring")
-                        log(string.format("supplier ground handoff %s elapsed=%.1f",f.name,now-f.started))
-                        log("BEFORE debug supplier retire "..f.unitName)
-                        if f.grouped then u:destroy() else g:destroy() end
-                        log("AFTER debug supplier retire "..f.unitName)
-                        busy=true
+                    if now-f.stopped>=dwell then
+                        if f.grouped then
+                            f.readyToRetire=now;formations[f.name]=true
+                        elseif safe and not busy then
+                            if early then landingTests.cleared=landingTests.cleared+1;log("early runway handoff "..f.name) end
+                            if f.aircraft then f.handoff=true end
+                            f.retireAt=now;flightReport(f,"retiring")
+                            log(string.format("supplier ground handoff %s elapsed=%.1f",f.name,now-f.started))
+                            log("BEFORE debug supplier retire "..f.unitName)
+                            g:destroy()
+                            log("AFTER debug supplier retire "..f.unitName)
+                            busy=true
+                        end
                     end
                 else
                     f.stopped=nil
@@ -2755,6 +2795,16 @@ local function trackFlight(b,now,safe,busy)
                 end
             end)
             if not ok then flightReport(f,"review");warn("debug supplier observation: "..tostring(err)) end
+        end
+    end
+    if safe and not busy then
+        for name in pairs(formations) do
+            local ok,retired=pcall(function()
+                return supplierOptions.retireFormation(Group.getByName(name),name,now)
+            end)
+            if not ok then
+                warn("formation retirement: "..tostring(retired));busy=true;break
+            elseif retired then busy=true;break end
         end
     end
     if now-debugLastReport>=5 then
