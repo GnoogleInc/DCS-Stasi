@@ -140,9 +140,9 @@ local nextRamp=started+5
 local warned={}
 local retryAt={}
 local lastRampReport=""
-local function log(s) env.info("[STASI-06a19] "..s) end
+local function log(s) env.info("[STASI-06a20] "..s) end
 local function warn(s)
-    if not warned[s] then warned[s]=true;env.warning("[STASI-06a19] "..s) end
+    if not warned[s] then warned[s]=true;env.warning("[STASI-06a20] "..s) end
 end
 -- Generated from sites06.json; legacy Crossfire circle/quad rendering.
 local territoryMap={sites={
@@ -662,7 +662,7 @@ local function status(event)
     local parts={}
     for k,n in pairs(stock) do parts[#parts+1]=k..":"..n end
     table.sort(parts)
-    local line=string.format("[STASI-06a19] elapsed=%.1f %s Rayak | stock=%s | occupied=%d | parked=%d | held=%d | lost=%d",
+    local line=string.format("[STASI-06a20] elapsed=%.1f %s Rayak | stock=%s | occupied=%d | parked=%d | held=%d | lost=%d",
         (terminalTime or timer.getTime()-started+campaignOffset),event,table.concat(parts,","),sum.occupied,sum.parked,sum.held,sum.lost)
     env.info(line);return line
 end
@@ -967,7 +967,7 @@ supplierOptions.liveries={} -- populated by the host from installed livery folde
 -- native handles, timers, dispatch, persistence and purchase accounting.
 local function builtinArrivalModule()
 -- STASI_ARRIVAL_MODULE_BEGIN
-local M={schema=1,revision="arrival-2",approachSpeed=125,normalRunwayDwell=90,
+local M={schema=2,revision="arrival-3",approachSpeed=125,normalRunwayDwell=90,
     earlyDwell=4,diagnosticDwell=20,airframeDwell=20,cargoDwell=10}
 function M.plan(b,origin,compact,lowProfile,runwayOverride,preference,learned,height,windAt)
     local bp=b:getPoint()
@@ -1040,22 +1040,62 @@ function M.plan(b,origin,compact,lowProfile,runwayOverride,preference,learned,he
     local gateDistance=compact and 12000 or 13000
     local gate=along(gateDistance)
     local threshold=along(0)
-    -- Keep final alignment on the centreline, but approach the gate from
-    -- the side closest to the origin. Bound the last turn to 45 degrees.
-    -- The slowdown retains 4 km of axial separation, so old reload
-    -- validators and the minimum 2 NM separation still hold.
+    -- Search backwards from final alignment. Each new leg is limited by
+    -- the NEXT leg's heading, not by the runway heading. In difficult
+    -- geometry one extra full-speed waypoint permits a wider smooth turn.
     local nx,nz=-chosen.z,chosen.x
-    local dx,dz=origin.x-gate.x,origin.z-gate.z
-    local back=-(dx*chosen.x+dz*chosen.z)
-    local lateral=dx*nx+dz*nz
-    local slope=math.max(-1,math.min(1,lateral/math.max(1,back)))
-    local function feeder(d)
-        return {x=gate.x-chosen.x*d+nx*slope*d,z=gate.z-chosen.z*d+nz*slope*d}
+    local function length(a,c)
+        return math.sqrt((a.x-c.x)^2+(a.z-c.z)^2)
     end
-    local slow=feeder(4000)
-    -- Full-speed transit is on the same feeder line. Do not extend the
-    -- old 26 km circuit unnecessarily; the next waypoint owns slowdown.
-    local transit=feeder(compact and 6000 or 7000)
+    local function backVector(h)
+        return -chosen.x*math.cos(h)+nx*math.sin(h),-chosen.z*math.cos(h)+nz*math.sin(h)
+    end
+    local function step(p,h,d)
+        local x,z=backVector(h)
+        return {x=p.x+x*d,z=p.z+z*d}
+    end
+    local angles={0,-15,15,-30,30,-45,45}
+    local rad=math.pi/180
+    local turnCos=math.cos(math.pi/4)
+    local bestRoute,bestCost
+    local function consider(slow,near,far,h,cost)
+        local last=far or near
+        local dx,dz=origin.x-last.x,origin.z-last.z
+        local d=math.sqrt(dx*dx+dz*dz)
+        -- No near-coincident spawn leg. Maintain requested full-speed
+        -- cruise before the slowdown waypoint.
+        if d<2000 then return end
+        local x,z=backVector(h)
+        if (dx*x+dz*z)/d<turnCos-0.000001 then return end
+        local score=cost+d+(far and 1000 or 0)
+        if not bestCost or score<bestCost then
+            bestCost=score
+            bestRoute={slow=slow,cruise=far and {far,near} or {near}}
+        end
+    end
+    for _,a1 in ipairs(angles) do
+        local h1=a1*rad
+        -- Keep 4 km of axial separation (>= 2 NM) even with an offset.
+        local d1=4000/math.cos(h1)
+        local slow=step(gate,h1,d1)
+        for _,a2 in ipairs(angles) do
+            local h2=h1+a2*rad
+            for _,d2 in ipairs({4000,6000,9000,12000}) do
+                local near=step(slow,h2,d2)
+                local cost=d1+d2
+                consider(slow,near,nil,h2,cost)
+                for _,a3 in ipairs(angles) do
+                    local h3=h2+a3*rad
+                    for _,d3 in ipairs({4000,7000,11000}) do
+                        consider(slow,near,step(near,h3,d3),h3,cost+d3)
+                    end
+                end
+            end
+        end
+    end
+    if not bestRoute then return nil,"no feeder meets adjacent-turn limit" end
+    local slow,cruise=bestRoute.slow,bestRoute.cruise
+    local transit=cruise[1]
     -- Work backwards from final approach. Spawn and transit are the
     -- highest planned altitude; descent is requested only after transit.
     local finalPeak=highest(gate,threshold,300)
@@ -1066,15 +1106,19 @@ function M.plan(b,origin,compact,lowProfile,runwayOverride,preference,learned,he
     local descentClearance=lowProfile and 350 or 500
     local transitClearance=lowProfile and 400 or 600
     gate.y=math.ceil(math.max(r.position.y+finalHeight,finalPeak+finalClearance,highest(slow,gate,700)+descentClearance)/50)*50
-    slow.y=math.ceil(math.max(gate.y,highest(transit,slow,700)+descentClearance)/50)*50
-    transit.y=math.ceil(math.max(slow.y,highest(origin,transit,1000)+transitClearance)/50)*50
+    slow.y=math.ceil(math.max(gate.y,highest(cruise[#cruise],slow,700)+descentClearance)/50)*50
+    local nextPoint=slow
+    for i=#cruise,1,-1 do
+        local p=cruise[i]
+        p.y=math.ceil(math.max(nextPoint.y,highest(i>1 and cruise[i-1] or origin,p,1000)+transitClearance)/50)*50
+        nextPoint=p
+    end
     local start={x=origin.x,y=transit.y,z=origin.z}
     if start.y>7500 then return nil,"terrain profile exceeds supplier altitude bound" end
-    local function length(a,c)
-        return math.sqrt((a.x-c.x)^2+(a.z-c.z)^2)
-    end
-    return {start=start,transit=transit,slow=slow,gate=gate,
-        distance=length(start,transit)+length(transit,slow)+length(slow,gate)+length(gate,bp),
+    local total,previous=0,start
+    for _,p in ipairs(cruise) do total=total+length(previous,p);previous=p end
+    return {start=start,transit=transit,cruise=cruise,slow=slow,gate=gate,
+        distance=total+length(previous,slow)+length(slow,gate)+length(gate,bp),
         heading=math.atan2(transit.z-start.z,transit.x-start.x),
         runway=target and preference or string.format("%.0f deg",math.deg(math.atan2(chosen.z,chosen.x))%360),
         headwind=chosen.headwind,source=source,
@@ -1143,7 +1187,7 @@ function landingTests.compileModule(source)
         type=type,tonumber=tonumber,tostring=tostring,pcall=pcall,error=error,assert=assert,finite=finite,point=point})
     local ok,m=pcall(fn)
     if not ok then return nil,m end
-    if type(m)~="table" or m.schema~=1 or type(m.revision)~="string" or #m.revision>48 or not m.revision:match("^[%w_.%-]+$") or
+    if type(m)~="table" or m.schema~=2 or type(m.revision)~="string" or #m.revision>48 or not m.revision:match("^[%w_.%-]+$") or
         type(m.plan)~="function" or type(m.onRunway)~="function" or type(m.approaching)~="function" then return nil,"Module ABI mismatch" end
     local bounds={approachSpeed={60,180},normalRunwayDwell={4,600},earlyDwell={4,60},diagnosticDwell={4,180},
         airframeDwell={4,180},cargoDwell={4,180}}
@@ -1165,6 +1209,21 @@ function landingTests.compileModule(source)
             local direction=pref=="04" and 1 or -1
             assert(-direction*p.gate.x-1250>=6*1852 and direction*(p.gate.x-p.slow.x)>=2*1852)
             assert(finite(p.distance) and p.distance>0 and finite(p.heading))
+            assert(type(p.cruise)=="table" and #p.cruise>=1 and #p.cruise<=2 and p.cruise[1]==p.transit)
+            local path={p.start}
+            for _,wp in ipairs(p.cruise) do path[#path+1]=wp end
+            path[#path+1]=p.slow;path[#path+1]=p.gate
+            path[#path+1]={x=-direction*1250,y=800,z=0}
+            for i=2,#path do
+                assert(finite(path[i].y) and path[i-1].y>=path[i].y)
+                if i<#path then
+                    local a,c,d=path[i-1],path[i],path[i+1]
+                    local ax,az=c.x-a.x,c.z-a.z
+                    local bx,bz=d.x-c.x,d.z-c.z
+                    local len=math.sqrt((ax*ax+az*az)*(bx*bx+bz*bz))
+                    assert(len>0 and (ax*bx+az*bz)/len>=math.cos(math.pi/4)-0.00001)
+                end
+            end
         end
         assert(m.onRunway(mock,{x=0,y=800,z=0})==true and m.onRunway(mock,{x=0,y=800,z=400})==false)
         assert(m.approaching(mock,{x=-7000,y=1000,z=0},{x=100,z=0})==true)
@@ -1409,6 +1468,83 @@ function landingTests.event(e,name,touch,death)
     end
     return true
 end
+-- Find the closest sampled open Mediterranean water to the airbase.
+-- The old known offshore point is a connectivity seed, not a spawn target.
+-- Cache the bounded terrain scan and reserve distinct horizontal slots.
+function supplierOptions.offshoreOrigin(b,slot)
+    local bp=b:getPoint()
+    local seed=coord.LLtoLO(33.90,35.30,3800)
+    local function water(x,z)
+        return land.getSurfaceType({x=x,y=z})==3
+    end
+    if not point(seed) or not water(seed.x,seed.z) then return nil,"Mediterranean seed unavailable" end
+    local cache=supplierOptions.offshoreCache
+    if not cache or cache.x~=bp.x or cache.z~=bp.z then
+        local extent=math.min(100000,math.sqrt(distance(bp,seed))+20000)
+        local n=math.ceil(extent/2000)
+        cache={x=bp.x,z=bp.z,slots={},grid={},wet={}}
+        for ix=-n,n do
+            for iz=-n,n do
+                local dx,dz=ix*2000,iz*2000
+                local d2=dx*dx+dz*dz
+                if d2>=2000^2 and d2<=extent^2 then
+                    cache.grid[#cache.grid+1]={x=bp.x+dx,z=bp.z+dz,d2=d2}
+                end
+            end
+        end
+        table.sort(cache.grid,function(a,c)
+            if a.d2~=c.d2 then return a.d2<c.d2 end
+            if a.x~=c.x then return a.x<c.x end
+            return a.z<c.z
+        end)
+        supplierOptions.offshoreCache=cache
+    end
+    local function separated(p)
+        for _,other in ipairs(cache.slots) do if distance(p,other)<2000^2 then return false end end
+        return true
+    end
+    local function openSea(p)
+        if not water(p.x,p.z) then return false end
+        -- Buffer for a four-aircraft formation and shoreline sampling.
+        for i=0,7 do
+            local h=i*math.pi/4
+            if not water(p.x+500*math.cos(h),p.z+500*math.sin(h)) then return false end
+        end
+        -- Reject lakes and isolated coastal pockets: a sampled all-water
+        -- connection to the known offshore seed is deliberately conservative.
+        local n=math.max(1,math.ceil(math.sqrt(distance(p,seed))/1000))
+        for i=1,n do
+            local t=i/n
+            if not water(p.x+(seed.x-p.x)*t,p.z+(seed.z-p.z)*t) then return false end
+        end
+        return true
+    end
+    while #cache.slots<slot do
+        local coarse
+        for i,p in ipairs(cache.grid) do
+            if separated(p) then
+                if cache.wet[i]==nil then cache.wet[i]=openSea(p) end
+                if cache.wet[i] then coarse=p;break end
+            end
+        end
+        if not coarse then return nil,"no separated open-ocean spawn slot" end
+        local best={x=coarse.x,z=coarse.z,d2=coarse.d2}
+        -- Refine the nearest coarse point on a 250 m grid. Only candidates
+        -- closer to the base can replace it; keep the same water safeguards.
+        for ix=-8,8 do
+            for iz=-8,8 do
+                local p={x=coarse.x+ix*250,z=coarse.z+iz*250}
+                p.d2=distance(p,bp)
+                if p.d2>=2000^2 and p.d2<best.d2 and separated(p) and openSea(p) then best=p end
+            end
+        end
+        cache.slots[#cache.slots+1]=best
+        log(string.format("offshore slot %d x=%.0f z=%.0f range=%.1fkm",#cache.slots,best.x,best.z,math.sqrt(best.d2)/1000))
+    end
+    local p=cache.slots[slot]
+    if not openSea(p) then return nil,"cached ocean slot no longer verified" end
+    return {x=p.x,y=3800,z=p.z}
+end
 local function startSupplier(b,q,now)
     local delivery=q.action=="aircraft"
     if q.quantity~=1 or (not delivery and not supplierTypes[q.kind]) then return false,"invalid supplier type" end
@@ -1417,13 +1553,9 @@ local function startSupplier(b,q,now)
     local slot=q.testIndex or supplierSlot()
     debugFlightSerial=debugFlightSerial+1
     local bp=b:getPoint()
-    -- Short Mediterranean arrival west of Beirut. Never substitute a land start.
-    local lane=(slot-1)%3
-    local row=math.floor((slot-1)/3)
-    local origin=coord.LLtoLO(33.90+lane*0.04,35.30-row*0.025,3800+lane*400)
+    local origin,why=supplierOptions.offshoreOrigin(b,slot)
+    if not origin then return false,why end
     local start=origin
-    local surface=land.getSurfaceType({x=start.x,y=start.z})
-    if surface~=3 and surface~=2 then return false,"offshore supplier origin not water" end
     -- Ask for fast transit using the low-altitude simulator descriptor.
     -- Native DCS remains responsible for the actual flight envelope.
     local speed=155
@@ -1455,7 +1587,11 @@ local function startSupplier(b,q,now)
             -- A new spawned instance starts at the computed route ceiling.
             origin={x=origin.x,y=start.y,z=origin.z}
         else
-            log("supplier planner fallback "..tostring(pok and why or p))
+            log("supplier planner unavailable "..tostring(pok and why or p))
+            -- Do not silently bypass the new adjacent-turn or terrain
+            -- requirements when runway geometry exists but a route fails.
+            local rok,rs=pcall(b.getRunways,b)
+            if rok and type(rs)=="table" and next(rs) then return false,"no verified arrival route" end
         end
     end
     local dx,dz=bp.x-start.x,bp.z-start.z
@@ -1503,11 +1639,15 @@ local function startSupplier(b,q,now)
     local slowdown
     local route=compact and {first,gate,stop} or {first,stop}
     if plan then
-        local transit=flightPoint(plan.transit)
-        transit.speed=speed;transit.speed_locked=true;transit.ETA_locked=false
+        route={first}
+        for _,p in ipairs(plan.cruise) do
+            local transit=flightPoint(p)
+            transit.speed=speed;transit.speed_locked=true;transit.ETA_locked=false
+            route[#route+1]=transit
+        end
         slowdown=flightPoint(plan.slow)
         gate=flightPoint(plan.gate)
-        route={first,transit,slowdown,gate,stop}
+        route[#route+1]=slowdown;route[#route+1]=gate;route[#route+1]=stop
         log(string.format("supplier planned runway %s source=%s heading=%.0f profile=%s headwind=%.1f ceiling=%.0f gate=%.0f",
             plan.runway,plan.source,math.deg(math.atan2(plan.observation.z,plan.observation.x))%360,
             lowProfile and "fighter" or "standard",plan.headwind,start.y,plan.gate.y))
@@ -1932,12 +2072,17 @@ function landingTests.realignGroup(b,now,t,target,diagnostic)
     local plan=supplierOptions.plan(b,p,compactEnabled,t.lowProfile,target)
     if not plan or plan.start.y>p.y+50 or not finite(t.speed) or t.speed<=0 or distance(p,plan.transit)<1000^2 then return false end
     local first=flightPoint(p)
-    local route={first,flightPoint(plan.transit),flightPoint(plan.slow),flightPoint(plan.gate),flightPoint(bp)}
+    local route={first}
+    for _,p in ipairs(plan.cruise) do route[#route+1]=flightPoint(p) end
+    route[#route+1]=flightPoint(plan.slow)
+    route[#route+1]=flightPoint(plan.gate)
+    route[#route+1]=flightPoint(bp)
+    local last=#route
     for idx,wp in ipairs(route) do
-        wp.speed=idx>=3 and math.min(arrivalModule.approachSpeed,t.speed) or t.speed
+        wp.speed=idx>=last-2 and math.min(arrivalModule.approachSpeed,t.speed) or t.speed
         wp.speed_locked=true;wp.ETA_locked=false
     end
-    route[5].type="Land";route[5].action="Landing";route[5].airdromeId=b:getID();route[5].speed=85;route[5].speed_locked=false
+    route[last].type="Land";route[last].action="Landing";route[last].airdromeId=b:getID();route[last].speed=85;route[last].speed_locked=false
     if t.mode~=nil then landingTests.option(first,t.mode) end
     t.realignAttempt=true
     log("BEFORE experimental runway realignment "..t.name.." "..t.plannedRunway.." -> "..target)

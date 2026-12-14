@@ -15,6 +15,22 @@ country={id={CJTF_BLUE=1}}
 Group={Category={AIRPLANE=0}}
 coord={LLtoLO=function(lat,lon,alt)return {x=0,y=alt,z=-64000}end}
 land={getSurfaceType=function()return 3 end,getHeight=function()return 800 end}
+do
+    -- Coastline fixture: an isolated lake nearer the base must be rejected.
+    local findOffshore=supplierOptions.offshoreOrigin
+    land.getSurfaceType=function(p)
+        if p.y<=-30000 or (p.x*p.x+(p.y+8000)^2<1500^2) then return 3 end
+        return 1
+    end
+    local sea1=assert(findOffshore(b,1))
+    local sea2=assert(findOffshore(b,2))
+    assert(sea1.z<=-30500 and sea1.z>=-31000 and distance(sea1,sea2)>=2000^2)
+    assert(distance(sea1,assert(findOffshore(b,1)))==0)
+    supplierOptions.offshoreCache=nil
+end
+land.getSurfaceType=function()return 3 end
+-- Existing flight fixture uses a fixed mock offshore origin.
+supplierOptions.offshoreOrigin=function()return coord.LLtoLO(0,0,3800)end
 reserve=function()return {},{},{plane={id=7},large={id=6}}end
 local created={}
 coalition.addGroup=function(_,_,data)created[#created+1]=data;return {}end
@@ -68,27 +84,35 @@ assert(created[1].units[1].livery_id==nil)
 assert(fast.units[1].name:match("^Freight Expectations 003$"))
 assert(fast.name==fast.units[1].name.." Flight")
 assert(debugFlights[fast.name].unitName==fast.units[1].name)
-assert(#fast.route.points==5 and fast.route.points[5].type=='Land')
-local p=fast.route.points
-assert(p[1].alt==p[2].alt and p[1].alt>=2900 and p[2].alt>=p[3].alt and p[3].alt>=p[4].alt)
-assert(p[1].speed_locked and p[1].ETA_locked and p[1].ETA==0 and p[2].speed_locked and p[3].speed_locked and p[4].speed_locked and not p[5].speed_locked)
-assert(p[2].x<p[3].x and p[3].x<p[4].x and p[4].x<0)
-assert(-1250-p[4].x>=6*1852 and p[4].x-p[3].x>=2*1852)
--- Final gate remains centred, earlier points may be offset toward origin.
-assert(p[4].y==0 and p[3].y<0 and p[2].y<p[3].y)
-assert(math.abs(p[3].y-p[4].y)<=p[4].x-p[3].x+0.01)
-assert(math.abs(p[2].y-p[3].y)<=p[3].x-p[2].x+0.01)
--- Compare actual horizontal route with the old straight feeder.
-local function leg(x1,y1,x2,y2)return math.sqrt((x2-x1)^2+(y2-y1)^2)end
-local newDistance=0
-for i=2,#p do newDistance=newDistance+leg(p[i-1].x,p[i-1].y,p[i].x,p[i].y) end
-local oldDistance=leg(p[1].x,p[1].y,-27250,0)+27250
-assert(newDistance<oldDistance)
-assert(fast.units[1].alt==p[1].alt and fast.units[1].speed==300 and p[1].speed==300 and p[2].speed==300 and p[3].speed==125 and p[4].speed==125 and p[5].speed==85)
+do
+    local p=fast.route.points
+    local last=#p
+    assert(last>=5 and last<=6 and p[last].type=='Land')
+    assert(p[1].alt==p[2].alt and p[1].alt>=2900)
+    assert(p[1].speed_locked and p[1].ETA_locked and p[1].ETA==0 and not p[last].speed_locked)
+    local slow,gate=p[last-2],p[last-1]
+    assert(-1250-gate.x>=6*1852 and gate.x-slow.x>=2*1852 and math.abs(gate.y)<0.01)
+    local function leg(x1,y1,x2,y2)return math.sqrt((x2-x1)^2+(y2-y1)^2)end
+    local newDistance=0
+    for i=2,last do
+        newDistance=newDistance+leg(p[i-1].x,p[i-1].y,p[i].x,p[i].y)
+        if i<last then
+            assert(p[i-1].alt>=p[i].alt and p[i].speed_locked)
+            local a,c,d=p[i-1],p[i],p[i+1]
+            local ax,az=c.x-a.x,c.y-a.y
+            local bx,bz=d.x-c.x,d.y-c.y
+            assert((ax*bx+az*bz)/math.sqrt((ax*ax+az*az)*(bx*bx+bz*bz))>=math.cos(math.pi/4)-0.00001)
+            assert(p[i].speed==(i>=last-2 and 125 or 300))
+        end
+    end
+    local oldDistance=leg(p[1].x,p[1].y,-27250,0)+27250
+    assert(newDistance<oldDistance)
+    assert(fast.units[1].alt==p[1].alt and fast.units[1].speed==300 and p[1].speed==300 and p[last].speed==85)
+end
 assert(not startSupplier(b,{id=string.rep('f',32),quantity=1,kind='IL-78M',action='supplier'},127))
 atmosphere.getWind=function()return {x=5,y=0,z=0}end
 local other=assert(supplierOptions.plan(b,{x=0,y=3800,z=-64000},false))
-assert(other.transit.x>other.gate.x and other.gate.x>0)
+assert(other.gate.x>0 and #other.cruise>=1)
 assert(other.start.y>=other.transit.y and other.transit.y>=other.slow.y and other.slow.y>=other.gate.y)
 local compact=assert(supplierOptions.plan(b,{x=0,y=3800,z=-64000},true))
 assert(compact.gate.x-1250>=6*1852 and compact.slow.x-compact.gate.x>=2*1852)
@@ -96,16 +120,16 @@ assert(compact.gate.x-1250>=6*1852 and compact.slow.x-compact.gate.x>=2*1852)
 b.getRunways=function()return {{Name=4,course=-math.rad(40),position={x=0,y=800,z=0},length=2500,width=50}}end
 atmosphere.getWind=function()return {x=0,y=0,z=0}end
 local calm=assert(supplierOptions.plan(b,{x=0,y=3800,z=-64000},false))
-assert(calm.runway=="22" and (calm.gate.x-calm.transit.x)*calm.observation.x+(calm.gate.z-calm.transit.z)*calm.observation.z>0)
+assert(calm.runway=="22" and #calm.cruise>=1)
 supplierOptions.runway="04"
 local forced=assert(supplierOptions.plan(b,{x=0,y=3800,z=-64000},false))
-assert(forced.runway=="04" and (forced.gate.x-forced.transit.x)*forced.observation.x+(forced.gate.z-forced.transit.z)*forced.observation.z>0)
+assert(forced.runway=="04" and #forced.cruise>=1)
 supplierOptions.runway="04"
 local diagnostic=assert(supplierOptions.plan(b,{x=0,y=3800,z=-64000},false,true,"22"))
-assert(diagnostic.runway=="22" and diagnostic.source=="diagnostic" and (diagnostic.gate.x-diagnostic.transit.x)*diagnostic.observation.x+(diagnostic.gate.z-diagnostic.transit.z)*diagnostic.observation.z>0)
+assert(diagnostic.runway=="22" and diagnostic.source=="diagnostic" and #diagnostic.cruise>=1)
 assert(supplierOptions.runway=="04")
 local normal=assert(supplierOptions.plan(b,{x=0,y=3800,z=-64000},false,true))
-assert(normal.runway=="04" and (normal.gate.x-normal.transit.x)*normal.observation.x+(normal.gate.z-normal.transit.z)*normal.observation.z>0)
+assert(normal.runway=="04" and #normal.cruise>=1)
 supplierOptions.runway="automatic"
 local low=assert(supplierOptions.plan(b,{x=0,y=3800,z=-64000},false,true))
 assert(low.runway==calm.runway and low.start.y<calm.start.y and low.gate.y<calm.gate.y)
@@ -113,10 +137,14 @@ assert(low.start.y==low.transit.y and low.transit.y>=low.gate.y)
 assert(startSupplier(b,{id=string.rep('9',32),quantity=1,kind='F-16C_50',action='aircraft'},127))
 local fighter=created[#created]
 assert(fighter.units[1].livery_id=='Civilian Demo')
-assert(fighter.units[1].speed==300 and fighter.route.points[1].speed==300 and fighter.route.points[2].speed==300 and fighter.route.points[3].speed==125 and fighter.route.points[4].speed==125 and fighter.units[1].callsign.name)
-local fp=fighter.route.points
-assert(#fp==5 and fp[5].type=="Land" and fp[5].airdromeId==32)
-assert(fp[1].alt==low.start.y and fp[2].alt==low.transit.y and fp[3].alt==low.slow.y and fp[4].alt==low.gate.y)
+assert(fighter.units[1].speed==300 and fighter.units[1].callsign.name)
+do
+    local fp=fighter.route.points
+    local fn=#fp
+    assert(fn>=5 and fn<=6 and fp[fn].type=="Land" and fp[fn].airdromeId==32)
+    assert(fp[1].alt==low.start.y and fp[2].alt==low.transit.y and fp[fn-2].alt==low.slow.y and fp[fn-1].alt==low.gate.y)
+    for i=1,fn-1 do assert(fp[i].speed==(i>=fn-2 and 125 or 300)) end
+end
 assert(fighter.units[1].name:match("^Stasi Ferry "))
 debugFlights[fighter.name].finished=true
 assert(not debugFlights[fast.name].origin)
@@ -191,15 +219,15 @@ landingTests.active=nil
 local moduleSource=assert(moduleFixture)
 local oldModule=arrivalModule
 local m,why=landingTests.compileModule(moduleSource);assert(m,why)
-assert(m.revision=="arrival-2" and m.approachSpeed==125)
+assert(m.revision=="arrival-3" and m.schema==2 and m.approachSpeed==125)
 assert(not landingTests.compileModule("return {schema=99}"))
 assert(not landingTests.compileModule("this is invalid lua"))
-local revised=moduleSource:gsub('revision="arrival%-2"','revision="arrival-3"'):gsub('approachSpeed=125','approachSpeed=115')
+local revised=moduleSource:gsub('revision="arrival%-3"','revision="arrival-4"'):gsub('approachSpeed=125','approachSpeed=115')
 landingTests.reloadPending={id=string.rep('1',32),kind="Arrival",source=revised}
-assert(landingTests.applyReload() and arrivalModule.revision=="arrival-3" and arrivalModule.approachSpeed==115)
+assert(landingTests.applyReload() and arrivalModule.revision=="arrival-4" and arrivalModule.approachSpeed==115)
 assert(previousArrivalModule==oldModule)
 landingTests.reloadPending={id=string.rep('2',32),kind="Arrival",source="return {}"}
-assert(landingTests.applyReload() and arrivalModule.revision=="arrival-3")
+assert(landingTests.applyReload() and arrivalModule.revision=="arrival-4")
 landingTests.reloadPending={id=string.rep('3',32),kind="Rollback",source=""}
 assert(landingTests.applyReload() and arrivalModule==oldModule and #fleet.records==originalCount)
 -- Cancellation handles active, failed and not-yet-spawned cases, including
