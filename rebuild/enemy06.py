@@ -45,12 +45,16 @@ ROLE_MODELS = {role: tuple(dict.fromkeys(model for _, _, choices in TIERS
                                          for model in choices.get(role, ())))
                for role in ROLES}
 MIN_INTERVAL = 60
+COMMITMENT = ((10, 5, 0), (25, 15, 5), (45, 35, 15), (70, 65, 40), (90, 90, 80))
+COMMITMENT_KEYS = ('advancedFighters', 'advancedWeapons', 'bombers')
+ADVANCED_FIGHTERS = frozenset(('MiG-29A', 'MiG-29S', 'Su-27', 'J-11A'))
 
 
 def default_settings():
     return dict(buyInterval=BUY_INTERVAL, reservePercent=25,
-                tiers=[dict(threshold=threshold, roles={
-                    role: dict(models=list(models.get(role, ())),
+                tiers=[dict(threshold=threshold, commitment=dict(zip(COMMITMENT_KEYS, COMMITMENT[i])), roles={
+                    role: dict(models=(list(dict.fromkeys(models.get(role, ()) + ('MiG-29A', 'Su-27', 'MiG-29S', 'J-11A')))
+                                      if role == 'fighter' else list(models.get(role, ()))),
                                count=ROLE_SEQUENCE[:4*(i+1)].count(role))
                     for role in ROLES})
                        for i, (threshold, _, models) in enumerate(TIERS)])
@@ -63,13 +67,19 @@ def validate_settings(settings):
             or not isinstance(settings['tiers'], list) or len(settings['tiers']) != len(TIERS)):
         raise ValueError('Invalid enemy settings')
     previous = -1
+    normalized = []
     for i, tier in enumerate(settings['tiers']):
-        if (not isinstance(tier, dict) or set(tier) != {'threshold', 'roles'}
+        if (not isinstance(tier, dict) or set(tier) not in ({'threshold', 'roles'}, {'threshold', 'roles', 'commitment'})
                 or type(tier['threshold']) is not int or not previous < tier['threshold'] <= 200
                 or (i == 0 and tier['threshold'] != 0)
                 or not isinstance(tier['roles'], dict) or set(tier['roles']) != set(ROLES)):
             raise ValueError('Invalid enemy tier')
         previous = tier['threshold']
+        commitment = tier.get('commitment', dict(zip(COMMITMENT_KEYS, COMMITMENT[i])))
+        if (not isinstance(commitment, dict) or set(commitment) != set(COMMITMENT_KEYS)
+                or any(type(n) is not int or not 0 <= n <= 100 for n in commitment.values())):
+            raise ValueError('Invalid enemy commitment settings')
+        normalized.append(dict(tier, commitment=commitment.copy()))
         total = 0
         for role, row in tier['roles'].items():
             if (not isinstance(row, dict) or set(row) != {'models', 'count'}
@@ -82,7 +92,7 @@ def validate_settings(settings):
             total += row['count']
         if total > 100:
             raise ValueError('Enemy reserve target exceeds 100')
-    return settings
+    return dict(settings, tiers=normalized)
 
 
 def progression(territory, settings=None):
@@ -100,7 +110,8 @@ def progression(territory, settings=None):
                 for role in models}
     return dict(tier=index+1, label=TIERS[index][1], captured=captured,
                 nextThreshold=tiers[index+1]['threshold'] if index+1 < len(tiers) else None,
-                preferred=models, unlocked=unlocked, target=sum(targets.values()), targets=targets)
+                preferred=models, unlocked=unlocked, target=sum(targets.values()), targets=targets,
+                commitment=tiers[index]['commitment'].copy())
 
 
 def validate_airframes(rows, config, seconds):
@@ -155,7 +166,8 @@ def procure(state, seconds, territory, config, settings=None):
     if role is None:
         return state
     models = stage['preferred'][role]
-    # Prefer the new tier's models without discarding paid older airframes.
+    # Maintain the preferred list order as the tie breaker while diversifying
+    # purchased aircraft. Commitment is independent of purchase eligibility.
     model = min(models, key=lambda k: (sum(a['model'] == k for a in active), models.index(k)))
     price = config.get('aircraft_prices', {}).get(model)
     # Leave some cash available for later ground purchases and ammunition.
@@ -266,14 +278,25 @@ def candidates(state, seconds, territory):
     return sorted(rows, key=lambda row: (-row['score'], row['action'], row['site']))[:12]
 
 
+def commitment_preview(row, stage):
+    """Game UI policy only. Never dispatches an aircraft or consumes weapons."""
+    if row['role'] == 'bomber':
+        return stage['commitment']['bombers']
+    if row['role'] == 'fighter' and row['model'] in ADVANCED_FIGHTERS:
+        return stage['commitment']['advancedFighters']
+    return None
+
+
 def summary(state, seconds, territory, losses, config, settings=None):
     lost = set(losses)
     slots = {token for token in SLOTS if territory[token.split(':')[0]] == 'red'}
     rows = state.get('airframes', [])
+    stage = progression(territory, settings)
     airframes = [dict(row, baseName=SITES[row['base']]['name'],
-                      available=territory[row['base']] == 'red') for row in rows]
+                      available=territory[row['base']] == 'red',
+                      commitment=commitment_preview(row, stage)) for row in rows]
     return dict(cash=state['cash'], earned=state['earned'], rate=policy(config, territory)['rate'],
-                spent=sum(row['cost'] for row in rows), progression=progression(territory, settings),
+                spent=sum(row['cost'] for row in rows), progression=stage,
                 airframes=airframes, availableAircraft=len(reserves(state, territory)),
                 nextIncome=PERIOD - state['carry'], seconds=seconds,
                 sites=sum(owner == 'red' for owner in territory.values()),

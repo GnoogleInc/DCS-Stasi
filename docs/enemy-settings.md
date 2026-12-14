@@ -18,3 +18,15 @@ unimplemented and must be verified in-game.
 
 Fixed the checkpoint structure validator to accept the optional Red ledger
 on version 5 saves. No MIZ change is needed.
+
+## Ownership versus commitment
+
+Default fighter purchase pools now include advanced fighters from the opening
+tier. New aircraft still cost the normal catalogue price and fill existing role
+targets; older fighters remain available. Separate editable commitment values
+for advanced fighters, advanced weapons and bombers are 0–100 percent by tier.
+These are stored and shown as policy previews only, until native dispatch and
+weapon accounting are implemented. Default bomber purchase thresholds are
+unchanged. Existing custom policy files preserve all model preferences and
+gain default commitment values on read; Reset to defaults opts into the new
+fighter pools. No existing airframe is changed or removed.

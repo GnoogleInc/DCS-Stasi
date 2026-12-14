@@ -135,5 +135,31 @@ class EnemyTests(unittest.TestCase):
             enemy06.validate_settings(settings)
 
 
+    def test_advanced_aircraft_available_early_and_commitment_separate(self):
+        settings = enemy06.default_settings()
+        stage = enemy06.progression(self.territory, settings)
+        self.assertIn('Su-27', stage['preferred']['fighter'])
+        self.assertIn('J-11A', stage['preferred']['fighter'])
+        self.assertEqual(stage['commitment']['advancedFighters'], 10)
+        row = dict(model='Su-27', role='fighter')
+        self.assertEqual(enemy06.commitment_preview(row, stage), 10)
+        settings['tiers'][0]['commitment']['advancedFighters'] = 0
+        stage = enemy06.progression(self.territory, settings)
+        self.assertIn('Su-27', stage['preferred']['fighter'])
+        self.assertEqual(enemy06.commitment_preview(row, stage), 0)
+        settings['tiers'][0]['commitment']['advancedWeapons'] = 101
+        with self.assertRaises(ValueError):
+            enemy06.validate_settings(settings)
+
+    def test_legacy_settings_keep_custom_models_and_gain_commitment(self):
+        settings = enemy06.default_settings()
+        for tier in settings['tiers']:
+            del tier['commitment']
+        settings['tiers'][0]['roles']['fighter']['models'] = ['MiG-21Bis']
+        migrated = enemy06.validate_settings(settings)
+        self.assertEqual(migrated['tiers'][0]['roles']['fighter']['models'], ['MiG-21Bis'])
+        self.assertEqual(migrated['tiers'][0]['commitment']['advancedFighters'], 10)
+
+
 if __name__ == '__main__':
     unittest.main()
