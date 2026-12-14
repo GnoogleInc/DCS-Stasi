@@ -17,7 +17,7 @@ TRANSPORT=re.compile(rb'\[STASI-(?:'+release.alt(release.COMPATIBLE).encode()+rb
 FERRY_GROUP=re.compile(re.escape(release.prefix())+rb'ferry group ([a-f0-9]{32}) ([a-f0-9]{32}) (\d+) ([1-4])\r?$')
 KIND=re.compile(r'[A-Za-z0-9_ /.\-]{1,80}',re.ASCII)
 SUPPLIERS=('C-130','C-130J-30','C-17A','IL-76MD')
-ACTIONS=('add','remove','receipt','supplier','aircraft','landing_tests','airfield','reload')
+ACTIONS=('add','remove','airfield','reload')
 ARRIVAL_MODULE=re.compile(re.escape(release.prefix())+rb'arrival module ([a-f0-9]{32}) ([A-Za-z0-9_.-]{1,48}) (\d+) (yes|no)$')
 MODULE_BEGIN='-- STASI_ARRIVAL_MODULE_BEGIN'
 MODULE_END='-- STASI_ARRIVAL_MODULE_END'
@@ -247,7 +247,7 @@ class DebugBridge:
                     'Outcome uncertain. Inspect logs before restarting the mission.' if self.pending and last['result']=='review' else
                     'Waiting for DCS to release the previous request file. Orders temporarily disabled.' if self.request_cleanup else
                     'Awaiting mission acknowledgement' if self.pending else
-                    'Landing diagnostics active; ordinary deliveries remain available. Cancel tests separately.' if testing else
+                    'Ordinary deliveries remain available.' if testing else
                     'Mission reporting. Hook delivery is confirmed by the queued acknowledgement. '+release.CURRENT+' fleet edits are saved.' if live else
                     'Host '+release.CURRENT+' and unpause; waiting for a recent mission heartbeat.')}
 
@@ -273,7 +273,7 @@ class DebugBridge:
             if kind not in ('Arrival','Rollback') or qty!=1:
                 raise ValueError('Invalid module control')
         elif action=='airfield':
-            if kind not in ('Normal','Silent','RapidOn','RapidOff','ClearBlocker','Runway04','Runway22','CancelTests','RunwayAuto','AlignOn','AlignOff') or qty!=1:
+            if kind not in ('Normal','Silent','RapidOn','RapidOff','Runway04','Runway22','RunwayAuto','AlignOn','AlignOff') or qty!=1:
                 raise ValueError('Invalid airfield control')
         elif action=='landing_tests':
             if kind not in ('All','AllNormal','AllSilent','OccupiedNormal','OccupiedSilent','PairC130J','PairC130','PairIL76','PairC17') or qty!=1:
@@ -327,7 +327,7 @@ class DebugBridge:
                 raise
             logging.info('Debug submitted id=%s action=%s kind=%s qty=%s',request_id,action,kind,qty)
             self.pending={'id':request_id,'action':action,'kind':kind,'quantity':qty,'sent':self.clock()}
-            if tail=='|batch':
+            if config is not None and action in ('aircraft','supplier'):
                 self.pending['batch']=True
             self.last={**self.pending,'result':'submitted','detail':'Awaiting DCS mission acknowledgement'}
             return self.last

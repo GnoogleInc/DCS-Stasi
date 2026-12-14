@@ -61,11 +61,11 @@ function callbacks.onSimulationFrame()
     local session,id,action,kind,qty=line:match("^([a-f0-9]+)|([a-f0-9]+)|([a-z_]+)|([%w _/%-%.]+)|(%d+)\n$")
     qty=tonumber(qty)
     if not session or #session~=32 or #id~=32 or #kind>80 or not qty or qty<1 or qty>10 or
-        (action~="add" and action~="remove" and action~="receipt" and action~="supplier" and action~="aircraft" and action~="landing_tests" and action~="airfield" and action~="reload") then return end
+        (action~="add" and action~="remove" and action~="receipt" and action~="supplier" and action~="aircraft" and action~="airfield" and action~="reload") then return end
     if (action=="supplier" or action=="aircraft") and qty~=1 then return end
     if cargo=="batch" and action~="aircraft" then return end
     if action=="landing_tests" and (not ({All=true,AllNormal=true,AllSilent=true,OccupiedNormal=true,OccupiedSilent=true,PairC130J=true,PairC130=true,PairIL76=true,PairC17=true})[kind] or qty~=1 or cargo~="") then return end
-    if action=="airfield" and (not ({Normal=true,Silent=true,RapidOn=true,RapidOff=true,ClearBlocker=true,Runway04=true,Runway22=true,CancelTests=true,RunwayAuto=true,AlignOn=true,AlignOff=true})[kind] or qty~=1 or cargo~="") then return end
+    if action=="airfield" and (not ({Normal=true,Silent=true,RapidOn=true,RapidOff=true,Runway04=true,Runway22=true,RunwayAuto=true,AlignOn=true,AlignOff=true})[kind] or qty~=1 or cargo~="") then return end
     if action=="reload" and ((kind~="Arrival" and kind~="Rollback") or qty~=1 or cargo~="") then return end
     if id==lastId then return end
     if retryId~=id then retryId=id;attempts=0 end

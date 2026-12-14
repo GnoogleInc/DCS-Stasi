@@ -338,6 +338,27 @@ do
     trackFlight(b,1112,true,false)
     assert(lead.finished and outcomes[first]=='complete' and not wing.finished and aircraftPending[second] and #fleet.records==stock+1)
 end
+-- Cargo and aircraft orders have separate compatible batches.
+do
+    debugQueue={};debugFlights={}
+    local a={id=string.rep('c1',16),kind="IL-76MD",action="supplier",quantity=1,cargo={1,0,0,0},batchAt=1200}
+    local c={id=string.rep('c2',16),kind="IL-76MD",action="supplier",quantity=1,cargo={0,1,0,0},batchAt=1201}
+    local d={id=string.rep('c3',16),kind="IL-76MD",action="supplier",quantity=1,cargo={0,0,1,0},batchAt=1202}
+    debugQueue={a,c,d}
+    assert(supplierOptions.groupLimit(a)==2 and supplierOptions.compatibleFerry(a,c))
+    assert(not supplierOptions.compatibleFerry(a,{kind="IL-76MD",action="aircraft",batchAt=1201}))
+    assert(not supplierOptions.compatibleFerry(a,{kind="C-130",action="supplier",cargo=c.cargo,batchAt=1201}))
+    a.batchOrders=supplierOptions.collectFerries(a)
+    assert(#a.batchOrders==1 and a.batchOrders[1]==c)
+    assert(startSupplier(b,a,1202))
+    local shared=created[#created]
+    assert(#shared.units==2 and #a.dispatchedOrders==2)
+    local lead,wing=debugFlights[shared.name],debugFlights[shared.units[2].name]
+    assert(lead.cargo==a.cargo and wing.cargo==c.cargo and lead.id~=wing.id)
+    assert(lead.grouped and wing.grouped and lead.mode==1 and wing.mode==1)
+    local action=shared.route.points[1].task.params.tasks[4].params.action
+    assert(action.id=="Option" and action.params.name==36 and action.params.value==1)
+end
 print('PASS: aircraft handoff, routes, cancellation, runway direction and grouped purchases')
 ]]
 local f=assert(io.open('rebuild/lua/foundation.lua','r'));local src=f:read('*a');f:close()
