@@ -140,9 +140,9 @@ local nextRamp=started+5
 local warned={}
 local retryAt={}
 local lastRampReport=""
-local function log(s) env.info("[STASI-06a24] "..s) end
+local function log(s) env.info("[STASI-06a25] "..s) end
 local function warn(s)
-    if not warned[s] then warned[s]=true;env.warning("[STASI-06a24] "..s) end
+    if not warned[s] then warned[s]=true;env.warning("[STASI-06a25] "..s) end
 end
 -- Generated from sites06.json; legacy Crossfire circle/quad rendering.
 local territoryMap={sites={
@@ -662,7 +662,7 @@ local function status(event)
     local parts={}
     for k,n in pairs(stock) do parts[#parts+1]=k..":"..n end
     table.sort(parts)
-    local line=string.format("[STASI-06a24] elapsed=%.1f %s Rayak | stock=%s | occupied=%d | parked=%d | held=%d | lost=%d",
+    local line=string.format("[STASI-06a25] elapsed=%.1f %s Rayak | stock=%s | occupied=%d | parked=%d | held=%d | lost=%d",
         (terminalTime or timer.getTime()-started+campaignOffset),event,table.concat(parts,","),sum.occupied,sum.parked,sum.held,sum.lost)
     env.info(line);return line
 end
@@ -703,6 +703,217 @@ local landingTests={straightIn=true,serial=0,rapid=false,atc="unknown",blockerSt
 local debugFlightSerial=0
 local debugLastReport=-100
 local checkpointRequested=false
+-- Finite, stationary game garrisons. No replacements, patrols, or capture
+-- in this release. Dormant units have no native handles; losses survive saves.
+local garrison={profiles={
+    airbase={"BTR-80","BTR-80","Infantry AK","Infantry AK","ZSU-23-4 Shilka"},
+    outpost={"BTR-80","Infantry AK","Infantry AK"},
+    oil={"Ural-375","Infantry AK","Infantry AK"},
+    factory={"BTR-80","Ural-375","Infantry AK","Infantry AK"},
+    sam={"Strela-10M3","ZSU-23-4 Shilka","Infantry AK","Infantry AK"}
+},airbases={[120]="Khalkhalah",[127]="Marj_Ruhayyil",[129]="Al_Dumayr",[130]="Sayqal",[132]="Mezzeh",[736]="Shayrat",[737]="An_Nasiriyah",[1263]="Tiyas",[1264]="Palmyra",[1265]="Tha_lah",[1266]="King_Hussein_Air_College",[1267]="King_Abdullah_II",[1268]="Marka",[1269]="Nevatim",[1270]="Hatzerim",[1271]="Hatzor",[1272]="Prince_Hassan",[1273]="Ruwayshid",[1274]="Tel_Nof",[1275]="Palmachim",[1276]="Herzliya",[1277]="Ramat_David",[1278]="Kiryat_Shmona",[1279]="Rene_Mouawad",[1280]="Al_Qusayr",[1281]="Hama",[1433]="Bassel_Al_Assad",[1434]="Incirlik",[1435]="Konya",[1436]="Gazipasa",[1437]="Larnaca",[1438]="Akrotiri",[1439]="Ercan",[1440]="Kahramanmaras",[1441]="Adiyaman",[1442]="Sanliurfa",[1443]="Diyarbakir",[1444]="Hatay",[1445]="Aleppo",[1446]="Abu_al_Duhur",[1447]="Tabqa",[1448]="Deir_ez_Zor",[1622]="Minakh"},sites={},lost={},serial=0,limit=12,nextReport=0}
+for _,s in ipairs(territoryMap.sites) do
+    if s.owner=="red" then garrison.sites[s.id]={site=s,phase="dormant",units=garrison.profiles[s.kind]} end
+end
+function garrison.parse(raw)
+    local out={}
+    if raw=="none" then return out end
+    for token in raw:gmatch("[^|]+") do
+        local id,n=token:match("^(%d+):(%d+)$")
+        local r=garrison.sites[tonumber(id)]
+        local index=tonumber(n)
+        if not r or not index or index<1 or index>#r.units or token~=tostring(r.site.id)..":"..index or out[token] then return nil end
+        out[token]=true
+    end
+    local list={}
+    for token in pairs(out) do list[#list+1]=token end
+    table.sort(list)
+    if table.concat(list,"|")~=raw then return nil end
+    return out
+end
+function garrison.wire()
+    local list={}
+    for token in pairs(garrison.lost) do list[#list+1]=token end
+    table.sort(list)
+    return #list>0 and table.concat(list,"|") or "none"
+end
+function garrison.remaining(r)
+    local n=0
+    for i in ipairs(r.units) do if not garrison.lost[r.site.id..":"..i] then n=n+1 end end
+    return n
+end
+function garrison.inside(s,p)
+    if #s.vertices==0 then return distance(s,p)<=(s.radius-25)^2 end
+    local inside=false
+    local j=#s.vertices
+    for i,a in ipairs(s.vertices) do
+        local b=s.vertices[j]
+        if (a.z>p.z)~=(b.z>p.z) and p.x<(b.x-a.x)*(p.z-a.z)/(b.z-a.z)+a.x then inside=not inside end
+        j=i
+    end
+    return inside
+end
+function garrison.airfield(s)
+    if s.kind~="airbase" then return {},{} end
+    local b=Airbase.getByName(garrison.airbases[s.id])
+    if not b then return nil end
+    local rs,ps=b:getRunways(),b:getParking(false)
+    if type(rs)~="table" or not next(rs) or type(ps)~="table" or not next(ps) then return nil end
+    for _,r in pairs(rs) do
+        if not r.position or not finite(r.course) or not finite(r.length) or not finite(r.width) or r.length<=0 or r.width<=0 then return nil end
+    end
+    return rs,ps
+end
+function garrison.clearField(p,rs,ps)
+    for _,r in pairs(rs) do
+        local dx,dz=p.x-r.position.x,p.z-r.position.z
+        local c,s=math.cos(-r.course),math.sin(-r.course)
+        if math.abs(dx*c+dz*s)<r.length/2+150 and math.abs(dz*c-dx*s)<r.width/2+150 then return false end
+    end
+    for _,r in pairs(ps) do
+        if r.vTerminalPos and distance(p,r.vTerminalPos)<100^2 then return false end
+    end
+    return true
+end
+function garrison.position(r,index,placed,rs,ps)
+    local s=r.site
+    -- Deterministic bounded simulator placement; never place on water,
+    -- runway/parking geometry, steep terrain or an occupied footprint.
+    for attempt=1,48 do
+        local angle=((s.id*17+index*53+attempt*137)%360)*math.pi/180
+        local reach=math.min(s.radius-50,math.max(60,s.radius*(0.25+0.65*((attempt-1)%8)/7)))
+        local p={x=s.x+math.cos(angle)*reach,z=s.z+math.sin(angle)*reach}
+        local surface=land.getSurfaceType({x=p.x,y=p.z})
+        if surface==1 and garrison.inside(s,p) and garrison.clearField(p,rs,ps) then
+            p.y=land.getHeight({x=p.x,y=p.z})
+            local good=finite(p.y)
+            for _,o in ipairs({{12,0},{-12,0},{0,12},{0,-12}}) do
+                if math.abs(land.getHeight({x=p.x+o[1],y=p.z+o[2]})-p.y)>3 then good=false;break end
+            end
+            for _,q in ipairs(placed) do if distance(p,q)<35^2 then good=false;break end end
+            if good and clear(p,10) then return p end
+        end
+    end
+end
+function garrison.spawn(r,now)
+    local rs,ps=garrison.airfield(r.site)
+    if not rs then r.retry=now+60;return false end
+    local units,placed,expected={},{},{}
+    garrison.serial=garrison.serial+1
+    local name="Stasi Red "..r.site.id.." "..garrison.serial
+    for i,kind in ipairs(r.units) do
+        local token=r.site.id..":"..i
+        if not garrison.lost[token] then
+            local desc=Unit.getDescByName(kind)
+            if not desc or desc.category~=Unit.Category.GROUND_UNIT then r.phase="review";warn("garrison model unavailable "..kind);return false end
+            local p=garrison.position(r,i,placed,rs,ps)
+            if not p then r.retry=now+60;warn("garrison placement deferred "..r.site.name);return false end
+            placed[#placed+1]=p
+            local unit=name.." "..i
+            units[#units+1]={name=unit,type=kind,x=p.x,y=p.z,heading=0,skill="Average",playerCanDrive=false}
+            expected[unit]={token=token,kind=kind}
+        end
+    end
+    if #units==0 then r.phase="cleared";return false end
+    local p=placed[1]
+    r.name=name;r.expected=expected;r.started=now;r.phase="spawning";r.groupId=nil;r.absent=nil;r.farSince=nil
+    log("garrison spawn "..r.site.id.." "..name)
+    local ok,g=pcall(coalition.addGroup,country.id.CJTF_RED,Group.Category.GROUND,{
+        name=name,task="Ground Nothing",visible=true,hidden=false,units=units,
+        route={points={{x=p.x,y=p.z,alt=p.y,alt_type="BARO",speed=0,type="Turning Point",action="Off Road",
+            task={id="ComboTask",params={tasks={}}}}}}})
+    if not ok or not g then r.phase="review";warn("uncertain garrison spawn "..name) end
+    return true
+end
+function garrison.observe(r,now)
+    local g=Group.getByName(r.name)
+    if r.phase=="retiring" then
+        if not g or not g:isExist() then
+            r.phase="dormant";r.name=nil;r.expected=nil;r.groupId=nil;r.farSince=nil
+        elseif now-r.retireAt>20 then r.phase="review";warn("garrison retirement uncertain "..r.name) end
+        return nil
+    end
+    if now-r.started<10 then return nil end
+    if g and g:isExist() then
+        if r.groupId and r.groupId~=g:getID() then r.phase="review";return nil end
+        r.groupId=g:getID()
+    end
+    local present={}
+    for _,u in pairs(g and g:isExist() and g:getUnits() or {}) do
+        if u:isExist() then
+            local row=r.expected[u:getName()]
+            if not row or u:getTypeName()~=row.kind or (row.id and row.id~=u:getID()) or u:getPlayerName() or (garrison.lost[row.token] and u:getLife()>0) then
+                r.phase="review";warn("garrison identity mismatch "..r.name);return nil
+            end
+            row.id=u:getID()
+            if u:getLife()>0 then present[row.token]=true;row.missing=nil end
+        end
+    end
+    local allKnown=true
+    for _,row in pairs(r.expected) do
+        if not garrison.lost[row.token] then
+            if not row.id then
+                allKnown=false
+                if now-r.started>30 then r.phase="review";warn("unverified garrison "..r.name);return nil end
+            elseif not present[row.token] then
+                row.missing=(row.missing or 0)+1
+                if row.missing>=3 then
+                    garrison.lost[row.token]=true;checkpointRequested=true;log("garrison loss "..row.token)
+                else allKnown=false end
+            end
+        end
+    end
+    if allKnown then
+        if garrison.remaining(r)==0 then r.phase="cleared";return nil end
+        r.phase="active"
+        return g
+    end
+end
+function garrison.poll(players,now,mutate)
+    local active,nearest,nearestD,retire,retireGroup=0,nil,math.huge,nil,nil
+    local cleared,review=0,0
+    for _,r in pairs(garrison.sites) do
+        local d=math.huge
+        for _,p in pairs(players) do d=math.min(d,distance(p.point,r.site)) end
+        local range=r.site.kind=="sam" and 45000 or 30000
+        if r.phase=="spawning" or r.phase=="active" or r.phase=="retiring" then
+            local ok,g=pcall(garrison.observe,r,now)
+            if not ok then r.phase="review";warn("garrison observation failed "..r.site.id) end
+            if ok and g and r.phase=="active" then
+                if d>(range+20000)^2 then
+                    r.farSince=r.farSince or now
+                    if now-r.farSince>=90 and not retire then retire=r;retireGroup=g end
+                else r.farSince=nil end
+            end
+        end
+        if r.phase=="dormant" then
+            if garrison.remaining(r)==0 then r.phase="cleared"
+            elseif d<=range^2 and d<nearestD and now>=(r.retry or 0) then nearest=r;nearestD=d end
+        end
+        if r.phase=="cleared" then cleared=cleared+1
+        elseif r.phase=="review" then review=review+1;active=active+1
+        elseif r.phase~="dormant" then active=active+1 end
+    end
+    if now>=garrison.nextReport then
+        garrison.nextReport=now+10
+        log("garrison status "..debugSession.." "..active.." "..cleared.." "..review)
+    end
+    if not mutate then return false end
+    if retire then
+        -- All live members were verified this tick and no player is nearby.
+        -- Mark before native destruction so cleanup cannot become a combat loss.
+        retire.phase="retiring";retire.retireAt=now
+        local ok=pcall(retireGroup.destroy,retireGroup)
+        if not ok then retire.phase="review";warn("garrison retirement failed "..retire.name) end
+        return true
+    end
+    if nearest and active<garrison.limit then
+        local ok,changed=pcall(garrison.spawn,nearest,now)
+        if not ok then nearest.phase="review";warn("garrison spawn failed "..nearest.site.id);return true end
+        return changed
+    end
+    return false
+end
 local outcomes={}
 local paid={}
 -- Physical airframe orders never use the guaranteed cargo ledger.
@@ -2556,8 +2767,14 @@ local function checksum(s)
 end
 function StasiDebug.restore(packet)
     if ready then return "loaded" end
-    local key,session,seconds,rows,flight,stands,position,inventory,manifest,carry,defeated,hash=packet:match("^(%x+);(%x+);(%d+);([^;]+);([^;]+);([^;]+);([^;]+);([^;]+);([^;]+);(%d+):([01]);(%x+)$")
+    local key,session,seconds,rows,flight,stands,position,inventory,manifest,lossWire,carry,defeated,hash=packet:match("^(%x+);(%x+);(%d+);([^;]+);([^;]+);([^;]+);([^;]+);([^;]+);([^;]+);([^;]+);(%d+):([01]);(%x+)$")
+    if not key then
+        key,session,seconds,rows,flight,stands,position,inventory,manifest,carry,defeated,hash=packet:match("^(%x+);(%x+);(%d+);([^;]+);([^;]+);([^;]+);([^;]+);([^;]+);([^;]+);(%d+):([01]);(%x+)$")
+        lossWire="none"
+    end
     if not key or tonumber(carry)>=600 then return "invalid" end
+    local restoredLosses=garrison.parse(lossWire)
+    if not restoredLosses then return "invalid" end
     if key~=boot or #session~=32 or checksum(packet:sub(1,-10))~=hash then return "invalid" end
     local supplies=depot.parse(inventory)
     if not supplies then return "invalid" end
@@ -2625,6 +2842,7 @@ function StasiDebug.restore(packet)
         end
     end
     depot.desired=supplies
+    garrison.lost=restoredLosses
     fleet=restored
     debugSession=session
     campaignOffset=tonumber(seconds)
@@ -2675,7 +2893,8 @@ local function checkpoint(now)
         rows[i]=code..":"..r.kind
     end
     for id,state in pairs(outcomes) do results[#results+1]=id..":"..state end
-    local data=table.concat(rows,"|")..";"..table.concat(results,"|")..";"..captureWorld()..";"..table.concat(depot.stock or depot.desired,":")
+    local lossWire=garrison.wire()
+    local data=table.concat(rows,"|")..";"..table.concat(results,"|")..";"..captureWorld()..(lossWire~="none" and ";"..lossWire or "")..";"..table.concat(depot.stock or depot.desired,":")
     sequenceNo=sequenceNo+1
     local prefix="save "..debugSession.." "..sequenceNo.." "
     local n=math.ceil(#data/700)
@@ -2798,6 +3017,11 @@ local function tick(_,now)
             landingTests.airfieldReport()
             landingTests.moduleStatus()
             landingTests.runwayReport(b,now)
+        end
+        -- Observe defenders even when native mutations are deferred. One
+        -- new/retired group per safe poll, never during isolated diagnostics.
+        if not landingTests.active then
+            if garrison.poll(players,now,safe and not busy and now>=pauseSyncUntil and next(players)~=nil) then busy=true end
         end
         -- Preserve the normal bridge heartbeat while tests are active.
         if now-debugLastReport>=5 then log("debug ready session="..debugSession);debugLastReport=now end

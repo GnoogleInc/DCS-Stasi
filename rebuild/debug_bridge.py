@@ -251,6 +251,14 @@ class DebugBridge:
                     'Mission reporting. Hook delivery is confirmed by the queued acknowledgement. '+release.CURRENT+' fleet edits are saved.' if live else
                     'Host '+release.CURRENT+' and unpause; waiting for a recent mission heartbeat.')}
 
+    def garrison_status(self,session):
+        pattern=re.compile(re.escape(release.prefix())+rb'garrison status ([a-f0-9]{32}) (\d+) (\d+) (\d+)\r?$')
+        for line in reversed(self._read()):
+            m=pattern.search(line)
+            if m and m[1].decode()==session:
+                return dict(active=int(m[2]),cleared=int(m[3]),review=int(m[4]))
+        return None
+
     def status(self):
         with self.lock:
             return self._status()

@@ -1,0 +1,9 @@
+# Foundation 06a25 — finite Red ground garrisons
+
+First opposition increment. Preserves D37/D59 opening ownership: 74 Red sites, 126 neutral, one Blue HQ. Every Red site has a finite virtual group of 3–5 standard DCS ground units by site category. Neutral sites and Rayak remain unoccupied. No Red aircraft, patrols, reinforcements, capture, or automatic regeneration in this increment.
+
+One group spawns per safe poll, with 12 concurrent active/review groups maximum, only when a Blue player is in the region (30 km; SAM sites 45 km). Groups far from players can retire after 90 seconds outside the larger 50/65 km radius. Only verified survivors retire; uncertain native identities are held for review. Native DCS controls AI behavior. Placement is bounded and checks zone geometry, land, terrain slope, native runway/parking geometry for airbases, and nearby native objects. If no position fits, defer without marking losses. Native descriptor/coalition support and map geometry need live testing.
+
+Losses are committed only after a previously identified unit is absent/dead over three observations, not when a group is streamed out. Stable site/slot loss IDs are persisted in an optional world.garrisonLosses field, validated against the catalogue, and restored on rehost; checkpoint processing rejects regeneration within a campaign. Old saves without the field start with full opening garrisons. Surviving streamed units reset to their spawn positions and initial health/ammunition; exact damage/munition persistence and capture are not implemented. Commander shows aggregate streaming/cleared/review counts, not enemy stock. No changes to delivery policy.
+
+Restart required. Offline fixtures cover catalogue loss validation and optional world field; native spawning, streaming, terrain and full regression execution need live verification. Test on a disposable campaign before using a valued save.

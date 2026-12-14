@@ -56,3 +56,15 @@ def initial(data):
 def owned_kinds(state):
     validate(state)
     return tuple(s['kind'] for s in SITES if state[str(s['id'])]=='blue')
+
+# Stable game-only garrison slot counts; match foundation.lua profiles.
+GARRISON_COUNTS={'airbase':5,'outpost':3,'oil':3,'factory':4,'sam':4}
+GARRISON_SLOTS={f"{s['id']}:{i}" for s in SITES if s['owner']=='red' for i in range(1,GARRISON_COUNTS[s['kind']]+1)}
+
+def validate_losses(losses):
+    if not isinstance(losses,list) or any(not isinstance(x,str) or x not in GARRISON_SLOTS for x in losses) or losses!=sorted(set(losses)):
+        raise ValueError('Invalid garrison loss ledger')
+    return losses
+
+def loss_wire(data):
+    return '|'.join(validate_losses(data.get('world',{}).get('garrisonLosses',[]))) or 'none'

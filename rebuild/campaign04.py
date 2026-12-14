@@ -134,6 +134,7 @@ class Campaign(Management,world04.HostWorld):
         flight='|'.join(o['id']+':'+o['kind'] for o in data['orders'] if o['status']=='restart') or 'none' 
         wire=';'.join([boot,session,str(data['seconds']),data['fleet'],flight])
         wire+=';'+';'.join(world04.wire(data)+inventory05.restore(data))
+        wire+=';'+territory06.loss_wire(data)
         wire+=';%d:%d'%(self.economy['carry'],self.economy['defeated'])
         with self.b.lock:
             self.defeat_file.unlink(missing_ok=True)
@@ -143,6 +144,7 @@ class Campaign(Management,world04.HostWorld):
             atomic(self.b.root/('market-'+session+'.json'),encode(dict(session=session,orders=data['orders'])))
             atomic(self.packet,(wire+';'+checksum(wire)).encode('ascii'))
         self.session,self.boot=session,boot
+        self.garrison_losses=data.get('world',{}).get('garrisonLosses',[])
         self.baseline={o["id"]:o["status"] for o in data["orders"]}
         self.parts={}
         self.latest=0
@@ -182,16 +184,20 @@ class Campaign(Management,world04.HostWorld):
                         continue
                 state=('collected' if o['action']=='receipt' else 'restart') if result=='applied' else result
             orders.append(dict(o,status=state))
-        stock=inventory05.parse(extra.pop()) if len(extra)==4 else inventory05.stock_for(dict(orders=orders))
+        stock=inventory05.parse(extra.pop()) if len(extra) in (4,5) else inventory05.stock_for(dict(orders=orders))
+        next_world=world04.snapshot(extra,orders)
+        if not set(getattr(self,'garrison_losses',[])).issubset(next_world.get('garrisonLosses',[])):
+            raise ValueError('Garrison losses cannot regenerate')
         next_economy=economy05.advance(self.economy,self.saved_seconds,seconds,orders,CONFIG,self.territory)
         data=validate(dict(version=5,territory=self.territory.copy(),inventory=stock,theatre='Syria',seconds=seconds,fleet=rows,orders=orders,
-                           world=world04.snapshot(extra,orders),economy=next_economy))
+                           world=next_world,economy=next_economy))
         with self.b.lock:
             self.store(data)
             self.economy=next_economy
             self.b.economy_view=(self.session,next_economy.copy(),orders,seconds)
             self.b.saved_receipts=(self.session,{o['id']:o['kind'] for o in orders
                                   if o['action'] in ('supplier','aircraft') and o['status']=='complete'})
+            self.garrison_losses=next_world.get('garrisonLosses',[])
             self.baseline={o['id']:o['status'] for o in orders}
             self.b.saved_orders=(self.session,self.baseline.copy())
         self.saved_seconds=seconds

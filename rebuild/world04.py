@@ -2,6 +2,7 @@
 from datetime import datetime,timedelta
 import hashlib,io,json,re,zipfile
 import release
+import territory06
 import liveries07
 
 TEMPLATE=release.MISSION
@@ -34,8 +35,9 @@ def positions(f):
 
 def valid_world(data):
     world=data['world']
-    if not isinstance(world,dict) or set(world)!={'weather','stands','flight'}:
+    if not isinstance(world,dict) or set(world) not in ({'weather','stands','flight'},{'weather','stands','flight','garrisonLosses'}):
         raise ValueError('Invalid world')
+    territory06.validate_losses(world.get('garrisonLosses',[]))
     weather=world['weather']
     if not isinstance(weather,list) or len(weather)!=len(BOUNDS) or any(
             type(x) not in (int,float) or not low<=x<=high for x,(low,high) in zip(weather,BOUNDS)):
@@ -62,7 +64,11 @@ def snapshot(extra,orders):
     result=dict(stands={},flight=None,weather=DEFAULT.copy())
     if not extra:
         return result
-    stands,flight,weather=extra
+    stands,flight,weather=extra[:3]
+    if len(extra)==4:
+        result['garrisonLosses']=territory06.validate_losses(extra[3].split('|') if extra[3]!='none' else [])
+    elif len(extra)!=3:
+        raise ValueError('Invalid world snapshot')
     for pair in stands.split('|') if stands else []:
         serial,number=pair.split(':')
         if serial in result['stands']:
