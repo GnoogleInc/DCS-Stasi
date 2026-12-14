@@ -75,7 +75,8 @@ class Scene(unittest.TestCase):
         with zipfile.ZipFile(release.MISSION) as z:
             raw=world04.patch_runtime(z.read(release.SCRIPT))
         self.assertEqual(raw.count(b'function garrison.scenePoll('),1)
-        self.assertIn(b'garrison.scenePosition(r,i,kind,placed,rs,ps,now) or garrison.position',raw)
+        self.assertIn(b'pcall(garrison.scenePosition,r,i,kind,placed,rs,ps,now)',raw)
+        self.assertIn(b'if not sceneOK or not p then p=garrison.position',raw)
         self.assertIn(b'garrison.sceneTick(players,now,safe and not busy',raw)
         self.assertRaises(ValueError,site_scenery.patch_runtime,b'not a mission')
 

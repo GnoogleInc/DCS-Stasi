@@ -8,7 +8,7 @@ garrison.scenery.layouts={
         {"FARP Tent","PalatkaB",-37,9,14,0},
         {"Barracks 2","kazarma2",24,-41,24,0},
         {"Container brown","konteiner_brown",29,13,12,0},
-        {"Container brown","konteiner_brown",52,13,12,0},
+        {"Container brown","konteiner_brown",59,13,12,0},
         {"Comms tower M","tele_bash_m",-42,49,15,0},
     },
     factory={
@@ -16,7 +16,7 @@ garrison.scenery.layouts={
         {"Small werehouse 1","s1",21,-42,24,0},
         {"Small werehouse 1","s1",21,35,24,0},
         {"Container brown","konteiner_brown",-54,22,12,0},
-        {"Container brown","konteiner_brown",-54,50,12,0},
+        {"Container brown","konteiner_brown",-54,55,12,0},
         {"Fuel tank","toplivo-bak",78,18,18,0},
         {"Barracks 2","kazarma2",78,-43,24,0},
     },
@@ -72,7 +72,10 @@ function garrison.scenePlan(site,now)
     if r then return r end
     if not state.layouts[site.kind] then return nil end
     local fields=garrison.sceneAirfields(site)
-    if not fields then return nil end
+    if not fields then
+        state.retry=state.retry or {};state.retry[site.id]=now+60
+        return nil
+    end
     local profile=state.layouts[site.kind]
     local best
     -- At most four candidate compounds; choose the most usable layout.
