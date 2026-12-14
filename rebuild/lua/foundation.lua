@@ -140,9 +140,9 @@ local nextRamp=started+5
 local warned={}
 local retryAt={}
 local lastRampReport=""
-local function log(s) env.info("[STASI-06a18] "..s) end
+local function log(s) env.info("[STASI-06a19] "..s) end
 local function warn(s)
-    if not warned[s] then warned[s]=true;env.warning("[STASI-06a18] "..s) end
+    if not warned[s] then warned[s]=true;env.warning("[STASI-06a19] "..s) end
 end
 -- Generated from sites06.json; legacy Crossfire circle/quad rendering.
 local territoryMap={sites={
@@ -662,7 +662,7 @@ local function status(event)
     local parts={}
     for k,n in pairs(stock) do parts[#parts+1]=k..":"..n end
     table.sort(parts)
-    local line=string.format("[STASI-06a18] elapsed=%.1f %s Rayak | stock=%s | occupied=%d | parked=%d | held=%d | lost=%d",
+    local line=string.format("[STASI-06a19] elapsed=%.1f %s Rayak | stock=%s | occupied=%d | parked=%d | held=%d | lost=%d",
         (terminalTime or timer.getTime()-started+campaignOffset),event,table.concat(parts,","),sum.occupied,sum.parked,sum.held,sum.lost)
     env.info(line);return line
 end
@@ -967,7 +967,7 @@ supplierOptions.liveries={} -- populated by the host from installed livery folde
 -- native handles, timers, dispatch, persistence and purchase accounting.
 local function builtinArrivalModule()
 -- STASI_ARRIVAL_MODULE_BEGIN
-local M={schema=1,revision="arrival-1",approachSpeed=125,normalRunwayDwell=90,
+local M={schema=1,revision="arrival-2",approachSpeed=125,normalRunwayDwell=90,
     earlyDwell=4,diagnosticDwell=20,airframeDwell=20,cargoDwell=10}
 function M.plan(b,origin,compact,lowProfile,runwayOverride,preference,learned,height,windAt)
     local bp=b:getPoint()
@@ -1038,11 +1038,24 @@ function M.plan(b,origin,compact,lowProfile,runwayOverride,preference,learned,he
     -- the airfield reference point. Both profiles exceed the requested
     -- 6 NM final alignment and 2 NM additional slowdown separation.
     local gateDistance=compact and 12000 or 13000
-    local slowDistance=gateDistance+4000
-    local transit=along(compact and 18000 or 26000)
-    local slow=along(slowDistance)
     local gate=along(gateDistance)
     local threshold=along(0)
+    -- Keep final alignment on the centreline, but approach the gate from
+    -- the side closest to the origin. Bound the last turn to 45 degrees.
+    -- The slowdown retains 4 km of axial separation, so old reload
+    -- validators and the minimum 2 NM separation still hold.
+    local nx,nz=-chosen.z,chosen.x
+    local dx,dz=origin.x-gate.x,origin.z-gate.z
+    local back=-(dx*chosen.x+dz*chosen.z)
+    local lateral=dx*nx+dz*nz
+    local slope=math.max(-1,math.min(1,lateral/math.max(1,back)))
+    local function feeder(d)
+        return {x=gate.x-chosen.x*d+nx*slope*d,z=gate.z-chosen.z*d+nz*slope*d}
+    end
+    local slow=feeder(4000)
+    -- Full-speed transit is on the same feeder line. Do not extend the
+    -- old 26 km circuit unnecessarily; the next waypoint owns slowdown.
+    local transit=feeder(compact and 6000 or 7000)
     -- Work backwards from final approach. Spawn and transit are the
     -- highest planned altitude; descent is requested only after transit.
     local finalPeak=highest(gate,threshold,300)
