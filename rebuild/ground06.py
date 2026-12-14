@@ -9,12 +9,14 @@ ROOT=Path(__file__).resolve().parents[1]
 RULES=json.loads((ROOT/'src/Commander/GroundCatalogue.json').read_text(encoding='utf8'))
 RECIPES={}
 PACKAGES={}
+BUILD={}
 for r in RULES['recipes']:
     if r.get('faction','blue') not in ('blue','both'):
         continue
     if 'native' in r:
         RECIPES[r['id']]=dict(r,member=1,size=1,parent=r['id'])
         PACKAGES[r['id']]=[r['id']]
+        BUILD[r['id']]=r['id']
     elif 'components' in r:
         ids=[]
         for i,native in enumerate(r['components'],1):
@@ -23,6 +25,20 @@ for r in RULES['recipes']:
                               member=i,size=len(r['components']),parent=r['id'])
             ids.append(key)
         PACKAGES[r['id']]=ids
+        BUILD[r['id']]=r['id']
+        # New logistics-equipped builds use versioned identities. Legacy
+        # component count and cost shares must remain exactly unchanged.
+        if r.get('ammo_trucks'):
+            parent=r['id']+'_supply'
+            models=r['components']+[RULES['resupply']['blue_model']]*r['ammo_trucks']
+            keys=[]
+            for i,native in enumerate(models,1):
+                key=parent+'__'+str(i)
+                RECIPES[key]=dict(native=native,points=r['points'] if i==1 else 0,
+                                  member=i,size=len(models),parent=parent,ammo_supplier=i>len(r['components']))
+                keys.append(key)
+            PACKAGES[parent]=keys
+            BUILD[r['id']]=parent
 HQ=str(next(s['id'] for s in territory06.SITES if s['name']=='RAYAK'))
 LIMIT=RULES['deployment']['max_records']
 FIELDS=('id','site','recipe','alive','x','z','heading','health')
@@ -128,12 +144,14 @@ def parse(raw,territory):
 def runtime():
     recipes='{'+','.join('['+json.dumps(k)+']={native='+json.dumps(r['native'])+
                         ',points='+str(r['points'])+',member='+str(r['member'])+
-                        ',size='+str(r['size'])+',parent='+json.dumps(r['parent'])+'}'
+                        ',size='+str(r['size'])+',parent='+json.dumps(r['parent'])+
+                        ',sharedAmmo='+str(bool(r.get('shared_ammo'))).lower()+'}'
                         for k,r in sorted(RECIPES.items()))+'}'
     packages='{'+','.join('['+json.dumps(k)+']={'+','.join(json.dumps(x) for x in ids)+'}'
                          for k,ids in sorted(PACKAGES.items()))+'}'
+    build='{'+','.join('['+json.dumps(k)+']='+json.dumps(v) for k,v in sorted(BUILD.items()))+'}'
     return ((ROOT/'rebuild/lua/ground_construction.lua').read_text(encoding='ascii')
-            .replace('__RECIPES__',recipes).replace('__PACKAGES__',packages).replace('__HQ__',HQ)
+            .replace('__RECIPES__',recipes).replace('__PACKAGES__',packages).replace('__BUILD__',build).replace('__HQ__',HQ)
             .replace('__LIMIT__',str(LIMIT)).replace('__RADIUS__',str(RULES['deployment']['radius_m'])))
 
 

@@ -1,5 +1,5 @@
 -- Native game construction. Candidate models are checked at runtime.
-local ground={recipes=__RECIPES__,packages=__PACKAGES__,hq=__HQ__,limit=__LIMIT__,radius=__RADIUS__,
+local ground={recipes=__RECIPES__,packages=__PACKAGES__,build=__BUILD__,hq=__HQ__,limit=__LIMIT__,radius=__RADIUS__,
     records={},credit=0,seen={},queue={},blocked=false}
 function ground.cost(records)
     local total=0
@@ -280,6 +280,42 @@ function ground.finishRecovery(now)
     end
     return true
 end
+-- Native DCS supplier objects; automatic provisioning runs only once on a
+-- new individual construction, never on loss, recovery, or rehost.
+function ground.hasAmmoSupplier(r)
+    for _,candidate in ipairs(ground.records) do
+        if candidate.alive and candidate.spawned and ground.recipes[candidate.recipe].native=="M 818" then
+            local u=Unit.getByName(ground.name(candidate.id).." 1")
+            if u and u:isExist() and u:getLife()>0 and u:getCoalition()==BLUE and distance(r,u:getPoint())<=200^2 then return true end
+        end
+    end
+    return false
+end
+function ground.provisionAmmo(b,r)
+    if ground.hasAmmoSupplier(r) then return end
+    local recipe=ground.recipes.ammo_truck
+    if #ground.records>=ground.limit or ground.credit-ground.cost(ground.records)<recipe.points then
+        ground.say("No nearby ammunition truck; build ammo_truck when supplies permit");return
+    end
+    local desc=Unit.getDescByName(recipe.native)
+    if not desc or desc.category~=Unit.Category.GROUND_UNIT then ground.say("Native ammunition truck unavailable");return end
+    -- Bounded generic placement search using the same game-object safety
+    -- checks as ordinary construction. No relocation of existing objects.
+    for _,offset in ipairs({{60,0},{-60,0},{0,60},{0,-60},{90,90},{-90,90},{90,-90},{-90,-90}}) do
+        local p={x=r.x+offset[1],y=0,z=r.z+offset[2]}
+        if ground.position(b,p,desc,false) then
+            local truck={id=#ground.records+1,site=ground.hq,recipe="ammo_truck",alive=true,x=p.x,z=p.z,heading=0,health=10000}
+            local ok,why=ground.spawn(b,{truck},false)
+            if ok then
+                ground.records[#ground.records+1]=truck
+                checkpointRequested=true
+                ground.say("Shared ammunition truck #"..truck.id.." | "..recipe.points.." supplies")
+            else ground.say("Ammunition truck refused: "..why) end
+            return
+        end
+    end
+    ground.say("No safe ammunition truck placement; use deploy ammo_truck at a suitable location")
+end
 function ground.poll(b,now,mutate)
     if ground.finishRecovery(now) then return true end
     ground.observe()
@@ -325,7 +361,7 @@ function ground.poll(b,now,mutate)
         if q.action=="repair" then return ground.repair(b,q) end
         return ground.recover(b,q,now)
     end
-    local package=ground.packages[q.recipe]
+    local package=ground.packages[ground.build[q.recipe]]
     local cost=ground.recipes[package[1]].points
     if #ground.records+#package>ground.limit or ground.credit-ground.cost(ground.records)<cost then
         ground.say("Insufficient verified supplies or construction limit reached")
@@ -347,6 +383,7 @@ function ground.poll(b,now,mutate)
     for _,r in ipairs(records) do ground.records[#ground.records+1]=r end
     checkpointRequested=true
     ground.say("Deployed "..q.recipe.." #"..records[1].id.." | "..cost.." supplies")
+    if #records==1 and ground.recipes[records[1].recipe].sharedAmmo then ground.provisionAmmo(b,records[1]) end
     return true
 end
 world.addEventHandler({onEvent=function(_,e)
@@ -363,11 +400,11 @@ world.addEventHandler({onEvent=function(_,e)
     local recipe=text:match("^%s*deploy%s+([%w_]+)%s*$")
     if not recipe or ground.seen[e.idx] then return end
     if recipe=="help" then
-        local keys={};for k in pairs(ground.packages) do keys[#keys+1]=k end;table.sort(keys)
+        local keys={};for k in pairs(ground.build) do keys[#keys+1]=k end;table.sort(keys)
         ground.say("deploy <recipe>: "..table.concat(keys,", ").."; recover <ID>")
         ground.seen[e.idx]=true;return
     end
-    if not ground.packages[recipe] then ground.say("Recipe unavailable");return end
+    if not ground.build[recipe] then ground.say("Recipe unavailable");return end
     if ground.blocked or #ground.queue>=8 or not point(e.pos) then return end
     ground.seen[e.idx]=true
     ground.queue[#ground.queue+1]={recipe=recipe,x=e.pos.x,z=e.pos.z}

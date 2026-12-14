@@ -127,7 +127,8 @@
       "native": "Vulcan",
       "faction": "blue",
       "band": "Gun / point defence",
-      "prefab_kind": "single"
+      "prefab_kind": "single",
+      "shared_ammo": true
     },
     {
       "id": "gepard",
@@ -138,7 +139,8 @@
       "native": "Gepard",
       "faction": "blue",
       "band": "Gun / point defence",
-      "prefab_kind": "single"
+      "prefab_kind": "single",
+      "shared_ammo": true
     },
     {
       "id": "avenger",
@@ -149,7 +151,8 @@
       "native": "M1097 Avenger",
       "faction": "blue",
       "band": "Short-range",
-      "prefab_kind": "single"
+      "prefab_kind": "single",
+      "shared_ammo": true
     },
     {
       "id": "chaparral",
@@ -160,7 +163,8 @@
       "native": "M48 Chaparral",
       "faction": "blue",
       "band": "Short-range",
-      "prefab_kind": "single"
+      "prefab_kind": "single",
+      "shared_ammo": true
     },
     {
       "id": "linebacker",
@@ -171,7 +175,8 @@
       "faction": "blue",
       "band": "Short-range",
       "prefab_kind": "single",
-      "native": "M6 Linebacker"
+      "native": "M6 Linebacker",
+      "shared_ammo": true
     },
     {
       "id": "ciws",
@@ -182,7 +187,8 @@
       "native": "HEMTT_C-RAM_Phalanx",
       "faction": "blue",
       "band": "Gun / point defence",
-      "prefab_kind": "single"
+      "prefab_kind": "single",
+      "shared_ammo": true
     },
     {
       "id": "roland",
@@ -196,7 +202,8 @@
       "components": [
         "Roland Radar",
         "Roland ADS"
-      ]
+      ],
+      "ammo_trucks": 1
     },
     {
       "id": "rapier",
@@ -211,7 +218,8 @@
         "rapier_fsa_blindfire_radar",
         "rapier_fsa_optical_tracker",
         "rapier_fsa_launcher"
-      ]
+      ],
+      "ammo_trucks": 1
     },
     {
       "id": "hawk",
@@ -229,7 +237,8 @@
         "Hawk cwar",
         "Hawk ln",
         "Hawk ln"
-      ]
+      ],
+      "ammo_trucks": 2
     },
     {
       "id": "nasams",
@@ -245,7 +254,8 @@
         "NASAMS_Radar_MPQ64F1",
         "NASAMS_LN_C",
         "NASAMS_LN_C"
-      ]
+      ],
+      "ammo_trucks": 2
     },
     {
       "id": "iris_t",
@@ -261,7 +271,8 @@
         "CHAP_IRISTSLM_STR",
         "CHAP_IRISTSLM_LN",
         "CHAP_IRISTSLM_LN"
-      ]
+      ],
+      "ammo_trucks": 2
     },
     {
       "id": "patriot",
@@ -280,7 +291,8 @@
         "Patriot cp",
         "Patriot ln",
         "Patriot ln"
-      ]
+      ],
+      "ammo_trucks": 3
     },
     {
       "id": "ewr",
@@ -322,7 +334,8 @@
       "category": "Construction",
       "points": 300,
       "status": "native_recipe_pending",
-      "faction": "blue"
+      "faction": "blue",
+      "ammo_trucks": 4
     },
     {
       "id": "fob",
@@ -350,7 +363,8 @@
       "faction": "red",
       "band": "Short-range",
       "prefab_kind": "single",
-      "status": "enemy_integration_pending"
+      "status": "enemy_integration_pending",
+      "shared_ammo": true
     },
     {
       "id": "strela10",
@@ -360,7 +374,8 @@
       "faction": "red",
       "band": "Short-range",
       "prefab_kind": "single",
-      "status": "enemy_integration_pending"
+      "status": "enemy_integration_pending",
+      "shared_ammo": true
     },
     {
       "id": "osa",
@@ -370,7 +385,8 @@
       "faction": "red",
       "band": "Short-range",
       "prefab_kind": "single",
-      "status": "enemy_integration_pending"
+      "status": "enemy_integration_pending",
+      "shared_ammo": true
     },
     {
       "id": "tunguska",
@@ -380,7 +396,8 @@
       "faction": "red",
       "band": "Short-range",
       "prefab_kind": "single",
-      "status": "enemy_integration_pending"
+      "status": "enemy_integration_pending",
+      "shared_ammo": true
     },
     {
       "id": "tor_m1",
@@ -390,7 +407,8 @@
       "faction": "red",
       "band": "Short-range",
       "prefab_kind": "single",
-      "status": "enemy_integration_pending"
+      "status": "enemy_integration_pending",
+      "shared_ammo": true
     },
     {
       "id": "hq7",
@@ -400,7 +418,8 @@
       "faction": "red",
       "band": "Short-range",
       "prefab_kind": "battery",
-      "status": "enemy_integration_pending"
+      "status": "enemy_integration_pending",
+      "ammo_trucks": 1
     },
     {
       "id": "tor_m2",
@@ -410,7 +429,8 @@
       "faction": "red",
       "band": "Short-range",
       "prefab_kind": "single",
-      "status": "enemy_integration_pending"
+      "status": "enemy_integration_pending",
+      "shared_ammo": true
     },
     {
       "id": "pantsir",
@@ -420,7 +440,8 @@
       "faction": "red",
       "band": "Short-range",
       "prefab_kind": "single",
-      "status": "enemy_integration_pending"
+      "status": "enemy_integration_pending",
+      "shared_ammo": true
     },
     {
       "id": "s75",
@@ -430,7 +451,8 @@
       "faction": "red",
       "band": "Medium-range",
       "prefab_kind": "battery",
-      "status": "enemy_integration_pending"
+      "status": "enemy_integration_pending",
+      "ammo_trucks": 2
     },
     {
       "id": "s125",
@@ -440,7 +462,8 @@
       "faction": "red",
       "band": "Medium-range",
       "prefab_kind": "battery",
-      "status": "enemy_integration_pending"
+      "status": "enemy_integration_pending",
+      "ammo_trucks": 2
     },
     {
       "id": "kub",
@@ -450,7 +473,8 @@
       "faction": "red",
       "band": "Medium-range",
       "prefab_kind": "battery",
-      "status": "enemy_integration_pending"
+      "status": "enemy_integration_pending",
+      "ammo_trucks": 2
     },
     {
       "id": "buk_m1",
@@ -460,7 +484,8 @@
       "faction": "red",
       "band": "Medium-range",
       "prefab_kind": "battery",
-      "status": "enemy_integration_pending"
+      "status": "enemy_integration_pending",
+      "ammo_trucks": 2
     },
     {
       "id": "s300ps",
@@ -470,7 +495,8 @@
       "faction": "red",
       "band": "Long-range",
       "prefab_kind": "battery",
-      "status": "enemy_integration_pending"
+      "status": "enemy_integration_pending",
+      "ammo_trucks": 3
     },
     {
       "id": "s200",
@@ -480,7 +506,8 @@
       "faction": "red",
       "band": "Long-range",
       "prefab_kind": "battery",
-      "status": "enemy_integration_pending"
+      "status": "enemy_integration_pending",
+      "ammo_trucks": 3
     },
     {
       "id": "zu23",
@@ -490,7 +517,8 @@
       "faction": "red",
       "band": "Gun / point defence",
       "prefab_kind": "single",
-      "status": "enemy_integration_pending"
+      "status": "enemy_integration_pending",
+      "shared_ammo": true
     },
     {
       "id": "shilka",
@@ -500,7 +528,8 @@
       "faction": "red",
       "band": "Gun / point defence",
       "prefab_kind": "single",
-      "status": "enemy_integration_pending"
+      "status": "enemy_integration_pending",
+      "shared_ammo": true
     },
     {
       "id": "zsu57",
@@ -510,7 +539,27 @@
       "faction": "red",
       "band": "Gun / point defence",
       "prefab_kind": "single",
-      "status": "enemy_integration_pending"
+      "status": "enemy_integration_pending",
+      "shared_ammo": true
+    },
+    {
+      "id": "ammo_truck",
+      "label": "M818 ammunition truck",
+      "category": "Logistics",
+      "points": 80,
+      "status": "single_unit_runtime_candidate",
+      "native": "M 818",
+      "faction": "blue",
+      "ammo_supplier": true
+    },
+    {
+      "id": "ammo_truck_red",
+      "label": "Ural-375 ammunition truck",
+      "category": "Logistics",
+      "points": 80,
+      "status": "enemy_integration_pending",
+      "faction": "red",
+      "ammo_supplier": true
     }
   ],
   "deployment": {
@@ -518,5 +567,13 @@
     "max_records": 300,
     "scope": "friendly_airbase_stock",
     "version": 1
+  },
+  "resupply": {
+    "blue_model": "M 818",
+    "red_model": "Ural-375",
+    "mode": "native",
+    "automatic": "construction_only",
+    "replacement_points": 80,
+    "coverage_hint_m": 200
   }
 }

@@ -71,6 +71,9 @@ prefabFaction='blue';assert(!prefabView().includes('Tor-M2'));
 reference.construction.recipes.push({id:'hawk',label:'Hawk battery',category:'Air defence',points:1000,faction:'blue',components:['mock1','mock2']});
 prefabSite='1';assert(prefabView().includes('deploy hawk'));
 state.checkpointInventory.ground.push({id:3,recipe:'hawk__1',alive:true,health:10000,x:0,z:0});assert(groundView().includes('Hawk battery · component 1'));
+reference.construction.recipes.find(r=>r.id==='hawk').ammo_trucks=2;
+assert(prefabView().includes('4 (2 ammo trucks)'));
+state.checkpointInventory.ground.push({id:5,recipe:'hawk_supply__3',alive:true,health:10000,x:0,z:0});assert(groundView().includes('M818 ammunition truck · component 3'));
 prefabFaction='red';assert(prefabView().includes('Tor-M2'));assert(!prefabView().includes('deploy tor_m2'));assert(!prefabView().includes('C-RAM'));
 
 state={status:'recent',hook:'active',fogOfWar:false,unitMap:{seconds:30,limited:false,units:[
