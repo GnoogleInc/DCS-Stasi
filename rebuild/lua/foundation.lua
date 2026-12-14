@@ -722,7 +722,7 @@ local checkpointRequested=false
 -- in this release. Dormant units have no native handles; losses survive saves.
 local garrison={profiles={
     airbase={"BTR-80","BTR-80","Infantry AK","Infantry AK","ZSU-23-4 Shilka"},
-    outpost={"BTR-80","Infantry AK","Infantry AK"},
+    outpost={"BTR-80","Infantry AK","Infantry AK","BTR-80","Infantry AK","Infantry AK","Infantry AK","Infantry AK","Infantry AK","Infantry AK","ZSU-23-4 Shilka","Ural-375"},
     oil={"Ural-375","Infantry AK","Infantry AK"},
     factory={"BTR-80","Ural-375","Infantry AK","Infantry AK"},
     sam={"Strela-10M3","ZSU-23-4 Shilka","Infantry AK","Infantry AK"}

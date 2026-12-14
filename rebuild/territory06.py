@@ -43,7 +43,9 @@ validate_catalogue(CATALOGUE)
 SITES=tuple(CATALOGUE['sites'])
 
 # Versioned opening change: previously neutral sites within 50 km of Rayak.
-OPENING_POLICY=2
+OPENING_POLICY=3
+LEGACY_OUTPOST=b'outpost={"BTR-80","Infantry AK","Infantry AK"},'
+OUTPOST_PROFILE=b'outpost={"BTR-80","Infantry AK","Infantry AK","BTR-80","Infantry AK","Infantry AK","Infantry AK","Infantry AK","Infantry AK","Infantry AK","ZSU-23-4 Shilka","Ural-375"},'
 PROMOTED=frozenset(["1968","1969","1972","741","746","747","870","871"])
 
 def patch_runtime(raw):
@@ -55,10 +57,15 @@ def patch_runtime(raw):
         raw,n=re.subn(pattern,rb'\g<1>red\g<2>',raw)
         if n!=1:
             raise ValueError('Opening territory anchor changed: '+key)
-    return raw
+    if raw.count(LEGACY_OUTPOST)+raw.count(OUTPOST_PROFILE)!=1:
+        raise ValueError('Opening outpost profile anchor changed')
+    return raw.replace(LEGACY_OUTPOST,OUTPOST_PROFILE)
 
 def migrate_opening(data):
-    if data.get('version')!=5 or 'opening_policy' in data:
+    if data.get('version')!=5 or data.get('opening_policy')==OPENING_POLICY:
+        return data
+    previous=data.get('opening_policy',1)
+    if type(previous) is not int or previous not in (1,2):
         return data
     # Old campaigns may already own an originally neutral location. Preserve
     # that capture; mark newly introduced defender slots as grandfathered
@@ -66,11 +73,20 @@ def migrate_opening(data):
     owners=data['territory'].copy()
     world=data['world'].copy()
     losses=set(world.get('garrisonLosses',[]))
-    for key in PROMOTED:
-        if owners.get(key)=='neutral':
-            owners[key]='red'
-        elif owners.get(key)=='blue':
-            losses.update(slot for slot in GARRISON_SLOTS if slot.startswith(key+':'))
+    if previous==1:
+        for key in PROMOTED:
+            if owners.get(key)=='neutral':
+                owners[key]='red'
+            elif owners.get(key)=='blue':
+                losses.update(slot for slot in GARRISON_SLOTS if slot.startswith(key+':'))
+    # Append-only slot numbering: existing casualties retain their identities.
+    # Grandfather captured and fully cleared old outposts, never resurrect them.
+    for s in SITES:
+        if s['owner']!='red' or s['kind']!='outpost':
+            continue
+        key=str(s['id'])
+        if owners.get(key)=='blue' or all(f'{key}:{i}' in losses for i in range(1,4)):
+            losses.update(f'{key}:{i}' for i in range(1,GARRISON_COUNTS['outpost']+1))
     world['garrisonLosses']=sorted(losses)
     return dict(data,territory=owners,world=world,opening_policy=OPENING_POLICY)
 
@@ -92,7 +108,7 @@ def owned_kinds(state):
     return tuple(s['kind'] for s in SITES if state[str(s['id'])]=='blue')
 
 # Stable game-only garrison slot counts; match foundation.lua profiles.
-GARRISON_COUNTS={'airbase':5,'outpost':3,'oil':3,'factory':4,'sam':4}
+GARRISON_COUNTS={'airbase':5,'outpost':12,'oil':3,'factory':4,'sam':4}
 GARRISON_SLOTS={f"{s['id']}:{i}" for s in SITES if s['owner']=='red' for i in range(1,GARRISON_COUNTS[s['kind']]+1)}
 
 def validate_losses(losses):

@@ -50,6 +50,22 @@ class Territory(unittest.TestCase):
         self.assertEqual(migrated['world']['garrisonLosses'],sorted(x for x in territory06.GARRISON_SLOTS if x.startswith(key+':')))
         territory06.validate_capture_losses(migrated['territory'],migrated['world']['garrisonLosses'])
         self.assertEqual(territory06.migrate_opening(migrated),migrated)
+    def test_expanded_outpost_migration(self):
+        keys=[str(s['id']) for s in territory06.SITES if s['kind']=='outpost' and s['owner']=='red']
+        captured,cleared,partial=keys[:3]
+        owners=territory06.opening()
+        owners[captured]='blue'
+        old_losses=sorted([f'{k}:{i}' for k in (captured,cleared) for i in range(1,4)]+[partial+':2'])
+        migrated=territory06.migrate_opening(dict(version=5,opening_policy=2,territory=owners,world={'garrisonLosses':old_losses}))
+        lost=set(migrated['world']['garrisonLosses'])
+        self.assertEqual(migrated['opening_policy'],3)
+        self.assertEqual(territory06.GARRISON_COUNTS['outpost'],12)
+        self.assertTrue(set(old_losses)<=lost)
+        for key in (captured,cleared):
+            self.assertTrue(all(f'{key}:{i}' in lost for i in range(1,13)))
+        self.assertEqual({slot for slot in lost if slot.startswith(partial+':')},{partial+':2'})
+        territory06.validate_capture_losses(owners,sorted(lost))
+        self.assertEqual(territory06.migrate_opening(migrated),migrated)
     def test_embedded_map(self):
         source=(ROOT/'rebuild/lua/foundation.lua').read_text()
         for s in territory06.SITES:
