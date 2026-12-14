@@ -236,7 +236,7 @@ function ground.spawn(b,records,restore)
             local desc=Unit.getDescByName(recipe.native)
             if not desc or desc.category~=Unit.Category.GROUND_UNIT then return false,"model unavailable" end
             local p={x=r.x,y=0,z=r.z}
-            if not ground.sitePosition(b,p,desc,restore,r.site,recipe.farpSupport) then return false,"placement unavailable" end
+            if not ground.sitePosition(b,p,desc,restore,r.site,recipe.farpSupport) then return false,"placement unavailable for "..recipe.native.."; choose clear flat ground away from roads, runway, parking and buildings" end
             local rad=footprint(desc,10)
             for _,q in ipairs(placed) do
                 if distance(p,q)<(rad+q.rad+4)^2 then return false,"overlapping component footprints" end
@@ -549,6 +549,7 @@ function ground.poll(b,now,mutate)
     if ground.finishRecovery(now) then return true end
     ground.observe()
     if ground.blocked then
+        if #ground.queue>0 then ground.say("Queued deployment cancelled: construction paused after native verification failure") end
         if ground.groupService then
             debugAck(ground.groupService.request,"review","Group servicing paused")
             ground.groupService=nil
@@ -591,6 +592,9 @@ function ground.poll(b,now,mutate)
         if q.action=="repair" then return ground.repair(b,q) end
         return ground.recover(b,q,now)
     end
+    if not q.farp and q.recipe~="farp" and distance(q,b:getPoint())>ground.radius^2 then
+        ground.say("Deployment outside Rayak construction area (2 km); use local FARP supplies or move the marker");return false
+    end
     if q.recipe=="farp" and q.farp then ground.say("New FARPs require field deposits or HQ construction");return false end
     if q.recipe=="farp" and distance(q,b:getPoint())>ground.radius^2 then
         if ground.buildFieldFarp then return ground.buildFieldFarp(b,q) end
@@ -606,8 +610,10 @@ function ground.poll(b,now,mutate)
     end
     local package=ground.packages[ground.build[q.recipe]]
     local cost=ground.recipes[package[1]].points
-    if #ground.records+#package>ground.limit or ground.siteAvailable(site)<cost then
-        ground.say("Insufficient verified supplies or construction limit reached")
+    if #ground.records+#package>ground.limit then ground.say("Construction record limit reached");return false end
+    local available=ground.siteAvailable(site)
+    if available<cost then
+        ground.say("Insufficient verified supplies: need "..cost..", available "..available.." at "..(site==ground.hq and "Rayak" or ("FARP "..(site-1000))))
         return false
     end
     -- A generic bounded game-object placement grid; no combat optimization.
@@ -629,31 +635,59 @@ function ground.poll(b,now,mutate)
     if #records==1 and ground.recipes[records[1].recipe].sharedAmmo then ground.provisionAmmo(b,records[1]) end
     return true
 end
-world.addEventHandler({onEvent=function(_,e)
-    if not ready or terminal or not e or not e.id or e.coalition~=BLUE or type(e.idx)~="number" or type(e.text)~="string" then return end
-    if e.id~=E.S_EVENT_MARK_ADDED and e.id~=E.S_EVENT_MARK_CHANGE then return end
-    local text=e.text:lower()
-    local recovery=tonumber(text:match("^%s*recover%s+(%d+)%s*$"))
-    if recovery then
-        if not ground.seen[e.idx] and not ground.blocked and #ground.queue<8 and point(e.pos) then
-            ground.seen[e.idx]=true;ground.queue[#ground.queue+1]={recover=recovery,x=e.pos.x,z=e.pos.z}
+-- Only coalition markers or public/group markers with a verified Blue author.
+function ground.markerBlue(e)
+    if e.coalition==BLUE then return true end
+    if e.coalition==coalition.side.RED then return false end
+    if e.initiator then
+        local ok,side=pcall(function()return e.initiator:getCoalition()end)
+        if ok and side==BLUE then return true end
+    end
+    if type(e.groupID)=="number" and e.groupID>0 then
+        local ok,blue=pcall(function()
+            for _,g in pairs(coalition.getGroups(BLUE) or {}) do
+                if g:isExist() and g:getID()==e.groupID then return true end
+            end
+            return false
+        end)
+        if ok and blue then return true end
+    end
+    return false
+end
+function ground.marker(e)
+    if not e or (e.id~=E.S_EVENT_MARK_ADDED and e.id~=E.S_EVENT_MARK_CHANGE) or type(e.text)~="string" then return end
+    local text=e.text:lower():match("^%s*(.-)%s*$")
+    if not text:match("^deploy%f[%W]") and text~="deploy" and not text:match("^recover%f[%W]") and text~="recover" then return end
+    if not ground.markerBlue(e) then
+        if e.coalition~=coalition.side.RED then
+            ground.say("Marker ignored: select Blue coalition visibility, or use a verified Blue player marker")
         end
         return
     end
-    local recipe,farp=text:match("^%s*deploy%s+([%w_]+)%s+farp%s+(%d+)%s*$")
-    if not recipe then recipe=text:match("^%s*deploy%s+([%w_]+)%s*$") end
+    if not ready or terminal then ground.say("Campaign not ready: wait for Campaign READY, then create a new marker");return end
+    if type(e.idx)~="number" or not point(e.pos) then ground.say("Marker position or identity unavailable; create a new F10 marker");return end
+    if ground.seen[e.idx] then return end
+    local recovery=tonumber(text:match("^recover%s+(%d+)$"))
+    local recipe,farp=text:match("^deploy%s+([%w_]+)%s+farp%s+(%d+)$")
+    if not recipe then recipe=text:match("^deploy%s+([%w_]+)$") end
     farp=tonumber(farp)
-    if farp and (farp<1 or farp>ground.limit) then return end
-    if not recipe or ground.seen[e.idx] then return end
-    if recipe=="help" then
+    if recipe=="help" and not farp then
         local keys={};for k in pairs(ground.build) do keys[#keys+1]=k end;table.sort(keys)
         ground.say("deploy <recipe> [farp <ID>]: "..table.concat(keys,", ").."; recover <ID>")
         ground.seen[e.idx]=true;return
     end
-    if not ground.build[recipe] then ground.say("Recipe unavailable");return end
-    if ground.blocked or #ground.queue>=8 or not point(e.pos) then return end
+    if not recipe and not recovery then ground.say("Invalid marker: use deploy m113, deploy m113 farp 1, or deploy help");return end
+    if farp and (farp<1 or farp>ground.limit) then ground.say("Invalid FARP ID");return end
+    if recipe and not ground.build[recipe] then ground.say("Unknown or unavailable recipe: "..recipe..". Use deploy help");return end
+    if ground.blocked then ground.say("Construction paused: host must check DCS log for native verification failure");return end
+    if #ground.queue>=8 then ground.say("Construction queue full; retry with a new marker");return end
     ground.seen[e.idx]=true
-    ground.queue[#ground.queue+1]={recipe=recipe,farp=farp,x=e.pos.x,z=e.pos.z}
+    ground.queue[#ground.queue+1]={recipe=recipe,farp=farp,recover=recovery,x=e.pos.x,z=e.pos.z}
+    ground.say("Queued "..(recovery and ("recovery "..recovery) or ("deployment "..recipe)).."; awaiting safe mission tick")
+end
+world.addEventHandler({onEvent=function(_,e)
+    local ok,err=pcall(ground.marker,e)
+    if not ok then warn("construction marker error: "..tostring(err)) end
 end})
 
 -- Authenticated typed host request. The actual live unit, not a browser
