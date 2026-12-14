@@ -16,8 +16,8 @@ class EnemyQuarantine(unittest.TestCase):
         self.assertNotIn('enemyAir.blocked',DELIVERY)
         self.assertIn('local n,drones=enemyAir.quarantineCount()',FLIGHTS)
         self.assertIn('if heldDelivery>0 then return false end',DELIVERY)
-        self.assertIn('enemyAir.quarantine[r.id]=nil',FLIGHTS)
-        self.assertIn('enemyAir.quarantine[r.id]=nil',DELIVERY)
+        self.assertIn('enemyAir.pendingSpawn[id]=nil',FLIGHTS)
+        self.assertIn('enemyAir.beginSpawn(r,',DELIVERY)
 
     @unittest.skipUnless(shutil.which('texlua'),'texlua required')
     def test_role_capacity(self):

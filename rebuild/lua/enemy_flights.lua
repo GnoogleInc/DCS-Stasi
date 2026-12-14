@@ -1,5 +1,5 @@
 -- Native DCS flights; prepaid and verified aircraft can conduct local CAP.
-local enemyAir={manifest={},states={},flights={},cooldown={},next=0,serial=0,synced=false,quarantine={},
+local enemyAir={manifest={},states={},flights={},cooldown={},next=0,serial=0,synced=false,quarantine={},pendingSpawn={},modelRetry={},
     requests={},grants={},requestStarted={},requestSerial=0,profiles=__RED_LOADOUT_PROFILES__,reconTargets={},reconCursor=0,qrfQueue={},qrfServed={},qrfCooldown={},
     drones={['RQ-1A Predator']=true,['MQ-9 Reaper']=true,['WingLoong-I']=true}}
 -- __RED_PATROL_TASKS__
@@ -161,6 +161,9 @@ function enemyAir.quarantineCount()
             if r.delivery then delivery=delivery+1 elseif r.recon then recon=recon+1 else combat=combat+1 end
         end
     end
+    for _,r in pairs(enemyAir.pendingSpawn or {}) do
+        if r.delivery then delivery=delivery+1 elseif r.recon then recon=recon+1 else combat=combat+1 end
+    end
     return combat,recon,delivery
 end
 function enemyAir.finish(id,state,now)
@@ -204,6 +207,85 @@ function enemyAir.observe(now,mutate)
                     else r.stopped=nil end
                 end
                 if now-r.started>=((r.recon or r.delivery) and 10800 or r.qrf and 3600 or 1800) then enemyAir.finish(id,"h",now) end
+            end
+        end
+    end
+    return false
+end
+-- DCS registers native aircraft/controllers asynchronously. Do not read
+-- their ammunition or call controllers in the same tick as addGroup.
+function enemyAir.beginSpawn(r,record,data,category,now)
+    record.id=r.id;record.base=r.base;record.model=r.model
+    record.started=now;record.checkAt=now+10;record.deadline=now+40
+    enemyAir.pendingSpawn[r.id]=record
+    log("Red BEFORE addGroup "..r.id.." "..r.model.." "..record.group)
+    local ok,g=pcall(coalition.addGroup,country.id.CJTF_RED,category,data)
+    log("Red AFTER addGroup "..r.id.." returned="..tostring(ok and g~=nil))
+    if not ok or not g then
+        record.lastError="addGroup: "..tostring(g)
+        warn("Red native launch returned uncertain "..r.id.." "..record.lastError)
+    end
+    return true
+end
+function enemyAir.verifySpawn(r)
+    local g=Group.getByName(r.group)
+    local u=Unit.getByName(r.name)
+    if not g or not g:isExist() or not u or not u:isExist() then return nil,"native group/unit absent" end
+    if u:getTypeName()~=r.model or u:getCoalition()~=coalition.side.RED then return nil,"native model/coalition mismatch" end
+    local ug=u:getGroup()
+    if not ug or ug:getName()~=r.group then return nil,"native group identity mismatch" end
+    local controller=g:getController()
+    if not controller then return nil,"controller not ready" end
+    local ammo=u:getAmmo()
+    if type(ammo)~="table" then return nil,"ammunition not ready" end
+    local missiles,other=0,0
+    for _,entry in pairs(ammo) do
+        local count=entry.count or 0
+        if entry.desc and entry.desc.category==Weapon.Category.MISSILE then missiles=missiles+count
+        elseif not entry.desc or entry.desc.category~=Weapon.Category.SHELL then other=other+count end
+    end
+    if missiles~=(r.expectedMissiles or 0) or other~=0 then
+        return nil,"payload expected missiles="..(r.expectedMissiles or 0).." actual="..missiles.." other="..other
+    end
+    -- Route already contains weapon-hold and patrol tasks. Do not overwrite
+    -- the current waypoint's ROE after the aircraft begins moving.
+    return u
+end
+function enemyAir.observeSpawn(now,mutate)
+    if not mutate then return false end
+    for id,r in pairs(enemyAir.pendingSpawn) do
+        if now>=r.checkAt then
+            r.checkAt=now+2
+            local ok,u,why=pcall(enemyAir.verifySpawn,r)
+            if ok and u then
+                r.unitId=u:getID();r.airborne=u:inAir()
+                enemyAir.pendingSpawn[id]=nil
+                enemyAir.flights[id]=r
+                if r.qrf then
+                    enemyAir.qrfServed[r.qrf]=r.qrfAt
+                    enemyAir.qrfCooldown[r.qrf]=now+600
+                end
+                enemyAir.change(id,r.delivery and "t" or r.recon and "r" or r.qrf and "q" or r.expectedMissiles and "p" or "f")
+                log("Red native flight verified "..id.." "..r.model.." "..r.group)
+                return true
+            end
+            r.lastError=ok and tostring(why) or tostring(u)
+            if now>=r.deadline then
+                -- Destroy only the verified identity we created; do not
+                -- manufacture a replacement or refund an uncertain launch.
+                local clean,err=pcall(function()
+                    local g=Group.getByName(r.group)
+                    local unit=Unit.getByName(r.name)
+                    if g and g:isExist() and unit and unit:isExist() and unit:getTypeName()==r.model and unit:getCoalition()==coalition.side.RED then
+                        local ug=unit:getGroup()
+                        if ug and ug:getName()==r.group then g:destroy() end
+                    end
+                end)
+                if not clean then warn("Red launch cleanup "..id.." "..tostring(err)) end
+                enemyAir.pendingSpawn[id]=nil
+                enemyAir.modelRetry[r.model]=now+600
+                enemyAir.hold(id,r,r.lastError)
+                return true
             end
         end
     end
@@ -262,59 +344,16 @@ function enemyAir.launch(r,now,grant,reconTarget,qrf)
         units={{name=name,type=r.model,skill="High",parking=stand.id,x=stand.x,y=stand.z,alt=stand.y,speed=0,
         onboard_num=string.format("%03d",enemyAir.serial%999+1),
         payload={pylons=pylons,fuel=info.desc.fuelMassMax or 2000,flare=0,chaff=0,gun=0}}}}
-    -- Quarantine first. Any exception or uncertain native result must not clone this aircraft.
-    enemyAir.hold(r.id,{name=name,group=groupName,recon=reconTarget~=nil},"native launch pending")
+    local record={name=name,group=groupName,recon=reconTarget~=nil,reconSite=reconTarget and reconTarget.id,
+        qrf=qrf and qrf.site,qrfAt=qrf and qrf.at,
+        expectedMissiles=grant and #enemyAir.profiles[grant.profile].pylons or nil}
     if grant then
         enemyAir.requests[r.id]=nil
         enemyAir.requestStarted[r.id]=nil
         enemyAir.grants[r.id]=nil
         checkpointRequested=true
     end
-    local ok,g=pcall(coalition.addGroup,country.id.CJTF_RED,Group.Category.AIRPLANE,data)
-    if not ok or not g then
-        warn("Red launch failed "..r.id.." "..tostring(g));return true
-    end
-    local u=g:getUnit(1)
-    if not u or not u:isExist() or u:getName()~=name or u:getTypeName()~=r.model or u:getCoalition()~=coalition.side.RED then
-        warn("Red launch identity unverified "..r.id);return true
-    end
-    if grant then
-        -- Hold fire on the ground; native patrol waypoint tasks enable
-        -- engagement only after takeoff. Failed verification quarantines.
-        local controller=g:getController()
-        if not controller then return true end
-        controller:setOption(AI.Option.Air.id.ROE,AI.Option.Air.val.ROE.WEAPON_HOLD)
-        local count=0
-        for _,entry in pairs(u:getAmmo() or {}) do
-            if entry.desc and entry.desc.category==Weapon.Category.MISSILE then count=count+entry.count end
-        end
-        if count~=#enemyAir.profiles[grant.profile].pylons then
-            warn("Red prepaid test payload not verified "..r.id)
-            pcall(function()g:destroy()end)
-            return true
-        end
-        log("red prepaid CAP payload verified "..r.id.." "..grant.profile)
-    end
-    if reconTarget then
-        local c=g:getController()
-        if not c then return true end
-        c:setOption(AI.Option.Air.id.ROE,AI.Option.Air.val.ROE.WEAPON_HOLD)
-        for _,entry in pairs(u:getAmmo() or {}) do
-            if entry.count and entry.count>0 then
-                warn("Red UAV payload not empty "..r.id);pcall(function()g:destroy()end);return true
-            end
-        end
-        log("red reconnaissance UAV "..r.id.." site "..reconTarget.id)
-    end
-    enemyAir.flights[r.id]={id=r.id,base=r.base,name=name,group=groupName,unitId=u:getID(),started=now,recon=reconTarget~=nil,reconSite=reconTarget and reconTarget.id,qrf=qrf and qrf.site}
-    if qrf then
-        enemyAir.qrfServed[qrf.site]=qrf.at
-        enemyAir.qrfCooldown[qrf.site]=now+600
-        log("red QRF sortie "..r.id.." site "..qrf.site)
-    end
-    enemyAir.quarantine[r.id]=nil
-    enemyAir.change(r.id,reconTarget and "r" or qrf and "q" or grant and "p" or "f")
-    return true
+    return enemyAir.beginSpawn(r,record,data,Group.Category.AIRPLANE,now)
 end
 function enemyAir.pickQrf(now)
     local at=campaignOffset+math.floor(now-started)
@@ -324,6 +363,7 @@ function enemyAir.pickQrf(now)
         for _,flight in pairs(enemyAir.flights) do
             if flight.qrf==request.site then occupied=true;break end
         end
+        for _,flight in pairs(enemyAir.pendingSpawn) do if flight.qrf==request.site then occupied=true;break end end
         if site and site.owner=="red" and not occupied and at>=request.at and at-request.at<900
             and (enemyAir.qrfServed[request.site] or -1)<request.at
             and now>=(enemyAir.qrfCooldown[request.site] or 0) then return request end
@@ -332,6 +372,7 @@ end
 function enemyAir.poll(players,now,mutate)
     if not enemyAir.synced then return false end
     local ok,busy=pcall(function()
+        if enemyAir.observeSpawn(now,mutate) then return true end
         enemyAir.reconScan(now)
         if enemyAir.observe(now,mutate) then return true end
         if not mutate or not enemyAir.startupPublished or now<enemyAir.next then return false end
@@ -356,11 +397,14 @@ function enemyAir.poll(players,now,mutate)
         table.sort(ids,function(a,b)return tonumber(a)<tonumber(b)end)
         for _,id in ipairs(ids) do
             local r=enemyAir.manifest[id]
-            if (r.status=="a" or r.status=="f" or r.status=="p" or r.status=="r" or r.status=="q") and not enemyAir.states[id] and now>=(enemyAir.cooldown[id] or 0) then
+            if (r.status=="a" or r.status=="f" or r.status=="p" or r.status=="r" or r.status=="q") and not enemyAir.states[id] and not enemyAir.pendingSpawn[id] and now>=(enemyAir.cooldown[id] or 0) and now>=(enemyAir.modelRetry[r.model] or 0) then
                 if enemyAir.drones[r.model] and drones<2 and #enemyAir.reconTargets>0 then
                     -- Avoid duplicate game reconnaissance assignments.
                     local assigned={}
                     for _,flight in pairs(enemyAir.flights) do
+                        if flight.reconSite then assigned[flight.reconSite]=true end
+                    end
+                    for _,flight in pairs(enemyAir.pendingSpawn) do
                         if flight.reconSite then assigned[flight.reconSite]=true end
                     end
                     for i=1,#enemyAir.reconTargets do

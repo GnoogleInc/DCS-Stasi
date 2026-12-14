@@ -1,0 +1,53 @@
+"""Delayed Red native registration, mocked DCS API."""
+import shutil
+import subprocess
+import tempfile
+import unittest
+from pathlib import Path
+ROOT=Path(__file__).resolve().parents[1]
+SOURCE=(ROOT/'rebuild/lua/enemy_flights.lua').read_text()
+
+class Spawn(unittest.TestCase):
+    @unittest.skipUnless(shutil.which('texlua'),'texlua required')
+    def test_delayed_registration(self):
+        body=SOURCE.split('function enemyAir.beginSpawn(',1)[1].split('function enemyAir.launch(',1)[0]
+        mock=r'''
+local enemyAir={pendingSpawn={},flights={},modelRetry={},states={},qrfServed={},qrfCooldown={}}
+local function log()end
+local function warn()end
+function enemyAir.change(id,state)enemyAir.states[id]=state end
+function enemyAir.hold(id,r,why)enemyAir.states[id]="h";enemyAir.reason=why end
+country={id={CJTF_RED=1}}
+local visible=false
+local g={isExist=function()return true end,getName=function()return "group" end,getController=function()return {} end,destroy=function()visible=false end}
+local u={isExist=function()return true end,getTypeName=function()return "model" end,getCoalition=function()return 1 end,getGroup=function()return g end,getAmmo=function()return {{desc={category=1},count=2}} end,getID=function()return 9 end,inAir=function()return false end}
+Group={getByName=function()if visible then return g end end}
+Unit={getByName=function()if visible then return u end end}
+coalition={side={RED=1},addGroup=function()return g end}
+Weapon={Category={MISSILE=1,SHELL=0}}
+'''
+        check=r'''
+local row={id="1",base=1,model="model"}
+assert(enemyAir.beginSpawn(row,{name="unit",group="group",expectedMissiles=2},{},0,0))
+assert(not enemyAir.states["1"] and not enemyAir.flights["1"])
+assert(not enemyAir.observeSpawn(9,true))
+assert(not enemyAir.observeSpawn(10,true))
+visible=true
+assert(enemyAir.observeSpawn(12,true))
+assert(enemyAir.states["1"]=="p" and enemyAir.flights["1"].unitId==9)
+assert(not enemyAir.pendingSpawn["1"])
+visible=false
+row.id="2"
+enemyAir.beginSpawn(row,{name="unit",group="group",recon=true},{},0,20)
+assert(not enemyAir.observeSpawn(30,true))
+assert(enemyAir.observeSpawn(60,true))
+assert(enemyAir.states["2"]=="h" and enemyAir.modelRetry.model==660)
+'''
+        with tempfile.TemporaryDirectory() as tmp:
+            p=Path(tmp)/'spawn.lua'
+            p.write_text(mock+'function enemyAir.beginSpawn('+body+check)
+            result=subprocess.run(['texlua',str(p)],capture_output=True)
+            self.assertEqual(result.returncode,0,result.stdout+result.stderr)
+
+if __name__=='__main__':
+    unittest.main()
