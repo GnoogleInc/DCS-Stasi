@@ -1,0 +1,3 @@
+# Foundation 06a5 — supplier flight names
+
+Use rotating fictional cargo-company labels and unique mission-local flight numbers for incoming supplier groups and units. Purchased aircraft use Stasi Ferry. Store the actual unit name on the flight record and match it in the arrival event handler; retain the legacy name fallback. Order IDs, host bridge protocol, route, protections, flares and inventory handling are unchanged. Unlike the legacy `src/mission/campaign/suppliers.lua` naming scheme, the unit label has no `_1` suffix. Native ATC voice callsigns are unchanged. Source/archive identity checks and updated mocked regression assertions; live DCS and Lua execution remain outstanding.

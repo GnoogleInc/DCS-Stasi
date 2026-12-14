@@ -59,6 +59,9 @@ land.getHeight=function(p)if p.y<-30000 then return 2300 else return 800 end end
 local ok=startSupplier(b,{id=string.rep('d',32),quantity=1,kind='C-130',cargo={1,0,0,0},action='supplier'},126)
 assert(ok)
 local fast=created[#created]
+assert(fast.units[1].name:match("^Freight Expectations 003$"))
+assert(fast.name==fast.units[1].name.." Flight")
+assert(debugFlights[fast.name].unitName==fast.units[1].name)
 assert(#fast.route.points==4 and fast.route.points[4].type=='Land')
 local p=fast.route.points
 assert(p[1].alt==p[2].alt and p[1].alt>=2900 and p[2].alt>=p[3].alt)
@@ -75,6 +78,7 @@ debugFlights[fast.name].finished=true
 supplierOptions.roundtrip=true
 assert(startSupplier(b,{id=string.rep('e',32),quantity=1,kind='C-130',cargo={1,0,0,0},action='supplier'},128))
 local rt=created[#created]
+assert(rt.units[1].name~=fast.units[1].name and rt.name~=fast.name)
 assert(#rt.route.points==5 and rt.route.points[4].type=='LandReFuAr')
 assert(debugFlights[rt.name].origin)
 print('PASS: aircraft handoff and loss, fast cargo route, optional round trip')

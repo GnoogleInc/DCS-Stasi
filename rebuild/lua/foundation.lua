@@ -140,9 +140,9 @@ local nextRamp=started+5
 local warned={}
 local retryAt={}
 local lastRampReport=""
-local function log(s) env.info("[STASI-06a4] "..s) end
+local function log(s) env.info("[STASI-06a5] "..s) end
 local function warn(s)
-    if not warned[s] then warned[s]=true;env.warning("[STASI-06a4] "..s) end
+    if not warned[s] then warned[s]=true;env.warning("[STASI-06a5] "..s) end
 end
 -- Generated from sites06.json; legacy Crossfire circle/quad rendering.
 local territoryMap={sites={
@@ -662,7 +662,7 @@ local function status(event)
     local parts={}
     for k,n in pairs(stock) do parts[#parts+1]=k..":"..n end
     table.sort(parts)
-    local line=string.format("[STASI-06a4] elapsed=%.1f %s Rayak | stock=%s | occupied=%d | parked=%d | held=%d | lost=%d",
+    local line=string.format("[STASI-06a5] elapsed=%.1f %s Rayak | stock=%s | occupied=%d | parked=%d | held=%d | lost=%d",
         (terminalTime or timer.getTime()-started+campaignOffset),event,table.concat(parts,","),sum.occupied,sum.parked,sum.held,sum.lost)
     env.info(line);return line
 end
@@ -1089,7 +1089,13 @@ local function startSupplier(b,q,now)
             approach=gate;compact=true
         end
     end
-    local name="STASI-DEBUG-SUPPLY-"..debugFlightSerial
+    -- Human-readable map labels, unique across concurrent and retired flights.
+    local companies={"Wing It Express","Cargo Go Go","Freight Expectations",
+        "Airmail and Error","Sky Parcel Express","Overnight-ish Air",
+        "Load and Behold","Flying Cart Logistics"}
+    local company=delivery and "Stasi Ferry" or companies[(debugFlightSerial-1)%#companies+1]
+    local unitName=string.format("%s %03d",company,debugFlightSerial)
+    local name=unitName.." Flight"
     local first=flightPoint(start);first.speed=speed
     -- Speed locks belong on the planned airborne legs, not the landing point.
     for n,cmd in ipairs({"SetImmortal","SetInvisible","SetUnlimitedFuel"}) do
@@ -1133,7 +1139,7 @@ local function startSupplier(b,q,now)
         route[#route+1]=flightPoint(origin)
     end
     log("supplier approach "..(plan and "terrain planned" or compact and "compact" or "standard").." landing="..stop.type.." transit="..string.format("%.1f",speed))
-    local f={id=q.id,kind=q.kind,cargo=q.cargo,aircraft=delivery,name=name,started=now,deadline=now+math.ceil(length/110)+2700,state="spawning"}
+    local f={id=q.id,kind=q.kind,cargo=q.cargo,aircraft=delivery,name=name,unitName=unitName,started=now,deadline=now+math.ceil(length/110)+2700,state="spawning"}
     f.resumePoint=start==candidate and candidate or nil
     f.slot=slot
     if roundtrip then f.origin=origin end
@@ -1144,7 +1150,7 @@ local function startSupplier(b,q,now)
     flightReport(f,"spawning")
     log("BEFORE debug supplier addGroup "..name)
     local ok,g=pcall(coalition.addGroup,country.id.CJTF_BLUE,Group.Category.AIRPLANE,{
-        name=name,task="Transport",route={points=route},units={{name=name.."_1",type=q.kind,
+        name=name,task="Transport",route={points=route},units={{name=unitName,type=q.kind,
         x=start.x,y=start.z,alt=start.y,speed=speed,heading=heading,psi=-heading,skill="High",
         payload={pylons={},fuel=math.min(18000,tonumber(info.desc and info.desc.fuelMassMax) or 18000),flare=0,chaff=0,gun=0}}}})
     log("AFTER debug supplier addGroup "..name.." returned="..tostring(ok and g~=nil))
@@ -1409,7 +1415,7 @@ world.addEventHandler({onEvent=function(_,e)
     local ok,name=pcall(function() return e.initiator:getName() end)
     if not ok then return end
     for _,f in pairs(debugFlights) do
-        if not f.finished and f.state~="retiring" and name==f.name.."_1" then
+        if not f.finished and f.state~="retiring" and name==(f.unitName or f.name.."_1") then
             if f.unitId then
                 local valid,id=pcall(function() return e.initiator:getID() end)
                 if not valid or id~=f.unitId then return end
