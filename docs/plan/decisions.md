@@ -186,3 +186,10 @@ D69: No loans, debt, refinancing, bailouts or emergency grants. The faction lose
 ## 14 December 2026 — subsequent discussion
 
 See [economy, logistics and equipment](economy-logistics-equipment.md). Owner specifically requested native DCS warehouses, local F10 deployment with remote CTLD transport, broad ground prefabs and movable assets, early advanced fighter availability with cautious commitment, and native early Scud/later Iskander game events. The generic supply-only model is recommended but remains a proposal for owner confirmation, as do new prices and income limits. D33 factory discount-only and D23 unlimited fuel remain in force. Do not mistake a planning entry for an implemented feature.
+
+
+## Ground equipment and rearming — 14 December 2026
+
+- D70: Allow air defence vehicles/SAM prefabs and ground armour. Exclude ordinary ground transports from the purchasable deployment catalogue. Existing internal logistics carrier policy is separate; do not remove it without a specific decision.
+- D71: Persist actual deployed unit positions, including Combined Arms movement. Save individual heading, identity, survival and observed condition at checkpoints; never reset to placement coordinates or resurrect destroyed units.
+- D72: Air defence rearming costs time only: finite native ammunition, cooldown on exhaustion, free replenishment of surviving units. Save ammunition and remaining simulation-time cooldown; rehost/streaming cannot bypass it. Shared rule for both sides proposed as implementation interpretation; exact duration and native restoration feasibility pending. Aircraft ammunition remains finite and paid via native warehouses. No live implementation yet.

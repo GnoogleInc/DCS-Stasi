@@ -21,7 +21,6 @@ refer solely to virtual DCS campaign assets.
 ## Local marker deployment
 Proposed user-facing syntax (not yet implemented):
     deploy ciws
-    deploy truck
     deploy apc
     deploy help
 
@@ -55,6 +54,10 @@ position, model/recipe, ownership and surviving unit state. Deletion of
 a marker does not delete the unit. Save alongside existing campaign
 checkpoints; restore exactly once on rehost. No refund by destroying units.
 Blue deployed units stay loaded under the previously agreed streaming rule.
+Save each actual unit position and heading, including Combined Arms movement,
+plus observed ammunition and cooldown. Exclude purchasable ordinary ground
+transports. Air defence rearm is time-only, free after exhaustion; exact native
+ammo restore and rearm require validation. See D70–D72 and the current plan.
 
 ## Delivery order
 1. Version the warehouse protocol and test real in-game rearm/restore.

@@ -68,6 +68,34 @@ at verified unloading; lost cargo is lost. Existing receipts must migrate once
 under a documented conversion. Save inventory, cargo and deployed unit IDs
 atomically. No replay of ambiguous DCS changes.
 
+## Latest ground equipment decisions (owner, 14 December)
+
+- Catalogue: deployable air defence vehicles and SAM prefabs, and ground armour
+  (tanks, APCs, IFVs, armed armoured reconnaissance). No purchasable/deployable
+  ordinary ground transport vehicles, fuel trucks or ammunition trucks. This
+  does not automatically cancel the earlier internal logistics carrier rule;
+  that is a separate decision. Support structures and infantry remain open.
+- Persist actual position and heading of every surviving deployed asset,
+  including every member of a prefab and any movement through Combined Arms.
+  Keep stable IDs, model, coalition, survival and observed condition; never
+  restore destroyed units. Capture live transforms at each 60-second checkpoint
+  and before any supported unloading/repacking. Restore last saved positions,
+  not original construction positions. Preserve dormant Red records and keep
+  friendly deployed equipment loaded.
+- Air defence ammunition is finite in DCS. When a surviving unit exhausts its
+  ammunition, it enters a timed rearm cooldown, then replenishes for free (no
+  money or supplies). Apply to both sides as a shared gameplay rule; exact
+  duration and whether multi-unit systems need grouped handling are open.
+  Save observed per-unit ammunition and remaining cooldown in simulation time.
+  No offline advancement or free refill on restart, streaming or repacking.
+  Never restore destroyed components or repair damage through rearming.
+- Native Unit.getAmmo() can read ammunition; exact ground-unit ammo restoration
+  and controlled native rearming are not verified. No general supported
+  setAmmo() was identified. Test depletion, partial ammo, rearm timing,
+  Combined Arms movement, rehost and streaming before enabling this feature.
+  Do not silently substitute full ammo or claim exact restoration. Keep
+  aircraft ammunition separately purchased and native warehouse-backed.
+
 ## Candidate deployable ground catalogue
 
 All names are game catalogue candidates; verify exact DCS model IDs, coalition
@@ -76,11 +104,8 @@ Values are supply points (multiply by $100 for proposed game value).
 
 | Group | Blue candidates | Red candidates | Points |
 |---|---|---|---:|
-| Utility | Humvee | UAZ | 30 |
-| Transport | M818 | Ural | 40 |
-| Fuel/ammo support | HEMTT variants | ATZ-10/Ural support | 60 |
-| Armed light vehicle | Armed Humvee | Armed Tigr | 80 |
 | APC | M113 | BTR-80 | 120 |
+| Armoured reconnaissance | Verified armoured vehicle | Verified armoured vehicle | TBD |
 | Wheeled vehicle | Stryker/LAV-25 | BTR variants | 180 |
 | Basic IFV | Marder | BMP-1/2 | 250 |
 | Advanced IFV | Bradley | BMP-3 | 300 |
@@ -89,9 +114,7 @@ Values are supply points (multiply by $100 for proposed game value).
 | Premium tank | Abrams | T-90 | 550 |
 | Infantry | Standard infantry | Standard infantry | 10 |
 | Infantry specialists | MG/AT/MANPADS/JTAC/engineer | Compatible equivalents | 15–80 |
-| Repair support | Verified support truck | Verified support truck | 100 |
-| Command vehicle | Compatible game unit | Compatible game unit | 150 |
-| Artillery | Native mortar/towed/self-propelled/rocket units | Native equivalents | 80–750 |
+| Artillery (scope not confirmed) | Native candidates | Native equivalents | TBD |
 | Strategic event assets | ATACMS candidate | Scud/Iskander candidates | TBD |
 | Basic AA | Stinger/Vulcan/Gepard/Avenger/Chaparral | Igla/ZU-23/Shilka/Strela | 50–300 |
 | CIWS/short-range AA | C-RAM/Roland/Rapier | Osa/Tunguska/Tor/Pantsir | 400–1000 |
@@ -163,6 +186,8 @@ old saves. Test economic balance in simulation hours, not wall time.
    transactions and migration from delivered historical crates.
 3. Add tested ground recipes, CTLD loading, movement and persistence.
 4. Add local map marker deployment, Commander inventory and Prefabs UI.
+   Verify actual Combined Arms positions, individual survival and native ammo
+   persistence; test time-only air defence rearm without restoring damage.
 5. Add repair and zone upgrade transactions, with no free replacement.
 6. Connect Red supply purchases, native dispatch and range-dependent streaming.
 7. Validate native strategic game events separately with performance caps.
