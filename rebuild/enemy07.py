@@ -3,6 +3,7 @@ import hashlib
 import enemy_loadout09
 import enemy_qrf15
 import enemy_upgrade16
+import enemy_counter18
 from pathlib import Path
 
 SOURCE=Path(__file__).resolve().parent/'lua'/'enemy_flights.lua'
@@ -10,6 +11,7 @@ PATROL_SOURCE=SOURCE.with_name('enemy_patrol.lua')
 RECON_SOURCE=SOURCE.with_name('enemy_recon.lua')
 UPGRADE_SOURCE=SOURCE.with_name('enemy_upgrades.lua')
 DELIVERY_SOURCE=SOURCE.with_name('enemy_delivery.lua')
+COUNTER_SOURCE=SOURCE.with_name('enemy_counter.lua')
 STATES={'f','p','r','q','t','l','h'}
 TERMINAL={'l','h'}
 
@@ -56,7 +58,9 @@ def manifest(session,state,territory,grants=None,seconds=None):
         import territory06
         hq=next(str(site['id']) for site in territory06.SITES if site['owner']=='blue')
         targets=list(dict.fromkeys(targets+[hq]))
-    if state.get('upgrades'):
+    if state.get('counterattacks'):
+        wire+='~'+enemy_loadout09.wire(grants or {})+'~'+('|'.join(targets) if has_recon else 'none')+'~'+enemy_qrf15.wire(qrf)+'~'+enemy_upgrade16.wire(state.get('upgrades',{}))+'~'+enemy_counter18.wire(state['counterattacks'])
+    elif state.get('upgrades'):
         wire+='~'+enemy_loadout09.wire(grants or {})+'~'+('|'.join(targets) if has_recon else 'none')+'~'+enemy_qrf15.wire(qrf)+'~'+enemy_upgrade16.wire(state['upgrades'])
     elif qrf:
         wire+='~'+enemy_loadout09.wire(grants or {})+'~'+('|'.join(targets) if has_recon else 'none')+'~'+enemy_qrf15.wire(qrf)
@@ -70,7 +74,7 @@ def manifest(session,state,territory,grants=None,seconds=None):
 
 
 def fingerprint():
-    return hashlib.sha256(SOURCE.read_bytes()+PATROL_SOURCE.read_bytes()+RECON_SOURCE.read_bytes()+UPGRADE_SOURCE.read_bytes()+DELIVERY_SOURCE.read_bytes()+enemy_loadout09.source()).hexdigest()
+    return hashlib.sha256(SOURCE.read_bytes()+PATROL_SOURCE.read_bytes()+RECON_SOURCE.read_bytes()+UPGRADE_SOURCE.read_bytes()+DELIVERY_SOURCE.read_bytes()+COUNTER_SOURCE.read_bytes()+enemy_loadout09.source()).hexdigest()
 
 
 def patch_runtime(raw):
@@ -94,12 +98,17 @@ def patch_runtime(raw):
     if source.count(marker)!=1:
         raise ValueError('Red delivery runtime anchor changed')
     source=source.replace(marker,DELIVERY_SOURCE.read_bytes())
+    marker=b'-- __RED_COUNTER_TASKS__'
+    if source.count(marker)!=1:
+        raise ValueError('Red counterattack runtime anchor changed')
+    source=source.replace(marker,COUNTER_SOURCE.read_bytes())
     for old,new in (
         (b'function StasiDebug.restore(packet)',source+b'\nfunction StasiDebug.restore(packet)'),
         (b'..ground.snapshot().."~"..transport.snapshot()',b'..ground.snapshot().."~"..transport.snapshot()..";"..enemyAir.snapshot()'),
         (b'        if garrison.poll(players,now,safe and not busy and now>=pauseSyncUntil and next(players)~=nil) then busy=true end',
          b'        if enemyAir.synced then\n            enemyAir.upgradePoll(players)\n            if garrison.poll(players,now,safe and not busy and now>=pauseSyncUntil and next(players)~=nil) then busy=true end\n        end'),
         (b'        publish(b,stock,safe and now>=pauseSyncUntil)',b'        publish(b,stock,safe and now>=pauseSyncUntil)\n        if safe and now>=pauseSyncUntil and depot.ready and not depot.blocked and enemyAir.synced then enemyAir.startupPublished=true end'),
+        (b'        if territoryCapture.poll(players,now,safe and not busy and now>=pauseSyncUntil) then busy=true end',b'        if territoryCapture.poll(players,now,safe and not busy and now>=pauseSyncUntil) then busy=true end\n        if enemyAir.counterCapturePoll(players,now,safe and not busy and now>=pauseSyncUntil) then busy=true end'),
         (b'        ground.publishMap(now)',b'        ground.publishMap(now)\n        if enemyAir.poll(players,now,safe and not busy and now>=pauseSyncUntil) then busy=true end\n        if enemyAir.deliveryPoll(players,now,safe and not busy and now>=pauseSyncUntil) then busy=true end'),
     ):
         if raw.count(old)!=1:

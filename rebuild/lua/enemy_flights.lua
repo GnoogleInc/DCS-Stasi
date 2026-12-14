@@ -6,6 +6,7 @@ local enemyAir={manifest={},states={},flights={},cooldown={},next=0,serial=0,syn
 -- __RED_RECON_TASKS__
 -- __RED_UPGRADE_TASKS__
 -- __RED_DELIVERY_TASKS__
+-- __RED_COUNTER_TASKS__
 function StasiDebug.startupStatus()
     if not ready then return "restore" end
     if depot.blocked then return "warehouse_error" end
@@ -26,11 +27,11 @@ function enemyAir.snapshot()
     local requests={}
     for id,nonce in pairs(enemyAir.requests) do requests[#requests+1]=id..":"..nonce end
     table.sort(requests)
-    return (#parts>0 and table.concat(parts,"|") or "none").."~"..(#requests>0 and table.concat(requests,"|") or "none").."~"..enemyAir.reconWire().."~"..enemyAir.upgradeWire()
+    return (#parts>0 and table.concat(parts,"|") or "none").."~"..(#requests>0 and table.concat(requests,"|") or "none").."~"..enemyAir.reconWire().."~"..enemyAir.upgradeWire().."~"..enemyAir.counterWire()
 end
 function StasiDebug.enemyAircraft(session,wire)
     if not ready or terminal or session~=debugSession or type(wire)~="string" or #wire>=131072 then return "unavailable" end
-    local incoming,grants,targets,qrf,upgrades={},{},{},{},{}
+    local incoming,grants,targets,qrf,upgrades,counter={},{},{},{},{},{}
     local split=wire:find("~",1,true)
     if split then
         local tail=wire:sub(split+1)
@@ -44,6 +45,17 @@ function StasiDebug.enemyAircraft(session,wire)
                 local more=qrfWire:find("~",1,true)
                 if more then
                     local upgradeWire=qrfWire:sub(more+1);qrfWire=qrfWire:sub(1,more-1)
+                    local extraCounter=upgradeWire:find("~",1,true)
+                    if extraCounter then
+                        local counterWire=upgradeWire:sub(extraCounter+1);upgradeWire=upgradeWire:sub(1,extraCounter-1)
+                        for token in counterWire:gmatch("[^|]+") do
+                            local id,raw,status=token:match("^(%d+):(%d+):([ps])$")
+                            local site=raw and territoryCapture.byId[tonumber(raw)]
+                            if not id or #id>9 or not site or site.kind=="airbase" or site.openingOwner~="red" or counter[id] then return "invalid" end
+                            counter[id]={site=site.id,status=status}
+                        end
+                    end
+                    if upgradeWire=="none" then upgradeWire="" end
                     for token in upgradeWire:gmatch("[^|]+") do
                         local raw,status=token:match("^(%d+):([ap])$")
                         local id=tonumber(raw)
@@ -94,6 +106,9 @@ function StasiDebug.enemyAircraft(session,wire)
         if not incoming[id] or enemyAir.profiles[g.profile].model~=incoming[id].model then return "invalid" end
     end
     for id in pairs(enemyAir.upgrades) do if not upgrades[id] then return "invalid" end end
+    for id,r in pairs(enemyAir.counterRequests) do if not counter[id] or counter[id].site~=r.site then return "invalid" end end
+    enemyAir.counterRequests=counter
+    for id,r in pairs(counter) do if r.status=="s" then enemyAir.counterSpent[id]=true end end
     enemyAir.upgrades=upgrades
     for id,status in pairs(upgrades) do
         if status=="a" and not enemyAir.upgradeApplied[id] then enemyAir.installUpgrade(id,true) end
@@ -132,7 +147,7 @@ function enemyAir.observe(now,mutate)
             elseif u:getLife()<=0 then enemyAir.finish(id,"l",now)
             else
                 r.missing=nil
-                if r.delivery then enemyAir.deliveryObserve(r,u,now) end
+                if r.delivery and enemyAir.deliveryObserve(r,u,now,mutate) then return true end
                 if u:inAir() then r.airborne=true;r.stopped=nil
                 elseif r.airborne then
                     local b=enemyAir.home(r)

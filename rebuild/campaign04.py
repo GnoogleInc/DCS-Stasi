@@ -9,6 +9,7 @@ import enemy_ammo08
 import enemy_loadout09
 import enemy_intel13
 import enemy_upgrade16
+import enemy_counter18
 import territory06
 import supply06
 import ground06
@@ -293,8 +294,10 @@ class Campaign(Management,world04.HostWorld):
         if not set(getattr(self,'garrison_losses',[])).issubset(next_world.get('garrisonLosses',[])):
             raise ValueError('Garrison losses cannot regenerate')
         next_territory=territory06.from_capture_wire(capture_wire,next_world.get('garrisonLosses',[])) if capture_wire is not None else self.territory.copy()
-        if not set(territory06.captured_ids(self.territory)).issubset(territory06.captured_ids(next_territory)):
-            raise ValueError('Blue territory cannot silently revert')
+        flight_wire,counter_wire=enemy_counter18.split(flight_wire)
+        counter=enemy_counter18.confirm(self.enemy.get('counterattacks',{}),counter_wire,seconds,self.territory)
+        enemy_counter18.validate_reversion(self.territory,next_territory,counter)
+        counter=enemy_counter18.confirm(counter,None,seconds,next_territory)
         # New territory applies only after the verified checkpoint.
         next_economy=economy05.advance(self.economy,self.saved_seconds,seconds,orders,CONFIG,self.territory)
         next_enemy=enemy06.advance(self.enemy,self.saved_seconds,seconds,self.territory,
@@ -313,9 +316,12 @@ class Campaign(Management,world04.HostWorld):
         upgrades=enemy_upgrade16.confirm(self.enemy.get('upgrades',{}),upgrade_wire,seconds)
         if upgrades:
             next_enemy['upgrades']=upgrades
+        if counter:
+            next_enemy['counterattacks']=counter
         if seconds>self.saved_seconds:
             next_enemy=enemy06.procure(next_enemy,seconds,next_territory,CONFIG,self.enemy_settings)
             next_enemy=enemy_ammo08.procure(next_enemy,seconds,next_territory,CONFIG,self.enemy_settings['reservePercent'])
+            next_enemy=enemy_counter18.procure(next_enemy,seconds,next_territory,CONFIG,self.enemy_settings['reservePercent'])
             next_enemy=enemy_upgrade16.procure(next_enemy,seconds,next_territory,next_world.get('garrisonLosses',[]),CONFIG,self.enemy_settings['reservePercent'])
         next_grants=self.enemy_grants
         if flight_states not in (None,'pending'):

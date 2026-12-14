@@ -11,6 +11,7 @@ import enemy_ammo08
 import enemy_intel13
 import enemy_qrf15
 import enemy_upgrade16
+import enemy_counter18
 import territory06
 
 SITES = {str(s['id']): s for s in territory06.SITES}
@@ -200,13 +201,14 @@ def policy(config, territory):
 
 def validate(state, config, seconds, losses):
     if (not isinstance(state, dict) or not LEGACY_FIELDS<=set(state)
-            or not set(state)<=FIELDS | {'operations','ammo','adjustment','intel','upgrades'}
+            or not set(state)<=FIELDS | {'operations','ammo','adjustment','intel','upgrades','counterattacks'}
             or ('airframes' not in state and set(state)!=LEGACY_FIELDS)):
         raise ValueError('Invalid Red treasury')
     earned, carry, cash = (state[k] for k in ('earned', 'carry', 'cash'))
     spent = validate_airframes(state.get('airframes', []), config, seconds)
     spent += enemy_ammo08.validate(state.get('ammo',enemy_ammo08.empty()),state.get('airframes',[]),config,seconds)
     spent += enemy_upgrade16.validate(state.get('upgrades',{}),seconds)
+    spent += enemy_counter18.validate(state.get('counterattacks',{}),seconds)
     adjustment=state.get('adjustment',0)
     if type(adjustment) is not int or not -10**12<adjustment<10**12:
         raise ValueError('Invalid Red treasury adjustment')
@@ -261,6 +263,7 @@ def advance(previous, old_seconds, seconds, territory, old_losses, new_losses, c
     spent = sum(r['cost'] for r in rows)
     spent += enemy_ammo08.validate(previous.get('ammo',enemy_ammo08.empty()),rows,config,old_seconds)
     spent += enemy_upgrade16.validate(previous.get('upgrades',{}),old_seconds)
+    spent += enemy_counter18.validate(previous.get('counterattacks',{}),old_seconds)
     adjustment=previous.get('adjustment',0)
     state=dict(earned=earned, carry=carry, cash=config['starting_cash'] + earned + adjustment - spent,
                observations=observations, airframes=rows)
@@ -274,6 +277,8 @@ def advance(previous, old_seconds, seconds, territory, old_losses, new_losses, c
         state['intel']=previous['intel']
     if 'upgrades' in previous:
         state['upgrades']=previous['upgrades']
+    if 'counterattacks' in previous:
+        state['counterattacks']=previous['counterattacks']
     return validate(state, config, seconds, new_losses)
 
 
@@ -353,4 +358,6 @@ def summary(state, seconds, territory, losses, config, settings=None):
                 intelligence=enemy_intel13.summary(state.get('intel',{}),seconds),
                 upgrades=enemy_upgrade16.summary(state.get('upgrades',{}),territory),
                 upgradeSpending=enemy_upgrade16.validate(state.get('upgrades',{}),seconds),
+                counterattacks=enemy_counter18.summary(state.get('counterattacks',{}),territory),
+                counterSpending=enemy_counter18.validate(state.get('counterattacks',{}),seconds),
                 candidates=candidates(state, seconds, territory), dispatchEnabled=True)

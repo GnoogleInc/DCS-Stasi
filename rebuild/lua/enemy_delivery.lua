@@ -8,7 +8,7 @@ function enemyAir.deliveryPoint(r,rad)
         if p and clear(p,math.max(rad,30)) then return p end
     end
 end
-function enemyAir.launchDelivery(r,site,now)
+function enemyAir.launchDelivery(r,site,now,counterId)
     local b=enemyAir.home(r)
     local info=spec(r.model)
     if not b or not info or info.mode~="helicopter" then return false end
@@ -54,21 +54,23 @@ function enemyAir.launchDelivery(r,site,now)
         end
     end
     enemyAir.flights[r.id]={id=r.id,base=r.base,name=name,group=groupName,unitId=unit:getID(),started=now,
-        delivery=site.site.id,dest=dest,delivered=false}
+        delivery=site.site.id,dest=dest,delivered=false,counterId=counterId}
     enemyAir.change(r.id,"t");enemyAir.blocked=false
     log("red upgrade delivery launched "..r.id.." site "..site.site.id)
     return true
 end
-function enemyAir.deliveryObserve(r,u,now)
+function enemyAir.deliveryObserve(r,u,now,mutate)
     if not r.delivery or r.delivered or not r.airborne or u:inAir() then r.deliveryStopped=nil;return end
     local p,v=u:getPoint(),u:getVelocity()
     local site=garrison.sites[r.delivery]
-    if not site or site.site.owner~="red" or not p or not v or distance(p,r.dest)>150^2 or
+    if not site or site.site.owner~=(r.counterId and "blue" or "red") or not p or not v or distance(p,r.dest)>150^2 or
         v.x*v.x+v.y*v.y+v.z*v.z>4 or math.abs(p.y-land.getHeight({x=p.x,y=p.z}))>10 then
         r.deliveryStopped=nil;return
     end
     r.deliveryStopped=r.deliveryStopped or now
-    if now-r.deliveryStopped>=20 and enemyAir.upgrades[r.delivery]=="p" then
+    if now-r.deliveryStopped>=20 and r.counterId then
+        if mutate and enemyAir.counterLand(r,now) then return true end
+    elseif now-r.deliveryStopped>=20 and enemyAir.upgrades[r.delivery]=="p" then
         if enemyAir.installUpgrade(r.delivery,false,true) then
             r.delivered=true;checkpointRequested=true
             log("red upgrade delivery verified "..r.id.." site "..r.delivery)
@@ -79,6 +81,18 @@ function enemyAir.deliveryPoll(players,now,mutate)
     if not mutate or not next(players) or not enemyAir.synced or enemyAir.blocked or now<enemyAir.nextDelivery then return false end
     enemyAir.nextDelivery=now+120
     for _,flight in pairs(enemyAir.flights) do if flight.delivery then return false end end
+    local candidates={}
+    if enemyAir.counterGroupCount()<4 then
+        for id,req in pairs(enemyAir.counterRequests) do
+            local r=garrison.sites[req.site]
+            local occupied=false
+            for _,g in pairs(enemyAir.counterGroups) do if g.site==req.site then occupied=true;break end end
+            if req.status=="p" and not enemyAir.counterSpent[id] and r and r.site.owner=="blue" and not occupied then
+                candidates[#candidates+1]={site=req.site,counter=id}
+            end
+        end
+    end
+    table.sort(candidates,function(a,b)return tonumber(a.counter)<tonumber(b.counter)end)
     local sites={}
     for id,status in pairs(enemyAir.upgrades) do
         local r=garrison.sites[id]
@@ -86,7 +100,8 @@ function enemyAir.deliveryPoll(players,now,mutate)
             (r.phase=="dormant" or r.phase=="active") then sites[#sites+1]=id end
     end
     table.sort(sites)
-    for _,id in ipairs(sites) do
+    for _,id in ipairs(sites) do candidates[#candidates+1]={site=id} end
+    for _,candidate in ipairs(candidates) do
         local available={}
         for ident,row in pairs(enemyAir.manifest) do
             if row.model=="Mi-8MT" and (row.status=="a" or row.status=="t") and not enemyAir.states[ident] and now>=(enemyAir.cooldown[ident] or 0) then
@@ -95,7 +110,7 @@ function enemyAir.deliveryPoll(players,now,mutate)
         end
         table.sort(available,function(a,b)return tonumber(a.id)<tonumber(b.id)end)
         for _,row in ipairs(available) do
-            if enemyAir.launchDelivery(row,garrison.sites[id],now) then return true end
+            if enemyAir.launchDelivery(row,garrison.sites[candidate.site],now,candidate.counter) then return true end
         end
     end
     return false
