@@ -693,7 +693,7 @@ async function saveEnemy(){
  }catch(err){if($('enemyMessage'))$('enemyMessage').textContent=err.message;}
  finally{enemySaving=false;if($('enemySave'))$('enemySave').disabled=false;}
 }
-let prefabSite='';
+let prefabSite='',prefabFaction='blue';
 function suppliesView(){
  const v=supplyContext();
  if(!v)return '<p>Waiting for a verified supply ledger.</p>';
@@ -709,13 +709,13 @@ function groundView(){
  '<p>Native damage restoration, recovery, ground ammunition cooldown and CTLD remain pending.</p>';
 }
 function prefabView(){
- const v=supplyContext(),r=reference?.construction?.recipes||[];
+ const v=supplyContext(),r=(reference?.construction?.recipes||[]).filter(x=>x.faction==='both'||(x.faction||'blue')===prefabFaction);
  const sites=Object.entries(v?.sites||{});
  if(!sites.some(([id])=>id===prefabSite))prefabSite=v?.hq||'';
  const stock=v?.sites?.[prefabSite]?.stock;
  const name=id=>id===v?.hq?'Rayak':siteCatalogue.find(s=>String(s.id)===id)?.name||'Site '+id;
- return '<p class="notice">Single-unit construction (live DCS verification pending): use a Blue coalition F10 marker deploy &lt;recipe&gt; within the Rayak deployment area. Native model checks apply. Other recipes remain locked.</p><label>Friendly location <select id="prefabSite">'+sites.map(([id])=>option(id,name(id),prefabSite)).join('')+'</select></label><p>Available supplies: <strong>'+number(stock)+'</strong></p>'+
- table(['Equipment / prefab','Category','Supply cost','Affordable quantity','Placement'],r.map(x=>[x.label,x.category,number(x.points),Number.isFinite(stock)?number(Math.floor(stock/x.points)):'—',x.native&&prefabSite===v?.hq?'deploy '+x.id+' (native check)':'Pending']))+
+ return '<label>Faction <select id="prefabFaction">'+option('blue','Blue — player construction',prefabFaction)+option('red','Red — enemy reference',prefabFaction)+'</select></label>'+(prefabFaction==='red'?'<p class="notice">Enemy catalogue reference only. No player deployment or enemy stock access. Red procurement integration is pending.</p>':'<p class="notice">Single-unit construction (live DCS verification pending): use a Blue coalition F10 marker deploy &lt;recipe&gt; within the Rayak deployment area. Native model checks apply. Other recipes remain locked.</p>')+'<label>Friendly location <select id="prefabSite">'+sites.map(([id])=>option(id,name(id),prefabSite)).join('')+'</select></label><p>Available supplies: <strong>'+number(stock)+'</strong></p>'+
+ table(['Equipment / prefab','Category','Supply cost','Affordable quantity','Placement'],r.map(x=>[x.label,x.band||x.category,number(x.points),prefabFaction==='blue'&&Number.isFinite(stock)?number(Math.floor(stock/x.points)):'—',prefabFaction==='red'?'Enemy integration pending':x.native&&prefabSite===v?.hq?'deploy '+x.id+' (native check)':'Pending']))+
  '<p>Fixed recipe costs. No points are consumed by viewing this catalogue. Deployment is charged only after native verification; supply recovery and larger prefabs are pending.</p>';
 }
 function render(){
@@ -742,7 +742,7 @@ function render(){
  $('body').innerHTML=(state?.status==='preview'?'<div class="stock-preview">READ-ONLY OFFLINE PREVIEW · '+esc(state.previewLabel||'Example data')+' · no game orders can be sent.</div>':'')+'<h2>'+esc(tab)+'</h2>'+body;
  document.querySelectorAll?.('[data-tab]').forEach(el=>{el.onclick=()=>{tab=el.dataset.tab;nav();render()}});
  if(tab==='Inventory')bindInventory();
- if(tab==='Prefabs')$('prefabSite').onchange=e=>{prefabSite=e.target.value;render()};
+ if(tab==='Prefabs'){$('prefabSite').onchange=e=>{prefabSite=e.target.value;render()};$('prefabFaction').onchange=e=>{prefabFaction=e.target.value;render()}}
  if(tab==='Market'){
    bindMarket();
  }

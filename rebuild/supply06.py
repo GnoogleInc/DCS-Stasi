@@ -100,7 +100,7 @@ def quote(ledger,site,recipe,quantity=1):
     cost=RECIPES[recipe]['points']*quantity
     available=ledger['sites'][site]['stock']
     return dict(site=site,recipe=recipe,quantity=quantity,cost=cost,
-                available=available,affordable=available>=cost,canDeploy=False)
+                available=available,affordable=RECIPES[recipe].get('faction','blue') in ('blue','both') and available>=cost,canDeploy=False)
 
 
 def reference():

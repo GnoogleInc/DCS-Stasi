@@ -18,14 +18,16 @@
       "label": "Infantry",
       "category": "Infantry",
       "points": 10,
-      "status": "native_recipe_pending"
+      "status": "native_recipe_pending",
+      "faction": "blue"
     },
     {
       "id": "infantry_squad",
       "label": "Infantry squad",
       "category": "Infantry",
       "points": 80,
-      "status": "native_recipe_pending"
+      "status": "native_recipe_pending",
+      "faction": "blue"
     },
     {
       "id": "m113",
@@ -33,21 +35,24 @@
       "category": "Armour",
       "points": 120,
       "status": "single_unit_runtime_candidate",
-      "native": "M-113"
+      "native": "M-113",
+      "faction": "blue"
     },
     {
       "id": "lav25",
       "label": "LAV-25",
       "category": "Armour",
       "points": 180,
-      "status": "native_recipe_pending"
+      "status": "native_recipe_pending",
+      "faction": "blue"
     },
     {
       "id": "stryker",
       "label": "Stryker",
       "category": "Armour",
       "points": 180,
-      "status": "native_recipe_pending"
+      "status": "native_recipe_pending",
+      "faction": "blue"
     },
     {
       "id": "marder",
@@ -55,7 +60,8 @@
       "category": "Armour",
       "points": 250,
       "status": "single_unit_runtime_candidate",
-      "native": "Marder"
+      "native": "Marder",
+      "faction": "blue"
     },
     {
       "id": "bradley",
@@ -63,7 +69,8 @@
       "category": "Armour",
       "points": 300,
       "status": "single_unit_runtime_candidate",
-      "native": "M-2 Bradley"
+      "native": "M-2 Bradley",
+      "faction": "blue"
     },
     {
       "id": "m60",
@@ -71,7 +78,8 @@
       "category": "Armour",
       "points": 250,
       "status": "single_unit_runtime_candidate",
-      "native": "M-60"
+      "native": "M-60",
+      "faction": "blue"
     },
     {
       "id": "leopard2",
@@ -79,7 +87,8 @@
       "category": "Armour",
       "points": 450,
       "status": "single_unit_runtime_candidate",
-      "native": "Leopard-2"
+      "native": "Leopard-2",
+      "faction": "blue"
     },
     {
       "id": "challenger2",
@@ -87,7 +96,8 @@
       "category": "Armour",
       "points": 450,
       "status": "single_unit_runtime_candidate",
-      "native": "Challenger2"
+      "native": "Challenger2",
+      "faction": "blue"
     },
     {
       "id": "abrams",
@@ -95,14 +105,18 @@
       "category": "Armour",
       "points": 550,
       "status": "single_unit_runtime_candidate",
-      "native": "M-1 Abrams"
+      "native": "M-1 Abrams",
+      "faction": "blue"
     },
     {
       "id": "stinger",
       "label": "Stinger team",
       "category": "Air defence",
       "points": 50,
-      "status": "native_recipe_pending"
+      "status": "native_recipe_pending",
+      "faction": "blue",
+      "band": "Short-range",
+      "prefab_kind": "team"
     },
     {
       "id": "vulcan",
@@ -110,7 +124,10 @@
       "category": "Air defence",
       "points": 120,
       "status": "single_unit_runtime_candidate",
-      "native": "Vulcan"
+      "native": "Vulcan",
+      "faction": "blue",
+      "band": "Gun / point defence",
+      "prefab_kind": "single"
     },
     {
       "id": "gepard",
@@ -118,7 +135,10 @@
       "category": "Air defence",
       "points": 200,
       "status": "single_unit_runtime_candidate",
-      "native": "Gepard"
+      "native": "Gepard",
+      "faction": "blue",
+      "band": "Gun / point defence",
+      "prefab_kind": "single"
     },
     {
       "id": "avenger",
@@ -126,7 +146,10 @@
       "category": "Air defence",
       "points": 250,
       "status": "single_unit_runtime_candidate",
-      "native": "M1097 Avenger"
+      "native": "M1097 Avenger",
+      "faction": "blue",
+      "band": "Short-range",
+      "prefab_kind": "single"
     },
     {
       "id": "chaparral",
@@ -134,14 +157,21 @@
       "category": "Air defence",
       "points": 300,
       "status": "single_unit_runtime_candidate",
-      "native": "M48 Chaparral"
+      "native": "M48 Chaparral",
+      "faction": "blue",
+      "band": "Short-range",
+      "prefab_kind": "single"
     },
     {
       "id": "linebacker",
       "label": "M6 Linebacker",
       "category": "Air defence",
       "points": 350,
-      "status": "native_recipe_pending"
+      "status": "single_unit_runtime_candidate",
+      "faction": "blue",
+      "band": "Short-range",
+      "prefab_kind": "single",
+      "native": "M6 Linebacker"
     },
     {
       "id": "ciws",
@@ -149,91 +179,300 @@
       "category": "Air defence",
       "points": 450,
       "status": "single_unit_runtime_candidate",
-      "native": "HEMTT_C-RAM_Phalanx"
+      "native": "HEMTT_C-RAM_Phalanx",
+      "faction": "blue",
+      "band": "Gun / point defence",
+      "prefab_kind": "single"
     },
     {
       "id": "roland",
       "label": "Roland",
       "category": "Air defence",
       "points": 500,
-      "status": "native_recipe_pending"
+      "status": "native_recipe_pending",
+      "faction": "blue",
+      "band": "Short-range",
+      "prefab_kind": "battery"
     },
     {
       "id": "rapier",
       "label": "Rapier",
       "category": "Air defence",
       "points": 600,
-      "status": "native_recipe_pending"
+      "status": "native_recipe_pending",
+      "faction": "blue",
+      "band": "Short-range",
+      "prefab_kind": "battery"
     },
     {
       "id": "hawk",
       "label": "Hawk battery",
       "category": "Air defence",
       "points": 1000,
-      "status": "native_recipe_pending"
+      "status": "native_recipe_pending",
+      "faction": "blue",
+      "band": "Medium-range",
+      "prefab_kind": "battery"
     },
     {
       "id": "nasams",
       "label": "NASAMS battery",
       "category": "Air defence",
       "points": 1400,
-      "status": "native_recipe_pending"
+      "status": "native_recipe_pending",
+      "faction": "blue",
+      "band": "Medium-range",
+      "prefab_kind": "battery"
     },
     {
       "id": "iris_t",
       "label": "IRIS-T SLM battery",
       "category": "Air defence",
       "points": 2000,
-      "status": "native_recipe_pending"
+      "status": "native_recipe_pending",
+      "faction": "blue",
+      "band": "Medium-range",
+      "prefab_kind": "battery"
     },
     {
       "id": "patriot",
       "label": "Patriot battery",
       "category": "Air defence",
       "points": 3000,
-      "status": "native_recipe_pending"
+      "status": "native_recipe_pending",
+      "faction": "blue",
+      "band": "Long-range",
+      "prefab_kind": "battery"
     },
     {
       "id": "ewr",
       "label": "Early warning radar",
       "category": "Air defence",
       "points": 500,
-      "status": "native_recipe_pending"
+      "status": "native_recipe_pending",
+      "faction": "both",
+      "band": "Early warning",
+      "prefab_kind": "radar"
     },
     {
       "id": "farp",
       "label": "FARP",
       "category": "Construction",
       "points": 250,
-      "status": "native_recipe_pending"
+      "status": "native_recipe_pending",
+      "faction": "blue"
     },
     {
       "id": "warehouse",
       "label": "Field warehouse",
       "category": "Construction",
       "points": 150,
-      "status": "native_recipe_pending"
+      "status": "native_recipe_pending",
+      "faction": "blue"
     },
     {
       "id": "workshop",
       "label": "Workshop",
       "category": "Construction",
       "points": 200,
-      "status": "native_recipe_pending"
+      "status": "native_recipe_pending",
+      "faction": "blue"
     },
     {
       "id": "depot",
       "label": "Logistics depot",
       "category": "Construction",
       "points": 300,
-      "status": "native_recipe_pending"
+      "status": "native_recipe_pending",
+      "faction": "blue"
     },
     {
       "id": "fob",
       "label": "FOB",
       "category": "Construction",
       "points": 650,
-      "status": "native_recipe_pending"
+      "status": "native_recipe_pending",
+      "faction": "blue"
+    },
+    {
+      "id": "igla",
+      "label": "Igla team",
+      "category": "Air defence",
+      "points": 50,
+      "faction": "red",
+      "band": "Short-range",
+      "prefab_kind": "team",
+      "status": "enemy_integration_pending"
+    },
+    {
+      "id": "strela1",
+      "label": "Strela-1 (SA-9)",
+      "category": "Air defence",
+      "points": 200,
+      "faction": "red",
+      "band": "Short-range",
+      "prefab_kind": "single",
+      "status": "enemy_integration_pending"
+    },
+    {
+      "id": "strela10",
+      "label": "Strela-10 (SA-13)",
+      "category": "Air defence",
+      "points": 250,
+      "faction": "red",
+      "band": "Short-range",
+      "prefab_kind": "single",
+      "status": "enemy_integration_pending"
+    },
+    {
+      "id": "osa",
+      "label": "Osa (SA-8)",
+      "category": "Air defence",
+      "points": 400,
+      "faction": "red",
+      "band": "Short-range",
+      "prefab_kind": "single",
+      "status": "enemy_integration_pending"
+    },
+    {
+      "id": "tunguska",
+      "label": "Tunguska (SA-19)",
+      "category": "Air defence",
+      "points": 500,
+      "faction": "red",
+      "band": "Short-range",
+      "prefab_kind": "single",
+      "status": "enemy_integration_pending"
+    },
+    {
+      "id": "tor_m1",
+      "label": "Tor-M1 (SA-15)",
+      "category": "Air defence",
+      "points": 650,
+      "faction": "red",
+      "band": "Short-range",
+      "prefab_kind": "single",
+      "status": "enemy_integration_pending"
+    },
+    {
+      "id": "hq7",
+      "label": "HQ-7",
+      "category": "Air defence",
+      "points": 700,
+      "faction": "red",
+      "band": "Short-range",
+      "prefab_kind": "battery",
+      "status": "enemy_integration_pending"
+    },
+    {
+      "id": "tor_m2",
+      "label": "Tor-M2",
+      "category": "Air defence",
+      "points": 850,
+      "faction": "red",
+      "band": "Short-range",
+      "prefab_kind": "single",
+      "status": "enemy_integration_pending"
+    },
+    {
+      "id": "pantsir",
+      "label": "Pantsir-S1",
+      "category": "Air defence",
+      "points": 1000,
+      "faction": "red",
+      "band": "Short-range",
+      "prefab_kind": "single",
+      "status": "enemy_integration_pending"
+    },
+    {
+      "id": "s75",
+      "label": "S-75 (SA-2)",
+      "category": "Air defence",
+      "points": 750,
+      "faction": "red",
+      "band": "Medium-range",
+      "prefab_kind": "battery",
+      "status": "enemy_integration_pending"
+    },
+    {
+      "id": "s125",
+      "label": "S-125 (SA-3)",
+      "category": "Air defence",
+      "points": 800,
+      "faction": "red",
+      "band": "Medium-range",
+      "prefab_kind": "battery",
+      "status": "enemy_integration_pending"
+    },
+    {
+      "id": "kub",
+      "label": "Kub (SA-6)",
+      "category": "Air defence",
+      "points": 1000,
+      "faction": "red",
+      "band": "Medium-range",
+      "prefab_kind": "battery",
+      "status": "enemy_integration_pending"
+    },
+    {
+      "id": "buk_m1",
+      "label": "Buk-M1 (SA-11)",
+      "category": "Air defence",
+      "points": 1800,
+      "faction": "red",
+      "band": "Medium-range",
+      "prefab_kind": "battery",
+      "status": "enemy_integration_pending"
+    },
+    {
+      "id": "s300ps",
+      "label": "S-300PS (SA-10)",
+      "category": "Air defence",
+      "points": 3000,
+      "faction": "red",
+      "band": "Long-range",
+      "prefab_kind": "battery",
+      "status": "enemy_integration_pending"
+    },
+    {
+      "id": "s200",
+      "label": "S-200 (SA-5)",
+      "category": "Air defence",
+      "points": 3500,
+      "faction": "red",
+      "band": "Long-range",
+      "prefab_kind": "battery",
+      "status": "enemy_integration_pending"
+    },
+    {
+      "id": "zu23",
+      "label": "ZU-23",
+      "category": "Air defence",
+      "points": 60,
+      "faction": "red",
+      "band": "Gun / point defence",
+      "prefab_kind": "single",
+      "status": "enemy_integration_pending"
+    },
+    {
+      "id": "shilka",
+      "label": "ZSU-23-4 Shilka",
+      "category": "Air defence",
+      "points": 150,
+      "faction": "red",
+      "band": "Gun / point defence",
+      "prefab_kind": "single",
+      "status": "enemy_integration_pending"
+    },
+    {
+      "id": "zsu57",
+      "label": "ZSU-57-2",
+      "category": "Air defence",
+      "points": 150,
+      "faction": "red",
+      "band": "Gun / point defence",
+      "prefab_kind": "single",
+      "status": "enemy_integration_pending"
     }
   ],
   "deployment": {

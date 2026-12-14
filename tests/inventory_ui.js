@@ -65,5 +65,8 @@ state.checkpointInventory={ground:[{id:1,recipe:'ciws',alive:true,health:7600,x:
 assert(groundView().includes('76%'));
 assert(groundView().includes('Destroyed'));
 assert(groundView().includes('123, 456'));
+reference.construction.recipes.push({id:'tor_m2',label:'Tor-M2',category:'Air defence',points:850,faction:'red',band:'Short-range'});
+prefabFaction='blue';assert(!prefabView().includes('Tor-M2'));
+prefabFaction='red';assert(prefabView().includes('Tor-M2'));assert(!prefabView().includes('deploy tor_m2'));assert(!prefabView().includes('C-RAM'));
 `,context);
 console.log('Inventory rendering passed');

@@ -7,7 +7,7 @@ import territory06
 
 ROOT=Path(__file__).resolve().parents[1]
 RULES=json.loads((ROOT/'src/Commander/GroundCatalogue.json').read_text(encoding='utf8'))
-RECIPES={r['id']:r for r in RULES['recipes'] if 'native' in r}
+RECIPES={r['id']:r for r in RULES['recipes'] if 'native' in r and r.get('faction','blue') in ('blue','both')}
 HQ=str(next(s['id'] for s in territory06.SITES if s['name']=='RAYAK'))
 LIMIT=RULES['deployment']['max_records']
 FIELDS=('id','site','recipe','alive','x','z','heading','health')
