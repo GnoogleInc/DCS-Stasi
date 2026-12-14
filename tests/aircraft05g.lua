@@ -52,19 +52,29 @@ assert(debugPoll(b,122,true,false))
 local second=debugFlights[created[2].name];second.destroyed=true
 debugPoll(b,124,true,false)
 assert(outcomes[id2]=='lost' and #fleet.records==initial+1)
--- Cargo and debug transports request fast transit without locking final speed.
+-- Cargo transports use terrain and wind to plan an ordinary descending route.
+b.getRunways=function()return {{Name=4,course=0,position={x=0,y=800,z=0},length=2500,width=50}}end
+atmosphere={getWind=function()return {x=-5,y=0,z=0}end}
+land.getHeight=function(p)if p.y<-30000 then return 2300 else return 800 end end
 local ok=startSupplier(b,{id=string.rep('d',32),quantity=1,kind='C-130',cargo={1,0,0,0},action='supplier'},126)
 assert(ok)
 local fast=created[#created]
-assert(#fast.route.points==2 and fast.route.points[2].type=='Land')
-assert(fast.route.points[1].speed==285 and fast.route.points[1].speed_locked==true)
-assert(fast.units[1].speed==285 and fast.route.points[2].speed==85)
+assert(#fast.route.points==4 and fast.route.points[4].type=='Land')
+local p=fast.route.points
+assert(p[1].alt==p[2].alt and p[1].alt>=2900 and p[2].alt>=p[3].alt)
+assert(p[2].speed_locked and p[3].speed_locked and not p[1].speed_locked)
+assert(p[2].x<p[3].x and p[3].x<0)
+assert(fast.units[1].alt==p[1].alt and fast.units[1].speed==155 and p[4].speed==85)
+atmosphere.getWind=function()return {x=5,y=0,z=0}end
+local other=assert(supplierOptions.plan(b,{x=0,y=3800,z=-64000},false))
+assert(other.transit.x>other.gate.x and other.gate.x>0)
+assert(other.start.y>=other.transit.y and other.transit.y>=other.gate.y)
 assert(not debugFlights[fast.name].origin)
 debugFlights[fast.name].finished=true
 supplierOptions.roundtrip=true
 assert(startSupplier(b,{id=string.rep('e',32),quantity=1,kind='C-130',cargo={1,0,0,0},action='supplier'},128))
 local rt=created[#created]
-assert(#rt.route.points==3 and rt.route.points[2].type=='LandReFuAr')
+assert(#rt.route.points==5 and rt.route.points[4].type=='LandReFuAr')
 assert(debugFlights[rt.name].origin)
 print('PASS: aircraft handoff and loss, fast cargo route, optional round trip')
 ]]

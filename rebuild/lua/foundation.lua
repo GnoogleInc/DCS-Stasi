@@ -140,9 +140,9 @@ local nextRamp=started+5
 local warned={}
 local retryAt={}
 local lastRampReport=""
-local function log(s) env.info("[STASI-06a2] "..s) end
+local function log(s) env.info("[STASI-06a3] "..s) end
 local function warn(s)
-    if not warned[s] then warned[s]=true;env.warning("[STASI-06a2] "..s) end
+    if not warned[s] then warned[s]=true;env.warning("[STASI-06a3] "..s) end
 end
 -- Generated from sites06.json; legacy Crossfire circle/quad rendering.
 local territoryMap={sites={
@@ -662,7 +662,7 @@ local function status(event)
     local parts={}
     for k,n in pairs(stock) do parts[#parts+1]=k..":"..n end
     table.sort(parts)
-    local line=string.format("[STASI-06a2] elapsed=%.1f %s Rayak | stock=%s | occupied=%d | parked=%d | held=%d | lost=%d",
+    local line=string.format("[STASI-06a3] elapsed=%.1f %s Rayak | stock=%s | occupied=%d | parked=%d | held=%d | lost=%d",
         (terminalTime or timer.getTime()-started+campaignOffset),event,table.concat(parts,","),sum.occupied,sum.parked,sum.held,sum.lost)
     env.info(line);return line
 end
@@ -957,6 +957,74 @@ end
 local compactEnabled=false
 -- Direct native landing is the default; the old round trip is a diagnostic option.
 local supplierOptions={roundtrip=false}
+-- Plan only simulated transport routes, using live DCS terrain and wind.
+function supplierOptions.plan(b,origin,compact)
+    local bp=b:getPoint()
+    local ok,runways=pcall(function()return b:getRunways()end)
+    if not ok or type(runways)~="table" then return nil,"runway data unavailable" end
+    local wind={x=0,z=0}
+    local wok,w=pcall(function()return atmosphere.getWind({x=bp.x,y=bp.y+10,z=bp.z})end)
+    if wok and point(w) then wind=w end
+    local chosen,best
+    -- DCS course is the negative of its world-axis heading. Wind is
+    -- a velocity vector (towards), so negative dot product is headwind.
+    for _,r in ipairs(runways) do
+        if point(r.position) and finite(r.position.y) and finite(r.course) and finite(r.length) and r.length>0 then
+            for _,sign in ipairs({1,-1}) do
+                local x,z=sign*math.cos(-r.course),sign*math.sin(-r.course)
+                local score=-(wind.x*x+wind.z*z)
+                if not best or score>best+0.1 then
+                    chosen={r=r,x=x,z=z,sign=sign};best=score
+                end
+            end
+        end
+    end
+    if not chosen then return nil,"no valid runway geometry" end
+    local r=chosen.r
+    local function along(d)
+        return {x=r.position.x-chosen.x*(r.length/2+d),z=r.position.z-chosen.z*(r.length/2+d)}
+    end
+    local function terrain(p)
+        local h=land.getHeight({x=p.x,y=p.z})
+        if not finite(h) then error("invalid terrain height") end
+        return h
+    end
+    -- Conservative sampled corridor, not a promise of terrain avoidance
+    -- by the native AI, which can turn early or select a different runway.
+    local function highest(a,c,buffer)
+        local dx,dz=c.x-a.x,c.z-a.z
+        local len=math.sqrt(dx*dx+dz*dz)
+        local n=math.max(1,math.min(512,math.ceil(len/400)))
+        local peak=-1000
+        local nx,nz=0,0
+        if len>0 then nx,nz=-dz/len,dx/len end
+        for i=0,n do
+            local t=i/n
+            for _,side in ipairs({-1,0,1}) do
+                peak=math.max(peak,terrain({x=a.x+dx*t+side*buffer*nx,z=a.z+dz*t+side*buffer*nz}))
+            end
+        end
+        return peak
+    end
+    local transit=along(compact and 18000 or 26000)
+    local gate=along(compact and 9000 or 13000)
+    local threshold=along(0)
+    -- Work backwards from final approach. Spawn and transit are the
+    -- highest planned altitude; descent is requested only after transit.
+    local finalPeak=highest(gate,threshold,300)
+    gate.y=math.ceil(math.max(r.position.y+1000,finalPeak+450,highest(transit,gate,700)+500)/50)*50
+    transit.y=math.ceil(math.max(gate.y,highest(origin,transit,1000)+600)/50)*50
+    local start={x=origin.x,y=transit.y,z=origin.z}
+    if start.y>7500 then return nil,"terrain profile exceeds supplier altitude bound" end
+    local function length(a,c)
+        return math.sqrt((a.x-c.x)^2+(a.z-c.z)^2)
+    end
+    return {start=start,transit=transit,gate=gate,
+        distance=length(start,transit)+length(transit,gate)+length(gate,bp),
+        heading=math.atan2(transit.z-start.z,transit.x-start.x),
+        runway=tostring(r.Name or "?")..(chosen.sign==1 and " native" or " reciprocal"),
+        headwind=best}
+end
 -- Cinematic game effects only. No new controller calls or threat simulation.
 local visualArrivalFlares=true
 local function startSupplier(b,q,now)
@@ -978,8 +1046,7 @@ local function startSupplier(b,q,now)
     -- this transit speed onto the native landing waypoint or purchased fighters.
     local vmax=tonumber(info.desc and info.desc.speedMax)
     if vmax and finite(vmax) and vmax>0 then
-        if delivery then speed=math.min(speed,vmax*0.7)
-        else speed=vmax*0.95 end
+        speed=math.min(speed,vmax*0.7)
     end
     local candidate=q.resumePoint
     if candidate then
@@ -994,14 +1061,26 @@ local function startSupplier(b,q,now)
             log("supplier "..q.id.." position unsuitable; restarting offshore")
         end
     end
+    local plan
+    if not delivery then
+        local pok,p,why=pcall(supplierOptions.plan,b,start,compactEnabled)
+        if pok and p then
+            plan=p;start=p.start
+            -- A new spawned instance starts at the computed route ceiling.
+            origin={x=origin.x,y=start.y,z=origin.z}
+        else
+            log("supplier planner fallback "..tostring(pok and why or p))
+        end
+    end
     local dx,dz=bp.x-start.x,bp.z-start.z
     local length=math.sqrt(dx*dx+dz*dz)
     local heading=math.atan2(dz,dx)
+    if plan then length=plan.distance;heading=plan.heading end
     local approach={x=bp.x-28000*dx/length,y=bp.y+2350,z=bp.z-28000*dz/length}
     approach.y=math.max(approach.y,land.getHeight({x=approach.x,y=approach.z})+1100)
     -- Compact game approach. DCS chooses runway, final circuit and touchdown.
     local compact=false
-    if compactEnabled and length>20000 then
+    if not plan and compactEnabled and length>20000 then
         local gate={x=bp.x-16000*dx/length,z=bp.z-16000*dz/length}
         local terrain=land.getHeight({x=gate.x,y=gate.z})
         gate.y=math.max(bp.y+1700,terrain+1100)
@@ -1011,7 +1090,7 @@ local function startSupplier(b,q,now)
     end
     local name="STASI-DEBUG-SUPPLY-"..debugFlightSerial
     local first=flightPoint(start);first.speed=speed
-    if not delivery then first.speed_locked=true;first.ETA_locked=false end
+    -- Speed locks belong on the planned airborne legs, not the landing point.
     for n,cmd in ipairs({"SetImmortal","SetInvisible","SetUnlimitedFuel"}) do
         first.task.params.tasks[n]={enabled=true,auto=false,id="WrappedAction",number=n,params={action={id=cmd,params={value=true}}}}
     end
@@ -1019,9 +1098,17 @@ local function startSupplier(b,q,now)
     local gate=flightPoint(approach)
     if compact then gate.speed=125 end
     local route=compact and {first,gate,stop} or {first,stop}
+    if plan then
+        local transit=flightPoint(plan.transit)
+        transit.speed=speed;transit.speed_locked=true;transit.ETA_locked=false
+        gate=flightPoint(plan.gate)
+        gate.speed=math.min(125,speed);gate.speed_locked=true;gate.ETA_locked=false
+        route={first,transit,gate,stop}
+        log(string.format("supplier planned runway %s headwind=%.1f ceiling=%.0f gate=%.0f",plan.runway,plan.headwind,start.y,plan.gate.y))
+    end
     -- A short, lower offshore visual segment is opt-in through the existing
     -- compact approach switch. Preserve the terrain-checked inland route.
-    if compactEnabled and start==origin then
+    if not plan and compactEnabled and start==origin then
         local low={x=origin.x,y=450,z=origin.z}
         local water=land.getSurfaceType({x=low.x,y=low.z})
         local safeLow=(water==2 or water==3) and route[2]==gate
@@ -1044,7 +1131,7 @@ local function startSupplier(b,q,now)
         stop.type="LandReFuAr";stop.action="LandingReFuAr";stop.timeReFuAr=2
         route[#route+1]=flightPoint(origin)
     end
-    log("supplier approach "..(compact and "compact" or "standard").." landing="..stop.type.." transit="..string.format("%.1f",speed))
+    log("supplier approach "..(plan and "terrain planned" or compact and "compact" or "standard").." landing="..stop.type.." transit="..string.format("%.1f",speed))
     local f={id=q.id,kind=q.kind,cargo=q.cargo,aircraft=delivery,name=name,started=now,deadline=now+math.ceil(length/110)+2700,state="spawning"}
     f.resumePoint=start==candidate and candidate or nil
     f.slot=slot
@@ -1580,7 +1667,7 @@ local function tick(_,now)
 end
 missionCommands.addCommandForCoalition(BLUE,"Stasi | Toggle supplier approach",nil,function()
     compactEnabled=not compactEnabled
-    trigger.action.outTextForCoalition(BLUE,"Next supplier approach: "..(compactEnabled and "Compact" or "Standard"),10)
+    trigger.action.outTextForCoalition(BLUE,"Next supplier approach: "..(compactEnabled and "Compact" or "Terrain planned"),10)
 end)
 missionCommands.addCommandForCoalition(BLUE,"Stasi | Toggle supplier round trip",nil,function()
     supplierOptions.roundtrip=not supplierOptions.roundtrip
