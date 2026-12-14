@@ -140,9 +140,9 @@ local nextRamp=started+5
 local warned={}
 local retryAt={}
 local lastRampReport=""
-local function log(s) env.info("[STASI-06a12] "..s) end
+local function log(s) env.info("[STASI-06a13] "..s) end
 local function warn(s)
-    if not warned[s] then warned[s]=true;env.warning("[STASI-06a12] "..s) end
+    if not warned[s] then warned[s]=true;env.warning("[STASI-06a13] "..s) end
 end
 -- Generated from sites06.json; legacy Crossfire circle/quad rendering.
 local territoryMap={sites={
@@ -662,7 +662,7 @@ local function status(event)
     local parts={}
     for k,n in pairs(stock) do parts[#parts+1]=k..":"..n end
     table.sort(parts)
-    local line=string.format("[STASI-06a12] elapsed=%.1f %s Rayak | stock=%s | occupied=%d | parked=%d | held=%d | lost=%d",
+    local line=string.format("[STASI-06a13] elapsed=%.1f %s Rayak | stock=%s | occupied=%d | parked=%d | held=%d | lost=%d",
         (terminalTime or timer.getTime()-started+campaignOffset),event,table.concat(parts,","),sum.occupied,sum.parked,sum.held,sum.lost)
     env.info(line);return line
 end
@@ -836,6 +836,7 @@ function StasiDebug.submit(session,id,action,kind,quantity,manifest)
     if session~=debugSession or type(id)~="string" or #id~=32 or not id:match("^[a-f0-9]+$") then return "wrong session" end
     if terminal then return "invalid" end
     if debugSeen[id] then return "duplicate" end
+    if action=="landing_tests" then return landingTests.submit(id,kind,quantity,manifest) end
     if type(kind)~="string" or #kind<1 or #kind>80 or not kind:match("^[%w _/%-%.]+$") or
         type(quantity)~="number" or quantity~=math.floor(quantity) or quantity<1 or quantity>10 or
         (action~="add" and action~="remove" and action~="receipt" and action~="supplier" and action~="aircraft") then return "invalid" end
@@ -1124,9 +1125,7 @@ landingTests.cases={
 }
 function landingTests.say(s)
     log("landing test "..s)
-    if trigger and trigger.action and trigger.action.outTextForCoalition then
-        trigger.action.outTextForCoalition(BLUE,"Landing test: "..s,12)
-    end
+    -- Diagnostics are reported through Commander and the mission log.
 end
 function landingTests.spawn(b,q,now,data,plan)
     local case=q.testCase
@@ -1152,8 +1151,9 @@ function landingTests.spawn(b,q,now,data,plan)
         u.y=leader.y+math.cos(leader.heading)*offset
         local surface=land.getSurfaceType({x=u.x,y=u.y})
         if surface~=2 and surface~=3 then return false,"test spawn is not offshore" end
-        u.callsign={1,9,i,name="Enfield9"..i}
-        u.onboard_num=string.format("%03d",i)
+        local flight=q.testIndex or 5
+        u.callsign={1,flight,i,name="Enfield"..flight..i}
+        u.onboard_num=string.format("%03d",flight*10+i)
         u.payload={pylons={},fuel=math.min(18000,tonumber(d.fuelMassMax) or 18000),flare=0,chaff=0,gun=0}
         local skins=supplierOptions.liveries[kind:lower()]
         u.livery_id=skins and skins[1] or nil
@@ -1164,28 +1164,47 @@ function landingTests.spawn(b,q,now,data,plan)
         if wp.type=="Turning Point" then wp.speed=math.min(wp.speed,speed) end
     end
     data.name=name;data.units=units
-    landingTests.active={name=name,expected=expected,count=#units,started=now,case=case,
+    landingTests.active=landingTests.active or {}
+    local t={name=name,expected=expected,count=#units,started=now,case=case,
         deadline=now+3600,phase="inbound"}
+    landingTests.active[q.testIndex or 5]=t
     landingTests.say("BEFORE addGroup "..name.." "..table.concat(case.types,","))
     local ok,g=pcall(coalition.addGroup,country.id.CJTF_BLUE,Group.Category.AIRPLANE,data)
     if not ok or not g then
-        landingTests.active.phase="review"
+        t.phase="review"
         landingTests.say("Spawn uncertain; restart before further tests.")
         return false,"uncertain test spawn"
     end
     landingTests.say("AFTER addGroup "..name.."; waiting for verified native aircraft")
     return true,"test dispatched"
 end
-function landingTests.status()
-    local t=landingTests.active
-    if not t then return landingTests.requested and ("queued "..landingTests.requested.label) or landingTests.last or "idle" end
-    local count=0
-    for _,u in pairs(t.expected) do if u.touch then count=count+1 end end
-    return t.case.label..": "..t.phase.."; touchdown "..count.."/"..t.count
+-- A complete bounded snapshot is emitted repeatedly, so the browser
+-- can reconnect without reconstructing individual historical events.
+function landingTests.publish()
+    local rows={}
+    local groups=landingTests.active or landingTests.results or {}
+    local state=landingTests.active and "running" or landingTests.run and "complete" or "idle"
+    for i,case in ipairs(landingTests.cases) do
+        local t=groups[i]
+        local phase=t and t.phase or (landingTests.active and "queued" or "idle")
+        local verified,times,approx=0,{},false
+        for _,u in pairs(t and t.expected or {}) do
+            if u.id then verified=verified+1 end
+            if u.touch then times[#times+1]=u.touch;approx=approx or not u.runwayEvent end
+        end
+        table.sort(times)
+        local gaps={}
+        for j=2,#times do gaps[#gaps+1]=string.format("%.1f",times[j]-times[j-1]) end
+        if phase=="review" and landingTests.active then state="review" end
+        rows[i]=table.concat({phase,verified,#times,#case.types,#gaps>0 and table.concat(gaps,",") or "-",approx and 1 or 0},":")
+    end
+    log("landing suite "..debugSession.." "..(landingTests.run or "-").." "..state.." "..table.concat(rows,"|"))
 end
 function landingTests.event(e,name,touch,death)
-    local t=landingTests.active
-    local u=t and t.expected[name]
+    local t,u
+    for _,row in pairs(landingTests.active or {}) do
+        if row.expected and row.expected[name] then t=row;u=row.expected[name];break end
+    end
     if not u then return false end
     if t.phase~="inbound" then return true end
     if death then
@@ -1207,7 +1226,7 @@ local function startSupplier(b,q,now)
     if q.quantity~=1 or (not delivery and not supplierTypes[q.kind]) then return false,"invalid supplier type" end
     local info=spec(q.kind)
     if not info or info.mode=="helicopter" then return false,"fixed-wing model unavailable" end
-    local slot=supplierSlot()
+    local slot=q.testIndex or supplierSlot()
     debugFlightSerial=debugFlightSerial+1
     local bp=b:getPoint()
     -- Short Mediterranean arrival west of Beirut. Never substitute a land start.
@@ -1394,16 +1413,13 @@ local function onArrivalField(b,p)
     end
     return false
 end
-function landingTests.poll(b,now,safe,busy)
-    local t=landingTests.active
-    if not t then return false end
-    if t.phase=="review" then return true end
+function landingTests.poll(b,now,safe,busy,t)
+    if not t or t.phase=="complete" or t.phase=="review" or t.phase=="skipped" then return false end
     if now-t.started<60 or not safe or busy then return true end
     local g=Group.getByName(t.name)
     if t.phase=="retiring" then
         if not g or not g:isExist() then
-            landingTests.last=t.result
-            landingTests.active=nil
+            t.phase="complete"
             landingTests.say(t.result.."; cleanup confirmed")
         elseif now-t.retireAt>30 then
             t.phase="review";landingTests.say("Cleanup uncertain; restart.")
@@ -1847,6 +1863,7 @@ function StasiDebug.restore(packet)
     end
     nextRamp=started+5
     ready=true
+    landingTests.publish()
     territoryMap.start()
     log("restored "..session.." seconds="..seconds)
     return "loaded"
@@ -1913,18 +1930,48 @@ local function tick(_,now)
         local players=roster(b)
         local safe=reconcile(b,players)
         local busy=updateDisplays(now,players)
-        -- Test flights are isolated from the paid dispatcher and ramp refresh.
-        if landingTests.requested and safe and not busy and now>=pauseSyncUntil then
-            local case=landingTests.requested;landingTests.requested=nil
-            local ok,started,why=pcall(startSupplier,b,{action="aircraft",kind=case.types[1],quantity=1,testCase=case,id="diagnostic"},now)
-            if not ok or not started then landingTests.say("Test not dispatched: "..tostring(ok and why or started)) end
-            busy=true
-        elseif landingTests.active then
-            local ok,err=pcall(landingTests.poll,b,now,safe and now>=pauseSyncUntil,busy)
-            if not ok then landingTests.active.phase="review";landingTests.say("Observation error; restart: "..tostring(err)) end
+        -- Start one test group per safe tick, without waiting for any
+        -- previous test to land. All groups are observed concurrently.
+        if landingTests.active then
+            local safeNow=safe and now>=pauseSyncUntil
+            if landingTests.requested and safeNow and not busy then
+                local i=landingTests.requested
+                local case=landingTests.cases[i]
+                local ok,started,why=pcall(startSupplier,b,{action="aircraft",kind=case.types[1],quantity=1,testCase=case,testIndex=i,id="diagnostic"},now)
+                if not ok or not started then
+                    landingTests.active[i]=landingTests.active[i] or {phase="skipped"}
+                    landingTests.say("Case "..i.." not dispatched: "..tostring(ok and why or started))
+                end
+                landingTests.requested=i<#landingTests.cases and i+1 or nil
+                busy=true
+                -- Unknown native spawn outcome: no further native spawns.
+                if not ok or landingTests.active[i].phase=="review" then
+                    landingTests.active[i].phase="review"
+                    for j=i+1,#landingTests.cases do landingTests.active[j]={phase="skipped"} end
+                    landingTests.requested=nil
+                end
+            end
+            local finished=not landingTests.requested
+            for i,t in pairs(landingTests.active) do
+                local previous=t.phase
+                local ok,err=pcall(landingTests.poll,b,now,safeNow,busy,t)
+                if not ok then t.phase="review";landingTests.say("Case "..i.." observation error: "..tostring(err)) end
+                if previous~="retiring" and t.phase=="retiring" then busy=true end
+                if t.phase~="complete" and t.phase~="skipped" then finished=false end
+            end
+            if finished then
+                landingTests.results=landingTests.active
+                landingTests.active=nil
+                landingTests.say("Parallel suite finished")
+                landingTests.publish()
+            end
             busy=true
         else
             busy=debugPoll(b,now,safe and now>=pauseSyncUntil,busy)
+        end
+        if now>=(landingTests.nextReport or 0) then
+            landingTests.nextReport=now+5
+            landingTests.publish()
         end
         -- Preserve the normal bridge heartbeat while tests are active.
         if now-debugLastReport>=5 then log("debug ready session="..debugSession);debugLastReport=now end
@@ -1972,28 +2019,31 @@ local function tick(_,now)
 end
 missionCommands.addCommandForCoalition(BLUE,"Stasi | Toggle straight-in landing",nil,function()
     landingTests.straightIn=not landingTests.straightIn
-    landingTests.say("Normal arrival straight-in request: "..tostring(landingTests.straightIn))
+    trigger.action.outTextForCoalition(BLUE,"Normal arrival straight-in request: "..tostring(landingTests.straightIn),10)
 end)
-function landingTests.request(case)
-    if not ready or terminal or landingTests.active or landingTests.requested or #debugQueue>0 or aircraftCount()>0 then
-        landingTests.say("Wait for an idle campaign and no outstanding deliveries.");return
+-- Only the existing authenticated host bridge can start diagnostics.
+function landingTests.submit(id,kind,quantity,manifest)
+    if kind~="All" or quantity~=1 or (manifest and manifest~="") then return "invalid" end
+    local function reject(reason)
+        log("debug ack session="..debugSession.." id="..id.." result=rejected detail="..reason)
+        return "limit"
+    end
+    if not ready or terminal or landingTests.active or #debugQueue>0 or aircraftCount()>0 then
+        return reject("Wait for an idle campaign and no outstanding deliveries.")
     end
     for _,f in pairs(debugFlights) do
-        if not f.finished then landingTests.say("Wait for all deliveries to finish.");return end
+        if not f.finished then return reject("Wait for all deliveries to finish.") end
     end
     for _,o in pairs(paid) do
-        if not o.done then landingTests.say("Wait for cargo settlement.");return end
+        if not o.done then return reject("Wait for cargo settlement.") end
     end
-    landingTests.requested=case
-    landingTests.say("Queued "..case.label.."; no cash or stock credit. Mixed groups may crash DCS.")
-end
--- F10 menu is optional; existing offline fixtures may only mock addCommand.
-if missionCommands.addSubMenuForCoalition then
-    local menu=missionCommands.addSubMenuForCoalition(BLUE,"Stasi | Landing diagnostics",nil)
-    for i,case in ipairs(landingTests.cases) do
-        missionCommands.addCommandForCoalition(BLUE,i.." - "..case.label,menu,function(c) landingTests.request(c) end,case)
-    end
-    missionCommands.addCommandForCoalition(BLUE,"Test status",menu,function()landingTests.say(landingTests.status())end)
+    if debugTotal>=500 then return reject("debug command limit") end
+    debugSeen[id]=true;debugTotal=debugTotal+1
+    landingTests.run=id;landingTests.active={};landingTests.results=nil;landingTests.requested=1
+    landingTests.publish()
+    -- Diagnostic receipts are not persisted in campaign outcomes.
+    log("debug ack session="..debugSession.." id="..id.." result=applied detail=Five parallel landing tests queued")
+    return "queued"
 end
 missionCommands.addCommandForCoalition(BLUE,"Stasi | Toggle supplier approach",nil,function()
     compactEnabled=not compactEnabled

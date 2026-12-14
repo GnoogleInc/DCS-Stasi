@@ -16,7 +16,27 @@ FLIGHT=re.compile(rb'\[STASI-(?:'+_LIVE+rb')\] debug flight session=([a-f0-9]{32
 TRANSPORT=re.compile(rb'\[STASI-(?:'+release.alt(release.COMPATIBLE).encode()+rb')\] transport ([a-f0-9]{32}) ([a-f0-9]{32}) ([A-Za-z0-9_ /.\-]+) ([a-z_]+)\r?$')
 KIND=re.compile(r'[A-Za-z0-9_ /.\-]{1,80}',re.ASCII)
 SUPPLIERS=('C-130','C-130J-30','C-17A','IL-76MD')
-ACTIONS=('add','remove','receipt','supplier','aircraft')
+ACTIONS=('add','remove','receipt','supplier','aircraft','landing_tests')
+LANDING_CASES=('Single F-16 straight-in','Two F-16s','F-16 + F/A-18','F-16 + MiG-29','Four mixed fighters')
+LANDING=re.compile(re.escape(release.prefix())+rb'landing suite ([a-f0-9]{32}) ([a-f0-9]{32}|-) (idle|running|review|complete) ([^\r\n]{1,700})$')
+
+def landing_status(lines,session):
+    for line in reversed(lines):
+        m=LANDING.search(line)
+        if not m or m[1].decode()!=session:
+            continue
+        try:
+            rows=[]
+            for label,raw in zip(LANDING_CASES,m[4].decode('ascii').split('|'),strict=True):
+                phase,verified,touched,count,gaps,approx=raw.split(':')
+                if phase not in ('idle','queued','inbound','retiring','review','complete','skipped'):
+                    raise ValueError('invalid phase')
+                rows.append(dict(label=label,phase=phase,verified=int(verified),touched=int(touched),count=int(count),
+                                 gaps=[] if gaps=='-' else [float(x) for x in gaps.split(',')],approximate=approx=='1'))
+            return dict(run=m[2].decode(),state=m[3].decode(),rows=rows)
+        except (ValueError,UnicodeError):
+            continue
+    return dict(run='-',state='idle',rows=[])
 
 class DebugBridge:
     def __init__(self, reader, models, clock=time.monotonic):
@@ -140,6 +160,8 @@ class DebugBridge:
                     break
         if snapshot.get("release") in release.MARKET:
             market03.refresh(self)
+        landing=landing_status(lines,session)
+        testing=landing['state'] in ('running','review')
         live=bool(session and snapshot.get('release')==release.CURRENT and snapshot.get('status')=='recent')
         view=getattr(self,'economy_view',None)
         ready=bool(view and view[0]==session and getattr(getattr(self,'campaign',None),'loaded',False))
@@ -157,14 +179,15 @@ class DebugBridge:
         if observation and observation != getattr(self, '_observed', None):
             logging.info('Debug id=%s result=%s detail=%s', *observation)
             self._observed = observation
-        return {'session':session,'enabled':live and ready and not defeated and self.pending is None and not self.request_cleanup,'live':live,'pending':self.pending is not None,
+        return {'session':session,'enabled':live and ready and not defeated and self.pending is None and not self.request_cleanup and not testing,'live':live,'pending':self.pending is not None,
                 'last':last,'flights':list(self.flights.values())[-10:],
-                'suppliers':list(SUPPLIERS),
+                'suppliers':list(SUPPLIERS),'landing_tests':landing,
                 'message':('Campaign defeated · bankruptcy. Start a new campaign or load an earlier save.' if defeated else
                     'Waiting for the verified campaign handshake.' if live and not ready else
                     'Outcome uncertain. Inspect logs before restarting the mission.' if self.pending and last['result']=='review' else
                     'Waiting for DCS to release the previous request file. Orders temporarily disabled.' if self.request_cleanup else
                     'Awaiting mission acknowledgement' if self.pending else
+                    'Landing diagnostics running; restart if review is required.' if testing else
                     'Mission reporting. Hook delivery is confirmed by the queued acknowledgement. '+release.CURRENT+' fleet edits are saved.' if live else
                     'Host '+release.CURRENT+' and unpause; waiting for a recent mission heartbeat.')}
 
@@ -178,7 +201,10 @@ class DebugBridge:
         action,kind,qty=q['action'],q['kind'],q['quantity']
         if action not in ACTIONS or not isinstance(kind,str) or not KIND.fullmatch(kind) or type(qty) is not int or not 1<=qty<=10:
             raise ValueError('Invalid action, aircraft or quantity (1–10)')
-        if action=='supplier':
+        if action=='landing_tests':
+            if kind!='All' or qty!=1:
+                raise ValueError('Choose all five landing tests')
+        elif action=='supplier':
             if kind not in SUPPLIERS or qty!=1:
                 raise ValueError('Choose one supported supplier')
         elif action=='aircraft' and qty!=1:

@@ -129,11 +129,11 @@ local mixed=created[#created]
 assert(#mixed.units==4 and mixed.units[2].type=='FA-18C_hornet' and mixed.units[3].type=='MiG-29A' and mixed.units[4].type=='F-15C')
 assert(mixed.units[1].name~=mixed.units[2].name and mixed.units[1].y~=mixed.units[2].y)
 assert(mixed.route.points[1].task.params.tasks[4].params.action.params.value==1)
-assert(landingTests.active.count==4 and #fleet.records==originalCount and outcomes.diagnostic==nil)
+assert(landingTests.active[5].count==4 and #fleet.records==originalCount and outcomes.diagnostic==nil)
 local after=0;for _ in pairs(debugFlights) do after=after+1 end
 assert(n==after)
 assert(landingTests.event({place={getName=function()return 'Rayak'end}},mixed.units[2].name,true,false))
-assert(landingTests.active.expected[mixed.units[2].name].runwayEvent)
+assert(landingTests.active[5].expected[mixed.units[2].name].runwayEvent)
 assert(not landingTests.event({},'ordinary aircraft',true,false))
 -- Exercise the observer's real lexical reference to onArrivalField,
 -- native type verification, per-unit ground observation, cleanup and isolation.
@@ -152,12 +152,25 @@ Group.getByName=function(name)
             destroy=function()present=false end}
     end
 end
-assert(landingTests.poll(b,200,true,false))
-assert(landingTests.active.result and landingTests.active.stopped==200)
-assert(landingTests.poll(b,220,true,false) and not present)
-assert(landingTests.poll(b,222,true,false) and not landingTests.active)
+assert(landingTests.poll(b,200,true,false,landingTests.active[5]))
+assert(landingTests.active[5].result and landingTests.active[5].stopped==200)
+assert(landingTests.poll(b,220,true,false,landingTests.active[5]) and not present)
+assert(landingTests.poll(b,222,true,false,landingTests.active[5]) and landingTests.active[5].phase=='complete')
 assert(#fleet.records==originalCount and outcomes.diagnostic==nil)
-print('PASS: aircraft handoff, route, straight-in option and isolated mixed group payload')
+-- Five independent groups can coexist, with distinct group identities.
+landingTests.active={};local n0=#created
+for i,case in ipairs(landingTests.cases) do
+    assert(startSupplier(b,{id='diagnostic',action='aircraft',quantity=1,kind=case.types[1],testCase=case,testIndex=i},300+i*2))
+end
+local total=0
+for i=1,5 do
+    assert(landingTests.active[i].phase=='inbound')
+    total=total+landingTests.active[i].count
+end
+assert(total==11 and #created==n0+5)
+assert(#fleet.records==originalCount and outcomes.diagnostic==nil)
+landingTests.publish()
+print('PASS: aircraft handoff, route, straight-in and parallel diagnostic groups')
 ]]
 local f=assert(io.open('rebuild/lua/foundation.lua','r'));local src=f:read('*a');f:close()
 assert((loadstring or load)(header..'\n'..src..'\n'..test))()
