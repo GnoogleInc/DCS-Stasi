@@ -130,6 +130,7 @@ def main():
     parser.add_argument("--dcs", type=Path, default=DEFAULT_DCS)
     parser.add_argument("--log", type=Path, default=default_log())
     parser.add_argument("--port", type=int, default=8765)
+    parser.add_argument("--fog-of-war", action="store_true", help="Normal campaign: native F10 fog of war. Default is unrestricted development visibility.")
     args = parser.parse_args()
     if os.name != "nt":
         raise RuntimeError("This launcher is intended for Windows.")
@@ -145,6 +146,8 @@ def main():
     reader=Reader(args.log)
     with ThreadingHTTPServer(("127.0.0.1", args.port), handler(reader)) as server:
         debug=DebugBridge(reader,CONFIG['aircraft_prices'])
+        debug.fog_of_war=args.fog_of_war
+        report('F10 visibility: '+('Fog of war (campaign)' if args.fog_of_war else 'All (development)'))
         debug.arrival_liveries=liveries07.discover(args.dcs.resolve().parent.parent,debug.profile)
         report("Civilian arrival liveries: "+(", ".join(
             k+" ["+", ".join(v)+"]" for k,v in debug.arrival_liveries.items()) or "none found; using DCS defaults"))

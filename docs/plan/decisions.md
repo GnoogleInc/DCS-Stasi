@@ -224,3 +224,5 @@ D82: Add two native `Ka-50` Black Sharks to the 15-aircraft Rayak opening fleet.
 - D87: Include the approved full Blue/Red air-defence selection with the agreed game supply costs, fixed prefabs and individual persistent losses. Keep faction eligibility separate. This commit expands the catalogue, adds the Blue Linebacker native candidate, and exposes a read-only Red reference in Commander; it does not yet activate multi-unit batteries or enemy procurement.
 
 - D88: Multi-unit DCS construction is one complete package purchase/placement, with component-level persistence and no charge for failed verified placement. Initial Blue battery candidates use the previously agreed prices. Native F10 fog-of-war hot switching is not verified; do not promise it works during a running mission.
+
+- D89: Keep native F10 fog of war disabled during development/testing. Enable native fog of war for actual campaign play. Select before mission hosting; no unsupported mid-mission setter. Default development launcher uses All, explicit normal campaign launcher uses Fog of War. Do not change campaign save state or personal simulator preferences.

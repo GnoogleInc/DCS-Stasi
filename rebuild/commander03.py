@@ -146,6 +146,7 @@ def connection(reader, debug):
     data['hook'] = 'unavailable'
     if debug and hasattr(debug,'campaign'):
         c=debug.campaign
+        data['fogOfWar']=getattr(c,'fog_of_war',False)
         if hasattr(c,'host_folder'):
             data['nextMission']=c.world_error or ('Preparing mission…' if c.world_dirty else str(c.ready_path))
             data['nextTime']=world04.clock(c.world_seconds,c.world_offset).isoformat(' ')

@@ -7,6 +7,7 @@ import liveries07
 import warehouse_catalog
 import opening_stock
 import ground06
+import visibility07
 
 TEMPLATE=release.MISSION
 EPOCH=datetime(2020,6,4,11,10)
@@ -96,11 +97,11 @@ def wire(data):
     return [stands or 'none',flights or 'none']
 
 
-def stamp(data, slot='', offset=0, liveries=None):
+def stamp(data, slot='', offset=0, liveries=None, fog_of_war=False):
     # Bind the prepared MIZ to its exact validated checkpoint and campaign.
     # Time/weather alone collide for unrelated saves and fresh campaigns.
     from campaign04 import encode
-    payload=dict(release=release.CURRENT,slot=slot,data=data,warehouse=warehouse_catalog.fingerprint(),opening=opening_stock.fleet(),ground=ground06.fingerprint())
+    payload=dict(release=release.CURRENT,slot=slot,data=data,warehouse=warehouse_catalog.fingerprint(),opening=opening_stock.fleet(),ground=ground06.fingerprint(),fog_of_war=fog_of_war)
     if offset:
         payload['clock_offset']=offset
     if liveries:
@@ -169,7 +170,7 @@ def finite_munition_warehouses(raw):
     return raw
 
 
-def prepare(dest,data,identity=None,offset=0,liveries=None):
+def prepare(dest,data,identity=None,offset=0,liveries=None,fog_of_war=False):
     from campaign04 import atomic
     dest.parent.mkdir(parents=True,exist_ok=True)
     buf=io.BytesIO()
@@ -178,6 +179,9 @@ def prepare(dest,data,identity=None,offset=0,liveries=None):
             raw=source.read(info)
             if info.filename=='mission':
                 raw=patch(raw.decode('utf8'),data,offset).encode('utf8')
+                raw=visibility07.patch(raw,fog_of_war)
+            if info.filename=='options':
+                raw=visibility07.patch(raw,fog_of_war,mission=False)
             if info.filename=='warehouses':
                 raw=scrub_aircraft_warehouses(raw)
                 raw=finite_munition_warehouses(raw)
@@ -186,7 +190,7 @@ def prepare(dest,data,identity=None,offset=0,liveries=None):
                 raw=opening_stock.patch_runtime(raw)
                 raw=ground06.patch_runtime(raw)
                 assert raw.count(b'local worldStamp="template"')==1
-                raw=raw.replace(b'local worldStamp="template"',b'local worldStamp="'+((identity or stamp(data,offset=offset,liveries=liveries))+":"+dest.stem[-1]).encode()+b'"')
+                raw=raw.replace(b'local worldStamp="template"',b'local worldStamp="'+((identity or stamp(data,offset=offset,liveries=liveries,fog_of_war=fog_of_war))+":"+dest.stem[-1]).encode()+b'"')
                 marker=b'supplierOptions.liveries={}'
                 assert raw.count(marker)==1
                 raw=raw.replace(marker,b'supplierOptions.liveries='+liveries07.lua_table(liveries or {}).encode('ascii'))
@@ -211,6 +215,7 @@ class HostWorld:
         self.world_offset=0
         self.running_offset=0
         self.ready_clock_slot=None
+        self.fog_of_war=getattr(self.b,'fog_of_war',False)
 
     def next_slot(self):
         pending=self.selection['next']
@@ -270,10 +275,10 @@ class HostWorld:
             if settings['next'] is not None:
                 offset=time_offset(data['seconds'],offset,settings['next'])
             liveries=getattr(self.b,'arrival_liveries',{})
-            key=stamp(data,slot,offset,liveries)
+            key=stamp(data,slot,offset,liveries,self.fog_of_war)
             path=self.host_folder/(release.host_name('B') if self.running_path and self.running_path.name==release.host_name('A') else release.host_name('A'))
             if key!=self.ready_stamp or path!=self.ready_path or not path.is_file():
-                prepare(path,data,key,offset,liveries)
+                prepare(path,data,key,offset,liveries,self.fog_of_war)
             self.ready_path=path
             self.ready_stamp=key
             self.world_seconds=data['seconds']
