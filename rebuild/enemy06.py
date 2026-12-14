@@ -171,7 +171,7 @@ def procure(state, seconds, territory, config, settings=None):
     stage = progression(territory, settings)
     interval = settings['buyInterval']
     rows = state.get('airframes', [])
-    if seconds < interval or (rows and seconds - rows[-1]['at'] < interval):
+    if seconds<1 or (rows and seconds - rows[-1]['at'] < interval):
         return state
     bases = sorted(key for key in AIRBASES if territory[key] == 'red')
     if not bases:
@@ -186,7 +186,7 @@ def procure(state, seconds, territory, config, settings=None):
     # First secure one transport and one fighter; then fill the largest
     # proportional reserve shortfalls. Expensive or missing models must not
     # stall purchases of other affordable roles.
-    priority=('transport','fighter','recon','strike','attack helicopter','bomber')
+    priority=('fighter','transport','recon','strike','attack helicopter','bomber')
     eligible=[r for r in priority if counts[r]<targets[r] and r in stage['preferred']]
     supported={p['model'] for p in enemy_loadout09.PROFILES.values()}
     live_models=supported|set(UAV_MODELS)|{'Mi-8MT'}

@@ -81,7 +81,7 @@ class EnemyTests(unittest.TestCase):
         first = enemy06.procure(elapsed, 300, self.territory, CONFIG)
         self.assertEqual(len(first['airframes']), 1)
         row = first['airframes'][0]
-        self.assertEqual(row['model'], 'Mi-8MT')
+        self.assertEqual(row['model'], 'MiG-21Bis')
         self.assertEqual(first['cash'], CONFIG['starting_cash']-row['cost'])
         self.assertEqual(enemy06.procure(first, 300, self.territory, CONFIG), first)
         self.assertEqual(enemy06.procure(first, 359, self.territory, CONFIG), first)
@@ -93,6 +93,12 @@ class EnemyTests(unittest.TestCase):
         self.assertEqual(len(third['airframes']), 2)
         self.assertEqual(third['airframes'][0], row)
         self.assertEqual(enemy06.validate(third, CONFIG, 600, []), third)
+
+    def test_immediate_opening_purchase(self):
+        bought=enemy06.procure(self.enemy,2,self.territory,CONFIG)
+        self.assertEqual(bought['airframes'][0]['model'],'MiG-21Bis')
+        self.assertEqual(enemy06.procure(bought,3,self.territory,CONFIG),bought)
+        self.assertEqual(len(enemy06.procure(bought,62,self.territory,CONFIG)['airframes']),2)
 
     def test_captured_airbase_and_budget(self):
         bought = enemy06.procure(self.enemy, 300, self.territory, CONFIG)

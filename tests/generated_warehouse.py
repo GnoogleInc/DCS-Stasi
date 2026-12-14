@@ -20,7 +20,9 @@ local missing=depot.items[1]
 local shell="weapons.shells.mock"
 local tank="weapons.droptanks.mock"
 local unpriced="weapons.missiles.mock"
-local map={[shell]={},[tank]={},[unpriced]={}}
+local pod="weapons.containers.Damocles"
+local rocket="weapons.containers.LAU-68_rocket"
+local map={[shell]={},[tank]={},[unpriced]={},[pod]={},[rocket]={}}
 for i,item in ipairs(depot.items) do if i~=1 then map[item]={} end end
 Warehouse={getResourceMap=function()return map end}
 local function warehouse(values)
@@ -44,6 +46,7 @@ depot.sync(b,1,true)
 assert(depot.ready and not depot.blocked and depot.mask:sub(1,1)=="0")
 assert(main.values[missing]==nil and depot.stock[1]==5)
 assert(main.values[unpriced]==0 and main.values[shell]==100000 and main.values[tank]==1000)
+assert(main.values[pod]==1000 and main.values[rocket]==nil)
 assert(depot.stock[4]==160 and depot.secondary[2].stock[4]==17)
 main.values[depot.items[4]]=150
 other.values[depot.items[4]]=10

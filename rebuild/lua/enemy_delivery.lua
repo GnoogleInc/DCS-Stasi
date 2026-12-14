@@ -78,7 +78,7 @@ function enemyAir.deliveryObserve(r,u,now,mutate)
     end
 end
 function enemyAir.deliveryPoll(players,now,mutate)
-    if not mutate or not next(players) or not enemyAir.synced or enemyAir.blocked or now<enemyAir.nextDelivery then return false end
+    if not mutate or not enemyAir.startupPublished or not enemyAir.synced or enemyAir.blocked or now<enemyAir.nextDelivery then return false end
     enemyAir.nextDelivery=now+120
     for _,flight in pairs(enemyAir.flights) do if flight.delivery then return false end end
     local candidates={}

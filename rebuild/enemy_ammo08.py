@@ -57,7 +57,7 @@ def validate(ledger,rows,config,seconds):
                     or stock(row)>MAX_STOCK):
                 raise ValueError('Invalid Red ammunition balance')
             total+=row['bought']*goods[sku]['price']
-    if (bool(bases) != bool(last)) or (last and last<BUY_INTERVAL):
+    if (bool(bases) != bool(last)) or (last and last<1):
         raise ValueError('Invalid Red ammunition purchase history')
     ids={str(row['at']):row for row in rows}
     issues=ledger['issues']
@@ -89,7 +89,7 @@ def validate(ledger,rows,config,seconds):
 def procure(state,seconds,territory,config,reserve_percent):
     """Buy bounded batches across needy home bases, respecting cash and compatibility."""
     ledger=state.get('ammo',empty())
-    if seconds-ledger['lastBuy']<BUY_INTERVAL:
+    if seconds<1 or (ledger['lastBuy'] and seconds-ledger['lastBuy']<BUY_INTERVAL):
         return state
     goods=prices(config)
     demand={}

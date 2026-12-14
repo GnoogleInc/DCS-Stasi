@@ -17,6 +17,7 @@ end
 function enemyAir.publishStartup()
     if enemyAir.startupPublished then return end
     enemyAir.startupPublished=true;depot.startupPublished=true
+    checkpointRequested=true
     local message="Campaign READY - players may now select available aircraft and spawn."
     log("startup ready "..debugSession)
     pcall(function()trigger.action.outText("[STASI] "..message,30)end)
@@ -298,7 +299,7 @@ function enemyAir.poll(players,now,mutate)
     local ok,busy=pcall(function()
         enemyAir.reconScan(now)
         if enemyAir.observe(now,mutate) then return true end
-        if enemyAir.blocked or not mutate or not next(players) or now<enemyAir.next then return false end
+        if enemyAir.blocked or not mutate or not enemyAir.startupPublished or now<enemyAir.next then return false end
         local n,pending,drones=0,0,0
         for _,flight in pairs(enemyAir.flights) do if flight.recon then drones=drones+1 elseif not flight.delivery then n=n+1 end end
         for id in pairs(enemyAir.requests) do
