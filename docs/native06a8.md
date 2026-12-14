@@ -1,0 +1,5 @@
+# Foundation 06a8 — full-speed inbound waypoints
+
+All simulated inbound supplier and purchased aircraft request 100% of the model's declared low-altitude maximum speed (speedMax0, falling back to speedMax and then the previous default). The spawn and every ordinary inbound waypoint use this same speed, including the final alignment waypoint and compact fallback. No approach-speed cap or restored-speed cap remains. The native Land or LandReFuAr waypoint retains its unlocked landing speed and DCS controls the actual deceleration and touchdown. Outbound optional round-trip behavior is unchanged. No live controller calls or flight physics changes. Native AI may choose to slow before a waypoint for its own flight envelope, turns or landing; this is a request, not an enforced throttle setting.
+
+Retain runway prediction, terrain profile, liveries, callsigns, protections, cargo guarantees and verified fleet handoff. Reference: legacy src/mission/campaign/suppliers.lua leaves native landing speed separate. Archive identity and static checks; updated mocked waypoint assertions. Live DCS and complete Lua/Python tests not run.

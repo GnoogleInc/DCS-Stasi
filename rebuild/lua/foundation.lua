@@ -140,9 +140,9 @@ local nextRamp=started+5
 local warned={}
 local retryAt={}
 local lastRampReport=""
-local function log(s) env.info("[STASI-06a7] "..s) end
+local function log(s) env.info("[STASI-06a8] "..s) end
 local function warn(s)
-    if not warned[s] then warned[s]=true;env.warning("[STASI-06a7] "..s) end
+    if not warned[s] then warned[s]=true;env.warning("[STASI-06a8] "..s) end
 end
 -- Generated from sites06.json; legacy Crossfire circle/quad rendering.
 local territoryMap={sites={
@@ -662,7 +662,7 @@ local function status(event)
     local parts={}
     for k,n in pairs(stock) do parts[#parts+1]=k..":"..n end
     table.sort(parts)
-    local line=string.format("[STASI-06a7] elapsed=%.1f %s Rayak | stock=%s | occupied=%d | parked=%d | held=%d | lost=%d",
+    local line=string.format("[STASI-06a8] elapsed=%.1f %s Rayak | stock=%s | occupied=%d | parked=%d | held=%d | lost=%d",
         (terminalTime or timer.getTime()-started+campaignOffset),event,table.concat(parts,","),sum.occupied,sum.parked,sum.held,sum.lost)
     env.info(line);return line
 end
@@ -1062,7 +1062,7 @@ local function startSupplier(b,q,now)
     local d=info.desc or {}
     local vmax=tonumber(d.speedMax0)
     if not vmax or not finite(vmax) or vmax<=0 then vmax=tonumber(d.speedMax) end
-    if vmax and finite(vmax) and vmax>0 then speed=vmax*0.95 end
+    if vmax and finite(vmax) and vmax>0 then speed=vmax end
     local spawnSpeed=speed
     local candidate=q.resumePoint
     if candidate then
@@ -1071,7 +1071,6 @@ local function startSupplier(b,q,now)
         if dist2>=12000^2 and dist2<=95000^2 and candidate.y<=7500 and
            candidate.y>=land.getHeight({x=candidate.x,y=candidate.z})+750 then
             start=candidate
-            spawnSpeed=math.min(speed,math.max(45,candidate.speed))
             log("resuming supplier "..q.id)
         else
             log("supplier "..q.id.." position unsuitable; restarting offshore")
@@ -1131,13 +1130,12 @@ local function startSupplier(b,q,now)
     local stop=flightPoint(bp);stop.type="Land";stop.action="Landing";stop.airdromeId=b:getID();stop.speed=85
     stop.speed_locked=false;stop.ETA_locked=false
     local gate=flightPoint(approach)
-    if compact then gate.speed=125 end
     local route=compact and {first,gate,stop} or {first,stop}
     if plan then
         local transit=flightPoint(plan.transit)
         transit.speed=speed;transit.speed_locked=true;transit.ETA_locked=false
         gate=flightPoint(plan.gate)
-        gate.speed=math.min(125,speed);gate.speed_locked=true;gate.ETA_locked=false
+        gate.speed=speed;gate.speed_locked=true;gate.ETA_locked=false
         route={first,transit,gate,stop}
         log(string.format("supplier planned runway %s profile=%s headwind=%.1f ceiling=%.0f gate=%.0f",plan.runway,lowProfile and "fighter" or "standard",plan.headwind,start.y,plan.gate.y))
     end
@@ -1158,8 +1156,13 @@ local function startSupplier(b,q,now)
         end
         if safeLow then first.alt=low.y;start=low;log("cinematic low offshore start") end
     end
+    -- All inbound airborne waypoints request the same full model speed.
+    -- Only the unlocked native landing task may schedule deceleration.
     for _,wp in ipairs(route) do
-        wp.speed=math.min(wp.speed,speed)
+        if wp.type=="Turning Point" then
+            wp.speed=speed;wp.speed_locked=true
+            if wp~=first then wp.ETA_locked=false end
+        end
     end
     local roundtrip=q.cargo and supplierOptions.roundtrip
     if roundtrip then

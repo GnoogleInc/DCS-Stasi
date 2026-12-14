@@ -71,7 +71,7 @@ local p=fast.route.points
 assert(p[1].alt==p[2].alt and p[1].alt>=2900 and p[2].alt>=p[3].alt)
 assert(p[1].speed_locked and p[1].ETA_locked and p[1].ETA==0 and p[2].speed_locked and p[3].speed_locked and not p[4].speed_locked)
 assert(p[2].x<p[3].x and p[3].x<0)
-assert(fast.units[1].alt==p[1].alt and fast.units[1].speed==285 and p[2].speed==285 and p[3].speed==125 and p[4].speed==85)
+assert(fast.units[1].alt==p[1].alt and fast.units[1].speed==300 and p[1].speed==300 and p[2].speed==300 and p[3].speed==300 and p[4].speed==85)
 assert(not startSupplier(b,{id=string.rep('f',32),quantity=1,kind='IL-78M',action='supplier'},127))
 atmosphere.getWind=function()return {x=5,y=0,z=0}end
 local other=assert(supplierOptions.plan(b,{x=0,y=3800,z=-64000},false))
@@ -92,7 +92,7 @@ assert(low.start.y==low.transit.y and low.transit.y>=low.gate.y)
 assert(startSupplier(b,{id=string.rep('9',32),quantity=1,kind='F-16C_50',action='aircraft'},127))
 local fighter=created[#created]
 assert(fighter.units[1].livery_id=='Civilian Demo')
-assert(fighter.units[1].speed==285 and fighter.route.points[2].speed==285 and fighter.units[1].callsign.name)
+assert(fighter.units[1].speed==300 and fighter.route.points[1].speed==300 and fighter.route.points[2].speed==300 and fighter.route.points[3].speed==300 and fighter.units[1].callsign.name)
 local fp=fighter.route.points
 assert(#fp==4 and fp[4].type=="Land" and fp[4].airdromeId==32)
 assert(fp[1].alt==low.start.y and fp[2].alt==low.transit.y and fp[3].alt==low.gate.y)
