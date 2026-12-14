@@ -140,9 +140,9 @@ local nextRamp=started+5
 local warned={}
 local retryAt={}
 local lastRampReport=""
-local function log(s) env.info("[STASI-06a8] "..s) end
+local function log(s) env.info("[STASI-06a9] "..s) end
 local function warn(s)
-    if not warned[s] then warned[s]=true;env.warning("[STASI-06a8] "..s) end
+    if not warned[s] then warned[s]=true;env.warning("[STASI-06a9] "..s) end
 end
 -- Generated from sites06.json; legacy Crossfire circle/quad rendering.
 local territoryMap={sites={
@@ -662,7 +662,7 @@ local function status(event)
     local parts={}
     for k,n in pairs(stock) do parts[#parts+1]=k..":"..n end
     table.sort(parts)
-    local line=string.format("[STASI-06a8] elapsed=%.1f %s Rayak | stock=%s | occupied=%d | parked=%d | held=%d | lost=%d",
+    local line=string.format("[STASI-06a9] elapsed=%.1f %s Rayak | stock=%s | occupied=%d | parked=%d | held=%d | lost=%d",
         (terminalTime or timer.getTime()-started+campaignOffset),event,table.concat(parts,","),sum.occupied,sum.parked,sum.held,sum.lost)
     env.info(line);return line
 end
@@ -953,7 +953,7 @@ end
 
 local compactEnabled=false
 -- Direct native landing is the default; the old round trip is a diagnostic option.
-local supplierOptions={roundtrip=false,runway="automatic"}
+local supplierOptions={roundtrip=false,runway="automatic",directSpeed=false}
 supplierOptions.liveries={} -- populated by the host from installed livery folders
 -- Plan only simulated transport routes, using live DCS terrain and wind.
 function supplierOptions.plan(b,origin,compact,lowProfile)
@@ -1039,7 +1039,31 @@ function supplierOptions.plan(b,origin,compact,lowProfile)
         runway=target and preference or string.format("%.0f deg",math.deg(math.atan2(chosen.z,chosen.x))%360),
         headwind=chosen.headwind}
 end
--- Cinematic game effects only. No new controller calls or threat simulation.
+-- Optional simulator-only experiment. Access only an observed, settled
+-- inbound group, once, on its first ordinary route leg. keep=false
+-- returns speed selection to the native route at the next waypoint.
+function supplierOptions.applyDirectSpeed(f,g,pos,safe,busy)
+    if not f.directSpeed or f.directAttempt or not safe or busy or f.state~="inbound" or
+        f.landed or f.touched or f.touchAtBase or f.airAfterTouch then return false end
+    local a,c=f.directStart,f.directEnd
+    if not a or not c then return false end
+    local dx,dz=c.x-a.x,c.z-a.z
+    local d2=dx*dx+dz*dz
+    -- Reject passed waypoints and the late part of the leg.
+    if d2<=0 then return false end
+    local t=((pos.x-a.x)*dx+(pos.z-a.z)*dz)/d2
+    if t<0 or t>=0.70 then return false end
+    f.directAttempt=true
+    log("BEFORE experimental supplier setSpeed "..f.name)
+    local ok,err=pcall(function()
+        local controller=assert(g:getController(),"controller unavailable")
+        controller:setSpeed(f.directSpeed,false)
+    end)
+    log("AFTER experimental supplier setSpeed "..f.name.." ok="..tostring(ok))
+    if not ok then warn("experimental supplier speed: "..tostring(err)) end
+    return true
+end
+-- Cinematic game effects only; no threat simulation.
 local visualArrivalFlares=true
 local function startSupplier(b,q,now)
     local delivery=q.action=="aircraft"
@@ -1175,6 +1199,9 @@ local function startSupplier(b,q,now)
     f.slot=slot
     if roundtrip then f.origin=origin end
     f.maxSpeed=0;f.goArounds=0
+    if supplierOptions.directSpeed and plan and not candidate then
+        f.directSpeed=speed;f.directStart=start;f.directEnd=plan.transit
+    end
     debugFlights[name]=f
     if paid[q.id] then paid[q.id].flight=f end
     log(string.format("supplier %s x=%.0f z=%.0f altitude=%.0f route=%.1fkm",name,start.x,start.z,start.y,length/1000))
@@ -1286,6 +1313,7 @@ local function trackFlight(b,now,safe,busy)
                     local pos,velocity=u:getPoint(),u:getVelocity()
                     f.resumePoint={x=pos.x,y=pos.y,z=pos.z,speed=math.sqrt(velocity.x^2+velocity.z^2)}
                     f.maxSpeed=math.max(f.maxSpeed or 0,f.resumePoint.speed)
+                    if supplierOptions.directSpeed and supplierOptions.applyDirectSpeed(f,g,pos,safe,busy) then busy=true end
                     if f.touchAtBase and not f.landed and not f.airAfterTouch then
                         f.airAfterTouch=now
                         f.goArounds=(f.goArounds or 0)+1
@@ -1714,6 +1742,10 @@ for _,choice in ipairs({"automatic","04","22"}) do
         trigger.action.outTextForCoalition(BLUE,"Next supplier runway preference: "..value..". DCS ATC retains control.",10)
     end)
 end
+missionCommands.addCommandForCoalition(BLUE,"Stasi | Toggle experimental direct speed",nil,function()
+    supplierOptions.directSpeed=not supplierOptions.directSpeed
+    trigger.action.outTextForCoalition(BLUE,"Experimental direct speed for next arrivals: "..tostring(supplierOptions.directSpeed)..". Native controller call; untested in live DCS.",10)
+end)
 missionCommands.addCommandForCoalition(BLUE,"Stasi | Toggle supplier round trip",nil,function()
     supplierOptions.roundtrip=not supplierOptions.roundtrip
     trigger.action.outTextForCoalition(BLUE,"Next paid cargo route: "..(supplierOptions.roundtrip and "Round trip" or "Direct landing"),10)
