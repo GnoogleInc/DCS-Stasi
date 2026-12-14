@@ -1,0 +1,5 @@
+# Foundation 06a28 — concurrent diagnostic and purchased arrivals
+
+Landing diagnostics no longer require the normal ferry queue, aircraft pending set or paid cargo ledger to be empty. A pair can spawn while ordinary aircraft taxi or approach. Normal deliveries continue to be observed, settled and dispatched during diagnostics, and the Market remains enabled. Diagnostic and purchased arrivals use a shared offshore slot allocator so concurrently active groups cannot select the same spawn slot. A missing compatible parking reservation is no longer a departure rejection; native ATC and existing verified handoff handle the actual arrival. Removed the eight-entry pending debug queue cap. The persistent fleet/schema limit (250 records), session command bound (500), one diagnostic run at a time and serialized native mutation checks are retained. No forced native landings, no removal of player aircraft, no change to test group cleanup ownership. Enemy streaming and capture continue during diagnostic flights.
+
+Restart required. Actual DCS concurrency, ramp congestion and full regression execution remain unverified.

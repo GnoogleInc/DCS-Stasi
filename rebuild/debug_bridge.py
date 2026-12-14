@@ -238,7 +238,7 @@ class DebugBridge:
         if observation and observation != getattr(self, '_observed', None):
             logging.info('Debug id=%s result=%s detail=%s', *observation)
             self._observed = observation
-        return {'session':session,'enabled':live and ready and not defeated and self.pending is None and not self.request_cleanup and not testing,'live':live,'pending':self.pending is not None,
+        return {'session':session,'enabled':live and ready and not defeated and self.pending is None and not self.request_cleanup,'live':live,'pending':self.pending is not None,
                 'control_enabled':live and ready and not defeated and self.pending is None and not self.request_cleanup,'airfield':airfield,'arrival_module':arrival,'runway_manifest':runway,
                 'last':last,'flights':list(self.flights.values())[-10:],
                 'suppliers':list(SUPPLIERS),'landing_tests':landing,
@@ -247,7 +247,7 @@ class DebugBridge:
                     'Outcome uncertain. Inspect logs before restarting the mission.' if self.pending and last['result']=='review' else
                     'Waiting for DCS to release the previous request file. Orders temporarily disabled.' if self.request_cleanup else
                     'Awaiting mission acknowledgement' if self.pending else
-                    'Landing diagnostics active; use Remove all test aircraft to cancel or recover.' if testing else
+                    'Landing diagnostics active; ordinary deliveries remain available. Cancel tests separately.' if testing else
                     'Mission reporting. Hook delivery is confirmed by the queued acknowledgement. '+release.CURRENT+' fleet edits are saved.' if live else
                     'Host '+release.CURRENT+' and unpause; waiting for a recent mission heartbeat.')}
 

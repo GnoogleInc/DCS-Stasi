@@ -140,9 +140,9 @@ local nextRamp=started+5
 local warned={}
 local retryAt={}
 local lastRampReport=""
-local function log(s) env.info("[STASI-06a27] "..s) end
+local function log(s) env.info("[STASI-06a28] "..s) end
 local function warn(s)
-    if not warned[s] then warned[s]=true;env.warning("[STASI-06a27] "..s) end
+    if not warned[s] then warned[s]=true;env.warning("[STASI-06a28] "..s) end
 end
 -- Generated from sites06.json; legacy Crossfire circle/quad rendering.
 local territoryMap={sites={
@@ -677,7 +677,7 @@ local function status(event)
     local parts={}
     for k,n in pairs(stock) do parts[#parts+1]=k..":"..n end
     table.sort(parts)
-    local line=string.format("[STASI-06a27] elapsed=%.1f %s Rayak | stock=%s | occupied=%d | parked=%d | held=%d | lost=%d",
+    local line=string.format("[STASI-06a28] elapsed=%.1f %s Rayak | stock=%s | occupied=%d | parked=%d | held=%d | lost=%d",
         (terminalTime or timer.getTime()-started+campaignOffset),event,table.concat(parts,","),sum.occupied,sum.parked,sum.held,sum.lost)
     env.info(line);return line
 end
@@ -1170,6 +1170,9 @@ local function supplierSlot()
     for _,f in pairs(debugFlights) do
         if not f.finished and f.slot then used[f.slot]=true end
     end
+    for _,t in pairs(landingTests.active or {}) do
+        if t.slot and t.phase~="complete" and t.phase~="skipped" and t.phase~="cancelled" then used[t.slot]=true end
+    end
     local i=1
     while used[i] do i=i+1 end
     return i
@@ -1184,8 +1187,8 @@ function StasiDebug.submit(session,id,action,kind,quantity,manifest)
     if type(kind)~="string" or #kind<1 or #kind>80 or not kind:match("^[%w _/%-%.]+$") or
         type(quantity)~="number" or quantity~=math.floor(quantity) or quantity<1 or quantity>10 or
         (action~="add" and action~="remove" and action~="receipt" and action~="supplier" and action~="aircraft") then return "invalid" end
-    if landingTests.requested or landingTests.active or landingTests.reloadPending then
-        debugAck(id,"rejected","isolated landing test active; retry after cleanup");return "limit"
+    if landingTests.reloadPending then
+        debugAck(id,"rejected","arrival policy reload pending");return "limit"
     end
     if action=="aircraft" then
         if quantity~=1 or (manifest and manifest~="" and manifest~="batch") then return "invalid" end
@@ -1201,7 +1204,7 @@ function StasiDebug.submit(session,id,action,kind,quantity,manifest)
         if not cargo then return "invalid" end
         if not depot.ready or depot.blocked then debugAck(id,"rejected","warehouse unavailable");return "limit" end
     end
-    if debugTotal>=500 or #debugQueue>=8 then debugAck(id,"rejected","debug command limit");return "limit" end
+    if debugTotal>=500 then debugAck(id,"rejected","debug command limit");return "limit" end
     debugSeen[id]=true;debugTotal=debugTotal+1
     debugQueue[#debugQueue+1]={id=id,action=action,kind=kind,quantity=quantity,cargo=cargo,
         batchAt=action=="aircraft" and manifest=="batch" and timer.getTime() or nil}
@@ -1277,10 +1280,12 @@ end
 -- Release only our verified display groups, one per safe poll. Never touch
 -- player slots, campaign ownership or third-party units.
 local function prepareArrival(b,now,q)
-    if rampDisabled then return false,"ramp checks unavailable" end
-    local _,_,reserved=reserve(b)
     local info=q and spec(q.kind)
     if not info then return false,"arrival model unavailable" end
+    -- An airborne arrival does not need a parking reservation at departure.
+    -- Do not mutate an unverified ramp; the landing handoff still checks it.
+    if rampDisabled then log("arrival dispatch without ramp reservation: ramp checks unavailable");return true end
+    local _,_,reserved=reserve(b)
     local stand=info.mode=="plane" and (reserved.plane or reserved.large) or reserved.large
     if stand then
         log("arrival reserve stand="..stand.id)
@@ -1299,7 +1304,8 @@ local function prepareArrival(b,now,q)
         end
         if d and d.phase=="retiring" and not r.fault then return nil end
     end
-    return false,"no clear compatible arrival stand at Rayak"
+    log("arrival dispatch without reserved stand; native ATC and verified handoff will handle congestion")
+    return true
 end
 
 local compactEnabled=false
@@ -1762,7 +1768,7 @@ function landingTests.spawn(b,q,now,data,plan)
     data.name=name;data.units=units
     landingTests.active=landingTests.active or {}
     local t={name=name,expected=expected,count=#units,started=now,case=case,
-        deadline=now+3600,phase="inbound",plannedRunway=landingTests.runwayLabel(plan.observation.x,plan.observation.z),speed=speed,lowProfile=not case.transport,mode=case.mode}
+        deadline=now+3600,phase="inbound",slot=q.offshoreSlot,plannedRunway=landingTests.runwayLabel(plan.observation.x,plan.observation.z),speed=speed,lowProfile=not case.transport,mode=case.mode}
     landingTests.active[q.testIndex or 5]=t
     landingTests.say("BEFORE addGroup "..name.." "..table.concat(case.types,","))
     local ok,g=pcall(coalition.addGroup,country.id.CJTF_BLUE,Group.Category.AIRPLANE,data)
@@ -1962,7 +1968,8 @@ local function startSupplier(b,q,now)
     if q.quantity~=1 or (not delivery and not supplierTypes[q.kind]) then return false,"invalid supplier type" end
     local info=spec(q.kind)
     if not info or info.mode=="helicopter" then return false,"fixed-wing model unavailable" end
-    local slot=q.testIndex or supplierSlot()
+    local slot=supplierSlot()
+    q.offshoreSlot=slot
     debugFlightSerial=debugFlightSerial+1
     local bp=b:getPoint()
     local origin,why=supplierOptions.offshoreOrigin(b,slot)
@@ -3146,10 +3153,10 @@ local function tick(_,now)
                 landingTests.say("Parallel suite finished")
                 landingTests.publish()
             end
-            busy=true
-        else
-            busy=debugPoll(b,now,safe and now>=pauseSyncUntil,busy)
         end
+        -- Always track and settle real deliveries, even during a diagnostic
+        -- run or cancellation. Native mutations remain serialized per poll.
+        busy=debugPoll(b,now,safe and now>=pauseSyncUntil,busy)
         if now>=(landingTests.nextReport or 0) then
             landingTests.nextReport=now+5
             landingTests.publish()
@@ -3159,11 +3166,9 @@ local function tick(_,now)
         end
         -- Observe defenders even when native mutations are deferred. One
         -- new/retired group per safe poll, never during isolated diagnostics.
-        if not landingTests.active then
-            if garrison.poll(players,now,safe and not busy and now>=pauseSyncUntil and next(players)~=nil) then busy=true end
-            if territoryCapture.poll(players,now,safe and not busy and now>=pauseSyncUntil) then busy=true end
-            if safe and not busy and now>=pauseSyncUntil and territoryCapture.syncNative(now) then busy=true end
-        else territoryCapture.hold={} end
+        if garrison.poll(players,now,safe and not busy and now>=pauseSyncUntil and next(players)~=nil) then busy=true end
+        if territoryCapture.poll(players,now,safe and not busy and now>=pauseSyncUntil) then busy=true end
+        if safe and not busy and now>=pauseSyncUntil and territoryCapture.syncNative(now) then busy=true end
         -- Preserve the normal bridge heartbeat while tests are active.
         if now-debugLastReport>=5 then log("debug ready session="..debugSession);debugLastReport=now end
         -- Always remove unowned native inventory, even when an unclaimed
@@ -3254,15 +3259,14 @@ function landingTests.submit(id,kind,quantity,manifest)
         log("debug ack session="..debugSession.." id="..id.." result=rejected detail="..reason)
         return "limit"
     end
-    if not ready or terminal or landingTests.active or landingTests.command or landingTests.reloadPending or landingTests.blocker or #debugQueue>0 or aircraftCount()>0 then
-        return reject("Wait for an idle campaign and no outstanding deliveries.")
+    if not ready or terminal or landingTests.command or landingTests.reloadPending then
+        return reject("Campaign or airfield control unavailable.")
     end
-    for _,f in pairs(debugFlights) do
-        if not f.finished then return reject("Wait for all deliveries to finish.") end
+    if landingTests.active or landingTests.blocker then
+        return reject("A diagnostic run is already active. Finish or cancel that run first.")
     end
-    for _,o in pairs(paid) do
-        if not o.done then return reject("Wait for cargo settlement.") end
-    end
+    -- Ordinary ferry flights and cargo orders are independent of diagnostics.
+    -- Do not require an empty runway, ramp, delivery queue or cargo ledger.
     if debugTotal>=500 then return reject("debug command limit") end
     debugSeen[id]=true;debugTotal=debugTotal+1
     landingTests.run=id;landingTests.active={};landingTests.results=nil;landingTests.requested=pair or 1;landingTests.cancelled=nil
