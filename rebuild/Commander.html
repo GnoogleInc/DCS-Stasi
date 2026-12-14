@@ -285,7 +285,7 @@ function bindMap(){
 }
 const debugToken=document.querySelector('meta[name="stasi-debug-token"]').content;
 let debugState=null,debugModel='Su-25T',debugQty=1,debugSupplier='C-130J-30',debugBusy=false,debugError='';
-const supplierList=['C-130','C-130J-30','C-17A','IL-78M','IL-76MD'];
+const supplierList=['C-130','C-130J-30','C-17A','IL-76MD'];
 function debugView(){
  const kinds=[...new Set([...catalog.map(a=>a.model),...Object.keys(state?.stock||{}),debugModel])].sort((a,b)=>airName(a).localeCompare(airName(b)));
  const enabled=Boolean(debugToken&&debugState?.enabled&&!debugBusy);

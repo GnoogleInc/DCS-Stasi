@@ -64,7 +64,8 @@ local p=fast.route.points
 assert(p[1].alt==p[2].alt and p[1].alt>=2900 and p[2].alt>=p[3].alt)
 assert(p[2].speed_locked and p[3].speed_locked and not p[1].speed_locked)
 assert(p[2].x<p[3].x and p[3].x<0)
-assert(fast.units[1].alt==p[1].alt and fast.units[1].speed==155 and p[4].speed==85)
+assert(fast.units[1].alt==p[1].alt and fast.units[1].speed==285 and p[2].speed==285 and p[3].speed==125 and p[4].speed==85)
+assert(not startSupplier(b,{id=string.rep('f',32),quantity=1,kind='IL-78M',action='supplier'},127))
 atmosphere.getWind=function()return {x=5,y=0,z=0}end
 local other=assert(supplierOptions.plan(b,{x=0,y=3800,z=-64000},false))
 assert(other.transit.x>other.gate.x and other.gate.x>0)

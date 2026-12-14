@@ -140,9 +140,9 @@ local nextRamp=started+5
 local warned={}
 local retryAt={}
 local lastRampReport=""
-local function log(s) env.info("[STASI-06a3] "..s) end
+local function log(s) env.info("[STASI-06a4] "..s) end
 local function warn(s)
-    if not warned[s] then warned[s]=true;env.warning("[STASI-06a3] "..s) end
+    if not warned[s] then warned[s]=true;env.warning("[STASI-06a4] "..s) end
 end
 -- Generated from sites06.json; legacy Crossfire circle/quad rendering.
 local territoryMap={sites={
@@ -662,7 +662,7 @@ local function status(event)
     local parts={}
     for k,n in pairs(stock) do parts[#parts+1]=k..":"..n end
     table.sort(parts)
-    local line=string.format("[STASI-06a3] elapsed=%.1f %s Rayak | stock=%s | occupied=%d | parked=%d | held=%d | lost=%d",
+    local line=string.format("[STASI-06a4] elapsed=%.1f %s Rayak | stock=%s | occupied=%d | parked=%d | held=%d | lost=%d",
         (terminalTime or timer.getTime()-started+campaignOffset),event,table.concat(parts,","),sum.occupied,sum.parked,sum.held,sum.lost)
     env.info(line);return line
 end
@@ -864,7 +864,7 @@ function StasiDebug.submit(session,id,action,kind,quantity,manifest)
     debugAck(id,"queued","awaiting mission poll")
     return "queued"
 end
-local supplierTypes={["C-130"]=true,["C-130J-30"]=true,["C-17A"]=true,["IL-78M"]=true,["IL-76MD"]=true}
+local supplierTypes={["C-130"]=true,["C-130J-30"]=true,["C-17A"]=true,["IL-76MD"]=true}
 local function flightPoint(p)
     return {x=p.x,y=p.z,alt=p.y,alt_type="BARO",speed=155,type="Turning Point",action="Turning Point",
         task={id="ComboTask",params={tasks={}}}}
@@ -1046,7 +1046,8 @@ local function startSupplier(b,q,now)
     -- this transit speed onto the native landing waypoint or purchased fighters.
     local vmax=tonumber(info.desc and info.desc.speedMax)
     if vmax and finite(vmax) and vmax>0 then
-        speed=math.min(speed,vmax*0.7)
+        if delivery then speed=math.min(speed,vmax*0.7)
+        else speed=vmax*0.95 end
     end
     local candidate=q.resumePoint
     if candidate then

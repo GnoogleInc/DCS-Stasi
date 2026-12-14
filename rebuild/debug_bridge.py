@@ -15,7 +15,7 @@ ACK=re.compile(rb'\[STASI-(?:'+_LIVE+rb')\] debug ack session=([a-f0-9]{32}) id=
 FLIGHT=re.compile(rb'\[STASI-(?:'+_LIVE+rb')\] debug flight session=([a-f0-9]{32}) id=([a-f0-9]{32}) type=([A-Za-z0-9_ /.\-]+) state=([a-z_]+)\r?$')
 TRANSPORT=re.compile(rb'\[STASI-(?:'+release.alt(release.COMPATIBLE).encode()+rb')\] transport ([a-f0-9]{32}) ([a-f0-9]{32}) ([A-Za-z0-9_ /.\-]+) ([a-z_]+)\r?$')
 KIND=re.compile(r'[A-Za-z0-9_ /.\-]{1,80}',re.ASCII)
-SUPPLIERS=('C-130','C-130J-30','C-17A','IL-78M','IL-76MD')
+SUPPLIERS=('C-130','C-130J-30','C-17A','IL-76MD')
 ACTIONS=('add','remove','receipt','supplier','aircraft')
 
 class DebugBridge:
