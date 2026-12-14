@@ -91,7 +91,7 @@ do
     assert(p[1].alt==p[2].alt and p[1].alt>=2900)
     assert(p[1].speed_locked and p[1].ETA_locked and p[1].ETA==0 and not p[last].speed_locked)
     local slow,gate=p[last-2],p[last-1]
-    assert(-1250-gate.x>=6*1852 and gate.x-slow.x>=2*1852 and math.abs(gate.y)<0.01)
+    assert(math.abs(-1250-gate.x-8*1852)<0.001 and gate.x-slow.x>=2*1852 and math.abs(gate.y)<0.01)
     local function leg(x1,y1,x2,y2)return math.sqrt((x2-x1)^2+(y2-y1)^2)end
     local newDistance=0
     for i=2,last do
@@ -102,7 +102,7 @@ do
             local ax,az=c.x-a.x,c.y-a.y
             local bx,bz=d.x-c.x,d.y-c.y
             assert((ax*bx+az*bz)/math.sqrt((ax*ax+az*az)*(bx*bx+bz*bz))>=math.cos(math.pi/4)-0.00001)
-            assert(p[i].speed==(i>=last-2 and 125 or 300))
+            assert(p[i].speed==(i==last-1 and 125 or 300))
         end
     end
     local oldDistance=leg(p[1].x,p[1].y,-27250,0)+27250
@@ -115,7 +115,7 @@ local other=assert(supplierOptions.plan(b,{x=0,y=3800,z=-64000},false))
 assert(other.gate.x>0 and #other.cruise>=1)
 assert(other.start.y>=other.transit.y and other.transit.y>=other.slow.y and other.slow.y>=other.gate.y)
 local compact=assert(supplierOptions.plan(b,{x=0,y=3800,z=-64000},true))
-assert(compact.gate.x-1250>=6*1852 and compact.slow.x-compact.gate.x>=2*1852)
+assert(math.abs(compact.gate.x-1250-8*1852)<0.001 and compact.slow.x-compact.gate.x>=2*1852)
 -- Calm wind uses Rayak's observed preference; override predicts the other end.
 b.getRunways=function()return {{Name=4,course=-math.rad(40),position={x=0,y=800,z=0},length=2500,width=50}}end
 atmosphere.getWind=function()return {x=0,y=0,z=0}end
@@ -143,7 +143,7 @@ do
     local fn=#fp
     assert(fn>=5 and fn<=6 and fp[fn].type=="Land" and fp[fn].airdromeId==32)
     assert(fp[1].alt==low.start.y and fp[2].alt==low.transit.y and fp[fn-2].alt==low.slow.y and fp[fn-1].alt==low.gate.y)
-    for i=1,fn-1 do assert(fp[i].speed==(i>=fn-2 and 125 or 300)) end
+    for i=1,fn-1 do assert(fp[i].speed==(i==fn-1 and 125 or 300)) end
 end
 assert(fighter.units[1].name:match("^Stasi Ferry "))
 debugFlights[fighter.name].finished=true
@@ -153,7 +153,9 @@ supplierOptions.roundtrip=true
 assert(startSupplier(b,{id=string.rep('e',32),quantity=1,kind='C-130',cargo={1,0,0,0},action='supplier'},128))
 local rt=created[#created]
 assert(rt.units[1].name~=fast.units[1].name and rt.name~=fast.name)
-assert(#rt.route.points==6 and rt.route.points[5].type=='LandReFuAr')
+local rn=#rt.route.points
+assert(rn>=6 and rn<=7 and rt.route.points[rn-1].type=='LandReFuAr')
+assert(rt.route.points[rn-3].speed==300 and rt.route.points[rn-2].speed==125)
 assert(debugFlights[rt.name].origin)
 -- Active transport slots continue beyond three without reusing an active slot.
 local occupied={}
@@ -219,15 +221,15 @@ landingTests.active=nil
 local moduleSource=assert(moduleFixture)
 local oldModule=arrivalModule
 local m,why=landingTests.compileModule(moduleSource);assert(m,why)
-assert(m.revision=="arrival-3" and m.schema==2 and m.approachSpeed==125)
+assert(m.revision=="arrival-4" and m.schema==2 and m.approachSpeed==125)
 assert(not landingTests.compileModule("return {schema=99}"))
 assert(not landingTests.compileModule("this is invalid lua"))
-local revised=moduleSource:gsub('revision="arrival%-3"','revision="arrival-4"'):gsub('approachSpeed=125','approachSpeed=115')
+local revised=moduleSource:gsub('revision="arrival%-4"','revision="arrival-5"'):gsub('approachSpeed=125','approachSpeed=115')
 landingTests.reloadPending={id=string.rep('1',32),kind="Arrival",source=revised}
-assert(landingTests.applyReload() and arrivalModule.revision=="arrival-4" and arrivalModule.approachSpeed==115)
+assert(landingTests.applyReload() and arrivalModule.revision=="arrival-5" and arrivalModule.approachSpeed==115)
 assert(previousArrivalModule==oldModule)
 landingTests.reloadPending={id=string.rep('2',32),kind="Arrival",source="return {}"}
-assert(landingTests.applyReload() and arrivalModule.revision=="arrival-4")
+assert(landingTests.applyReload() and arrivalModule.revision=="arrival-5")
 landingTests.reloadPending={id=string.rep('3',32),kind="Rollback",source=""}
 assert(landingTests.applyReload() and arrivalModule==oldModule and #fleet.records==originalCount)
 -- Cancellation handles active, failed and not-yet-spawned cases, including

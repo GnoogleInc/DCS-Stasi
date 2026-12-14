@@ -8,10 +8,10 @@ import re
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-CURRENT = '06a20'
+CURRENT = '06a21'
 # Releases with compatible display and log formats. Only CURRENT accepts
 # campaign handshakes and mutations; older releases remain display-only.
-COMPATIBLE = ('05e', '05f', '05g', '05h', '06a', '06a1', '06a2', '06a3', '06a4', '06a5', '06a6', '06a7', '06a8', '06a9', '06a10', '06a11', '06a12', '06a13', '06a14', '06a15', '06a16', '06a17', '06a18', '06a19', CURRENT)
+COMPATIBLE = ('05e', '05f', '05g', '05h', '06a', '06a1', '06a2', '06a3', '06a4', '06a5', '06a6', '06a7', '06a8', '06a9', '06a10', '06a11', '06a12', '06a13', '06a14', '06a15', '06a16', '06a17', '06a18', '06a19', '06a20', CURRENT)
 # Earlier releases the read-only Commander display still understands.
 LEGACY_DISPLAY = ('03d', '03e', '03f', '03g', '03h', '04a', '04b', '04c')
 DISPLAY = LEGACY_DISPLAY + COMPATIBLE

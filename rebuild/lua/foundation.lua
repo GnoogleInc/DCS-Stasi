@@ -140,9 +140,9 @@ local nextRamp=started+5
 local warned={}
 local retryAt={}
 local lastRampReport=""
-local function log(s) env.info("[STASI-06a20] "..s) end
+local function log(s) env.info("[STASI-06a21] "..s) end
 local function warn(s)
-    if not warned[s] then warned[s]=true;env.warning("[STASI-06a20] "..s) end
+    if not warned[s] then warned[s]=true;env.warning("[STASI-06a21] "..s) end
 end
 -- Generated from sites06.json; legacy Crossfire circle/quad rendering.
 local territoryMap={sites={
@@ -662,7 +662,7 @@ local function status(event)
     local parts={}
     for k,n in pairs(stock) do parts[#parts+1]=k..":"..n end
     table.sort(parts)
-    local line=string.format("[STASI-06a20] elapsed=%.1f %s Rayak | stock=%s | occupied=%d | parked=%d | held=%d | lost=%d",
+    local line=string.format("[STASI-06a21] elapsed=%.1f %s Rayak | stock=%s | occupied=%d | parked=%d | held=%d | lost=%d",
         (terminalTime or timer.getTime()-started+campaignOffset),event,table.concat(parts,","),sum.occupied,sum.parked,sum.held,sum.lost)
     env.info(line);return line
 end
@@ -967,7 +967,7 @@ supplierOptions.liveries={} -- populated by the host from installed livery folde
 -- native handles, timers, dispatch, persistence and purchase accounting.
 local function builtinArrivalModule()
 -- STASI_ARRIVAL_MODULE_BEGIN
-local M={schema=2,revision="arrival-3",approachSpeed=125,normalRunwayDwell=90,
+local M={schema=2,revision="arrival-4",approachSpeed=125,normalRunwayDwell=90,
     earlyDwell=4,diagnosticDwell=20,airframeDwell=20,cargoDwell=10}
 function M.plan(b,origin,compact,lowProfile,runwayOverride,preference,learned,height,windAt)
     local bp=b:getPoint()
@@ -1035,9 +1035,9 @@ function M.plan(b,origin,compact,lowProfile,runwayOverride,preference,learned,he
         return peak
     end
     -- Distances are measured from the selected runway threshold, not
-    -- the airfield reference point. Both profiles exceed the requested
-    -- 6 NM final alignment and 2 NM additional slowdown separation.
-    local gateDistance=compact and 12000 or 13000
+    -- the airfield reference point. Both profiles use an 8 NM alignment
+    -- gate and retain at least 2 NM additional slowdown separation.
+    local gateDistance=8*1852
     local gate=along(gateDistance)
     local threshold=along(0)
     -- Search backwards from final alignment. Each new leg is limited by
@@ -1207,7 +1207,7 @@ function landingTests.compileModule(source)
             assert(finite(p.start.y) and finite(p.transit.y) and finite(p.slow.y) and finite(p.gate.y))
             assert(p.start.y>=p.transit.y and p.transit.y>=p.slow.y and p.slow.y>=p.gate.y)
             local direction=pref=="04" and 1 or -1
-            assert(-direction*p.gate.x-1250>=6*1852 and direction*(p.gate.x-p.slow.x)>=2*1852)
+            assert(-direction*p.gate.x-1250>=8*1852-0.001 and direction*(p.gate.x-p.slow.x)>=2*1852)
             assert(finite(p.distance) and p.distance>0 and finite(p.heading))
             assert(type(p.cruise)=="table" and #p.cruise>=1 and #p.cruise<=2 and p.cruise[1]==p.transit)
             local path={p.start}
@@ -1669,12 +1669,13 @@ local function startSupplier(b,q,now)
         end
         if safeLow then first.alt=low.y;start=low;log("cinematic low offshore start") end
     end
-    -- Keep the existing full-speed transit. Restore the earlier approach
-    -- speed request on the two final ordinary waypoints only. DCS owns
-    -- all actual braking, touchdown and runway occupancy.
+    -- DCS applies a locked waypoint speed on the incoming leg. Keep the
+    -- slowdown waypoint at transit speed; only the gate requests approach
+    -- speed, so braking is requested after the slowdown waypoint. DCS owns
+    -- actual braking, touchdown and runway occupancy.
     for _,wp in ipairs(route) do
         if wp.type=="Turning Point" then
-            wp.speed=(plan and (wp==slowdown or wp==gate)) and math.min(arrivalModule.approachSpeed,speed) or speed
+            wp.speed=(plan and wp==gate) and math.min(arrivalModule.approachSpeed,speed) or speed
             wp.speed_locked=true
             if wp~=first then wp.ETA_locked=false end
         end
@@ -1687,7 +1688,7 @@ local function startSupplier(b,q,now)
         route[#route+1]=flightPoint(origin)
     end
     if plan then
-        log(string.format("supplier final alignment and slowdown %s: gateSpeed=%.1f slowSpeed=%.1f",name,gate.speed,slowdown.speed))
+        log(string.format("supplier final alignment and slowdown %s: gateSpeed=%.1f slowSpeed=%.1f points=%d gateNM=%.2f",name,gate.speed,slowdown.speed,#route,math.sqrt((plan.gate.x-plan.observation.cx)^2+(plan.gate.z-plan.observation.cz)^2)/1852-plan.observation.length/(2*1852)))
     end
     log("supplier approach "..(plan and "terrain planned" or compact and "compact" or "standard").." landing="..stop.type.." transit="..string.format("%.1f",speed).." m/s spawn="..string.format("%.1f",spawnSpeed).." callsign="..callsign.name)
     local groupData={
@@ -2079,7 +2080,7 @@ function landingTests.realignGroup(b,now,t,target,diagnostic)
     route[#route+1]=flightPoint(bp)
     local last=#route
     for idx,wp in ipairs(route) do
-        wp.speed=idx>=last-2 and math.min(arrivalModule.approachSpeed,t.speed) or t.speed
+        wp.speed=idx==last-1 and math.min(arrivalModule.approachSpeed,t.speed) or t.speed
         wp.speed_locked=true;wp.ETA_locked=false
     end
     route[last].type="Land";route[last].action="Landing";route[last].airdromeId=b:getID();route[last].speed=85;route[last].speed_locked=false
