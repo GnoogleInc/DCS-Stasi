@@ -430,7 +430,8 @@ function treasury(){
  '<p>Rayak income: '+money(m.rate)+' every ten advancing simulation minutes. No income while paused or offline. Purchases reserve funds until confirmed; rejected orders release their reservations.</p>')+
  '<p>Captured sites increase recurring income; oil sites pay double. Factory discount policy is reported, but purchase-price integration remains pending. No loans or emergency grants.</p>';
 }
-let siteCatalogue=[],mapError='',mapKind='all',mapOwner='all',mapSearch='',mapCenter=null;
+let siteCatalogue=[],mapError='',mapKind='all',mapOwner='all',mapSearch='',mapCenter=null,mapLayer='both',mapGroup='',mapUnit='',mapRefundBusy=false,mapRefundMessage='',mapDragging=false;
+const MAP_MAX_ZOOM=256;
 const siteColors={blue:'#609ad5',red:'#d87979',neutral:'#a6adb2'};
 const kindNames={airbase:'Airbase',outpost:'Outpost',sam:'SAM site',oil:'Oil field',factory:'Factory'};
 function mapTransform(){
@@ -438,25 +439,80 @@ function mapTransform(){
  const scale=Math.min(760/(zmax-zmin),480/(xmax-xmin));
  return {scale,xy:(x,z)=>[400+(z-(zmin+zmax)/2)*scale,260-(x-(xmin+xmax)/2)*scale]};
 }
+function mapUnitRows(){
+ const live=!networkError&&state?.status==='recent'&&state?.hook==='active'&&state?.unitMap;
+ if(live)return live.units||[];
+ return (state?.checkpointInventory?.ground||[]).filter(r=>r.alive).map(r=>{
+  const [key,index]=r.recipe.split('__'),recipe=reference?.construction?.recipes?.find(x=>x.id===key),member=Number(index||1);
+  return {side:2,category:'ground',group:'Stasi Blue Ground '+(r.id-member+1),name:'Saved unit #'+r.id,type:recipe?.label||key,x:r.x,z:r.z,health:r.health,id:r.id,refund:0};
+ });
+}
+const unitKey=u=>JSON.stringify([u.side,u.category,u.name]);
+const groupKey=u=>JSON.stringify([u.side,u.category,u.group]);
+function mapGroups(rows){
+ const groups=new Map();
+ for(const u of rows){const key=groupKey(u);if(!groups.has(key))groups.set(key,{key,name:u.group,side:u.side,category:u.category,units:[]});groups.get(key).units.push(u)}
+ return [...groups.values()].map(g=>({...g,x:g.units.reduce((a,u)=>a+u.x,0)/g.units.length,z:g.units.reduce((a,u)=>a+u.z,0)/g.units.length}));
+}
+function mapZoomAt(next,anchor){
+ const old=zoom;zoom=Math.max(1,Math.min(MAP_MAX_ZOOM,next));
+ if(zoom===1){mapCenter=null;return}
+ const center=mapCenter||[400,260],a=anchor||center;
+ mapCenter=[a[0]+(center[0]-a[0])*old/zoom,a[1]+(center[1]-a[1])*old/zoom];
+}
+function mapDetails(groups,units){
+ const u=units.find(r=>unitKey(r)===mapUnit),g=groups.find(r=>r.key===mapGroup);
+ const eligible=Boolean(u&&u.id&&u.refund>0&&state?.recoveryControl?.enabled&&!networkError&&!mapRefundBusy);
+ const receipt=state?.recoveryControl?.last;
+ const status=mapRefundMessage||(receipt?receipt.result+' · '+receipt.detail:'');
+ return '<h3>Groups and units</h3><label>Native group <select id="mapGroup" size="7" style="width:100%">'+groups.map(r=>option(r.key,r.name+' · '+r.units.length+' units',mapGroup)).join('')+'</select></label>'+
+ (g?'<label>Individual units <select id="mapUnit" size="6" style="width:100%">'+g.units.map(r=>option(unitKey(r),r.type+(r.id?' #'+r.id:''),mapUnit)).join('')+'</select></label>':'<p>Select a group on the map or in the list.</p>')+
+ (u?table(['Field','Value'],[['Unit',u.name],['Type',u.type],['Group',u.group],['Condition',Math.round(u.health/100)+'%'],['Position',u.x+', '+u.z],['Estimated refund',u.refund?number(u.refund)+' supplies':'Unavailable']])+
+ (u.id?'<button id="mapRefund" '+(eligible?'':'disabled')+'>Recover selected unit · '+number(u.refund)+' supplies</button><p>Recovery requires a stopped, unoccupied friendly unit at Rayak. Native removal and checkpoint credit are verified separately.</p>':'<p>Not a recoverable campaign construction.</p>'):'')+
+ (status?'<p role="status">'+esc(status)+'</p>':'');
+}
+async function refundMapUnit(){
+ const u=mapUnitRows().find(r=>unitKey(r)===mapUnit),ctl=state?.recoveryControl;
+ if(mapRefundBusy||networkError||!ctl?.enabled||!u?.id||!u.refund||!debugToken)return;
+ if(!confirm('Recover '+u.type+' #'+u.id+' for up to '+u.refund+' supplies? This permanently removes the unit.'))return;
+ mapRefundBusy=true;mapRefundMessage='Submitting recovery…';render();
+ try{
+  const r=await fetch('/api/debug',{method:'POST',headers:{'Content-Type':'application/json','X-Stasi-Debug':debugToken,'X-Stasi-Session':ctl.session},body:JSON.stringify({action:'recover',kind:String(u.id),quantity:1})});
+  const data=await r.json();if(!r.ok)throw Error(data.error||'Recovery refused');
+  mapRefundMessage='Recovery submitted; waiting for native removal and save.';
+  state={...state,recoveryControl:{...ctl,enabled:false,last:data}};
+ }catch(e){mapRefundMessage=e.message||'Recovery request outcome unknown; inspect the map before retrying.'}
+ finally{mapRefundBusy=false;render()}
+}
 function mapView(){
  if(!siteCatalogue.length)return '<p>'+esc(mapError||'Loading the Syria site catalogue…')+'</p>';
  const sites=siteCatalogue.map(s=>({...s,owner:(state?.territoryReady||state?.status==='preview')&&state.territory?.[s.id]||s.owner}));
  const selected=sites.find(s=>s.id===siteSelected),visible=sites.filter(s=>(mapKind==='all'||s.kind===mapKind)&&(mapOwner==='all'||s.owner===mapOwner)&&s.name.toLowerCase().includes(mapSearch.toLowerCase()));
+ const units=mapUnitRows().filter(u=>(mapOwner==='all'||({0:'neutral',1:'red',2:'blue'})[u.side]===mapOwner)&&(!mapSearch||[u.group,u.name,u.type].some(v=>v.toLowerCase().includes(mapSearch.toLowerCase()))));
+ const groups=mapGroups(units),g=groups.find(r=>r.key===mapGroup);
  const {scale,xy}=mapTransform();
  const center=mapCenter||[400,260],w=800/zoom,h=520/zoom;
- const marks=visible.map(s=>{
+ const marks=(mapLayer==='units'?[]:visible).map(s=>{
    const [x,y]=xy(s.x,s.z),color=siteColors[s.owner],active=s.id===siteSelected;
    const boundary=s.shape===2?'<polygon points="'+s.vertices.map(p=>xy(p[0],p[1]).join(',')).join(' ')+'" fill="'+color+'" fill-opacity=".13" stroke="'+color+'" stroke-width=".5"/>':'<circle cx="'+x+'" cy="'+y+'" r="'+s.radius*scale+'" fill="'+color+'" fill-opacity=".13" stroke="'+color+'" stroke-width=".5"/>';
    const size=(active?5:s.kind==='airbase'?3.8:2.6)/Math.sqrt(zoom);
    const mark=s.kind==='airbase'?'<rect x="'+(x-size)+'" y="'+(y-size)+'" width="'+2*size+'" height="'+2*size+'" fill="'+color+'" stroke="'+(active?'#f9d98a':'#111719')+'"/>':'<circle cx="'+x+'" cy="'+y+'" r="'+size+'" fill="'+color+'" stroke="'+(active?'#f9d98a':'#111719')+'"/>';
    return '<g class="map-site" role="button" tabindex="0" data-site="'+s.id+'" aria-label="'+esc(s.name)+'">'+boundary+mark+'<title>'+esc(s.name+' · '+kindNames[s.kind]+' · '+s.owner)+'</title>'+((active||s.name==='RAYAK')?'<text x="'+(x+6)+'" y="'+(y-5)+'" fill="#e6eded" font-size="'+10/Math.sqrt(zoom)+'">'+esc(s.name)+'</text>':'')+'</g>';
  }).join('');
+ const objects=(mapLayer==='sites'?[]:groups).map(g=>{
+  const [x,y]=xy(g.x,g.z),color=siteColors[({0:'neutral',1:'red',2:'blue'})[g.side]],r=5/zoom;
+  return '<g role="button" tabindex="0" class="map-site" data-mapgroup="'+esc(g.key)+'"><rect x="'+(x-r)+'" y="'+(y-r)+'" width="'+2*r+'" height="'+2*r+'" rx="'+r/3+'" fill="'+color+'" stroke="'+(g.key===mapGroup?'#f9d98a':'#111719')+'" stroke-width="'+1/zoom+'"/><title>'+esc(g.name+' · '+g.units.length+' units')+'</title></g>';
+ }).join('')+(mapLayer==='sites'?[]:units.filter(u=>zoom>=16||groupKey(u)===mapGroup)).map(u=>{
+  const [x,y]=xy(u.x,u.z),color=siteColors[({0:'neutral',1:'red',2:'blue'})[u.side]],r=3.5/zoom;
+  return '<g role="button" tabindex="0" class="map-site" data-mapunit="'+esc(unitKey(u))+'"><circle cx="'+x+'" cy="'+y+'" r="'+r+'" fill="'+color+'" stroke="'+(unitKey(u)===mapUnit?'#f9d98a':'#111719')+'" stroke-width="'+1/zoom+'"/><title>'+esc(u.type+' · '+u.name)+'</title></g>';
+ }).join('');
  const totals=['blue','red','neutral'].map(o=>[o[0].toUpperCase()+o.slice(1),sites.filter(s=>s.owner===o).length]);
  return '<p>'+(state?.status==='preview'?'Offline ownership preview.':state?.territoryReady?'Verified campaign ownership · Capture requires friendly ground presence for 20 seconds and no surviving Red defenders.':'Opening scenario preview — no current territory session.')+' All roles are fictional campaign locations.</p>'+
  metrics(totals.map(([k,n])=>[k,number(n)]))+(state?.garrisons?'<p>Garrison simulation: '+number(state.garrisons.active)+' active or under review · '+number(state.garrisons.cleared)+' cleared · '+number(state.garrisons.review)+' need review. Neutral sites have no garrisons.</p>':'')+
- '<div class="toolbar"><label>Site type<select id="mapKind">'+[['all','All types'],...Object.entries(kindNames)].map(([k,v])=>option(k,v,mapKind)).join('')+'</select></label><label>Owner<select id="mapOwner">'+[['all','All owners'],['blue','Blue'],['red','Red'],['neutral','Neutral']].map(([k,v])=>option(k,v,mapOwner)).join('')+'</select></label><label>Search<input id="mapSearch" value="'+esc(mapSearch)+'" placeholder="Find site"></label><button id="zoomOut" '+(zoom<=1?'disabled':'')+'>− Zoom</button><button id="zoomIn" '+(zoom>=8?'disabled':'')+'>+ Zoom</button><button id="zoomReset">Reset</button><small>'+Math.round(zoom*100)+'% · '+visible.length+' sites</small></div>'+
- '<div class="grid2"><div><svg id="theatre" viewBox="'+[center[0]-w/2,center[1]-h/2,w,h].join(' ')+'" role="group" aria-label="Syria campaign site map" style="max-height:650px">'+marks+'</svg><p>Blue · Friendly &nbsp; Red · Enemy &nbsp; Grey · Neutral. Squares are airbases. Click a site, then zoom to inspect.</p></div>'+
- '<aside class="subpanel"><h3>Site details</h3>'+(selected?table(['Field','Value'],[['Site',selected.name],['Type',kindNames[selected.kind]],['Owner',selected.owner],['Role',selected.name==='RAYAK'?'Headquarters':'Campaign site'],['Income if owned',money((selected.kind==='oil'?2:1)*5000)+' / 10 min']])+(selected.name==='RAYAK'?'<div class="stock-links"><button id="openHQ">View headquarters</button><button data-tab="Inventory">View inventory</button></div>':'<p>Capture is verified through native ground presence; logistics to secondary bases are not yet enabled.</p>'):'<p>Select a site on the map or in the list.</p>')+'<label>Visible sites<select id="siteList" size="10" style="width:100%">'+visible.map(s=>option(String(s.id),s.name+' · '+kindNames[s.kind],String(siteSelected))).join('')+'</select></label></aside></div>';
+ '<p>'+(!networkError&&state?.status==='recent'&&state?.hook==='active'&&state?.unitMap?'Live native census · '+number(units.length)+' units · '+number(groups.length)+' groups'+(state.unitMap.limited?' · report capped':''):'Saved friendly equipment only · no verified live census')+' · '+(state?.fogOfWar?'Fog of war: enemy units hidden':'Development visibility')+'</p>'+
+ '<div class="toolbar"><label>Layer<select id="mapLayer">'+[['both','Sites and units'],['sites','Sites only'],['units','Groups and units']].map(([k,v])=>option(k,v,mapLayer)).join('')+'</select></label><label>Site type<select id="mapKind">'+[['all','All types'],...Object.entries(kindNames)].map(([k,v])=>option(k,v,mapKind)).join('')+'</select></label><label>Owner<select id="mapOwner">'+[['all','All owners'],['blue','Blue'],['red','Red'],['neutral','Neutral']].map(([k,v])=>option(k,v,mapOwner)).join('')+'</select></label><label>Search<input id="mapSearch" value="'+esc(mapSearch)+'" placeholder="Find site"></label><button id="zoomOut" '+(zoom<=1?'disabled':'')+'>− Zoom</button><button id="zoomIn" '+(zoom>=MAP_MAX_ZOOM?'disabled':'')+'>+ Zoom</button><button id="zoomReset">Reset</button><small>'+Math.round(zoom*100)+'% · '+visible.length+' sites</small></div>'+
+ '<div class="grid2"><div><svg id="theatre" viewBox="'+[center[0]-w/2,center[1]-h/2,w,h].join(' ')+'" role="group" aria-label="Syria campaign site map" style="max-height:650px;touch-action:none">'+marks+objects+'</svg><p>Mouse wheel zooms at the cursor; drag the background to pan. Select groups to inspect individual units. Zoom in for individual unit markers.</p></div>'+
+ '<aside class="subpanel"><h3>Site details</h3>'+(selected?table(['Field','Value'],[['Site',selected.name],['Type',kindNames[selected.kind]],['Owner',selected.owner],['Role',selected.name==='RAYAK'?'Headquarters':'Campaign site'],['Income if owned',money((selected.kind==='oil'?2:1)*5000)+' / 10 min']])+(selected.name==='RAYAK'?'<div class="stock-links"><button id="openHQ">View headquarters</button><button data-tab="Inventory">View inventory</button></div>':'<p>Capture is verified through native ground presence; logistics to secondary bases are not yet enabled.</p>'):'<p>Select a site on the map or in the list.</p>')+'<label>Visible sites<select id="siteList" size="10" style="width:100%">'+visible.map(s=>option(String(s.id),s.name+' · '+kindNames[s.kind],String(siteSelected))).join('')+'</select></label>'+mapDetails(groups,units)+'</aside></div>';
 }
 function bindMap(){
  if(!siteCatalogue.length)return;
@@ -466,14 +522,30 @@ function bindMap(){
    if(s)mapCenter=mapTransform().xy(s.x,s.z);
    render();
  };
- $('zoomIn').onclick=()=>{zoom=Math.min(8,zoom*1.5);render()};
- $('zoomOut').onclick=()=>{zoom=Math.max(1,zoom/1.5);if(zoom===1)mapCenter=null;render()};
+ $('zoomIn').onclick=()=>{mapZoomAt(zoom*1.5);render()};
+ $('zoomOut').onclick=()=>{mapZoomAt(zoom/1.5);render()};
  $('zoomReset').onclick=()=>{zoom=1;mapCenter=null;render()};
+ $('mapLayer').onchange=e=>{mapLayer=e.target.value;render()};
  $('mapKind').onchange=e=>{mapKind=e.target.value;render()};
  $('mapOwner').onchange=e=>{mapOwner=e.target.value;render()};
  $('mapSearch').onchange=e=>{mapSearch=e.target.value;render()};
  $('siteList').onchange=e=>centerSite(e.target.value);
  document.querySelectorAll('[data-site]').forEach(el=>{el.onclick=()=>centerSite(el.dataset.site);el.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();centerSite(el.dataset.site)}}});
+ const svg=$('theatre');
+ const svgPoint=e=>{const p=svg.createSVGPoint();p.x=e.clientX;p.y=e.clientY;return p.matrixTransform(svg.getScreenCTM().inverse())};
+ svg.addEventListener('wheel',e=>{e.preventDefault();const p=svgPoint(e);mapZoomAt(zoom*Math.exp(-Math.max(-160,Math.min(160,e.deltaY))*.005),[p.x,p.y]);render()},{passive:false});
+ let drag=null;
+ svg.addEventListener('pointerdown',e=>{if(e.button!==0||e.target.closest('[data-site],[data-mapgroup],[data-mapunit]'))return;const m=svg.getScreenCTM();if(!m)return;drag={x:e.clientX,y:e.clientY,center:mapCenter||[400,260],sx:m.a,sy:m.d};mapDragging=true;svg.setPointerCapture(e.pointerId)});
+ svg.addEventListener('pointermove',e=>{if(!drag)return;mapCenter=[drag.center[0]-(e.clientX-drag.x)/drag.sx,drag.center[1]-(e.clientY-drag.y)/drag.sy];svg.setAttribute('viewBox',[mapCenter[0]-400/zoom,mapCenter[1]-260/zoom,800/zoom,520/zoom].join(' '))});
+ const finish=()=>{if(drag){drag=null;mapDragging=false;render()}};
+ svg.addEventListener('pointerup',finish);svg.addEventListener('pointercancel',finish);svg.addEventListener('lostpointercapture',finish);
+ const selectGroup=key=>{mapGroup=key;mapUnit='';const g=mapGroups(mapUnitRows()).find(r=>r.key===key);if(g){mapCenter=mapTransform().xy(g.x,g.z);zoom=Math.max(zoom,24)}render()};
+ const selectUnit=key=>{const u=mapUnitRows().find(r=>unitKey(r)===key);if(u){mapGroup=groupKey(u);mapUnit=key;mapCenter=mapTransform().xy(u.x,u.z);zoom=Math.max(zoom,48);mapRefundMessage=''}render()};
+ $('mapGroup').onchange=e=>selectGroup(e.target.value);
+ if($('mapUnit'))$('mapUnit').onchange=e=>selectUnit(e.target.value);
+ document.querySelectorAll('[data-mapgroup]').forEach(el=>{el.onclick=()=>selectGroup(el.dataset.mapgroup);el.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();selectGroup(el.dataset.mapgroup)}}});
+ document.querySelectorAll('[data-mapunit]').forEach(el=>{el.onclick=()=>selectUnit(el.dataset.mapunit);el.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();selectUnit(el.dataset.mapunit)}}});
+ if($('mapRefund'))$('mapRefund').onclick=refundMapUnit;
  if($('openHQ'))$('openHQ').onclick=()=>{tab='Headquarters';nav();render()};
 }
 const debugToken=document.querySelector('meta[name="stasi-debug-token"]').content;
@@ -762,12 +834,13 @@ async function poll(){
    const next=await get('/api/state');
    if(!next||typeof next.status!=='string')throw Error('Invalid state');
    const marketChanged=networkError||(!state?.depot||state.depot==='blocked')!==(!next.depot||next.depot==='blocked')||JSON.stringify(state?.market)!==JSON.stringify(next.market)||JSON.stringify(state?.depot)!==JSON.stringify(next.depot);
+   if(next.recoveryControl?.last&&next.recoveryControl.last.result!=='submitted'&&next.recoveryControl.last.result!=='queued')mapRefundMessage='';
    state=next;networkError=false;
    if(marketChanged&&['Market','Debug','Orders','CTLD stock','Treasury','Inventory','Supplies','Prefabs'].includes(tab)&&!debugBusy&&!busy)render();
    // Ignore changing age when deciding whether to redraw a view; do not reset filters.
-   const signature=JSON.stringify([state.status,state.hq,state.depot,state.depotUnavailable,state.airbaseAmmo,state.warehouseCandidates,state.checkpointInventory,state.market?.supplies,state.stock,state.available,state.parked,state.occupied,state.held,state.lost,state.cash,state.territoryReady,state.territory,state.garrisons,Math.floor((state.elapsed||0)/60)]);
-   if(signature!==lastSignature){lastSignature=signature;if(!['Market','Debug','Campaign','Enemy'].includes(tab))render()}
- }catch{const wasOnline=!networkError;networkError=true;if(wasOnline&&!busy&&!debugBusy&&['Market','Inventory','Warehouse','Overview','Aircraft','Orders','Supplies','Prefabs','Ground forces'].includes(tab))render()}
+   const signature=JSON.stringify([state.status,state.hq,state.depot,state.depotUnavailable,state.airbaseAmmo,state.warehouseCandidates,state.checkpointInventory,state.market?.supplies,state.stock,state.available,state.parked,state.occupied,state.held,state.lost,state.cash,state.territoryReady,state.territory,state.garrisons,tab==='Map'?state.unitMap:null,tab==='Map'?state.recoveryControl:null,Math.floor((state.elapsed||0)/60)]);
+   if(signature!==lastSignature){lastSignature=signature;if(!['Market','Debug','Campaign','Enemy'].includes(tab)&&!(tab==='Map'&&(mapDragging||mapRefundBusy)))render()}
+ }catch{const wasOnline=!networkError;networkError=true;if(wasOnline&&!busy&&!debugBusy&&['Market','Inventory','Warehouse','Overview','Aircraft','Orders','Supplies','Prefabs','Ground forces','Map'].includes(tab))render()}
  finally{
   if(tab==='Debug'&&!debugBusy){try{const fresh=await get('/api/debug');if(!debugBusy)debugState=fresh}catch{debugState={...debugState,enabled:false,message:'Debug status unavailable'}}reportDebug()}
   if(tab==='Enemy')drawEnemy();

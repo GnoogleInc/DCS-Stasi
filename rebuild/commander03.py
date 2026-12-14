@@ -5,6 +5,7 @@ import logging
 import market03
 import world04
 import territory06
+import unitmap07
 import supply06
 import opening_stock
 from manage04 import MAX
@@ -176,6 +177,8 @@ def connection(reader, debug):
             data['checkpointInventory']=getattr(getattr(debug,'campaign',None),'inventory_view',None)
             data['warehouseCandidates']=getattr(debug,'warehouse_candidates',None)
             data['garrisons']=debug.garrison_status(status['session'])
+            data['unitMap']=unitmap07.latest(debug._read(),status['session'],data.get('elapsed'),data.get('fogOfWar',True)) if data.get('status')=='recent' and data.get('hook')=='active' and data.get('release')==release.CURRENT else None
+            data['recoveryControl']=dict(session=status['session'],enabled=bool(data['unitMap'] and status['enabled'] and data['hook']=='active'),last=last if last and last.get('action')=='recover' else None)
             territory_view=getattr(debug,'territory_view',(None,None))
             data['territoryReady']=bool(status['session'] and territory_view[0]==status['session'] and data.get('release')==release.CURRENT and data.get('status')=='recent')
             if data['territoryReady']:
@@ -254,6 +257,10 @@ def handler(reader,debug=None):
                         raise RuntimeError('Wait for an active host hook.')
                     self.reply_json(202,debug.purchase(q,session,CONFIG,free=self.path=='/api/debug-market'))
                 else:
+                    if isinstance(q,dict) and q.get('action')=='recover':
+                        pulse=debug.root/'hook.pulse'
+                        if not pulse.exists() or not 0<=time.time()-pulse.stat().st_mtime<=15:
+                            raise RuntimeError('Wait for an active host hook.')
                     self.reply_json(202,debug.submit(q,session))
             except (ValueError,TypeError,KeyError,AttributeError,RecursionError,UnicodeError):
                 self.reply_json(400,{'error':'Invalid campaign file or request. No save was applied.' if self.path=='/api/campaign' else 'Invalid action, model, quantity or manifest'})

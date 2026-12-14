@@ -5,6 +5,7 @@ import release
 import inventory05
 import warehouse_catalog
 import territory06
+import unitmap07
 import os
 import re
 import secrets
@@ -19,7 +20,7 @@ TRANSPORT=re.compile(rb'\[STASI-(?:'+release.alt(release.COMPATIBLE).encode()+rb
 FERRY_GROUP=re.compile(re.escape(release.prefix())+rb'ferry group ([a-f0-9]{32}) ([a-f0-9]{32}) (\d+) ([1-4])\r?$')
 KIND=re.compile(r'[A-Za-z0-9_ /.\-]{1,80}',re.ASCII)
 SUPPLIERS=('C-130','C-130J-30','C-17A','IL-76MD')
-ACTIONS=('add','remove','airfield','reload')
+ACTIONS=('add','remove','airfield','reload','recover')
 ARRIVAL_MODULE=re.compile(re.escape(release.prefix())+rb'arrival module ([a-f0-9]{32}) ([A-Za-z0-9_.-]{1,48}) (\d+) (yes|no)$')
 MODULE_BEGIN='-- STASI_ARRIVAL_MODULE_BEGIN'
 MODULE_END='-- STASI_ARRIVAL_MODULE_END'
@@ -304,7 +305,10 @@ class DebugBridge:
         action,kind,qty=q['action'],q['kind'],q['quantity']
         if action not in ACTIONS or not isinstance(kind,str) or not KIND.fullmatch(kind) or type(qty) is not int or not 1<=qty<=10:
             raise ValueError('Invalid action, aircraft or quantity (1–10)')
-        if action=='reload':
+        if action=='recover':
+            if not kind.isascii() or not kind.isdigit() or len(kind)>3 or not 1<=int(kind)<=300 or qty!=1:
+                raise ValueError('Invalid recovery identity')
+        elif action=='reload':
             if kind not in ('Arrival','Rollback') or qty!=1:
                 raise ValueError('Invalid module control')
         elif action=='airfield':
@@ -332,6 +336,13 @@ class DebugBridge:
                 raise RuntimeError('Mission changed. Refresh the Debug tab before submitting.')
             if not (state['control_enabled'] if action=='airfield' else state['enabled']):
                 raise RuntimeError(state['message'])
+            if action=='recover':
+                campaign=getattr(self,'campaign',None)
+                if not campaign or self.reader.snapshot().get('release')!=release.CURRENT:
+                    raise RuntimeError('Current campaign is not ready')
+                census=unitmap07.latest(self._read(),state['session'],self.reader.snapshot().get('elapsed'),True)
+                if not census or not any(u['id']==int(kind) and u['refund']>0 for u in census['units']):
+                    raise RuntimeError('Unit is not currently eligible for recovery. Refresh map.')
             request_id=secrets.token_hex(16)
             if config is not None:
                 if self.reader.snapshot().get('release') != release.CURRENT:

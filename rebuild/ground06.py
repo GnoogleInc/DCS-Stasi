@@ -139,6 +139,7 @@ def patch_runtime(raw):
         ('..depot.snapshot()','..depot.snapshot()..";"..ground.snapshot()'),
         ('        -- Preserve the normal bridge heartbeat while tests are active.',
          '        if ground.poll(b,now,safe and not busy and now>=pauseSyncUntil) then busy=true end\n'
+         '        ground.publishMap(now)\n'
          '        -- Preserve the normal bridge heartbeat while tests are active.'),
     )
     for before,after in patches:

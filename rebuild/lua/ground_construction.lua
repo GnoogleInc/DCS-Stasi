@@ -149,25 +149,37 @@ function ground.snapshot()
     end
     return #rows>0 and table.concat(rows,"|") or "none"
 end
-function ground.recover(b,q,now)
-    local r=ground.records[q.recover]
-    if not r or not r.alive or not r.spawned then ground.say("Equipment not recoverable");return false end
+function ground.recoveryCheck(b,r,q)
+    if not r or not r.alive or not r.spawned or r.recovering then return nil,"Equipment not recoverable" end
     local u=Unit.getByName(ground.name(r.id).." 1")
-    if not u or not u:isExist() or u:getCoalition()~=BLUE or u:getTypeName()~=ground.recipes[r.recipe].native then return false end
+    if not u or not u:isExist() or u:getLife()<=0 or u:getCoalition()~=BLUE or u:getTypeName()~=ground.recipes[r.recipe].native then return nil,"Native identity unavailable" end
     local p=u:getPoint()
-    if distance(p,b:getPoint())>ground.radius^2 or distance(p,{x=q.x,z=q.z})>100^2 then
-        ground.say("Recovery requires a marker within 100 m of equipment at Rayak");return false
+    if distance(p,b:getPoint())>ground.radius^2 or (not q.request and distance(p,{x=q.x,z=q.z})>100^2) then
+        return nil,"Recovery requires equipment at Rayak"
     end
     local v=u:getVelocity()
     if not v or v.x*v.x+v.y*v.y+v.z*v.z>1 or (u.getPlayerName and u:getPlayerName()) then
-        ground.say("Stop and leave the equipment before recovery");return false
+        return nil,"Stop and leave the equipment before recovery"
     end
     local refund=ground.recoveryValue(r.recipe,r.health)
-    if refund<1 then ground.say("Equipment has no recovery value");return false end
+    if refund<1 then return nil,"Equipment has no recovery value" end
+    return u,refund
+end
+function ground.recoveryReply(q,result,detail)
+    if q.request then debugAck(q.request,result,detail) else ground.say(detail) end
+end
+function ground.recover(b,q,now)
+    local r=ground.records[q.recover]
+    local u,refund=ground.recoveryCheck(b,r,q)
+    if not u then ground.recoveryReply(q,"rejected",refund);return false end
     r.recovering=true
     local ok=pcall(function()u:destroy()end)
-    if not ok then r.recovering=nil;ground.blocked=true;ground.say("Recovery uncertain; construction paused");return true end
-    ground.recovery={r=r,refund=refund,started=now}
+    if not ok then
+        r.recovering=nil;ground.blocked=true
+        ground.recoveryReply(q,"review","Recovery uncertain; construction paused")
+        return true
+    end
+    ground.recovery={r=r,refund=refund,started=now,q=q}
     return true
 end
 function ground.finishRecovery(now)
@@ -178,17 +190,21 @@ function ground.finishRecovery(now)
     if not u or not u:isExist() then
         r.alive=false;r.health=0;r.salvage=job.refund;r.recovering=nil
         ground.recovery=nil;checkpointRequested=true
-        ground.say("Recovered #"..r.id.." | "..job.refund.." supplies pending save")
+        ground.recoveryReply(job.q,"applied","Recovered #"..r.id.." | "..job.refund.." supplies pending save")
     elseif now-job.started>10 then
         r.recovering=nil;ground.recovery=nil;ground.blocked=true
-        ground.say("Recovery uncertain; no refund, construction paused")
+        ground.recoveryReply(job.q,"review","Recovery uncertain; no refund, construction paused")
     end
     return true
 end
 function ground.poll(b,now,mutate)
     if ground.finishRecovery(now) then return true end
     ground.observe()
-    if not mutate or ground.blocked then return false end
+    if ground.blocked then
+        for _,q in ipairs(ground.queue) do if q.request then ground.recoveryReply(q,"rejected","Construction paused") end end
+        ground.queue={};return false
+    end
+    if not mutate then return false end
     local i=1
     while i<=#ground.records do
         local first=ground.records[i]
@@ -259,3 +275,81 @@ world.addEventHandler({onEvent=function(_,e)
     ground.seen[e.idx]=true
     ground.queue[#ground.queue+1]={recipe=recipe,x=e.pos.x,z=e.pos.z}
 end})
+
+-- Authenticated typed host request. The actual live unit, not a browser
+-- coordinate, is authoritative for recovery eligibility.
+function StasiDebug.recoverFromMap(session,id,kind)
+    if not ready or terminal or session~=debugSession or type(id)~="string" or #id~=32 or not id:match("^[a-f0-9]+$") then return "invalid" end
+    if debugSeen[id] then return "duplicate" end
+    local n=tonumber(kind)
+    if not n or n~=math.floor(n) or n<1 or n>ground.limit then return "invalid" end
+    debugSeen[id]=true
+    local r=ground.records[n]
+    if ground.blocked or #ground.queue>=8 or not r or not r.alive or not r.spawned then
+        debugAck(id,"rejected","Equipment not available for recovery");return "limit"
+    end
+    ground.queue[#ground.queue+1]={recover=n,request=id}
+    debugAck(id,"queued","Recovery awaiting safe mission poll")
+    return "queued"
+end
+
+-- Read-only census of native game objects, not dormant strategic sites.
+-- Bounded, checksummed chunks keep the existing log bridge usable.
+function ground.mapHex(value)
+    return tostring(value or ""):sub(1,160):gsub(".",function(c)return string.format("%02x",c:byte())end)
+end
+function ground.publishMap(now)
+    if now<(ground.mapNext or 0) then return end
+    ground.mapNext=now+5
+    local ok,err=pcall(function()
+        local rows,bytes,limited={},0,false
+        local b=base()
+        for _,side in ipairs({BLUE,coalition.side.RED,coalition.side.NEUTRAL}) do
+            if side~=nil then
+                for _,entry in ipairs({{"ground",Group.Category.GROUND},{"plane",Group.Category.AIRPLANE},{"helicopter",Group.Category.HELICOPTER},{"ship",Group.Category.SHIP}}) do
+                    if entry[2]~=nil then
+                        local groups=assert(coalition.getGroups(side,entry[2]),"native group census unavailable")
+                        for _,g in pairs(groups) do
+                            if g:isExist() then
+                                for _,u in pairs(assert(g:getUnits())) do
+                                    if u:isExist() and u:getLife()>0 then
+                                        local p=u:getPoint()
+                                        if point(p) and math.abs(p.x)<=1000000 and math.abs(p.z)<=1000000 then
+                                            local uname=u:getName()
+                                            local id=tonumber(uname:match("^Stasi Blue Ground (%d+) 1$")) or 0
+                                            local r=ground.records[id]
+                                            if side~=BLUE or not r or not r.alive or not r.spawned or u:getTypeName()~=ground.recipes[r.recipe].native then id=0;r=nil end
+                                            local health=10000
+                                            local initial=u:getLife0()
+                                            if finite(initial) and initial>0 then health=math.max(1,math.min(10000,math.floor(u:getLife()/initial*10000))) end
+                                            if r then health=math.min(health,r.health) end
+                                            local refund=0
+                                            if r and b and not ground.blocked and not r.recovering then
+                                                local eligible,value=ground.recoveryCheck(b,r,{request=true})
+                                                if eligible then refund=value end
+                                            end
+                                            local row=table.concat({side,entry[1],ground.mapHex(g:getName()),ground.mapHex(uname),ground.mapHex(u:getTypeName()),
+                                                math.floor(p.x+0.5),math.floor(p.z+0.5),health,id,refund},":")
+                                            if #rows>=2000 or bytes+#row+1>120000 then limited=true;break end
+                                            rows[#rows+1]=row;bytes=bytes+#row+1
+                                        end
+                                    end
+                                end
+                            end
+                            if limited then break end
+                        end
+                    end
+                    if limited then break end
+                end
+            end
+            if limited then break end
+        end
+        local raw=#rows>0 and table.concat(rows,"|") or "none"
+        ground.mapSequence=(ground.mapSequence or 0)+1
+        local prefix="unitmap "..debugSession.." "..ground.mapSequence.." "
+        local n=math.ceil(#raw/700)
+        for i=1,n do log(prefix..i.." "..raw:sub((i-1)*700+1,i*700).."!") end
+        log(prefix.."end "..n.." "..(campaignOffset+math.floor(now-started)).." "..checksum(raw).." "..(limited and 1 or 0))
+    end)
+    if not ok then warn("unit map unavailable: "..tostring(err)) end
+end
