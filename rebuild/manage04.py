@@ -15,6 +15,7 @@ CONFIG=json.loads((Path(__file__).resolve().parents[1]/'src/Commander/CampaignDe
 MAX=8*1024*1024
 SLOT=re.compile(r'original|[a-f0-9]{16}')
 NAME=re.compile(r'save-[0-9]{12}\.json')
+RELEASE_DIR=re.compile(r'[0-9]{2}[a-z]?[0-9]*')
 
 
 def verify_orders(data):
@@ -126,33 +127,99 @@ class Management:
     def files(self,folder):
         return sorted((p for p in folder.glob('save-*.json') if NAME.fullmatch(p.name) and not p.is_symlink()),reverse=True)
 
-    def history(self):
-        from campaign04 import read
+    def local_directory(self,path):
+        # Never follow symbolic links or directory junctions to another location.
+        return (path.is_dir() and not path.is_symlink() and
+                not getattr(path,'is_junction',lambda:False)() and
+                path.resolve()==path.parent.resolve()/path.name)
+
+    def save_records(self):
+        """Enumerate exact checkpoint filenames, not arbitrary user paths."""
+        roots=[(release.CURRENT,self.base,False)]
+        if self.local_directory(self.archive_root):
+            roots.append(('legacy',self.archive_root,True))
+            roots.extend((p.name,p,True) for p in self.archive_root.iterdir()
+                         if p.name!=release.CURRENT and RELEASE_DIR.fullmatch(p.name)
+                         and self.local_directory(p))
         active=self.selection['active']
-        slots=[active]+[p.name for p in self.base.iterdir() if p.is_dir() and SLOT.fullmatch(p.name) and p.name!=active and not p.is_symlink()]
-        if active!='original':
-            slots.append('original')
-        rows=[]
-        for slot in slots:
-            if self.selection['next'] and slot==self.selection['next']['slot']:
+        pending=self.selection['next']
+        for label,root,older in roots:
+            if not self.local_directory(root):
                 continue
-            for p in self.files(self.folder(slot)):
+            folders=[('original',root)]
+            folders.extend((p.name,p) for p in root.iterdir()
+                           if p.name!='original' and SLOT.fullmatch(p.name)
+                           and self.local_directory(p))
+            for slot,folder in folders:
+                for p in self.files(folder):
+                    if not p.is_file() or p.resolve()!=folder.resolve()/p.name:
+                        continue
+                    ident=slot+'/'+p.name
+                    if older:
+                        ident='archive/'+label+'/'+ident
+                    yield ident,p,label,slot,not older and slot==active,not older and bool(pending and slot==pending['slot']),older
+
+    def history_entries(self):
+        from campaign04 import read
+        rows=[]
+        for ident,p,label,slot,active,pending,older in self.save_records():
+            try:
                 st=p.stat()
-                key=(p,st.st_mtime_ns,st.st_size)
-                if key not in self.history_cache:
-                    row=dict(id=slot+'/'+p.name,time=st.st_mtime,valid=False)
-                    try:
-                        d=read(p)
-                        row.update(valid=True,stands=len(d.get('world',{}).get('stands',{})),airborne=bool(d.get('world',{}).get('flight')),seconds=d['seconds'],available=sum(r.startswith('a:') for r in d['fleet'].split('|')),orders=len(d['orders']))
-                        e=economy05.initial(d,CONFIG)
-                        row.update(cash=e['cash'],defeated=e['defeated'])
-                    except (KeyError,ValueError,TypeError,AttributeError,RuntimeError,OSError,RecursionError):
-                        pass
-                    self.history_cache[key]=row
-                rows.append(dict(self.history_cache[key],active=slot==active))
+            except FileNotFoundError:
+                continue
+            key=(p,st.st_mtime_ns,st.st_size,st.st_ino,st.st_ctime_ns)
+            if key not in self.history_cache:
+                row=dict(time=st.st_mtime,valid=False,token=hashlib.sha256(
+                    repr(key).encode()).hexdigest())
+                try:
+                    d=read(p)
+                    row.update(valid=True,stands=len(d.get('world',{}).get('stands',{})),airborne=bool(d.get('world',{}).get('flight')),seconds=d['seconds'],available=sum(r.startswith('a:') for r in d['fleet'].split('|')),orders=len(d['orders']))
+                    e=economy05.initial(d,CONFIG)
+                    row.update(cash=e['cash'],defeated=e['defeated'])
+                except (KeyError,ValueError,TypeError,AttributeError,RuntimeError,OSError,RecursionError):
+                    pass
+                self.history_cache[key]=row
+            rows.append((dict(self.history_cache[key],id=ident,release=label,slot=slot,
+                              active=active,pending=pending,older=older,protected=''),p))
+        # Protect the exact checkpoint used on next host (or the newest damaged
+        # checkpoint if none can be recovered). Staged campaigns are read-only.
+        current=sorted((r for r,p in rows if r['active']),key=lambda r:r['id'],reverse=True)
+        latest=next((r for r in current if r['valid']),current[0] if current else None)
+        for r,p in rows:
+            if r['pending']:
+                r['protected']='Selected for next host'
+            elif r is latest:
+                r['protected']='Latest active checkpoint'
+            elif self.blocked and not r['older']:
+                r['protected']='Recover campaign selection first'
         if len(self.history_cache)>len(rows)+16:
             self.history_cache.clear()
-        return sorted(rows,key=lambda r:(r['active'],r['time'],r['id']),reverse=True)
+        return sorted(rows,key=lambda pair:(pair[0]['active'],pair[0]['pending'],not pair[0]['older'],pair[0]['time'],pair[0]['id']),reverse=True)
+
+    def history(self):
+        return [r for r,p in self.history_entries()]
+
+    def delete_save(self,q):
+        entry=next(((r,p) for r,p in self.history_entries() if r['id']==q.get('id')),None)
+        if entry is None:
+            raise ValueError('Save no longer exists. Refresh the list.')
+        row,path=entry
+        if row['protected']:
+            raise ValueError('Cannot delete: '+row['protected'])
+        if q.get('token')!=row['token']:
+            raise ValueError('Save changed. Refresh and confirm the correct checkpoint.')
+        # Recheck identity immediately before unlinking; a stale UI must never
+        # delete a new autosave which reused a filename.
+        st=path.stat()
+        key=(path,st.st_mtime_ns,st.st_size,st.st_ino,st.st_ctime_ns)
+        if (path.is_symlink() or not path.is_file() or
+                hashlib.sha256(repr(key).encode()).hexdigest()!=row['token']):
+            raise ValueError('Save changed. Refresh the list.')
+        path.unlink()
+        self.history_cache.clear()
+        self.revision=secrets.token_hex(12)
+        self.world_dirty=True
+        return dict(message='Deleted '+row['id'])
 
     def describe(self):
         with self.guard:
@@ -168,6 +235,8 @@ class Management:
             if not isinstance(q,dict) or q.get('revision')!=self.revision or q.get('session')!=self.session:
                 raise RuntimeError('Campaign changed. Refresh and try again.')
             action=q.get('action')
+            if action=='delete':
+                return self.delete_save(q)
             if action=='time':
                 if not hasattr(self,'host_folder'):
                     raise RuntimeError('Mission preparation is unavailable.')
@@ -189,10 +258,13 @@ class Management:
             data=None
             if action in ('load','export'):
                 ident=q.get('id')
-                if not any(r['id']==ident and r['valid'] for r in self.history()):
+                entry=next(((r,p) for r,p in self.history_entries() if r['id']==ident and r['valid'] and not r['pending']),None)
+                if entry is None:
                     raise RuntimeError('Save unavailable or damaged.')
-                slot,name=ident.split('/')
-                data=read(self.folder(slot)/name)
+                row,path=entry
+                if row['older'] and action=='load':
+                    raise RuntimeError('Export and explicitly import an older release save.')
+                data=read(path)
                 if action=='export':
                     return dict(data=data,sha256=hashlib.sha256(encode(data)).hexdigest())
                 reason='Load '+ident

@@ -349,12 +349,14 @@ function drawCampaign(){
  const live=state?.status==='recent'&&state.release===c.release&&c.loaded&&!networkError;
  const blocked=campaignBusy||!!campaignError;
  const button=(action,label,disabled=false,id='')=>'<button type="button" data-operation="'+action+'" data-key="'+esc(id)+'" '+(blocked||disabled?'disabled':'')+'>'+label+'</button>';
- const history=rows=>marketTable(['Saved locally','Playtime','Cash','Available','Stands','Orders','Integrity','Actions'],rows.map(r=>[
-  esc(saveDate(r.time))+'<br><small>'+esc(r.id)+'</small>',
+ const history=rows=>marketTable(['Release / saved locally','Playtime','Cash','Available','Stands','Orders','Integrity','Actions'],rows.map(r=>[
+  esc(r.release||c.release)+' · '+esc(saveDate(r.time))+'<br><small>'+esc(r.id)+'</small>',
   playtime(r.seconds),money(r.cash)+(r.defeated?' · Defeated':''),number(r.available),number(r.stands),number(r.orders)+(r.airborne?' · in flight':''),r.valid?'<span class="live">Verified</span>':'<span class="badSave">Unreadable</span>',
-  button('load','Load',!r.valid,r.id)+' '+button('export','Export',!r.valid,r.id)]));
- const archive=c.history.filter(r=>!r.active);
- const el=$('campaignDetail'), expanded=$('olderRuns')?.open;
+  button('load','Load',!r.valid||r.older||r.pending,r.id)+' '+button('export','Export',!r.valid||r.pending,r.id)+' '+button('delete','Delete',!!r.protected,r.id)+(r.protected?'<br><small>'+esc(r.protected)+'</small>':'')]));
+ const staged=c.history.filter(r=>r.pending);
+ const archive=c.history.filter(r=>!r.active&&!r.pending&&!r.older);
+ const older=c.history.filter(r=>r.older);
+ const el=$('campaignDetail');
  const html=metrics([['Campaign playtime',playtime(live?state.elapsed:latest?.seconds)],['Mission clock',esc((live?state.worldTime:state?.nextTime)||'—')],['Last verified save',latest?esc(saveDate(latest.time)):'No saves yet'],['Autosave','60 s'],['Valid backups',active.filter(r=>r.valid).length+' / '+active.length]])+
  '<div class="toolbar">'+button('save',c.waiting?'Saving…':'Save now',!live||!!c.waiting||state?.hook!=='active'||state?.defeated)+button('new','New campaign')+button('import','Import save')+'</div>'+
  '<h3>Time of day · next host</h3><p>Next mission: <strong>'+esc(state?.nextTime||'Preparing…')+'</strong></p>'+
@@ -364,8 +366,11 @@ function drawCampaign(){
  (c.pending?'<div class="notice">Next mission · '+esc(c.pending.reason)+' '+button('cancel','Cancel selection')+'</div>':'')+
  '<p>Load, import and new campaign take effect when you host the file shown under Next host. Your current mission continues saving separately.</p>'+
  '<h3>Save location</h3><p>Release <strong>'+esc(c.release)+'</strong> · Active campaign '+esc(c.active)+'</p><p><code style="overflow-wrap:anywhere">'+esc(c.saveDirectory)+'</code></p><p>Previous releases are not loaded automatically. To recover one, use Import save and browse <code style="overflow-wrap:anywhere">'+esc(c.archiveDirectory)+'</code>.</p>'+
- '<h3>Current campaign</h3>'+(active.length?history(active):'<p>Unpause the prepared mission to generate your first save.</p>')+
- (archive.length?'<details id="olderRuns" '+(expanded?'open':'')+'><summary>Earlier campaigns · '+archive.length+' saves</summary>'+history(archive)+'</details>':'');
+ '<h3>All saves · '+c.history.length+'</h3><p>Delete removes only the selected checkpoint. The latest active save and any selected next-host save are protected. Automatic retention remains five checkpoints per campaign.</p>'+
+ '<h3>Current campaign · '+active.length+'</h3>'+(active.length?history(active):'<p>Unpause the prepared mission to generate your first save.</p>')+
+ (staged.length?'<h3>Selected for next host · '+staged.length+'</h3>'+history(staged):'')+
+ (archive.length?'<h3>Earlier campaigns · '+archive.length+'</h3>'+history(archive):'')+
+ (older.length?'<h3>Previous releases · '+older.length+'</h3>'+history(older):'');
  if(el.dataset.previous!==html){el.innerHTML=html;el.dataset.previous=html}
 }
 async function refreshCampaign(){
@@ -387,7 +392,13 @@ async function campaignAction(action,id,file){
  if(!campaign||campaignBusy||campaignError)return;
  if(action==='import'&&!file){$('saveUpload').click();return}
  const current=campaign;
- let requestedTime;
+ let requestedTime,deleteToken;
+ if(action==='delete'){
+  const row=current.history.find(r=>r.id===id);
+  if(!row||row.protected||!row.token)return;
+  if(!confirm('Permanently delete this individual checkpoint?\n'+row.id+'\n'+saveDate(row.time)+'\nOther saves are not affected.'))return;
+  deleteToken=row.token;
+ }
  if(action==='time'){
   const value=id==='custom'?prompt('Time of day for the next mission (24-hour HH:MM):','22:00'):id;
   if(value===null)return;
@@ -402,6 +413,7 @@ async function campaignAction(action,id,file){
  try{
   const q={action,id,revision:current.revision,session:current.session};
   if(action==='time')q.seconds=requestedTime;
+  if(action==='delete')q.token=deleteToken;
   if(file){
    if(file.size>8388608)throw Error('Choose a JSON save no larger than 8 MiB.');
    q.file=JSON.parse(await file.text());
