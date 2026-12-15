@@ -18,7 +18,8 @@
   acceptance by short stamp.
 - The N02 assembled intermediate 5793–5872 and 6975–6983 verifies stores
   and fields before ordinary reconciliation. It allows isolated hostile
-  fields to remain deferred after a first attempt. Preserve that property.
+  fields to remain deferred after a first attempt. D123 goes further.
+  Keep remote checks outside the HQ admission dependency.
 - rebuild/StasiDebugHook.lua 69–170 handles observer entry, forced spectator
   checks and challenge-bound fallback when a mission reply is missing.
   Keep one admission decision through the whole session. A callback pulse
@@ -82,9 +83,9 @@ host change, inventory and prove that dependency before activation.
         take one bounded eligible operation in dependency order
         validate ledger and reconcile held scopes before projecting inventory
         establish HQ and territory identity, then required warehouses
-        restore required friendly fields, stock, serials and outstanding claims
-        attempt other required source checks with fair rotating cursor
-        quarantine deferred hostile-only scopes and all dependants
+        restore HQ stock, serials and required local outstanding claims
+        hold unverified remote fields, manifests and every dependent action
+        queue remaining checks fairly after local restore and ramp allocation
         require fresh aircraft projection and matching server and mission census
         publish immutable proof for current admission revision
 
@@ -154,8 +155,8 @@ pilots allows admission and monitoring without campaign progression.
   A new attempt checks both active file identity and current selection.
 - Hook receives a valid direct reply and delayed fallback. Consume one
   current challenge and never regress to an earlier startup observation.
-- Failed friendly warehouse blocks initial READY. Failed isolated hostile
-  field is listed as deferred and cannot participate until reverified.
+- Failed HQ warehouse blocks initial READY. An isolated remote warehouse
+  blocks only dependent actions. Failed hostile fields remain deferred.
 - Last pilot leaves while a worker is being replaced. Protect remaining
   crew and hold campaign time. Rejoining requires no previous pilot.
 - Unplug during restore revokes ordinary and restore permits. N02A-H owns
@@ -174,16 +175,34 @@ premature admissions, missed revocations and duplicate announcements.
 | BO04–06 | wrong archive, older log, stale fallback | no unlock |
 | BO07–09 | observer only, paused host, first pilot absent | restore can start after unpause, no pilot prerequisite |
 | BO10–12 | unknown pilot, missed callback, failed spectator readback | retain protection and block negative proof |
-| BO13–15 | deferred hostile field, failed friendly stock, missing scope page | local exclusion, startup block, fail closed |
+| BO13–15 | deferred hostile field, failed HQ stock, missing scope page | local exclusion, startup block, fail closed |
 | BO16–18 | simultaneous first slots, worker replacement, no pilots | serialise checkout, preserve gate, pause progression |
 | BO19–21 | power loss, stale cleanup, hook edited externally | stop once, reject old cleanup, preserve external edit |
 | BO22–24 | older status, lost READY chat, Commander restart | ignore, retain authority, display current revision |
 
 Offline Boolean exercise enumerated 16,384 combinations of ten required
-core predicates and four local, hostile, observer and pilot flags. Sixteen
+core predicates (field and secondary checks in the model denote required
+local checks only) and four local, hostile, observer and pilot flags. Sixteen
 combinations met all core predicates. Eight allowed the chosen local
 scope, eight allowed progress and eight had a deferred hostile field.
 This is a dependency check only. BO01–24 and live startup remain untested.
 
 Local startup design complete. N03 transport qualification, N05 storage,
 N08 exact UI, N10 Windows lifecycle, sensor and multiplayer checks remain.
+
+### Decision reconciliation
+
+D123 makes local HQ readiness authoritative. The assembled 06a30 path
+waits for additional synchronisation. The proposed gate permits verified
+HQ slots without waiting for the enemy manifest, all distant field attempts
+or a fully displayed reserve fleet. Quarantine a deferred field and any
+shared scope that cannot be isolated. Never present an unavailable field
+as selectable stock. Preserve the 30-second mission notice and hook chat
+with the same revision. A skipped message cannot unlock the gate.
+
+D128 permits startup work while the host spectates. Keep restore, manifest
+reconciliation and read-only planning preparation independent of pilot count.
+For the owner's no-pilot pause, do not advance campaign time or commit new
+simulation assignments during the pause. This differs from the historical
+spectator dispatch path. D130 opening review becomes eligible after the first
+advancing campaign second and verified prerequisites. Do not use wall time.
