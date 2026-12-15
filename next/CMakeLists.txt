@@ -152,3 +152,9 @@ if(BUILD_TESTING AND STASI_LUA_EXECUTABLE)
     ${CMAKE_CURRENT_SOURCE_DIR}/tests/warehouse_startup_tests.py ${STASI_LUA_EXECUTABLE})
   set_tests_properties(warehouse_startup PROPERTIES TIMEOUT 45)
 endif()
+
+if(BUILD_TESTING)
+  add_test(NAME restore_startup COMMAND ${Python3_EXECUTABLE}
+    ${CMAKE_CURRENT_SOURCE_DIR}/tests/restore_startup_tests.py)
+  set_tests_properties(restore_startup PROPERTIES TIMEOUT 30)
+endif()

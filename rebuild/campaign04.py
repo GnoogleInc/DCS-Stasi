@@ -235,12 +235,11 @@ class Campaign(Management,world04.HostWorld):
             self.b.supply_view=(session,self.supplies,data['orders'])
             self.inventory_view=inventory_view(data)
             self.secondary_inventory=self.inventory_view['airbaseAmmo']
+            # Startup cannot finish without this manifest. Publish it before
+            # releasing the restore packet; a failed write is retried by resume.
+            atomic(self.enemy_manifest,enemy07.manifest(session,self.enemy,self.territory,seconds=data['seconds']))
             atomic(self.b.root/('market-'+session+'.json'),encode(dict(session=session,orders=data['orders'])))
             atomic(self.packet,(wire+';'+checksum(wire)).encode('ascii'))
-            try:
-                atomic(self.enemy_manifest,enemy07.manifest(session,self.enemy,self.territory,seconds=data['seconds']))
-            except (OSError,ValueError):
-                logging.exception('Red aircraft manifest unavailable; campaign restore unaffected')
         self.session,self.boot=session,boot
         self.garrison_losses=data.get('world',{}).get('garrisonLosses',[])
         self.baseline={o["id"]:o["status"] for o in data["orders"]}
@@ -437,6 +436,17 @@ class Campaign(Management,world04.HostWorld):
             except OSError:
                 logging.warning('Could not prune old checkpoint %s',old)
 
+    def cleanup_restore(self):
+        if not self.loaded:
+            return
+        try:
+            self.packet.unlink(missing_ok=True)
+        except OSError as exc:
+            self.message='Campaign restored · waiting for restore file cleanup: '+str(exc)
+            return
+        if self.message.startswith('Campaign restored · waiting for restore file cleanup:'):
+            self.message='Campaign restored · %ds · autosave every 60s'%self.saved_seconds
+
     def line(self,line):
         marker=release.prefix() if release.prefix() in line else None
         if marker is None:
@@ -462,10 +472,10 @@ class Campaign(Management,world04.HostWorld):
                     atomic(self.b.root/'startup-report.txt',f'{identity}|{stage}|{challenge}'.encode('ascii'))
             return
         if text.startswith('restored '+self.session+' '):
-            self.packet.unlink(missing_ok=True)
             self.loaded=True
             self.message='Campaign restored · '+text.split('seconds=')[-1]+'s · autosave every 60s'
             logging.info(self.message)
+            self.cleanup_restore()
         if not text.startswith('save '+self.session+' '):
             return
         _,_,seq,part,rest=text.split(' ',4)
@@ -546,6 +556,8 @@ class Campaign(Management,world04.HostWorld):
             try:
                 self.poll()
                 with self.guard:
+                    if self.loaded and self.packet.exists():
+                        self.cleanup_restore()
                     self.refresh_world()
                     if self.waiting and time.monotonic()-self.issued>45:
                         self.waiting=None
