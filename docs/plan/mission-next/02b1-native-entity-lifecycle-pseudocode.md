@@ -1,6 +1,6 @@
-# N02B.1 — Shared native entity lifecycle (pseudocode revision 2)
+# N02B.1 — Shared native entity lifecycle (pseudocode revision 3)
 
-15 December 2026. Design only, initial baseline main 9e363474; revision 2 baseline 1bbd7c3e. Sections 12–20 refine and take precedence over initial draft sections 2–9. First section of N02B. Do not move to aircraft-specific management until this common identity, creation, observation and retirement contract has been refined. N02A revision 6 and integrated AC-only host protection revision 4 remain authoritative. Level 4 only: no private engine access, native pilot replacement or engine modification. Physical outcomes remain DCS-owned; external authority owns durable inventory and campaign policy. No new production code or playable release.
+15 December 2026. Design only, initial baseline main 9e363474; revision 2 baseline 1bbd7c3e. Sections 12–20 refine initial draft sections 2–9; sections 21–28 are the normative fault-audit corrections. First section of N02B. Do not move to aircraft-specific management until this common identity, creation, observation and retirement contract has been refined. N02A revision 6 and integrated AC-only host protection revision 4 remain authoritative. Level 4 only: no private engine access, native pilot replacement or engine modification. Physical outcomes remain DCS-owned; external authority owns durable inventory and campaign policy. No new production code or playable release.
 
 ## 1. Source and migration audit
 
@@ -363,13 +363,13 @@ Authority proof is typed durable reservation/revision information validated agai
 
 N02A reserves 11,264 B request payload, 2,048 B inline evidence, 2,048 B receipt per admitted slot. No new memory added. Proposed v1 group envelope:
 - 256 B maximum group header (including fixed IDs, lengths, group name serial derivation and reserved fields).
-- up to 16 member-definition entries x 64 B = 1,024 B: ordinal, flags, optional persistent ID, generation/reference fields, model catalogue ID and bounded variant offsets; generated names reconstructed from namespace/serial/ordinal, not copied per record. Full model strings stored in verified session catalogue outside descriptor and checked on native lookup. Model ID collision/unknown -> reject. Exact catalogue lifetime/storage belongs to N02B/N03; no assumption of free or unbounded memory.
-- up to 9,984 B variant payload (256+1,024+9,984=11,264). Per-variant size and counts still to be specified. Any maximum includes local descriptor representation, lengths and alignment; C++ layout and wire proof required.
-- 128 B evidence header, up to 16 x 64 B compact per-member identity/evidence summary, 896 B reserved verifier extension = 2,048 B. Registration summary records original definition digest, exact group ID and observed member IDs, quality flags, model timestamp, sequence, event reference; exact per-member proof fields must fit before enabling. No merely hashed missing evidence.
+- up to 32 member-definition entries x 64 B = 2,048 B: ordinal, flags, optional persistent ID, generation/reference fields, model catalogue ID and bounded variant offsets; generated names reconstructed from namespace/serial/ordinal, not copied per record. Full model strings stored in verified session catalogue outside descriptor and checked on native lookup. Model ID collision/unknown -> reject. Exact catalogue lifetime/storage belongs to N02B/N03; no assumption of free or unbounded memory.
+- up to 8,960 B variant payload (256+2,048+8,960=11,264). Per-variant size and counts still to be specified. Any maximum includes local descriptor representation, lengths and alignment; C++ layout and wire proof required.
+- 128 B evidence header, up to 32 x 48 B compact per-member identity/evidence summary, 384 B reserved verifier extension = 2,048 B. Registration summary records original definition digest, exact group ID and observed member IDs, quality flags, model timestamp, sequence, event reference; exact per-member proof fields must fit before enabling. No merely hashed missing evidence.
 - 256 B telemetry slot for one member observation, proposed 96 B identity/clock/validity header plus 160 B fields (position, velocity, orientation where supported, ground/occupancy flags, model ID, native IDs etc); no repeated full names or pointers. Dictionary reference must be current; otherwise unavailable.
 - receipt references bounded evidence and terminal outcome; never embed arbitrary full native data. Large observations can use independently reserved N02A read-only bulk contract. Critical verifier evidence must be retained until durable disposition, not replaceable telemetry.
 
-16 is a provisional single-operation encoding profile, NOT a new campaign group limit or justification for splitting formations. Inventory actual group sizes from full assembled runtime before acceptance; if any legitimate current group does not fit, expand/rework bounded schema or explicitly revise N02A arena budget, not change gameplay. No production cap or arbitrary unit deletion. If an operation does not fit profile, unavailable until a supported bounded profile exists. Neither numeric C++ sizes nor catalogue memory measured yet. Entity registry/subscriptions are authority-owned; native adapter keeps bounded active request state and explicitly reserved observation subscriptions, not a permanent unlimited mirror. Identity/claim mappings required for each native operation arrive through authenticated current projection and bounded descriptor, with version checked against authority; cache miss defers. For groups with longer-lived monitoring, N02B/N03 must budget dictionary, subscription and binding caches explicitly within N02A or revise budget; do not silently charge them to unused memory.
+32 is a provisional single-operation encoding profile, NOT a new campaign group limit or justification for splitting formations. Inventory actual group sizes from full assembled runtime before acceptance; if any legitimate current group does not fit, expand/rework bounded schema or explicitly revise N02A arena budget, not change gameplay. No production cap or arbitrary unit deletion. If an operation does not fit profile, unavailable until a supported bounded profile exists. Neither numeric C++ sizes nor catalogue memory measured yet. Entity registry/subscriptions are authority-owned; native adapter keeps bounded active request state and explicitly reserved observation subscriptions, not a permanent unlimited mirror. Identity/claim mappings required for each native operation arrive through authenticated current projection and bounded descriptor, with version checked against authority; cache miss defers. For groups with longer-lived monitoring, N02B/N03 must budget dictionary, subscription and binding caches explicitly within N02A or revise budget; do not silently charge them to unused memory.
 
 ## 16. Partial membership, evidence and ownership transfer
 
@@ -480,7 +480,7 @@ Example: early birth for member A, member B missing. Keep provisional event for 
 | E42 | caller labels routine census ESSENTIAL | class fixed by operation; reject bypass |
 | E43 | INTERNAL verifier requested without outstanding/held record | reject |
 | E44 | restore request with READY-only operation | deny; only approved restore variant |
-| E45 | complete 16-member profile with max variant size | descriptor <=11,264 B by design arithmetic; actual layout proof pending |
+| E45 | complete 32-member profile with max variant size | descriptor <=11,264 B by design arithmetic; actual layout proof pending |
 | E46 | legitimate group exceeds provisional profile | schema/arena gate; no artificial formation splitting |
 | E47 | unknown telemetry dictionary reference | field unavailable; no fabricated model/name |
 | E48 | one registered member absent, no loss proof | LOSS_PENDING, claim held, retirement denied |
@@ -509,4 +509,192 @@ Example: early birth for member A, member B missing. Keep provisional event for 
 
 ## 20. Revision 2 status and next refinement
 
-P3 logical identity, namespace, immutable operation classes, size profile, partial formation states, timing and authority handoff are now drafted. E01–E70 are specifications, not executed tests. P4 systematic fault/interleaving audit next: examine claim reservation versus cancellation, terminal UNCERTAIN versus late native events, atomic membership revision, missing catalogue/cache coverage, collision and retirement race. Verify the proposed size arithmetic and source-derived role timing; audit actual prepared-runtime call sites and group size ranges as far as tooling allows. N02B-specific aircraft/ground payload variants and capability proofs remain pending, as do N03 wire/layout and N05 transaction implementation. Name format, 16-member profile, sampling cadence and stronger ground absence verification are provisional engineering decisions, not owner gameplay changes. No production code, runtime build, or live tests.
+P3 logical identity, namespace, immutable operation classes, size profile, partial formation states, timing and authority handoff are now drafted. E01–E70 are specifications, not executed tests. P4 systematic fault/interleaving audit next: examine claim reservation versus cancellation, terminal UNCERTAIN versus late native events, atomic membership revision, missing catalogue/cache coverage, collision and retirement race. Verify the proposed size arithmetic and source-derived role timing; audit actual prepared-runtime call sites and group size ranges as far as tooling allows. N02B-specific aircraft/ground payload variants and capability proofs remain pending, as do N03 wire/layout and N05 transaction implementation. Name format, 32-member profile (revised from 16 after source audit), sampling cadence and stronger ground absence verification are provisional engineering decisions, not owner gameplay changes. No production code, runtime build, or live tests.
+
+
+---
+
+## 21. Revision 3 — source audit and discovered capacity defect
+
+Baseline main b1b54836. Re-read AGENTS.md, LEARNED.md, N02B.1 revision 2. Source inspection at the current main:
+- foundation.lua:722–732 opening garrison arrays counted directly from Lua: airbase 24, outpost 14, oil 14, factory 18, SAM 16. The previous proposed 16-member profile fails at least two existing cases. territory06.py:132–134 derives stable loss slots from matching profiles.
+- enemy_upgrades.lua:17–44 substitutes models by slot, retains count; active groups retain original identities until next ordinary load. A changed desired profile is not a changed live identity.
+- foundation.lua:2120–2191 supplier batch formation builds members incrementally; six candidate offsets per member are not a proven global group-size limit. foundation.lua:2596–2625 formation retirement checks current IDs and readiness, then marks each before destroy. Preserve that intent ordering, but add exact expected survivor membership and current occupancy proof.
+- enemy_flights.lua:509, enemy_delivery.lua:39, civilian_traffic.lua:208, player_recovery.lua:151, foundation.lua:487 and :2295: directly inspected single-member creation descriptors. Shared creator calls and role-specific cleanup still require assembled-runtime inventory.
+- ground06.py:1–55 expands construction recipes into separate persistent component records; a package size is not automatically a native group size. The native injected construction implementation and generated runtime need separate audit.
+
+Design arithmetic checked: 256 + 32*64 + 8960 = 11264 B request; 128 + 32*48 + 384 = 2048 B evidence. No increase to N02A 32 MiB arena target. For a 24-member group, fixed member summaries occupy 1536 B request and 1152 B evidence in this profile. 32 is an encoding capacity, not a gameplay cap. Compact 48 B evidence entry candidate: ordinal u16, flags u16, model ID u32, native unit ID u64, observation sequence u64, event sequence u64, evidence stream ID u32, side u8, occupancy u8, validity u16, reserved u64 = 48 B. Shared group ID/session/model time belong to header; missing data uses explicit validity. This arithmetic does not prove complete semantic evidence or C++ ABI fit. If a valid variant cannot fit, use a separately budgeted bounded contract or revise N02A; never truncate, silently split, or remove assets. Exact role-specific fields and variant budgets remain open.
+
+Repository connector provides direct file reads, not a generated runtime or complete tree enumeration here. No actual MIZ assembly, native test or maximum supported group-size claim. This pass proves the previous profile insufficient from existing source and establishes a corrected design candidate, not that 32 fits every runtime path.
+
+## 22. Fault audit register
+
+| Finding | Risk | Correction |
+|---|---|---|
+| C-E01 | allocation/cancellation race | one durable claim transaction; release only on authoritative non-invocation evidence |
+| C-E02 | dispatch projection changes between validation and grant | per-scope frozen intent and version fence; no conflicting successor before disposition |
+| C-E03 | group generation conflated with individual generations | representation generation and separate per-asset claim epochs |
+| C-E04 | registration identity mistaken for role readiness | distinct evidence milestones; no availability from partial proof |
+| C-E05 | partial member disappears then returns | append evidence; resolve absence without assuming casualty |
+| C-E06 | loss arrives during retire grant or effect | freeze original survivor set; do not silently rewrite handoff |
+| C-E07 | name or ID reused, or unexpected native member | hold conflict; no automatic deletion/adoption |
+| C-E08 | late event after terminal uncertainty or ACK | separate reconciliation journal; immutable native receipt |
+| C-E09 | cache/canonical catalogue expires mid-request | pin exact revision or defer; no stale default |
+| C-E10 | absent samples separated by missed callback/event gap | sampled absence only; reset interval on invalid coverage |
+| C-E11 | late verification after deadline | separate reconciliation; no automatic repeat or changed receipt |
+| C-E12 | old group profile replaced after upgrade | immutable original definitions; new profile only on new representation |
+| C-E13 | claims released after native removal but before durable settlement | atomic role settlement and reservation release |
+| C-E14 | shared entity retirement accidentally used for player or active airborne campaign object | role-specific allowlist, fresh identity/occupancy and final grant |
+| C-E15 | 16-member encoding insufficient for existing garrison | revised 32-entry profile with fixed arithmetic, no physical splitting |
+| C-E16 | unresolved representation and name indexes grow indefinitely | authority durable history, bounded native cache and explicit backpressure |
+
+## 23. Durable claim fence, cancellation and ownership
+
+TYPE ClaimEpoch = NonzeroCounter per EntityKey
+TYPE ClaimRef = (EntityKey, ClaimEpoch, RepresentationKey, ClaimVersion)
+TYPE IntentFence = (RequestKey, ExecutionKey?, RepresentationKey, ClaimRefsDigest, ScopeRevision, DefinitionsDigest, State)
+TYPE FenceState = RESERVED | DISPATCHED | TERMINAL_DISPOSITION_PENDING | RESOLVED | HELD
+
+Representation generation belongs to group representation, not a substitute for individual persistent asset epochs. Authority increments each affected asset claim epoch on allocation; never wraps/reuses. Per-asset epoch is checked against current claim and can differ among members. Non-inventory groups use equivalent role reservation without creating stock. A durable request may allocate its execution sequence later in the same authority-owned workflow; association immutable once assigned (N02A). Reservation transaction commits original definitions, all member claims, role resources and request digest together; rejected allocation creates no partial binding. Burn any committed serial even on cancellation.
+
+FUNCTION request_cancel(intent):
+    if no dispatch sequence ever allocated AND sole authority proves no dispatch path:
+        transactionally mark NOT_SUBMITTED; settle reserved resources once
+    else:
+        submit N02A authenticated exact WITHDRAW_UNINVOKED
+        retain claims and scope until verified no-invocation disposition
+    if INVOKING or VERIFYING or terminal UNCERTAIN:
+        do not release claim or repeat request
+        hold or await terminal evidence
+    if native terminal NOT_APPLIED after invocation:
+        require explicit operation-specific proof of no effect
+        apply role-specific disposition only under N05
+    never allocate successor from cancellation request alone
+
+Authority must freeze request-owned resources against competing allocations and incompatible membership/role changes until final disposition or explicit held-scope reconciliation. This is a durable logical fence, not a lock held across DCS calls. Authority can record new observations or request a restrictive fence immediately; it cannot issue a conflicting grant while the original request might execute. Adapter validates exact current link, scope and claim projection before N02A invoke_once; old projection cannot authorize a different request. Restriction after grant allows at most already-granted native call. If authority projection freshness or fencing cannot be guaranteed, disable mutation. No assumption of distributed atomicity between native effects and durable database.
+
+FUNCTION apply_disposition(intent, evidence):
+    transaction in sole authority:
+        verify exact request, digest, representation, claim epochs/versions
+        if already applied: return same disposition
+        if conflicting claims or evidence: durable hold, no stock change
+        if proven uninvoked: release eligible reservations, keep history
+        else if proven role outcome: apply only role-specific accounting
+        else: retain unresolved claims and scope
+        journal decision, claims and applicable stock changes atomically
+    issue exact durable receipt ACK only after commit or durable unresolved hold
+
+Retiring local receipt after durable unresolved ACK does not free the persistent claim. A new representation cannot be allocated while prior physical representation possibly remains or its authority settlement is unresolved. Rehost and engine replacement preserve this invariant. Fresh campaign launches remain separate campaigns per owner rule; no cross-campaign adoption of old physical identity.
+
+## 24. Registration, casualty and retirement interleavings
+
+Separate physical identity from role readiness:
+    IDENTITY_PENDING -> IDENTITY_OBSERVED -> ROLE_EVIDENCE_PENDING -> VERIFIED_ROLE_REGISTRATION
+A role may require additional native proof (specified in its own contract). Complete identity alone can be published as a physical observation, but cannot terminalize a role-dependent create as VERIFIED if required evidence remains missing. Do not mark an unregistered/partial member as lost merely because it was expected. Physical observations and terminal receipt distinct.
+
+TYPE MemberFact = (MemberKey, NativeId?, Presence, OccupancyQuality, SampleSequence, ModelUs, EvidenceRefs)
+TYPE MembershipDecision = (RepresentationKey, PriorRevision, NewRevision, DecisionId, EvidenceDigest, Result)
+TYPE HandoffIntent = (RepresentationKey, RegisteredIdentityDigest, MembershipRevision, ClaimRefsDigest, SurvivorSetDigest, RoleEligibilityRevision)
+
+Authority stores original definitions permanently for representation. Registration IDs immutable once accepted; extra members or changed model/coalition/ID are conflicts. Accepted live/loss/unresolved sets must partition original member ordinals without overlaps; an unresolved previously registered member is not removed from identity checks. An unregistered member belongs to unresolved set. A prior absence that later resolves to same verified live identity may move from unresolved to live after exact accepted evidence; a verified loss reappearance is conflict, never automatic resurrection. Desired profile updates are separate from physical membership revision. One compare-and-commit membership transaction advances revision once; duplicate evidence/decision is idempotent. No loss accounting twice if death and disappearance both reported.
+
+FUNCTION accept_membership_decision(decision):
+    require exact original representation and registered IDs where available
+    require expected prior revision and evidence coverage
+    if same decision already applied: return prior outcome
+    if conflicting revision: store historical evidence; reconcile before mutation
+    if active handoff fence:
+        preserve evidence; hold contradictory scope; do not rewrite frozen survivor set
+    else commit accepted membership revision and associated eligible loss accounting atomically
+
+FUNCTION validate_retirement_grant(handoff):
+    require exact registered group and frozen original membership revision
+    require complete current enumeration of expected survivors and absence of accepted lost members
+    require no unresolved member or unknown occupancy; no unexpected identities
+    require every surviving member currently eligible under role contract
+    require current role eligibility and authority claim/scope fence
+    require current N02A safety grant and bounded evidence capacity
+    perform final supported native check in same permitted callback as invocation
+    mark retirement intent before native call through invoke_once
+    if any check fails before grant: defer or proven NOT_APPLIED
+    if native result ambiguous: UNCERTAIN; preserve frozen handoff
+    no second mutation, no individual removal just to finish one member
+
+Native simulation can change between final check and actual effect; do not promise an atomic player/native exclusion beyond proven API semantics. If safe non-player control cannot be established for role, disable retirement. A death event during a retirement call may be generated by native removal; record attribution and original intent, never automatically treat it as combat loss or successful recovery. If casualty and handoff evidence conflict, hold affected members; no invented full group settlement. Role-specific partial settlement is not defined here. A group can continue native operation with held members, but cannot perform an unsafe whole-group retirement.
+
+## 25. Evidence ordering, deadlines and cache lifetime
+
+N02A terminal receipt immutable. Late evidence is appended to a separate durable reconciliation case keyed by original ExecutionKey and RepresentationKey, even after local record retirement. Case owns evidence, current claim versions, held scope and disposition revision. Native adapter may return bounded essential readback only for exact authorised unresolved case; never recreate old command or mutate terminal receipt. Reconciliation can settle only with required evidence and current authority claims; stale or conflicting outcome remains historical. Event sequence and exact identity establish ordering within a producer, not inferred order across contexts. Distinguish event capture model timestamp, delivery time and authority acceptance time. Lost event gap cannot be erased by present-state readback without explicit disposition of remaining historical uncertainty.
+
+Absence verification means repeated complete samples, not proof of uninterrupted physical absence between them. Require three distinct advancing model timestamps spanning >=4 s, adjacent gap <=3 s, no intervening observed presence/conflict or known evidence gap, original generation and accepted membership unchanged. Reset run on invalid/partial sample, event gap affecting scope, membership/identity revision mismatch or excessive interval. Relevant late evidence received after terminalization may trigger reconciliation hold; does not rewrite terminal receipt. A native API returning nil/error is not proof of absence. Full group and every original expected unit name must be checked, including verified lost members to detect contradictory reappearance.
+
+FUNCTION verification_due(watch, now_model):
+    if now_model > deadline:
+        terminal UNCERTAIN if still pending
+        late readback belongs to separate reconciliation
+    else if now_model == last_sample_model OR now_model < next_due:
+        defer
+    else:
+        read once under bounded permitted verifier
+        if complete required proof: VERIFIED
+        else if now_model == deadline: UNCERTAIN
+        else schedule next due <= deadline
+A callback that misses exact deadline cannot manufacture an on-time sample. This conservative policy may increase holds under load; monitor rate, adjust verified role timings rather than retry blindly. Paused model time never advances deadline; host watchdog handles stalled context separately. If context destroyed before terminalization, authority retains unresolved intent per N02A. Known absence after previous successful invocation does not prove operation never applied.
+
+TYPE CacheKey = (SessionKey, CatalogueRevision, BindingRevision, RepresentationKey, MembershipRevision)
+TYPE CacheLease = (CacheKey, SlotGeneration, ReferenceCount, Validity)
+Authority owns canonical catalogue and representation history. Native cache is replaceable and bounded; only exact version entries can be used, with current session identity. An admitted request must retain/pin all required descriptor, catalogue and original verifier metadata until terminal disposition or durable unresolved handoff. No eviction while active reader/verifier or evidence references require it. A cache miss defers; a conflicting catalogue mapping holds. New revision cannot change meaning of existing IDs; retain or refuse new admission while older required revision pinned. Model dictionary uses full strings for native comparison, not hash equality alone. N02B/N03 must budget dictionary and active subscription/binding caches explicitly; 32 MiB target currently excludes any additional unallocated cache. If exact evidence cannot be retained within budget, capability stays disabled until accounting resolved. Routine observations may be coalesced, not critical identity/receipt evidence. Authority can discard obsolete native projection only after scope fence and durable evidence disposition; durable history remains queryable outside native adapter.
+
+## 26. Worked paper traces
+
+ET01: authority allocates A and durable sequence 8, cancellation arrives before native grant. Claim remains RESERVED until exact WITHDRAW produces verified NOT_APPLIED and N05 commits release. If grant won the race, return TOO_LATE, retain original claim. No second representation.
+ET02: two-member creation partially observed, one member never registered. Deadline passes, native receipt UNCERTAIN. Late exact birth/identity evidence enters reconciliation case; original receipt remains unchanged. No cleanup or additional spawn merely because of deadline.
+ET03: formation registered, one member absent. Authority marks unresolved, retains original definition; later exact same identity returns. Accepted evidence resolves absence to live, no stock credit. If member previously LOST_VERIFIED instead, conflict.
+ET04: all eligible survivors sampled, handoff frozen; new conflicting event arrives before grant. Scope gate closes if observed; no removal. If event arrives after grant, retain original intent and evidence, reconcile conflicting role outcome, no inferred full recovery.
+ET05: 24-member airbase garrison descriptor fits member-count profile, request and evidence arithmetic remain bounded. If concrete ground variant exceeds 8,960 B or evidence extension exceeds 384 B, defer capability pending revised bounded schema; no gameplay group splitting.
+ET06: native retirement verified, authority crashes before settlement. Original claims and durable intent recovered; receipt reapplied idempotently once. No new representation before commit. If original evidence unavailable, hold.
+ET07: valid absent samples at 0 and 2 s, event gap at 3 s, third sample at 4 s. Run resets at 4; need new complete sampled run with no known gaps. No automatic inventory credit.
+ET08: native cache holds original catalogue revision during registration; authority publishes newer model profile. Pinned old definitions remain meaningful; new requests use new revision. If cache capacity exhausted, defer new admission without changing live group.
+
+## 27. Additional reference fixtures (not executed)
+
+| ID | Input | Expected |
+|---|---|---|
+| E71 | two allocation transactions target same asset | one durable claim wins; other rejected |
+| E72 | cancellation before any sequence assigned, proven unsent | atomic release, serial remains burned |
+| E73 | cancellation after native grant | TOO_LATE; claim retained |
+| E74 | terminal UNCERTAIN ACK followed by new create for same asset | deny until authority resolves original claim |
+| E75 | group includes assets with different claim epochs | validate each epoch; group generation does not substitute |
+| E76 | correct identity but mandatory role proof missing | physical observation only; no verified role registration |
+| E77 | late evidence after terminal UNCERTAIN | separate reconciliation; immutable receipt |
+| E78 | absent previously registered member returns exact identity | reconcile unresolved to live, no stock adjustment |
+| E79 | verified lost member returns | conflict; no resurrection |
+| E80 | concurrent membership decisions share prior revision | one commit; other historical/reconcile |
+| E81 | loss evidence arrives while handoff scope fenced | retain frozen membership; hold conflict |
+| E82 | player enters after cached check but before final grant | fresh check denies if observed |
+| E83 | occupancy exclusivity cannot be proved for role | retirement disabled |
+| E84 | death event synchronously inside destroy | linked evidence; no automatic casualty |
+| E85 | same group name, unexpected native ID | conflict, no deletion |
+| E86 | group absent, lost-member name now exists | conflict, no handoff verification |
+| E87 | complete samples at 0,2,4 with event gap between | reset absence run |
+| E88 | verification callback first runs after deadline | UNCERTAIN; late evidence separate |
+| E89 | final permitted complete readback exactly at deadline | evaluate proof before terminalizing |
+| E90 | repeated same model timestamp | no additional sample |
+| E91 | catalogue revision replaced while verifier pending | retain pinned original mapping or hold |
+| E92 | binding cache full with active leases | defer new work, no forced eviction |
+| E93 | matching model hash but different model string | conflict, no identity proof |
+| E94 | ground desired profile upgraded while existing group active | original live identity unchanged |
+| E95 | existing 24-member airbase profile | 32-entry candidate fits count; variant sizing still required |
+| E96 | 18-member factory profile | not split to satisfy obsolete 16-entry profile |
+| E97 | complete candidate envelope arithmetic | 11,264 B request; 2,048 B inline evidence |
+| E98 | legitimate role variant exceeds bounded encoding | disable/defer until revised; no truncated descriptor |
+| E99 | authority crash after physical absence before settlement | claim retained; recover exact receipt |
+| E100 | duplicate durable settlement | same result; no double credit |
+| E101 | old projection after authority replacement | fenced; no new native grant |
+| E102 | battery revocation during final handoff check | no grant once observed; active granted call may finish |
+| E103 | no complete runtime group-size inventory | no claim all groups fit candidate profile |
+| E104 | native receipt retired with durable unresolved scope | persistent claim remains held |
+
+## 28. Revision 3 status and next gate
+
+P4 paper fault/interleaving audit drafted. E01–E104 and ET01–ET08 are design specifications, not executed tests. Checked source profile counts and revised layout arithmetic using connector-returned source; no native execution or assembled mission build. Corrections cover 16 audit findings. P5 next: consolidate overlapping revision 1/2/3 routines into one canonical lifecycle, reconcile exact timing semantics and claim/receipt fences with N02A/N05 obligations, and preserve fixtures. Actual model dictionary/cache budget, native context and identity/occupancy evidence, aircraft/ground payload variants and full assembled runtime caller inventory remain proof gates. 32-entry encoding, compact evidence layout and stricter sampled-absence policy are provisional engineering decisions; no gameplay caps or changes. No production code or playable release.
