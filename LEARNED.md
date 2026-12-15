@@ -237,6 +237,8 @@ source or documentation; **pending** means the proposed fix still needs a live r
   catch a native process crash. Prefer spawn route tasks; leave direct
   setSpeed and airborne rerouting off by default.
   [06a9](docs/native06a9.md), [06a18](docs/native06a18.md)
+
+- **Observed — DCS.exe launch paths are Windows-specific.** The `D:\DCS World\bin\DCS.exe` path works via `Start-Process` but fails with `cmd /c`. PowerShell -Command works for starting DCS. The mission file path uses backslashes in PowerShell but forward slashes in cmd. Always use `Start-Process` with `-FilePath` for DCS launches. [06a33](docs/native06a33.md)
 - **Code/API — short arrivals still require valid terrain.** Keep the
   final alignment on the runway centreline, sample the entire route and
   reject an unsafe route. Offset feeders can shorten the flight without
