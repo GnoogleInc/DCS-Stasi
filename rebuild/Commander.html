@@ -231,13 +231,13 @@ function header(){
   }
   $('status').className=live&&(!s.startup||s.startup==='ready')?'live':'';
   const startupText={
-    loading:'Stage 1/5 · Loading mission / Commander connection. Unpause server. Slots locked.',
+    loading:'Stage 1/5 · Host: select Blue Observer and unpause DCS to begin loading. Aircraft and command slots locked.',
     restore:'Stage 2/5 · Restoring campaign, fleet, territory and supplies. Slots locked.',
     warehouse:'Stage 3/5 · Restoring and verifying ammunition warehouses. Slots locked.',
     warehouse_error:'Loading blocked · Warehouse verification failed. Check dcs.log. Slots locked.',
     enemy:'Stage 4/5 · Synchronising enemy state and airfield ownership. Slots locked.',
     secondary:'Stage 4/5 · Restoring captured airbase warehouses. Slots locked.',
-    slots:'Stage 5/5 · Verifying aircraft slots and spectator clearance. Slots locked.',
+    slots:'Stage 5/5 · Verifying aircraft stock and clearing premature aircraft slots. Blue Observer permitted.',
     ready:'Campaign READY · Slots unlocked'
   };
   $('status').textContent=s.status==='preview'?'Offline preview · read only':networkError?'Commander connection lost — showing last report':s.startup==='ready'&&!live?'Slots unlocked · Mission heartbeat unavailable — check DCS':s.startup?startupText[s.startup]+(s.startup==='ready'&&live?' · Heartbeat '+number(Math.floor(s.age||0))+'s ago':''):live?'Recent mission heartbeat · '+number(Math.floor(s.age||0))+'s ago':historical?'Historical report — waiting for a new heartbeat':stale?'Stale report · '+number(Math.floor(s.age||0))+'s ago':s.message||'Waiting for DCS';

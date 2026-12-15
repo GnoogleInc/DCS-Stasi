@@ -222,6 +222,14 @@ source or documentation; **pending** means the proposed fix still needs a live r
   after registration. Strike/bomber tasks use positively observed virtual
   group IDs, never saved native IDs or scripted damage. Live tests pending.
 
+- **Observed — locking every non-spectator slot can deadlock a listen
+  server.** The owner reported mission loading only begins after entering
+  a slot. Permit the existing Blue Observer role throughout loading and
+  exclude it from premature-slot eviction; continue blocking aircraft
+  and command roles. Wait for the native model clock before mission Lua
+  bridge calls. A pre-start role is not a checked-out airframe.
+  [Startup](docs/startup-gate.md)
+
 ## How to add a lesson
 
 Add one short bullet under the relevant section when a test exposes a

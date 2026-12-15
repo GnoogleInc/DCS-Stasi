@@ -8,24 +8,29 @@ mission readiness after warehouse publication. The hook only sent chat advice.
 The normal launcher-installed hook now owns the READY announcement and gate.
 Stages: mission/host connection, restore, native ammo verification, enemy
 manifest and Red airfield ownership, player slot inventory verification and
-spectator clearance. Startup native work runs before ordinary reconciliation
+clearance of premature aircraft/command slots. Startup native work runs before ordinary reconciliation
 so an early player is not claimed against the ledger. A successful native
 warehouse publication uses existing readback. Decorative ramp displays and
 near-player garrisons continue streaming after admission. A failing required
 airfield or warehouse leaves admission closed and logs the reason.
 
-Reject non-spectator slot attempts via onPlayerTryChangeSlot; dynamic slots
+Permit spectators and the existing Blue Observer role (observer_blue_N).
+The host must enter Blue Observer and unpause on listen servers that do not
+start the model clock at role selection. Do not call mission Lua until the
+model clock exceeds one second. Reject all other slot attempts via
+onPlayerTryChangeSlot; dynamic slots
 may bypass that callback, so onPlayerChangeSlot and a periodic player census
 use net.force_player_slot(id,0,"") to return players (including the host)
-to spectators. Do not disconnect clients. nil on permitted attempts leaves
+to spectators. Never eject the permitted observer. Do not disconnect clients.
+nil on permitted attempts leaves
 normal slot rules unchanged. Once open, the gate is latched for the session;
-mission stop/load resets it. Only the hook sends READY after a clean census.
+mission stop/load resets it. Only the hook sends READY after a census with only spectators or permitted observers.
 The hook is installed for the Stasi launcher session; do not host unrelated
 missions in that process with this hook installed.
 
 Commander uses the same session-bound startup.state with a fresh hook pulse.
 Restore status is no longer called ready; normal orders require open admission.
-No fake percentage or fixed countdown. Unpause the server and wait for READY.
+No fake percentage or fixed countdown. Enter Blue Observer, unpause the server and wait for READY.
 References: https://wiki.hoggitworld.com/view/DCS_func_force_player_slot ,
 https://forum.dcs.world/topic/353411-hookonplayertrychangeslotnumber-playerid-number-side-string-slotid-does-not-support-dynamic-slots/
 

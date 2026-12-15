@@ -18,13 +18,13 @@ local enemyLastResult=nil
 local startupSession="none"
 local gatePath=lfs.writedir().."StasiDebug/startup.state"
 local startupMessages={
-    loading="Stage 1/5: Loading mission and connecting to Commander. Remain in spectators; unpause the server.",
+    loading="Stage 1/5: Host: enter BLUE Observer and unpause to start loading. Aircraft and command slots locked.",
     restore="Stage 2/5: Restoring campaign, fleet, territory and supply ledger. Slots locked.",
     warehouse="Stage 3/5: Restoring and verifying native ammunition warehouses. Slots locked.",
     warehouse_error="Loading blocked: native warehouse verification failed. Host: inspect dcs.log and Commander. Slots locked.",
     enemy="Stage 4/5: Synchronising enemy campaign and native airfield ownership. Slots locked.",
     secondary="Stage 4/5: Restoring captured airbase warehouses. Slots locked.",
-    slots="Stage 5/5: Verifying player aircraft warehouse and clearing premature slots. Slots locked.",
+    slots="Stage 5/5: Verifying aircraft warehouse and clearing premature aircraft slots. Blue Observer is permitted.",
     ready="Campaign READY - slots unlocked. Select an available aircraft and spawn."
 }
 local function writeGate()
@@ -57,16 +57,25 @@ local function announce(stage,session)
         sendStage()
     end
 end
+-- A listen server may not start its model clock until a role is entered.
+-- Permit only the existing non-unit Blue Observer role, not commander,
+-- JTAC, dynamic aircraft or other unit slots. No fleet identity is claimed.
+local function startupSlotAllowed(side,slot)
+    return side==0 or (side==2 and type(slot)=="string" and slot:match("^observer_blue_%d+$")~=nil)
+end
 local forcing={}
 local function eject(id)
     if forcing[id] then return false end
     local ok,side=pcall(net.get_player_info,id,"side")
-    if not ok or type(side)~="number" then
+    local slotOK,slot=pcall(net.get_player_info,id,"slot")
+    if not ok or type(side)~="number" or not slotOK or slot==nil then
         local checked,info=pcall(net.get_player_info,id)
-        if checked and type(info)=="table" then side=info.side end
+        if checked and type(info)=="table" then
+            side=info.side;slot=info.slot
+        end
     end
     if type(side)~="number" then return false end
-    if side==0 then return true end
+    if startupSlotAllowed(side,slot) then return true end
     forcing[id]=true
     local success,result=pcall(net.force_player_slot,id,0,"")
     forcing[id]=nil
@@ -103,7 +112,7 @@ function callbacks.onPlayerConnect(id)
     if DCS.isServer() then sendStage(id) end
 end
 function callbacks.onPlayerTryChangeSlot(id,side,slot)
-    if DCS.isServer() and startupStage~="ready" and side~=0 then
+    if DCS.isServer() and startupStage~="ready" and not startupSlotAllowed(side,slot) then
         sendStage(id);return false
     end
     -- nil leaves normal DCS/other hook slot restrictions intact.
@@ -115,6 +124,14 @@ local function pollStartup(now)
     if startupStage=="ready" or (now-startupPoll<2 and now>=startupPoll) then return end
     startupPoll=now
     local clear=enforceSpectators()
+    -- Do not invoke mission Lua before DCS has started its model clock.
+    -- Keep the observer exemption and hook pulse active during this period.
+    if DCS.getModelTime then
+        local ok,modelTime=pcall(DCS.getModelTime)
+        if not ok or type(modelTime)~="number" or modelTime<=1 then
+            writeGate();return
+        end
+    end
     local code="if StasiDebug and StasiDebug.startupReport then return StasiDebug.startupReport() end return 'none|loading'"
     local dispatch="if StasiDebug then "..code.." end if a_do_script then return a_do_script("..string.format("%q",code)..") end return 'none|loading'"
     local ok,report=pcall(net.dostring_in,"mission",dispatch)
@@ -139,6 +156,10 @@ function callbacks.onSimulationFrame()
         lastPulse=now
         local pulse=io.open(lfs.writedir().."StasiDebug/hook.pulse","wb")
         if pulse then pulse:write("host");pulse:close() end
+    end
+    if DCS.getModelTime then
+        local ok,modelTime=pcall(DCS.getModelTime)
+        if not ok or type(modelTime)~="number" or modelTime<=1 then return end
     end
     local function reportRestore(result)
         if result~=restoreLastResult or now-restoreReportAt>=10 then
