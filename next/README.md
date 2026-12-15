@@ -550,3 +550,23 @@ Linux backend uses OpenSSL; Windows uses CNG, which remains uncompiled
 and untested here. The CMake target reached linking but the local
 execution window expired; a complete CTest run is not claimed. No
 live protection, mission or campaign state changed.
+
+
+## CPU acquisition evidence
+
+SensorGate now supports an opt-in strict acquisition profile. It checks
+the approved provider epoch and exact sensor identity, authenticated
+request association, increasing acquisition sequence and local monotonic
+acquisition interval within the challenge window. Cached readings and
+observed clock rollback cannot produce a usable strict reading. A
+repeated temperature value can be valid if acquired again. Existing
+synthetic tests retain the legacy receipt mode; production must require
+strict acquisition evidence. The metadata alone cannot establish that
+a provider actually performed a fresh hardware read.
+
+The existing read-only discovery script remains diagnostic only. No
+Windows sensor provider has been qualified, no production profile is
+approved, and no new Windows process-control adapter is enabled.
+Nine direct Linux C++ suites passed, including 145 new strict acquisition
+assertions and 2903 prior guard assertions. The new suite is registered
+in CMake; no complete CTest or Windows run is claimed.
