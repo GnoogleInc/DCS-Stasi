@@ -342,6 +342,13 @@ source or documentation; **pending** means the proposed fix still needs a live r
   current phase/fuel are logged separately from the saved sortie ledger.
   Exact early-return cause and nil ammo native semantics remain unverified.
 
+- **Offline prototype — ledger status is not native readiness.** The
+  AI lab projects existing records without mutating them, treats unknown
+  ownership and missing observations explicitly, and ranks non-executable
+  review objectives. Four local fixture tests passed; 3,000 evaluations
+  (201 synthetic sites, 100 aircraft) median 0.276 ms, p95 0.432 ms.
+  No live integration or DCS latency measured. See tools/ai_lab/README.md.
+
 ## How to add a lesson
 
 Add one short bullet under the relevant section when a test exposes a

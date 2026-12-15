@@ -269,6 +269,12 @@ and ammunition. Do not advance during stopped sessions.
 
 ## 10. Implementation order and acceptance
 
+Milestone 0: build and validate a read-only AI world projection and rule
+review evaluator in [the offline AI laboratory](../../tools/ai_lab/README.md).
+Keep the live dispatcher unchanged. The prototype is not yet connected to
+verified campaign checkpoints or native readiness; no executable plans.
+
+
 1. Establish reliable native aircraft lifecycle, sustained patrols and
    live readiness reporting. Reproduce the short MiG-21 flight and UAV
    ammo-readback issue against a known build.
