@@ -35,6 +35,11 @@ def verify_orders(data):
         fields={'id','kind','action','basket','mass','cost','status'}
         if o['action']=='supplier' and 'price_version' in o:
             fields.add('price_version')
+        discount=o.get('discount',0)
+        if 'discount' in o:
+            if data['version']!=5 or o['action'] not in ('supplier','aircraft') or type(discount) is not int or discount!=10:
+                raise ValueError('Invalid order discount')
+            fields.add('discount')
         if set(o)!=fields or type(o['mass']) is not int:
             raise ValueError('Invalid order structure')
         if o['action']=='supplier':
@@ -46,7 +51,8 @@ def verify_orders(data):
                 if not entry or type(n) is not int or n<=0:
                     raise ValueError('Invalid item')
                 mass+=n*entry['mass']
-            cost=freight_prices.quote(o['basket'],o.get('price_version',1))
+            prices=freight_prices.prices(o.get('price_version',1))
+            cost=sum(economy05.discounted_price(prices[sku],discount)*n for sku,n in o['basket'].items())
             if mass>LIMITS[o['kind']]:
                 raise ValueError('Excess cargo')
         else:
@@ -55,7 +61,7 @@ def verify_orders(data):
                 raise ValueError('Invalid collection')
             if o['action']=='aircraft' and CONFIG['aircraft_parking'].get(o['kind']) not in ('plane','large'):
                 raise ValueError('Unsupported delivery model')
-            mass,cost=0,CONFIG['aircraft_prices'][o['kind']]
+            mass,cost=0,economy05.discounted_price(CONFIG['aircraft_prices'][o['kind']],discount)
         # The authenticated debug market can issue valid catalogued deliveries
         # at zero cost. Keep all model, manifest, mass and state checks intact.
         if data['version']==5 and o['action'] in ('aircraft','supplier') and type(o['cost']) is int and o['cost']==0:

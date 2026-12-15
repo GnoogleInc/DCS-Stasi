@@ -374,9 +374,10 @@ function marketTable(cols,rows){
  return '<div class="tablewrap"><table><thead><tr>'+cols.map(c=>'<th>'+esc(c)+'</th>').join('')+'</tr></thead><tbody>'+rows.map(r=>'<tr>'+r.map(v=>'<td>'+v+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>';
 }
 function marketData(){
- const m=state?.market,free=tab==='Debug';
+ const m=state?.market,free=tab==='Debug',discount=free?0:(m?.factory_discount||0);
+ const effective=p=>Math.max(1,Math.floor(p*(100-discount)/100));
  return {campaign:m?.session||'',connected:!!(m?.enabled&&debugToken&&!networkError&&state.status==='recent'),
-  free,catalog:reference?.goods||{},weaponCompatibility:reference?.mapped,prices:Object.fromEntries(catalog.map(a=>[a.model,a.price])),
+  free,discount,catalog:Object.fromEntries(Object.entries(reference?.goods||{}).map(([k,c])=>[k,{...c,price:effective(c.price)}])),weaponCompatibility:reference?.mapped,prices:Object.fromEntries(catalog.map(a=>[a.model,effective(a.price)])),
   fleet:entries(fleetContext()||{}).flatMap(([type,n])=>Array.from({length:n},()=>({type}))),
   availableCash:m?.availableCash??reference?.budget??0,hq:'Rayak',
   inbound:m?.orders.filter(o=>['supplier','aircraft'].includes(o.action)&&!['lost','complete','rejected','collected','review'].includes(o.status)).length||0};
@@ -387,7 +388,7 @@ function marketView(){
  '<p role="status">'+esc(marketMessage)+'</p>'+(!s.connected?'<p>Orders paused. Host the current mission, unpause and wait for an active hook and a free command queue.</p>':'')+
  (!state?.depot||state.depot==='blocked'?'<p>Waiting for a verified native warehouse report. Freight dispatch is paused.</p>':'')+
  ('<p class="stock-source">'+esc(stockContext().source)+'</p><p>Pending deliveries · '+s.inbound+' · Track cargo under Deliveries. Suppliers use native DCS ATC.</p>')+
- '<div id="freight"></div><p>'+(s.free?'Debug pricing: <strong>Free</strong>':'Spendable funds <strong>'+money(s.availableCash)+'</strong>')+'</p>'+
+ '<div id="freight"></div><p>'+(s.free?'Debug pricing: <strong>Free</strong>':'Spendable funds <strong>'+money(s.availableCash)+'</strong> · Factory discount '+s.discount+'%')+'</p>'+
  '<h3>Aircraft delivery</h3><div class="toolbar"><label>Receiving airport <select disabled><option>Rayak</option></select></label>'+
  '<input id="airSearch" type="search" placeholder="Find aircraft by name or ID" value="'+esc(aircraftQuery)+'"></div><div id="airTable"></div>'+
  '<details><summary>Campaign weapon reference</summary>'+table(['Item','Family','DCS ID'],(reference?.weapons||[]).map(w=>[w.label,w.family,w.item]))+'</details>';
@@ -466,7 +467,7 @@ async function placeOrder(kind,basket){
  const m=state.market,free=tab==='Debug';
  busy=true;marketMessage='Submitting order…';render();
  try{
-  const r=await fetch(free?'/api/debug-market':'/api/market',{method:'POST',headers:{'Content-Type':'application/json','X-Stasi-Debug':debugToken,'X-Stasi-Session':m.session},body:JSON.stringify({kind,basket,revision:m.revision})});
+  const r=await fetch(free?'/api/debug-market':'/api/market',{method:'POST',headers:{'Content-Type':'application/json','X-Stasi-Debug':debugToken,'X-Stasi-Session':m.session},body:JSON.stringify({kind,basket,revision:m.revision,discount:free?0:(m.factory_discount||0)})});
   const result=await r.json();
   if(!r.ok)throw Error(result.error||'Order declined');
   marketMessage=Object.keys(basket).length?'Cargo order submitted. Submit another matching carrier after acknowledgement to form a pair; check Market → Deliveries.':'Aircraft order submitted. Order another after the queue acknowledgement; compatible aircraft will share a ferry flight.';
@@ -595,7 +596,7 @@ function treasury(){
  const m=s.market||{};
  return metrics([['Cash',money(s.cash)],['Reserved',money(m.reserved)],['Spendable',money(m.availableCash)],['Next income',Number.isFinite(m.nextIncome)?playtime(m.nextIncome):'—']])+
  '<p>Rayak income: '+money(m.rate)+' every ten advancing simulation minutes. No income while paused or offline. Purchases reserve funds until confirmed; rejected orders release their reservations. Zero cash does not end the campaign.</p>'+
- '<p>Captured sites increase recurring income; oil sites pay double. Factory discount policy is reported, but purchase-price integration remains pending. No loans or emergency grants.</p>';
+ '<p>Captured sites increase recurring income; oil sites pay double. Owning at least one factory reduces new player aircraft, weapons and supply purchase prices by 10%; the discount does not stack. Existing orders retain their agreed price. No loans or emergency grants.</p>';
 }
 let siteCatalogue=[],siteFrontEdges=[],mapError='',mapKind='all',mapOwner='all',mapSearch='',mapCenter=null,mapLayer='both',mapGroup='',mapUnit='',mapRefundBusy=false,mapRefundMessage='',mapDragging=false;
 const MAP_MAX_ZOOM=256;

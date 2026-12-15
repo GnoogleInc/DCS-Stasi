@@ -211,6 +211,11 @@ source or documentation; **pending** means the proposed fix still needs a live r
   preserve strict uniqueness, and test the complete ordered runtime pipeline
   against the actual release MIZ, not just the foundation source.
 
+- **Code/API — price policy is not a purchase price.** Apply the factory
+  discount on the server, show the same per-unit quote in Commander, and
+  retain the agreed discount on each receipt. Never reprice past orders
+  after a factory changes hands.
+
 ## How to add a lesson
 
 Add one short bullet under the relevant section when a test exposes a

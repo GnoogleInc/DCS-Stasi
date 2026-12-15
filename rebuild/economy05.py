@@ -14,6 +14,13 @@ def policy(config, territory=None):
     return site_policy(territory06.owned_kinds(territory if territory is not None else territory06.opening()), config['territory_rate'])
 
 
+def discounted_price(price, discount=0):
+    """Flat factory benefit, rounded down per unit, never free."""
+    if type(discount) is not int or discount not in (0,10):
+        raise ValueError('Invalid factory discount')
+    return max(1,price*(100-discount)//100)
+
+
 def charged(order):
     # Guaranteed cargo is committed on mission acceptance. Aircraft awaiting
     # dispatch/handoff and uncertain receipts remain reservations, not debits.

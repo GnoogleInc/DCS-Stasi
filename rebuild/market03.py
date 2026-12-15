@@ -83,11 +83,14 @@ def summary(bridge,config):
 
 
 def prepare(bridge,config,q,key,free=False):
-    if not isinstance(q,dict) or set(q)!={'revision','kind','basket'}:
+    if not isinstance(q,dict) or set(q) not in ({'revision','kind','basket'},{'revision','kind','basket','discount'}):
         raise ValueError('Bad manifest')
     totals=summary(bridge,config)
     if type(q['revision']) is not int or q['revision']!=totals['revision']:
         raise RuntimeError('Orders changed. Refresh the Market.')
+    discount=0 if free else totals['factory_discount']
+    if 'discount' in q and (type(q['discount']) is not int or q['discount']!=discount):
+        raise RuntimeError('Factory ownership changed. Refresh the Market quote.')
     kind,items=q['kind'],q['basket']
     if not isinstance(kind,str) or not isinstance(items,dict):
         raise ValueError('Invalid model or cargo')
@@ -106,7 +109,7 @@ def prepare(bridge,config,q,key,free=False):
             if c['kind']=='part' and not free:
                 raise ValueError('Legacy component purchases replaced by general supplies')
             mass+=c['mass']*n
-        cost=freight_prices.quote(items,freight_prices.CURRENT)
+        cost=sum(economy05.discounted_price(freight_prices.prices(freight_prices.CURRENT)[sku],discount)*n for sku,n in items.items())
         if mass>LIMITS[kind]:
             raise ValueError('Over capacity')
         if supply06.SKU in items:
@@ -120,6 +123,7 @@ def prepare(bridge,config,q,key,free=False):
         cost=config['aircraft_prices'].get(kind)
         if not cost or config['aircraft_parking'].get(kind) not in ('plane','large'):
             raise ValueError('Physical delivery currently supports fixed-wing catalogue models only')
+        cost=economy05.discounted_price(cost,discount)
     # Free mode is selected exclusively by the authenticated host debug route,
     # never by a price or flag in the submitted Market manifest.
     if free:
@@ -127,6 +131,8 @@ def prepare(bridge,config,q,key,free=False):
     if cost>totals['availableCash']:
         raise RuntimeError('Insufficient campaign funds (confirmed cash minus pending reservations).')
     record=dict(id=key,action=action,status='submitted',kind=kind,basket=items,cost=cost,mass=mass)
+    if discount:
+        record['discount']=discount
     if action=='supplier':
         record['price_version']=freight_prices.CURRENT
     bridge.book['orders'].append(record)
