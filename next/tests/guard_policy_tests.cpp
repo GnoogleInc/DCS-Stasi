@@ -14,13 +14,13 @@ static void ready(Policy& p) {
     for (int i = 0; i < 30; ++i)
         check(!p.update(at(i), s).normal_work, "preflight cannot permit before 30 seconds");
     check(p.update(at(30), s).normal_work, "stable AC and sensors enable");
-    check(p.begin_live(), "explicit live transition");
+    check(p.begin_live(at(30)), "explicit live transition");
 }
 int main() {
     {
         Policy p; auto s = healthy(); s.cpu_c.reset();
         for(int i=0;i<=45;++i) check(!p.update(at(i),s).normal_work,"missing sensor blocks");
-        check(!p.begin_live(),"cannot bypass preflight");
+        check(!p.begin_live(at(45)),"cannot bypass preflight");
     }
     {
         Policy p; auto s=healthy(); s.power=Power::battery;
@@ -31,7 +31,7 @@ int main() {
         auto r=p.update(at(31),s);
         check(r.request_stop && !r.normal_work,"unplug latches stop");
         check(p.update(at(32),healthy()).request_stop,"replug cannot cancel stop");
-        check(!p.begin_live(),"no automatic restart");
+        check(!p.begin_live(at(32)),"no automatic restart");
     }
     {
         Policy p; ready(p); auto s=healthy(); s.power=Power::unknown;
@@ -72,6 +72,21 @@ int main() {
         s.power=Power::unknown; p.update(at(30),s);
         for(int i=31;i<61;++i) check(!p.update(at(i),healthy()).normal_work,"AC timer resets");
         check(p.update(at(61),healthy()).normal_work,"AC revalidated");
+    }
+    {
+        Policy p;
+        for(int i=0;i<=30;++i) p.update(at(i),healthy());
+        check(!p.begin_live(at(32)),"stale preflight cannot launch");
+    }
+    {
+        Policy p; auto s=healthy(); s.cpu_c.reset();
+        for(int i=0;i<=29;++i) p.update(at(i),s);
+        for(int i=0;i<100;++i)
+            check(!p.update(at(30)+std::chrono::milliseconds(i),healthy()).normal_work,
+                  "rapid polls cannot replace spaced preflight");
+        for(int i=31;i<39;++i) p.update(at(i)+std::chrono::milliseconds(100),healthy());
+        check(p.update(at(39)+std::chrono::milliseconds(100),healthy()).normal_work,
+              "ten spaced valid readings enable");
     }
     std::cout << checks << " checks passed\n";
 }
