@@ -50,6 +50,16 @@ implementation readiness); no production implementation until the owner
 approves the reviewed design. Record unknown native capabilities explicitly
 and keep unverified mutations disabled. See [N02A](docs/plan/mission-next/02a-native-foundation-pseudocode.md).
 
+## Built-in host protection (owner requirement)
+
+Stasi must include local host telemetry and workload protection as part of
+its standard installation, launcher and Commander. An independent bundled
+supervisor must survive worker replacement and fail closed for new load
+when telemetry/permissions are unavailable. No hardware tuning, thermal
+safeguard bypass or termination of unrelated processes. Validate the
+laptop sensor coverage and safety fixtures before unattended laptop tests.
+See [host safety pseudocode](docs/plan/mission-next/02a-host-safety-pseudocode.md).
+
 ## Living enemy AI design
 
 Before related work, read [Enemy AI and shared flight planning](docs/plan/enemy-ai-design.md), the [unified pseudocode](docs/plan/enemy-ai-pseudocode.md) the [module implementation specification](docs/plan/ai-implementation/README.md) and the latest owner decisions. Update that document when the owner agrees new AI behaviour. Keep provisional tuning and unverified native capabilities distinct from confirmed features; record actual findings in LEARNED.md. For each AI scenario discussed, maintain readable pseudocode, explicit decision calculations and their inputs, expected outcomes and acceptance checks in [the scenario register](docs/plan/enemy-ai-scenarios.md).
