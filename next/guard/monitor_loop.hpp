@@ -21,6 +21,9 @@ class MonitorLoop {
     std::uint64_t observed_ = 0;
     bool fenced_ = false;
     bool fresh_ = false;
+    bool current_sample(Time now) const {
+        return fresh_ && last_acquired_ && now >= *last_acquired_ && now - *last_acquired_ < 2s;
+    }
 public:
     explicit MonitorLoop(CpuProfile profile, bool termination_opt_in = false)
         : driver_(std::move(profile), termination_opt_in) {}
@@ -29,10 +32,10 @@ public:
         return !fenced_ && driver_.heartbeat(now,sequence,authenticated);
     }
     bool begin_live(Time now) {
-        return !fenced_ && fresh_ && last_call_ && now >= *last_call_ && driver_.begin_live(now);
+        return !fenced_ && current_sample(now) && last_call_ && now >= *last_call_ && driver_.begin_live(now);
     }
     unsigned allowed_classes(Time now) const {
-        return !fenced_ && fresh_ && last_call_ && now >= *last_call_ ? driver_.allowed_classes(now) : 0;
+        return !fenced_ && current_sample(now) && last_call_ && now >= *last_call_ ? driver_.allowed_classes(now) : 0;
     }
     template<class Verify, class Submit>
     std::optional<MonitorResult> poll(Time now, const std::optional<HostObservation>& observation,
