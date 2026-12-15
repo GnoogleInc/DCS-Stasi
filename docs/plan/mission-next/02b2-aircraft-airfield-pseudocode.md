@@ -311,22 +311,22 @@ FUNCTION fence_for_dispatch(reservation, intent):
 FUNCTION request_release(reservation, evidence):
     if request assigned but potentially dispatched and no terminal disposition:
         use N02A exact withdrawal/disposition; retain original fence; return PENDING
-    if terminal no-effect proven for intent:
-        mark only operation-created unused reservation RELEASE_PENDING
+    if terminal no-effect proven for intent AND reservation created by intent AND unused verified:
+        mark only this reservation RELEASE_PENDING
     else if role occupancy release verified with exact original evidence:
         mark eligible reservation RELEASE_PENDING
     else:
         HELD, retain scope
     existing occupied or unrelated reservation never released by this cancellation
 
-FUNCTION commit_release(reservation, expected_revision):
+FUNCTION commit_release(reservation, expected_revision, release_decision):
     transaction in sole authority:
         validate immutable release decision identity and evidence reference
         if already RELEASED for same immutable release decision: return previous outcome
         compare exact reservation version and current scope/evidence disposition
         require state RELEASE_PENDING
         if conflicting new evidence or unresolved intent: HELD; no release
-        if UNUSED_VERIFIED or OCCUPANCY_RELEASE_VERIFIED:
+        if release_decision.disposition in {UNUSED_VERIFIED, OCCUPANCY_RELEASE_VERIFIED}:
             mark RELEASED; retain historical footprint and transaction evidence
             publish new reservation revision atomically with relevant claim disposition
         else HELD
@@ -344,11 +344,13 @@ TYPE ParkingWatch = (AircraftKey, MembershipRevision, FieldBindingKey, GeometryR
     ValidityRevision, RoleRevision, FirstSampleModelUs?, LastSampleModelUs?, EvidenceRefs, Status)
 
 FUNCTION update_parking_watch(watch, observation):
-    require exact aircraft, role, membership and geometry/validity revisions
-    require current supported role ground/stationary/stand evidence and player exclusion
-    if conflicting identity, movement, relevant event gap, new geometry or incomplete required fact:
-        reset/invalidate watch; no parking proof
-    else if sample timestamp older than last accepted: return HISTORICAL; do not reset current watch
+    require exact aircraft/session and ordered fact attribution
+    if accepted as historical or duplicate: return unchanged watch
+    if sample timestamp older than last accepted: return HISTORICAL; do not reset current watch
+    if current role, membership or geometry/validity revision changed OR
+       conflicting identity, movement, relevant event gap, unknown player occupancy,
+       or incomplete required ground/stationary/stand evidence:
+        reset/invalidate watch; return INCOMPLETE
     else if duplicate model timestamp: do not advance
     else if first sample or gap exceeds approved role maximum:
         begin new sample run
