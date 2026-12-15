@@ -16,6 +16,6 @@ def prepare(source):
     # Isolate module locals in nested functions; preserve the existing allocator.
     module=MARK+b'do\n    local function producer()\n'+producer+b'\n    end\n    local function schedule()\n'+schedule+b'\n    end\n    local sampling=schedule()\n    landingTests.parkingObserver=sampling.new(producer(),log)\n    landingTests.parkingReservations=sampling.reservations(log)\nend\n'
     # Existing report tick and safe/idle gate. No extra world clearance queries.
-    poll=POLL+b'            if safe and not busy and now>=pauseSyncUntil and next(players)~=nil then\n                pcall(landingTests.parkingObserver,b,debugSession,now,math.floor(now-started),true)\n            end\n'
-    reserve=RESERVE+b'                pcall(landingTests.parkingReservations,debugSession,now,math.floor(now-started),list,reserved)\n'
+    poll=POLL+b'            if safe and not busy and now>=pauseSyncUntil and next(players)~=nil then\n                pcall(landingTests.parkingObserver,b,debugSession,now,campaignOffset+math.floor(now-started),true)\n            end\n'
+    reserve=RESERVE+b'                pcall(landingTests.parkingReservations,debugSession,now,campaignOffset+math.floor(now-started),list,reserved)\n'
     return source.replace(SETUP,module+SETUP).replace(POLL,poll).replace(RESERVE,reserve)
