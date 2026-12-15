@@ -3,7 +3,7 @@
 15 December 2026 · DCS-Stasi Syria · **Design, not implementation or live test evidence**
 
 This is the living specification for the enemy commander discussion. See
-[D131–D146](decisions.md) for owner requirements. The architecture and tuning
+[D131–D147](decisions.md) for owner requirements. The architecture and tuning
 suggestions below are provisional unless explicitly approved. All behaviour
 concerns the fictional DCS campaign and native simulator tasks.
 
@@ -89,6 +89,12 @@ engagement remain independent. See [scenario S06](enemy-ai-scenarios.md)
 for the proposed record/freshness logic and acceptance fixtures.
 
 ## 3. Strategic objectives and operations queue
+
+D147: maintain a rolling financial forecast based on verified income and
+recurring paid expenses. Planned purchases and contingency reserves may
+be revised, including exceptional drawdown; actual cash and binding
+commitments are hard limits. This supersedes earlier fixed reserve-floor
+policy proposals. See [scenario S09](enemy-ai-scenarios.md).
 
 D146: after-action review separates verified objective progress, resource
 cost and evidence of failure. Costly success is distinct from failure;

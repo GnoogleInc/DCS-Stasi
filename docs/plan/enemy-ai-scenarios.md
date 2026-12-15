@@ -763,9 +763,106 @@ provisional; no detailed combat adaptation policy specified.
 Design-only. Existing native events and authoritative receipt/ledger
 support must be verified before implementation.
 
+## S09 — Rolling economic forecast and flexible reserve (D147)
+
+Owner direction: forecast expected spending and income, plan purchases
+ahead, and revise the plan when circumstances change. The contingency
+reserve is spendable in exceptional circumstances, not an absolute cash
+floor. Steady recurring ammunition expenditure should inform estimates
+of when additional equipment purchases become affordable. Never spend
+forecast income before it is received. Existing committed transactions
+remain binding; planned expenditures and reserve targets are revisable.
+
+### Proposed forecasting and allocation logic
+
+Use authoritative paid transaction receipts and currently verified income
+rules. All monetary values use campaign currency, and time uses campaign
+seconds. Separate recurring expenses from exceptional purchases and
+already committed debits. Avoid counting the same expense as a recurring
+forecast, a planned commitment and an actual debit.
+
+```text
+ON completed_accounting_interval:
+    observed_rate = recurring_paid_cost / positive_interval_hours
+    IF no_prior_estimate:
+        estimated_rate = observed_rate
+    ELSE:
+        estimated_rate = 0.70 * previous_rate + 0.30 * observed_rate
+
+ON verified_financial_change OR scheduled_review:
+    available_cash = max(0, cash - unpaid_binding_commitments)
+    projected_cash = available_cash
+
+    FOR period IN bounded_forecast_horizon:
+        projected_cash += expected_income_for_period
+        projected_cash -= expected_uncommitted_recurring_cost
+        projected_cash -= planned_one_off_cost_for_period
+        record_projected_balance()
+
+    FOR purchase IN outstanding_eligible_purchase_plans:
+        estimate_earliest_fundable_period()
+        IF no_fundable_period:
+            record_unfunded_plan()
+        ELSE:
+            record_estimated_purchase_date()
+
+    reconcile_and_revise_uncommitted_plans()
+```
+
+Forecast income using verified ownership and configured income cadence;
+do not assume unconfirmed territorial gains. The forecast is a planning
+estimate, not an account balance. Treat missing transaction history as
+unknown or use a labelled configurable initial estimate. Exclude one-off
+equipment acquisitions from the recurring-rate estimate. The illustrative
+0.70/0.30 weights, interval length and horizon are provisional.
+
+```text
+ON purchase_review:
+    spendable_now = max(0, cash - unpaid_binding_commitments)
+    IF actual_price > spendable_now:
+        defer("insufficient current cash")
+    ELSE IF normal_purchase_respects_planned_reserve:
+        submit_paid_transaction_for_validation()
+    ELSE IF exceptional_game_requirement_approved:
+        revise_uncommitted_financial_plan()
+        record_reserve_drawdown_and_affected_plans()
+        submit_paid_transaction_for_validation()
+    ELSE:
+        defer("planned funds reserved")
+
+ON verified_purchase_receipt:
+    reconcile_authoritative_cash_and_inventory_once()
+    refresh_forecast()
+```
+
+The exceptional requirement must pass the common objective and resource
+review; a reserve exception cannot override the actual cash limit or
+binding commitments. No negative cash, fabricated income, duplicate
+receipts or automatic replenishment. The existing fixed reserve gates
+must be migrated consistently before live implementation; this decision
+supersedes older design descriptions of an inviolable reserve floor.
+The precise exception policy and prioritization of competing purchases
+remain open.
+
+### Acceptance fixtures (not yet automated)
+
+1. Stable recurring costs: deterministic forecast of net income and
+   earliest estimated affordable purchase period.
+2. One-off aircraft purchase: no artificial increase in recurring rate.
+3. Income or recurring costs change: update forecast and outstanding plans.
+4. Exceptional approved expense: may draw down desired reserve, but
+   not exceed verified uncommitted cash.
+5. Projected future income: cannot authorize payment today.
+6. Nonpositive net income: no finite purchase date unless already funded
+   or a verified later income change is included.
+7. Duplicate receipt/restart: no repeated debit or double counting.
+8. Missing history: explicitly uncertain estimate, not fabricated data.
+
+Design-only. Existing treasury, transaction and procurement integrations
+must be audited and tested. No live economy changes.
+
 ## Further scenarios for discussion (not approved in detail)
 
-- S09: Treasury near reserve floor.
 - S10: Server restart with outstanding assignments.
 - S11: Native unit capacity reached.
 
