@@ -1,5 +1,5 @@
 #include "host_metrics.hpp"
-#include "monitor_loop.hpp"
+#include "host_acquisition.hpp"
 #include <filesystem>
 #include <iostream>
 #include <string>
@@ -41,18 +41,22 @@ int main(int argc, char** argv) {
     const bool watch = std::string(argv[1]) == "--watch";
     // Unapproved profile: diagnostics only, no sensor/peer or process actions.
     MonitorLoop monitor(CpuProfile{0,"","",100,false});
-    std::uint64_t sequence = 0;
+    HostAcquisition acquisition([volume] { return read_host(volume); });
+    acquisition.request();
     do {
-    const auto start = Clock::now();
-    const auto s = read_host(volume);
+    // Give the single outstanding query one second; the monitor never waits
+    // for the hardware call itself, even in probe mode.
+    std::this_thread::sleep_for(1s);
+    const auto observation = acquisition.take();
     const auto completed = Clock::now();
-    const auto tick = monitor.poll(completed, HostObservation{++sequence,start,completed,s},
+    const auto tick = monitor.poll(completed, observation,
         StopEvidence{}, false, [] { return false; }, [](StopAction) { return false; });
     if (!tick) {
-        if (watch) std::this_thread::sleep_until(completed + 1s);
+        if (watch) acquisition.request();
         continue;
     }
     const auto& r = tick->result.supervisor.policy;
+    const auto s = tick->host_fresh && observation ? observation->sample : Sample{};
     std::cout << "power=" << (s.power == Power::ac ? "AC" : s.power == Power::battery ? "BATTERY" : "UNKNOWN") << '\n';
     auto metric = [](const char* key, const auto& v) {
         std::cout << key << '=';
@@ -70,7 +74,7 @@ int main(int argc, char** argv) {
               << "\nhost_sample_fresh=" << (tick->host_fresh ? "true" : "false")
               << "\nprotection_operational=false\n";
     std::cout << std::flush;
-    if (watch) std::this_thread::sleep_until(completed + 1s);
+    if (watch) acquisition.request();
     } while (watch);
     return 0; // probe itself succeeded; never interpret as launch permission
 }
