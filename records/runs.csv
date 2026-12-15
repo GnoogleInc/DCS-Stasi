@@ -16,3 +16,5 @@ id,utc_date,build,last_known_sim_s,outcome,signature,observation
 15,2026-12-13,E,135.100,crash,C0000374,minute entry journal disabled supplier airborne
 16,2026-12-13,Foundation 01,,in progress,,User reported about four minutes without a crash and offshore cargo. Model time and exit unverified.
 17,2026-12-13,Foundation 01a (inferred),,no crash reported,,Latest observer feedback. Build inferred from test sequence. Duration and clean exit and repeat count unconfirmed. Advanced on user request.
+18,2026-12-15,Foundation 06a30,4139.636,normal mission end,,Host log in dcs.log. Restored a campaign save, reached startup ready, 43/43 airfields, 201 sites, Blue ramp displays, player checkout and recovery, ground construction, HAWK deployment and verified Red flights. Benign release_player_slot error only. Civilian traffic disabled (no neutral country), every Red ground departure absent, unarmed Red sorties held.
+19,2026-12-15,Foundation 06a31,,awaiting live testing,,Neutral country assigned at prepare time, clean sorties accepted without ammo readback, Red flights start airborne. Offline fixtures and both release checks pass; no native run yet.

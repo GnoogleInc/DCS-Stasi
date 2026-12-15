@@ -1,92 +1,134 @@
-# DCS-Stasi development rules
+## Current development directive — 15 December 2026
 
-## Git workflow (owner requirement, 13 December 2026)
+This directive supersedes conflicting earlier development requirements in this file and the associated design documentation.
 
-- Use `main` exclusively for all development, fixes, experiments, tests and releases. Do not create new branches, worktrees on separate branches, or pull requests that require a new branch.
-- Commit directly to `main` in small, reviewable increments. Fetch and check the current head before editing; never force-push or overwrite unrelated work.
-- Preserve known-working mission releases as separately named files and use commits, hashes and feature switches for rollback and isolation instead of branches.
-- If a change cannot safely be committed to `main`, leave it uncommitted and report the blocker rather than creating a branch.
-- Existing historical branches are not development targets. Use `main` for all future work unless the owner explicitly changes this rule.
+### Primary objective
 
-Keep the existing project acceptance gates in `docs/plan/roadmap.md`. Distinguish offline checks from live DCS verification.
+Get the complete Stasi game mode working in DCS World as quickly as reasonably possible.
 
-## Release workflow (owner requirement)
+The project has already undergone extensive design, pseudocode refinement, architectural planning and offline testing. Development must now focus on implementing and connecting actual gameplay systems.
 
-Every new playable increment is a normal mission release. Commit its built `.miz` under `releases/` with SHA256, retain older versions as fallbacks, and point `Start Stasi.cmd` at the latest release. Do not require a separate launcher testing mode or manual build on the user's PC. Internal offline checks and live verification remain necessary; label limitations honestly.
+### Development priorities
 
-## Lessons and clean campaign testing (owner requirement)
+In descending order:
 
-- Read [LEARNED.md](LEARNED.md) before related implementation or troubleshooting.
-- Add or update short entries for meaningful failures, verified fixes, native
-  DCS constraints and unsuccessful approaches. Distinguish observed results,
-  code/API findings and pending live verification. Link supporting notes.
-- Every changed playable development build must start a new campaign by
-  default. The launcher fingerprints runtime and Commander sources and stages
-  a fresh save slot on change. Preserve old saves; restarting the same build
-  resumes normally. Do not reuse old progress unless the owner explicitly
-  requests a compatibility, restore or continuation test.
-- D153: explicit compatible live engine replacement in an already running
-  mission is a continuation, not a new launch. Preserve session, campaign,
-  ledger and pending receipts; record engine build revisions. Keep the
-  fresh-campaign default for changed playable launches and clean release
-  acceptance. See [live integration](docs/plan/ai-implementation/09-live-integration.md).
+1. Working native DCS integration.
+2. Working campaign gameplay.
+3. Aircraft ownership, spawning and inventory.
+4. Economy, market and deliveries.
+5. Territory capture and ground forces.
+6. Autonomous enemy AI.
+7. Commander functionality.
+8. Campaign persistence.
+9. Performance optimisation.
+10. Additional polish and reliability improvements.
 
-## Legacy-first development (owner requirement)
+Use the existing roadmap to determine which functionality remains incomplete. Do not implement completed systems again.
 
-Before implementing or changing a feature, inspect the equivalent implementation in the latest pre-rebuild Stasi version and relevant earlier versions. Compare behaviour, native DCS integration, stability, performance and complexity against the current approach. Reuse or adapt proven code where it is better; improve it when a concrete deficiency is found. Do not rewrite blindly or reintroduce known crash paths. Record the reference files, chosen approach and reason in the change notes; validate the result before release.
+### Design and implementation
 
-## Next mission staged design
+- Production implementation of previously designed features is authorised.
+- Separate owner approval is no longer required for each implementation stage.
+- Do not repeat completed pseudocode refinement or architectural design stages.
+- Existing designs are implementation references, not reasons to delay development.
+- Make reasonable implementation decisions independently.
+- Ask the owner only about significant unresolved gameplay decisions or genuine blockers.
+- Prefer proven, simple implementations over theoretically perfect architectures.
+- Do not introduce new abstraction layers unless they solve a concrete problem.
+- Where a previous implementation worked in DCS, prefer adapting it over rewriting it.
 
-Follow [the next mission design programme](docs/plan/mission-next/README.md).
-Complete and record each design gate before moving to the next. Distinguish
-completed specifications from implemented or native-verified features.
-Keep existing owner decisions and release rules unless explicitly changed.
+### Development velocity
 
-Owner direction (15 December 2026): cap native integration at Level 4
-(compiled plugin using available DCS interfaces). No private engine access,
-binary modification or AI pilot replacement. Use pseudocode-first staged
-refinement (structure, behaviour, exact contracts, adverse fixtures,
-implementation readiness); no production implementation until the owner
-approves the reviewed design. Record unknown native capabilities explicitly
-and keep unverified mutations disabled. See [N02A](docs/plan/mission-next/02a-native-foundation-pseudocode.md).
+Complete as much meaningful implementation as possible during each session.
 
-## Built-in host protection (owner requirement)
+Do not stop after completing a minor module, isolated test suite, documentation update or individual infrastructure component.
 
-Stasi must include local host telemetry and workload protection as part of
-its standard installation, launcher and Commander. An independent bundled
-supervisor must survive worker replacement and fail closed for new load
-when telemetry/permissions are unavailable. No hardware tuning, thermal
-safeguard bypass or termination of unrelated processes. Validate the
-laptop sensor coverage and safety fixtures before unattended laptop tests.
-Owner battery requirement: normal live simulation requires confirmed stable
-AC power. Battery or unknown AC revokes new workload permissions; safely
-checkpoint/stop a live owned session within bounded time and allow only
-low-power cached UI/monitoring while on battery. No automatic relaunch
-when power returns; require explicit restart and preflight. No hardware
-charge-limit changes or global Windows power-plan edits. No worker or
-Commander override of the independent power gate.
-See [host safety pseudocode](docs/plan/mission-next/02a-host-safety-pseudocode.md).
+Continue through related tasks until a substantial playable increment is achieved or a genuine blocker prevents further progress.
 
-## Living enemy AI design
+Avoid spending entire development sessions on:
 
-Before related work, read [Enemy AI and shared flight planning](docs/plan/enemy-ai-design.md), the [unified pseudocode](docs/plan/enemy-ai-pseudocode.md) the [module implementation specification](docs/plan/ai-implementation/README.md) and the latest owner decisions. Update that document when the owner agrees new AI behaviour. Keep provisional tuning and unverified native capabilities distinct from confirmed features; record actual findings in LEARNED.md. For each AI scenario discussed, maintain readable pseudocode, explicit decision calculations and their inputs, expected outcomes and acceptance checks in [the scenario register](docs/plan/enemy-ai-scenarios.md).
+- Additional safety fences.
+- Transaction frameworks.
+- Receipt validation infrastructure.
+- Watchdog development.
+- Redundant state validation.
+- Repeated architectural reviews.
+- Excessive documentation.
+- Tests that do not materially improve confidence in gameplay.
 
-## AI execution constraint (owner requirement)
+Existing infrastructure may be retained where it is useful and does not obstruct development. Simplify or remove it where it unnecessarily complicates the game mode.
 
-- Do not introduce LLMs, machine learning, model inference/training, or remote AI services for campaign decisions. Prefer bounded deterministic rules and measurable latency. Do not block native simulation ticks on host planning. Optimise redundant work and scheduling; do not impose arbitrary strategic sortie quotas for performance (D150). Preserve actual native capacity and verification gates.
+### Host protection revision
 
-## Shared mechanics (owner requirement)
+The owner will supervise the laptop during development and live testing.
 
-- Before adding a system, inspect existing managers and extend shared
-  native creation, placement, verification, capture, inventory and accounting
-  interfaces instead of creating parallel implementations.
-- Keep faction policy, visibility/knowledge, receipts and persistence
-  separate from shared mechanics. Do not bypass native verification.
+Remove the requirement for an independent watchdog or supervisor.
 
-## Mission filesystem access
+Retain straightforward host telemetry within Stasi and Commander, including:
 
-The owner permits selective MissionScripting.lua changes across the project when they materially simplify a feature. See [the host access decision](docs/plan/decisions.md#host-file-access--13-december-2026). Keep os restricted, preserve the original file and restore it after DCS exits. Compare against the unchanged host path before making direct access the default.
+- CPU utilisation.
+- RAM utilisation.
+- Available memory.
+- Temperature readings where supported.
+- AC power and battery status.
 
-## Runtime source and release tag
+Significantly restrict campaign workload while running on battery.
 
-Edit the mission script as plain text in `rebuild/lua/foundation.lua`, never inside a MIZ. Name the current release only in `rebuild/release.py`. Build with `python tools/pack_release.py <old> <new>`, then run `python tools/check_release.py`. See the [system map](docs/system-map.md).
+Use simple, practical workload management rather than elaborate protective-stop architectures.
+
+Do not change hardware settings, bypass manufacturer safeguards or terminate unrelated processes.
+
+Unavailable optional telemetry must not unnecessarily prevent supervised development or gameplay testing.
+
+### Testing approach
+
+Prioritise integration and bulk live DCS testing over extensive isolated offline testing.
+
+Use proportionate offline checks to detect:
+
+- Syntax errors.
+- Obvious regressions.
+- Broken interfaces.
+- Invalid mission packaging.
+- Incorrect campaign state handling.
+
+Do not create excessive new tests for every minor implementation detail.
+
+Existing knowledge of DCS behaviour should be reused through LEARNED.md and previous working mission versions.
+
+The owner will perform bulk in-game testing once the main gameplay systems are connected.
+
+Provide useful Commander debugging controls to make these tests efficient.
+
+Clearly distinguish:
+
+- Implemented.
+- Offline verified.
+- Live DCS verified.
+- Awaiting live testing.
+
+Do not falsely claim native verification.
+
+### Releases
+
+Continue following the existing main-only Git workflow and normal playable release process.
+
+Every substantial playable increment should include a built mission, release hash and updated launcher.
+
+Preserve previous releases and saves.
+
+Do not require the owner to manually assemble or build missions.
+
+### Immediate instruction
+
+Inspect the current repository and determine the shortest route from its present state to a playable campaign.
+
+Review the latest pre-rebuild implementation for existing working gameplay systems.
+
+Connect existing modules to the production mission wherever practical.
+
+Prioritise completing the actual game mode over further development of safety infrastructure.
+
+Begin implementation immediately. Do not respond with another extensive development plan.
+
+Continue working until a substantial gameplay increment is completed or a genuine blocker is encountered.

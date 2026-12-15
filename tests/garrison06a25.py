@@ -6,9 +6,17 @@ import territory06, world04
 
 class Garrison(unittest.TestCase):
     def test_slots(self):
-        self.assertEqual(len({s.split(':')[0] for s in territory06.GARRISON_SLOTS}),74)
-        self.assertEqual(len(territory06.GARRISON_SLOTS),315)
-        for bad in (['999999:1'],['120:6'],['120:1','120:1'],['120:2','120:1']):
+        # Slots are derived from the opening site table, so compare against it
+        # rather than frozen counts that break every time the map is retuned.
+        red=[s for s in territory06.SITES if s['owner']=='red']
+        self.assertEqual(len({s.split(':')[0] for s in territory06.GARRISON_SLOTS}),len(red))
+        expected=sum(territory06.GARRISON_COUNTS[s['kind']] for s in red)
+        self.assertEqual(len(territory06.GARRISON_SLOTS),expected)
+        site=sorted(territory06.GARRISON_SLOTS)[0].split(':')[0]
+        over=f'{site}:{territory06.GARRISON_COUNTS[next(s["kind"] for s in red if str(s["id"])==site)]+1}'
+        first=f'{site}:1'
+        second=f'{site}:2'
+        for bad in (['999999:1'],[over],[first,first],[second,first]):
             with self.assertRaises(ValueError):territory06.validate_losses(bad)
     def test_world(self):
         w=world04.snapshot(['','','','120:1|120:2'],[])

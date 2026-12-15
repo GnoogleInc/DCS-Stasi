@@ -67,6 +67,13 @@ source or documentation; **pending** means the proposed fix still needs a live r
 
 ## Prepared mission checks
 
+- **Observed — the template has no neutral country.** DCS only exposes a
+  country to `coalition.side.NEUTRAL` when the mission file assigns it, and
+  every release left `coalition.neutrals.country` empty, so
+  `civilian_traffic.lua` logged `no native neutral country available` and never
+  ran. `neutral07.py` now writes `UN_PEACEKEEPERS` (id 82, the installed
+  database's value) into the prepared `mission` only. Prefer a prepare-time
+  patch over editing the release template. [06a31](docs/native06a31.md)
 - **Offline source test — A/B and pending clocks.** A stubbed accept_world
   accepted a matching stamp for B when A was prepared and consumed a newer
   pending clock value. Check both archive slot and settings revision. A
@@ -91,6 +98,23 @@ source or documentation; **pending** means the proposed fix still needs a live r
   checks](docs/plan/mission-next/02b6-player-pseudocode.md).
 
 ## Aircraft and native spawning
+
+- **Observed — no Red ground departure produces a native unit.** In the live
+  06a30 session every Red launch accepted `addGroup` at a free parking stand
+  (0, 1, 2, 6, 20) or the cleared runway and then reported
+  `native group/unit absent` for 40 s, at airfields 120, 129, 736 and 1279.
+  The airborne start above the same home field verified every time. Red flights
+  now start airborne, and the retry ladder offers parking then runway before
+  holding the airframe. The native ground-start cause is still unverified;
+  do not reorder the default back to parking without new live evidence.
+  [06a31](docs/native06a31.md)
+
+- **Observed — a clean sortie has no ammunition to read back.** DCS returns no
+  ammunition table for an airframe carrying no weapons, so RQ-1A Predator,
+  MQ-9 Reaper and Mi-8MT launches were held forever as
+  `ammunition not ready`. Waive readback only when the sortie bought no stores
+  (`expectedMissiles` and `expectedBombs` both nil). A paid loadout still
+  requires an exact count. [06a31](docs/native06a31.md)
 
 - **Code/API — addGroup is asynchronous.** Do not read controllers/ammo or
   assume the native unit exists in the creation tick. Poll by name and verify

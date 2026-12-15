@@ -45,7 +45,7 @@ except ImportError:
 for tag in release.COMPATIBLE:
     if not (ROOT / 'releases' / ('DCS_Stasi_Foundation_%s.miz' % tag)).is_file():
         problems.append('compatible release %s has no MIZ' % tag)
-TAG = re.compile(r'(?<!\w)0[2-9][a-h](?!\w)')
+TAG = re.compile(r'(?<![\w:])(0[2-9][a-h]\d*)(?![\w}])')
 for path in sorted((ROOT / 'rebuild').glob('*.py')):
     if path.name == 'release.py' or path.name.startswith('build0'):
         continue

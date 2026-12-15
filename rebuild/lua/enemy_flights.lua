@@ -247,10 +247,16 @@ function enemyAir.unit(r)
     local u=Unit.getByName(r.name)
     if u and u:isExist() and u:getID()==r.unitId then return u end
 end
--- Native DCS game departure modes, in preference order. No synthetic flight.
+-- Native DCS game departure modes. Live 06a30 testing showed every ground
+-- departure (parking stand 0/1/2/6/20 and the cleared runway) returned an
+-- accepted addGroup but no native unit at any Red airfield, while the
+-- airborne start above the same field verified every time. Start airborne and
+-- keep the ground modes available through the existing retry floor, because a
+-- ground start is still the preferred outcome when DCS allows it.
 enemyAir.departureFloor={}
+enemyAir.departureDefault=3
 function enemyAir.departure(b,info,id,speed,x,z,task)
-    return Fleet.aircraft.departure(b,info,enemyAir.departureFloor[id],speed,x,z,task,enemyAir.pendingSpawn)
+    return Fleet.aircraft.departure(b,info,enemyAir.departureFloor[id] or enemyAir.departureDefault,speed,x,z,task,enemyAir.pendingSpawn)
 end
 -- Destroy only a known, live native instance. Confirm disappearance on later
 -- ticks before releasing ownership; do not regard a destroy call as a receipt.
@@ -353,11 +359,11 @@ function enemyAir.verifySpawn(r)
     if not controller then return nil,"controller not ready" end
     local ammo=u:getAmmo()
     if type(ammo)~="table" then
-        -- Only explicitly unarmed reconnaissance UAVs may lack an ammo
-        -- table. They are spawned clean with WEAPON_HOLD in the route.
-        -- Never waive readback for a paid combat loadout.
-        if ammo==nil and r.recon and enemyAir.drones[r.model] and r.cleanRecon
-            and not r.expectedMissiles and not r.expectedBombs then
+        -- DCS reports no ammunition table at all for an airframe that carries
+        -- no weapons (recon UAVs and transport helicopters). A clean sortie
+        -- bought no stores, so there is nothing to read back and nothing to
+        -- double-credit. A paid loadout still requires an exact readback.
+        if ammo==nil and not r.expectedMissiles and not r.expectedBombs then
             r.ammoUnavailable=true
             return u
         end
@@ -397,7 +403,7 @@ function enemyAir.observeSpawn(now,mutate)
             if ok and u then
                 r.unitId=u:getID();r.airborne=u:inAir()
                 if r.airborne then r.airborneSince=r.airborneSince or now end
-                if r.ammoUnavailable then log("Red clean recon registered without ammo readback "..id) end
+                if r.ammoUnavailable then log("Red clean sortie registered without ammo readback "..id) end
                 enemyAir.pendingSpawn[id]=nil
                 enemyAir.flights[id]=r
                 if r.strikeSite then
@@ -421,11 +427,18 @@ function enemyAir.observeSpawn(now,mutate)
                 -- A successful call followed by repeated absence, with no
                 -- birth/death or live identity observed, can try the next
                 -- departure mode. Never retry a partial or uncertain result.
-                local nextMode=r.departure=="parking" and 2 or r.departure=="runway" and 3 or nil
+                -- The ladder is air -> parking -> runway and then held, so an
+                -- airborne start that fails still gets one ground attempt
+                -- without cycling between modes forever.
+                local nextMode
+                if r.departure=="parking" then nextMode=2
+                elseif r.departure=="runway" then nextMode=r.groundFallback and nil or 3
+                elseif r.departure=="air" then nextMode=r.groundFallback and nil or 1 end
                 if nextMode and r.addAccepted and not r.everPresent and ok and absent
                     and r.absentSince and now-r.absentSince>=20 and (r.absentChecks or 0)>=3 then
                     enemyAir.pendingSpawn[id]=nil
                     enemyAir.departureFloor[id]=nextMode
+                    if r.departure=="air" then r.groundFallback=true end
                     enemyAir.cooldown[id]=now+10
                     log("Red spawn absent; fallback "..id.." next mode "..nextMode)
                     checkpointRequested=true
