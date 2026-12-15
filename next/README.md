@@ -329,12 +329,54 @@ attempts exceeded the tool execution window; direct runs are the evidence.
 Windows and live DCS remain unverified. The existing MIZ and saves have
 not changed.
 
-Next: add a real log cursor, exclusive OS process ownership and native
-consumption fencing with independently authenticated guard permissions.
-Use actual host and checkpoint fixtures before enabling dispatch or
-automatic settlement. Continue OS-level protection, sensor acquisition
-and close/save dispatch. No playable cutover or laptop protection is
-enabled. Run full release checks.
+## Log acquisition and cooperative ownership increment
+
+LogCursor opens an explicit existing log at a complete-record boundary
+and retains its handle, file identity, read offset and 256-byte trailing
+anchor. Subsequent polls retain complete lines, preserve partial-record
+prefixes and fence on observed rotation, truncation, rewrite or missing
+identity. The evidence window is bounded to 256 KiB, 512 records and
+4096 bytes per record. Exceeding a bound or losing continuity permanently
+invalidates that window; never silently restart it. This is a diagnostic
+append-only reader, not proof against malicious edits, a rewrite outside
+the retained anchor, or unobserved truncate-and-regrow. No persistent
+cursor, authenticated producer stream or proof of a terminal cut exists.
+
+ProfileLock provides a nonblocking cooperative per-profile OS file lock
+using flock on POSIX and a one-byte msvcrt lock on Windows. It keeps
+the lock file rather than unlinking it on release; close or process exit
+releases the handle. The owner PID and file identity are checked.
+An unmodified legacy host or DCS hook does not honour this lock. Do not
+treat it as cross-process exclusivity of the current playable launcher.
+
+DispatchWindow connects the lock, pre-publication log cursor, existing
+dispatcher and receipt reader. It checks the bridge/profile/log relationship
+and wraps the supplied guard predicate with the held-lock check.
+Each window is single-use. A successful submitted response can be
+reviewed against subsequently observed logs; a lost lock or log gap
+returns incomplete_window. Corroboration never settles the outbox.
+No launcher activates this candidate and no hook-side consumption fence
+or independently authenticated safety permission is supplied here.
+
+Local direct Python tests: 24 cursor/lock assertions and 24 integrated
+dispatch-window assertions passed. Real filesystem appends, partial
+records, rotation, truncation, and competing/crashing cooperating child
+processes were exercised on Linux. One earlier cursor fixture run
+timed out on child launch; rerun passed. The integrated fixture uses
+the actual outbox, dispatcher and receipt parser with a simulated bridge.
+Targeted CTest passed native_dispatch, owned_bridge, airfield_receipts
+and dispatch_window before the execution limit interrupted cursor_lock;
+its separate run is the evidence. The six new/changed paths plus three
+existing dependency files match local source fingerprints. Windows,
+complete host and DCS tests remain unverified.
+
+Next: wire the lock into the actual host lifecycle before any spool
+cleanup, qualify native consumption fencing, and finish the independent
+guard permission channel. In parallel migrate read-only physical manager
+projections using existing Syria catalogues, fleet/airfield and ground
+observations. Test actual host and checkpoint fixtures and full release
+checks before enabling dispatch or settlement. No playable cutover or
+operational laptop protection is enabled.
 Keep proven Lua and Python functions behind the integration boundary; no
 second authoritative ledger. Commander is private authenticated LAN-only;
 friends have no access. Bulk native tests follow offline validation.
