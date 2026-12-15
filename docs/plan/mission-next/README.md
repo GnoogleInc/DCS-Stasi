@@ -14,7 +14,7 @@ working native features.
 |---|---|---|
 | N01 | [Architecture, ownership and process lifetimes](01-architecture.md) | Design baseline complete; prototype choices tracked as open |
 | N01B | [Native aircraft and airfield feasibility](01b-airfield-native-feasibility.md) | Public research recorded; live capability tests pending |
-| N02 | Native adapter catalogue and capability audit | In design; [N02A native foundation pseudocode](02a-native-foundation-pseudocode.md), revision 5; consistency/termination audit drafted; [built-in host safety](02a-host-safety-pseudocode.md) revision 3, AC-only simulation |
+| N02 | Native adapter catalogue and capability audit | In design; [N02A native foundation pseudocode](02a-native-foundation-pseudocode.md), revision 6; N02A local design consolidated, downstream proof pending; [built-in host safety](02a-host-safety-pseudocode.md) revision 4, AC-only simulation; N02B next |
 | N03 | Integration protocol, transport evaluation and live handoff | Not started |
 | N04 | Mission package, startup/admission and configuration | Not started |
 | N05 | Canonical campaign data, receipts and persistence | Not started |
@@ -53,4 +53,6 @@ Owner direction: Level 4 compiled native plugin is the maximum integration depth
 
 Pseudocode-first: each subsystem passes structure, behaviour, exact contracts, adverse fixtures and implementation-readiness refinement. Do not translate to production code until the owner approves the reviewed pseudocode. Revisit dependent designs when a contract changes.
 
-Current: N02A revision 5. Audited and refined 14 design-level consistency/liveness gaps: reserved control channels, sequence withdrawal, bounded indexes, cleanup permissions, watchdogs and absolute host shutdown deadlines. Native F01–F116, T01–T18 and host G01–G72 are specifications only. Next: consolidate superseded pseudocode into one normative flow and perform final implementation-readiness review, including N02B/N03/N05 contract obligations; correct remaining contradictions before leaving N02A. N02B then inventories current native managers and their callers, reusable interfaces, missing capabilities, ownership, validation state, reload boundary and native proof required. Produce an explicit capability matrix before designing replacement transport. No playable change until staged design and implementation gates justify it.
+N02A local design gate complete at paper level: revision 6 consolidated native contract and host safety revision 4. F01–F125, T01–T20 and G01–G76 are unexecuted specifications. No production implementation approval or native runtime proof implied. Downstream obligations N02B/N03/N04/N05/N10 remain explicit; reopen N02A if a later contract exposes a contradiction.
+
+Next: N02B. Inventory current native managers and their callers, reusable interfaces, missing capabilities, ownership, validation state, reload boundary and native proof required. Produce explicit typed operation contracts and a capability matrix before designing replacement transport. Apply Level 4, native physical authority, independent AC safety gate, existing shared manager boundaries and pseudocode-first refinement. No playable change until staged design and implementation gates justify it.
