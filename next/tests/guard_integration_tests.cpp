@@ -25,6 +25,7 @@ int main() {
         SensorGate g(profile()); auto q=g.issue(at(0)); check(q.has_value(),"request");
         check(!g.accept(at(0),{*q,"cpu","package",70},false),"untrusted reply");
         check(!g.accept(at(0),{*q,"cpu","wrong",70},true),"wrong sensor");
+        check(!g.issue(at(1)),"one outstanding request until timeout");
         check(!g.accept(at(2),{*q,"cpu","package",70},true),"expired response");
         auto r=g.issue(at(2)); check(r.has_value(),"new request");
         check(!g.accept(at(2),{*q,"cpu","package",70},true),"old request");
@@ -64,6 +65,18 @@ int main() {
         s.heartbeat(at(31),32,true); sensor(s,31,70);
         check(s.tick(at(31),host(),e).stop.phase==StopPhase::manual_stop,"lost ownership denies work without terminating");
         check(s.allowed_classes(at(31))==0,"ownership loss revokes work");
+    }
+    {
+        SensorGate g(profile()); auto q=g.issue(at(0));
+        check(q && g.accept(at(0),{*q,"cpu","package",std::nan("")},true),"invalid value receipt");
+        check(!g.consume(at(0)),"NaN remains unknown");
+        auto p=profile(); p.approved=false; SensorGate unapproved(p);
+        check(!unapproved.issue(at(0)),"unapproved sensor cannot issue requests");
+    }
+    {
+        SupervisorCore s(profile()); auto h=host(); h.charge=10;
+        for(int t=0;t<=30;++t){s.heartbeat(at(t),t+1,true); sensor(s,t,70); check(!s.tick(at(t),h,evidence()).policy.normal_work,"critical charge blocks startup");}
+        check(!s.begin_live(at(30)),"cannot launch with critical charge");
     }
     std::cout << checks << " integration assertions passed\n";
 }
