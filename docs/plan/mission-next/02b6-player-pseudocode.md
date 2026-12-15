@@ -1,6 +1,6 @@
 # N02B.6 · Player admission, checkout and recovery
 
-15 December 2026 · Revision 2 · Design only · Source baseline c625b38b
+15 December 2026 · Revision 3 · Design only · Source baseline c625b38b
 
 A player occupies a seat. A campaign serial represents one airframe. Crew
 can change without moving the airframe through stock. A slot request, an
@@ -157,7 +157,7 @@ held until its own disposition. A local stock mirror is never a second debit.
     review(checkout):
         reconcile confirmed destruction and pending effect outcomes first
         if contradictory, ambiguous or stale: hold for scoped reconciliation
-        if verified destruction of exact representation: settle loss once
+        if verified destruction with no conflicting effect or occupant: settle loss once
         if crew present:
             if no effect crossed invocation: cancel unissued plan, resume occupied
             else: retain receipt, protect crew, reconcile without further mutation
@@ -463,7 +463,236 @@ five needed post-grant protection and five placed the attempt after the
 new departure. That model assumes all other gates including grace satisfied.
 Neither model proves native exclusion, callback timing or real transport.
 
-Next audit the adoption and recovery effect contract, especially live
-control evidence, original relinquishment, parking release, loss during
-handoff and interrupted settlement. PL01–63 remain unexecuted native
-specifications. No production profile enabled.
+## 9. Revision 3 · Adoption and recovery effects
+
+Reviewed main 4bf49ec1 against the N02B.1 claim and retirement rules,
+N02B.2 parking watch, N02B.5 coverage contract and the source in section 1.
+These rules refine section 5. In particular, the last recorded crew exit,
+a return request and verified absence answer three different questions.
+
+### 9.1 One serial through the whole transition
+
+    RecoveryKey = (Checkout, original ClaimRef, recovery generation)
+    StepKey = (RecoveryKey, operation, step generation)
+    StepIntent = (StepKey, RequestKey, ExecutionKey when assigned,
+                  current ClaimRef, membership revision, evidence digest,
+                  role revision, admission fence, destination revision if used)
+    DecisionKey = (campaign, serial, checkout generation, representation generation)
+
+The recovery key keeps the original identity for audit. Each step compares
+the current claim version. A replacement changes the representation and
+claim epoch, never the serial. The checkout generation remains fixed until
+terminal release or loss. Successor registration is an intermediate step,
+not another stock credit. Use a unique disposition per representation and
+a unique terminal outcome per checkout across all recovery attempts.
+A different request ID cannot evade either uniqueness constraint.
+
+    adopt_player(proof, serial):
+        run section 7.4 transaction with the following extra checks
+        compare exact live birth, member list and registered control class
+        require no overlapping representation or unresolved display handoff
+        record the native identity under PLAYER control and PHYSICAL_REGISTERED
+        bind checkout and claim atomically, without native creation or tasking
+
+Adoption is an authority record for an existing player aircraft. It gives
+no permission to remove or retask that unit. A crew change updates the
+membership revision, invalidating an old transfer proposal. Unknown or
+mixed group membership blocks transfer for the whole affected group.
+A duplicate adoption must match the original receipt and birth. A different
+birth requires a separately verified transition even for the same pilot.
+
+### 9.2 Control and return are distinct operations
+
+| Operation | Required evidence before use | Successful observation |
+|---|---|---|
+| Observe control | Supported build-specific interpretation of all seat, unit and group sources | HUMAN_PRESENT, AI_CONFIRMED, UNCONTROLLED or UNKNOWN with source interval |
+| Transfer control | Exact surviving original, proven exclusion of entry, no occupied or uncertain member, supported transfer primitive | Fresh independent proof of exclusive AI control of that same representation |
+| Request return | Verified AI control, current eligible HQ, original model, exclusive group and valid role | Supported readback of accepted return assignment or role-specific verified progress |
+| Verify arrival | Current aircraft, friendly field, current geometry and occupancy proof | Verified safe parking under section 9.3 |
+
+All native effects remain UNAVAILABLE until demonstrated in the exact
+context. A process call returning normally, a missing player name, a
+controller handle or movement alone cannot supply control proof.
+If DCS already transferred control and that state is verified, skip the
+transfer effect. If no supported transfer exists, never experiment on an
+occupied or ambiguous unit. No arbitrary route command as a control probe.
+
+    advance_return(r):
+        if any step granted but unsettled: resume its verifier only, return
+        if any conflicting loss, occupant or continuity evidence: protect, hold, return
+        if parking candidate at eligible friendly field: advance parking watch, return
+        if original missing: evaluate relinquishment evidence only, return
+        if not may_start_recovery(r.checkout): defer, return
+        if control UNKNOWN or HUMAN_PRESENT: protect, return
+        if control UNCONTROLLED:
+            if transfer supported and no prior transfer: propose transfer once
+            else hold original against duplicate representation
+            return
+        if control AI_CONFIRMED and no prior return for this attempt:
+            propose one return through the aircraft manager
+        else observe existing return without resubmitting it
+
+Each proposal first reserves bounded verifier capacity and persists the
+exact intent outside the native callback. Recheck current identity, authority,
+normal AC lease, seat exclusion and destination where relevant in the
+permitted native turn. A changed HQ before grant invalidates an unissued
+destination. After grant preserve the original receipt and reassess the
+actual aircraft. No automatic second task, deletion or stock relocation.
+A captured destination cannot authorise a local return. If the aircraft
+parks at another eligible friendly field, use its observed location.
+
+A verified control transfer preserves the physical claim. A return
+assignment never counts as arrival. Uncertain transfer or task outcome
+blocks new commands. Continue safe observation under the applicable lease.
+If independent arrival evidence later resolves the role, reconcile the
+outstanding receipt explicitly before settlement. A pilot who reappears
+after grant remains protected even when the aircraft still follows the task.
+
+### 9.3 Parking, relinquishment and absence
+
+    observe_parked(r, sample):
+        bind the N02B.2 ParkingWatch to the exact aircraft and membership
+        also bind stand ID, field owner revision and N02B.5 CoverageKey
+        verify eligible friendly field, compatible stand and ground state
+        check motion, runway exclusion and required layers for this role
+        account for the exact aircraft as stand occupant, reject other conflicts
+        update ordered watch using distinct model times and approved gap
+        on missing coverage, movement or changed binding: invalidate current run
+        on VERIFIED: retain the evidence for the handoff decision only
+
+Parking an existing aircraft differs from requesting a free stand. Its own
+verified presence belongs in the observation. Never demand a free stand flag
+for the occupied stand or exclude an object by its name. A nearby location,
+taxi stop, runway stop or touchdown alone cannot pass. The legacy 10 model
+seconds and 0.5 m/s remain test candidates. An unsupported dwell profile
+cannot produce VERIFIED. A historical or duplicate sample adds no dwell.
+
+    prepare_release(r):
+        require verified parking, current field eligibility and no live crew
+        require original checkout and complete surviving membership
+        if still a player object or control uncertain:
+            observe supported native slot relinquishment only
+        else if independently certified for this player recovery role:
+            freeze handoff intent and move claim to HANDOFF_PENDING
+            use the approved manager boundary with final same-turn fences
+        otherwise hold without removing anything
+
+The normal group remover never handles a player object. For DCS-managed
+slot disappearance require an ordered link between the last verified safe
+parking, exact departure, surviving airframe and explicit native release.
+Absence without a supported release cause cannot establish survival. If the
+unit disappears before enough evidence exists, retain the checkout for
+review. Absence monitoring begins after the authorised effect or verified
+native relinquishment, never during parking dwell.
+
+    confirm_absence(r):
+        inspect original group and every frozen member under N02B.1
+        require three complete distinct samples spanning at least 4 model s
+        require adjacent gaps at most 3 model s and no unresolved event gap
+        reject reused names, unexpected members and contradictory identities
+        if timed out or evidence conflicts: hold, never repeat removal
+        if absence and role relinquishment both proven:
+            record ABSENT_AWAITING_SETTLEMENT with immutable references
+
+For example, observations at 0, 2 and 4 after relinquishment meet the time
+rule. Samples at 0, 1 and 5 break continuity. The first 0, 2 and 4 sequence
+with a missing member lookup at 2 also fails. Recheck field ownership at
+commit. Preserve the original parking evidence after removal instead of
+demanding another live parking sample from an absent unit.
+
+### 9.4 Select exactly one disposition
+
+| Verified situation | Authority transition |
+|---|---|
+| Confirmed destruction outside a competing handoff | Retire exact claim as loss once. No stock credit or extra financial penalty. |
+| Surviving aircraft safely parked and relinquished at a friendly field | Release to that field once under D62 and D79. Keep any preferred stand as a hint. |
+| Away from a safe field, surviving original conclusively relinquished, supported equivalent recovery representation | Transfer the held serial to one reserved successor in the same transaction. No availability interval. |
+| Same survivor proof, AI return unavailable, no outstanding effect or successor and valid HQ | Apply the D61 HQ fallback once with explicit destination revision. |
+| Presence, survival, control, destination or cause unresolved | Keep the serial unavailable and record the missing evidence. |
+
+Prefer the live original. A replacement requires approved equivalent state
+mapping, current placement, entry protection and original absence. The
+legacy snapshot alone cannot pass. Bind a new representation under the
+same checkout and use the normal single creation and registration watch.
+An uncertain or vanished successor cannot trigger another successor or
+HQ credit. A verified pre-invocation cancellation releases only the new
+reservation after restoring the prior held disposition atomically.
+A replacement cannot manufacture a second replacement. Never infer that
+a still-live original can be credited to HQ just because AI is unavailable.
+
+    settle(intent, proof):
+        in the sole durable authority transaction:
+            match immutable request, execution when assigned and proof identity
+            if identical committed disposition exists: return original receipt
+            if same key with differing evidence: hold conflict for review
+            compare current checkout, representation, claim epoch and version
+            compare event continuity, seat revisions and destination as applicable
+            require no unresolved competing effect, protected occupant or loss conflict
+            validate the chosen row and its exact evidence
+            consume old disposition once and write exactly one successor state
+            persist receipt, current indexes and projection revision together
+        publish committed outcome and reconcile stock projection separately
+
+A serial can be available at one location, held by one checkout or lost.
+A recoverable successor is still held. A failed native stock update keeps
+the affected slot projection closed until readback. Never replay the ledger
+credit to repair the mirror. Damage reset follows confirmed parked release
+only. Preserve D94 cargo charges independently. No automatic restoration
+of expendables from a returned aircraft.
+
+### 9.5 Interruptions and late events
+
+| Interruption | On resume |
+|---|---|
+| Intent prepared, grant status unknown | Revalidate or cancel only with exact no-invocation proof. Otherwise hold. |
+| Grant recorded, native result missing | Invocation possible. Recover original verifier and identity. No repeated command. |
+| Native result copied, readback incomplete | Resume bounded verification with original deadline. Timeout remains uncertain. |
+| Verified proof durable, accounting missing | Replay settlement using that evidence and current conflict checks. |
+| Transaction committed, ACK missing | Republish the same receipt. Do not repeat the effect or credit. |
+| Later conflicting loss after release or successor checkout | Freeze affected availability and linked current claims. Protect current occupants. No automatic deletion, reversal or reassignment. |
+
+A death event during authorised removal may result from the removal itself.
+Preserve event attribution and distinguish an independently confirmed loss
+from an ambiguous cause. Never count both. An old ACK cannot clear a newer
+hold. A compatible worker restart rejoins the exact journal under D153.
+A new mission generation requires independent reconciliation under Q08.
+The supervisor deadline always wins over verification. Battery shutdown
+retains uncertainty without prolonging the session to finish a return.
+
+## 10. Revision 3 fixtures
+
+| IDs | Injection | Expected result |
+|---|---|---|
+| PL64–66 | duplicate adoption, changed birth, mixed group | return existing receipt, reject reuse, deny transfer |
+| PL67–69 | missing crew name, verified existing AI, controller call succeeds without readback | unknown, skip transfer, no control claim |
+| PL70–72 | crew after grant, HQ changes before grant, alternate friendly parking | protect and reconcile, invalidate proposal, use verified field |
+| PL73–75 | own occupied stand, second conflicting occupant, runway stop | check exact occupant, invalidate parking, no release |
+| PL76–78 | duplicate dwell time, field validity changes, disappearance before parking proof | no progress, reset watch, retain claim |
+| PL79–81 | absence at 0/2/4, absence at 0/1/5, incomplete middle observation | time rule passes only first sequence |
+| PL82–84 | death during removal, independent confirmed loss, lost transfer ACK | hold ambiguity, settle once, replay receipt only if committed |
+| PL85–87 | live original with no AI, successor registration timeout, fallback competing with successor | no HQ credit, hold, reject second disposition |
+| PL88–90 | crash before settlement, failed stock projection, late loss during next checkout | reconcile proof, close scope without extra credit, protect current occupant and hold |
+
+### Offline review
+
+Checked 2,916 combinations of three integer observation times in 0–8 s
+and either no missing observation or one missing position. Only 26 met
+the timing and completeness conditions. This excludes native identity
+and physical evidence checks.
+
+A reduced settlement model covered four outcomes, seven interruption
+points, stale identity and conflicting evidence (112 combinations).
+With three replay attempts per case, 100 stayed held and 12 produced one
+disposition. The model assumes atomic durable writes. It did not inject
+faults into a real database or DCS.
+
+A second model permuted release proof, two settlement attempts, a
+contradictory loss, the next checkout attempt and an old ACK. All 720
+orders ended under review. At conflict, 540 had no credit, 132 had one
+unused credit and 48 had a subsequent checkout. None credited twice.
+These are synthetic orderings, not observed rates.
+
+Next consolidate admission and recovery under one capability matrix,
+audit effect and evidence storage limits, and check full player lifecycle
+traces against the host stop and restart contracts. PL01–90 remain
+unexecuted native specifications. No production profile enabled.
