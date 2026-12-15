@@ -15,14 +15,14 @@ working native features.
 | N01 | [Architecture, ownership and process lifetimes](01-architecture.md) | Design baseline complete; prototype choices tracked as open |
 | N01B | [Native aircraft and airfield feasibility](01b-airfield-native-feasibility.md) | Public research recorded; live capability tests pending |
 | N02 | [Native adapter catalogue and assembled caller audit](02-native-adapter-catalogue.md) | Local design consolidated. Live capability and migration gates open. |
-| N03 | Integration protocol, transport evaluation and live handoff | Not started |
-| N04 | Mission package, startup/admission and configuration | Not started |
-| N05 | Canonical campaign data, receipts and persistence | Not started |
-| N06 | Static map export, cache and general game navigation | Not started |
-| N07 | Physical lifecycle, warehouse and streaming interfaces | Not started |
-| N08 | Player controls, logistics and Commander workflows | Not started |
-| N09 | Campaign economy, objective reviews and generic assignment scheduler | Not started |
-| N10 | Migration plan, offline/native tests and release acceptance | Not started |
+| N03 | [Integration protocol, transport evaluation and live handoff](03-protocol-and-live-handoff.md) | Protocol designed. Target transport comparison open. |
+| N04 | [Mission package, startup/admission and configuration](04-startup-and-admission.md) | Startup and local admission designed. |
+| N05 | [Canonical campaign data, receipts and persistence](05-canonical-state-and-recovery.md) | Storage design and isolated transaction checks. |
+| N06 | [Static map export, cache and general game navigation](06-map-cache-and-navigation.md) | Map index and navigation design checked offline. |
+| N07 | [Physical lifecycle, warehouse and streaming interfaces](07-physical-lifecycle-and-streaming.md) | Physical transitions specified. |
+| N08 | [Player controls, logistics and Commander workflows](08-commander-and-player-workflows.md) | Player and host workflows specified. |
+| N09 | [Campaign economy, objective reviews and generic assignment scheduler](09-economy-and-scheduler.md) | Economy and scheduler checked offline. |
+| N10 | [Migration plan, offline/native tests and release acceptance](10-migration-and-release-acceptance.md) | Release plan recorded. Raw template mismatch open. |
 
 N09 references the existing [AI module contracts](../ai-implementation/README.md).
 Native simulator combat remains native; detailed tactical optimization
@@ -82,7 +82,11 @@ pending. The 448,574-byte pre-host intermediate assembled identically twice.
 Lua 5.4 compile only. Final MIZ, target runtime, performance and native
 behaviour unverified.
 
-Next N03 protocol and live handoff. Preserve Level 4, AC-only simulation
+N03–N10 now have design coverage. Next is owner review before implementation.
+The 06a30 archive passes its recorded checksum but differs from the source
+mirror at lines 724–728. Both produce identical patched Lua. See the
+[N10 release checks](10-migration-and-release-acceptance.md) before any playable cutover.
+Preserve Level 4, AC-only simulation
 and the pseudocode-first rule. Owner approval and applicable proof gates
 are required before production implementation.
 
