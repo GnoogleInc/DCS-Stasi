@@ -58,6 +58,13 @@ supervisor must survive worker replacement and fail closed for new load
 when telemetry/permissions are unavailable. No hardware tuning, thermal
 safeguard bypass or termination of unrelated processes. Validate the
 laptop sensor coverage and safety fixtures before unattended laptop tests.
+Owner battery requirement: normal live simulation requires confirmed stable
+AC power. Battery or unknown AC revokes new workload permissions; safely
+checkpoint/stop a live owned session within bounded time and allow only
+low-power cached UI/monitoring while on battery. No automatic relaunch
+when power returns; require explicit restart and preflight. No hardware
+charge-limit changes or global Windows power-plan edits. No worker or
+Commander override of the independent power gate.
 See [host safety pseudocode](docs/plan/mission-next/02a-host-safety-pseudocode.md).
 
 ## Living enemy AI design
