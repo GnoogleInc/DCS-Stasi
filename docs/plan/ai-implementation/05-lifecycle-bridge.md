@@ -2,6 +2,10 @@
 
 Covers S05, S07, S10. Existing native shared managers remain authoritative. Inspect rebuild/StasiDebugHook.lua, debug_bridge.py, aircraft_manager.lua, campaign04.py and legacy bridge before implementing. This is an adapter contract, not a new proven transport.
 
+See [09 live integration](09-live-integration.md) for the D153 engine
+handoff, epoch fencing, version negotiation and restart boundary. The
+persistent bridge/ledger authority outlives replaceable engine workers.
+
 ## Request/receipt
 
 ```text

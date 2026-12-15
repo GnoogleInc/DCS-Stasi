@@ -25,6 +25,11 @@ Every new playable increment is a normal mission release. Commit its built `.miz
   a fresh save slot on change. Preserve old saves; restarting the same build
   resumes normally. Do not reuse old progress unless the owner explicitly
   requests a compatibility, restore or continuation test.
+- D153: explicit compatible live engine replacement in an already running
+  mission is a continuation, not a new launch. Preserve session, campaign,
+  ledger and pending receipts; record engine build revisions. Keep the
+  fresh-campaign default for changed playable launches and clean release
+  acceptance. See [live integration](docs/plan/ai-implementation/09-live-integration.md).
 
 ## Legacy-first development (owner requirement)
 

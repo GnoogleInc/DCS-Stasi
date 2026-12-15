@@ -358,3 +358,5 @@ Owner requested evaluation of external C++ computation, coarse DCS map
 representation and streaming. See [external engine proposal](external-campaign-engine.md).
 Language, IPC, map resolution and implementation details are proposals,
 not an approved rewrite or verified performance improvement.
+
+- D153 (live integration): Design the integration layer to outlive the replaceable external campaign engine, permitting compatible engine updates/restarts in the same running DCS mission and campaign. Preserve native entities, players, authoritative ledger and outstanding requests; reconcile before accepting new proposals. Mission/hook changes require the applicable native reload/restart unless explicitly validated as live-reloadable. This explicit same-session continuation does not remove the fresh-campaign default for new playable launches. See [09 live integration](ai-implementation/09-live-integration.md). Transport and native continuity remain untested.

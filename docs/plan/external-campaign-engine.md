@@ -8,6 +8,12 @@ and [S01–S13](enemy-ai-scenarios.md).
 
 ## Authority boundaries
 
+D153: the [persistent integration service](ai-implementation/09-live-integration.md)
+must support compatible engine replacement and reconnect in the same live
+mission. It owns the durable request journal and authoritative ledger
+adapter independently of replaceable planner workers. Native-side changes
+remain subject to capability checks and restart requirements.
+
 - External host: deterministic objective reviews, operation dependencies,
   financial forecasts, persistent records, catalogue compatibility, private
   observation history, cache management and abstract game navigation.
