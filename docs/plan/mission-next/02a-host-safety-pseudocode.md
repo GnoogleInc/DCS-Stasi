@@ -287,8 +287,8 @@ No atomicity promise between power change and OS process creation. Launch cannot
 
 ## 11. One stop state machine with absolute deadlines
 
-TYPE StopPhase = NONE | LATCHED | CHECKPOINT_WAIT | CLOSE_REQUESTED | EXIT_OBSERVED | MANUAL_STOP_REQUIRED | FINALIZED
-TYPE StopRecord = (StopId, SessionOrLaunchId, FirstTriggerMonotonic, Causes, MaxSeverity, CheckpointRequested, CheckpointDeadline?, CloseRequestedAt?, ExitDeadline?, OwnedProcessIdentity, LastVerifiedCheckpoint, SaveOutcome)
+TYPE StopPhase = NONE | LATCHED | CHECKPOINT_WAIT | CLOSE_REQUESTED | TERMINATION_REQUESTED | EXIT_OBSERVED | MANUAL_STOP_REQUIRED | FINALIZED
+TYPE StopRecord = (StopId, SessionOrLaunchId, FirstTriggerMonotonic, Causes, MaxSeverity, CheckpointRequested, CheckpointDeadline?, CloseRequestedAt?, ExitDeadline?, TerminationAttemptedAt?, OwnedProcessIdentity, LastVerifiedCheckpoint, SaveOutcome)
 TYPE SaveOutcome = VERIFIED_NEW | LAST_VERIFIED_ONLY | UNKNOWN
 
 Every stop cause uses same record per session/launch. Record latches before sending any side effect. Monotonic time local to coordinator. Later causes union into record; may shorten but never extend deadlines. Lost clock/coordinator state means no new checkpoint delay, request close immediately; urgent case uses urgent exit bound. Critical thermal/hardware, OS critical charge or charge <=10% are urgent. Battery unplug, missing/unknown power, persistent resource pressure and lost guard are controlled unless urgency rises. Unknown charge, <=30% on unplug, unsafe disk/memory, invalid sensors or no proven checkpoint capability => no checkpoint wait. Emergency termination only with prior explicit owner opt-in and verified retained process handle; no fake success if not authorised or denied.
@@ -329,10 +329,12 @@ FUNCTION stop_tick(now):
             request_close_once(now)
     else if CLOSE_REQUESTED AND now >= ExitDeadline:
         if pre-authorised AND process identity still valid AND termination permitted:
+            record TerminationAttemptedAt=now and phase=TERMINATION_REQUESTED before attempt
             attempt once on retained owned process handle
             mark SaveOutcome=UNKNOWN unless new verified checkpoint already committed
-            wait only through nonblocking exit observation; if no exit within 5 s:
-                phase=MANUAL_STOP_REQUIRED; alert owner
+            if attempt denied or failed: phase=MANUAL_STOP_REQUIRED; alert owner
+    else if TERMINATION_REQUESTED AND now >= TerminationAttemptedAt + 5 s:
+        phase=MANUAL_STOP_REQUIRED; alert owner
         else:
             phase=MANUAL_STOP_REQUIRED; alert owner
     else if MANUAL_STOP_REQUIRED:
@@ -372,4 +374,4 @@ Safety status may be logged asynchronously, but stop decisions do not wait for l
 | G71 | log disk full during stop | stop still proceeds; no auto-restart |
 | G72 | power gate normal but temperature sensor stale | independent thermal gate denies work |
 
-Review status: G01–G72 are specifications only. Host safety now has one normative stop flow and explicit permission expiry. Actual Windows notification delivery, guard/provider lifetime, emergency termination authorisation, sensor support and DCS close behaviour remain local validation gates. All timing/threshold choices are provisional conservative design decisions; no production implementation. Never induce real overheating, battery exhaustion or unsafe hardware conditions to test.
+Review status: G01–G72 are specifications only. Host safety now has one normative stop flow and explicit permission expiry. The termination-requested state prevents repeat kill attempts while awaiting exit. Actual Windows notification delivery, guard/provider lifetime, emergency termination authorisation, sensor support and DCS close behaviour remain local validation gates. All timing/threshold choices are provisional conservative design decisions; no production implementation. Never induce real overheating, battery exhaustion or unsafe hardware conditions to test.
