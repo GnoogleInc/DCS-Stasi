@@ -140,9 +140,9 @@ local nextRamp=started+5
 local warned={}
 local retryAt={}
 local lastRampReport=""
-local function log(s) env.info("[STASI-06a31] "..s) end
+local function log(s) env.info("[STASI-06a32] "..s) end
 local function warn(s)
-    if not warned[s] then warned[s]=true;env.warning("[STASI-06a31] "..s) end
+    if not warned[s] then warned[s]=true;env.warning("[STASI-06a32] "..s) end
 end
 -- Generated from sites06.json; legacy Crossfire circle/quad rendering.
 local territoryMap={sites={
@@ -677,7 +677,7 @@ local function status(event)
     local parts={}
     for k,n in pairs(stock) do parts[#parts+1]=k..":"..n end
     table.sort(parts)
-    local line=string.format("[STASI-06a31] elapsed=%.1f %s Rayak | stock=%s | occupied=%d | parked=%d | held=%d | lost=%d",
+    local line=string.format("[STASI-06a32] elapsed=%.1f %s Rayak | stock=%s | occupied=%d | parked=%d | held=%d | lost=%d",
         (terminalTime or timer.getTime()-started+campaignOffset),event,table.concat(parts,","),sum.occupied,sum.parked,sum.held,sum.lost)
     env.info(line);return line
 end
@@ -930,7 +930,7 @@ function garrison.poll(players,now,mutate)
     return false
 end
 -- Capture requires real ground presence, not a browser command or flyover.
-local territoryCapture={byId={},captured={},hold={},nextPoll=0,nativeReady={},retry={},holdSeconds=20}
+local territoryCapture={byId={},captured={},hold={},nextPoll=0,nativeReady={},retry={},holdSeconds=20,reported={}}
 for _,s in ipairs(territoryMap.sites) do
     territoryCapture.byId[s.id]=s;s.openingOwner=s.owner
 end
@@ -1002,10 +1002,28 @@ function territoryCapture.ground(side)
     return out
 end
 function territoryCapture.eligible(s,blue,red)
-    if s.owner=="blue" then return false end
+    return territoryCapture.reason(s,blue,red)=="eligible"
+end
+-- Why a site cannot be captured yet. A silent refusal is untestable, so the
+-- telemetry names the first blocker in the same order the rules apply.
+function territoryCapture.reason(s,blue,red)
+    if s.owner=="blue" then return nil end
     local r=garrison.sites[s.id]
-    if r and (r.phase~="cleared" or garrison.remaining(r)>0) then return false end
-    if s.kind=="airbase" and not territoryCapture.nativeReady[s.id] then return false end
+    if r and (r.phase~="cleared" or garrison.remaining(r)>0) then
+        return "garrison="..tostring(r and garrison.remaining(r) or 0)
+    end
+    if s.kind=="airbase" and not territoryCapture.nativeReady[s.id] then return "native=0" end
+    local inside=0
+    for _,p in ipairs(blue) do if garrison.inside(s,p) then inside=inside+1 end end
+    if inside==0 then return "blue_ground=0" end
+    local hostile=0
+    for _,p in ipairs(red) do if garrison.inside(s,p) then hostile=hostile+1 end end
+    if hostile>0 then return "red_ground="..hostile end
+    return "eligible"
+end
+-- Anchor for ground_manager.py: replaces the inline friendly/hostile check
+-- with Fleet.territory.uncontested. Kept so the patch chain still works.
+function _uncontested(s,blue,red)
     local friendly=false
     for _,p in ipairs(blue) do if garrison.inside(s,p) then friendly=true;break end end
     if not friendly then return false end
@@ -1029,7 +1047,7 @@ function territoryCapture.claim(s)
     return true
 end
 function territoryCapture.poll(players,now,mutate)
-    if not next(players) then territoryCapture.hold={};return false end
+    if not next(players) then territoryCapture.hold={};territoryCapture.reported={};return false end
     if now<territoryCapture.nextPoll then return false end
     territoryCapture.nextPoll=now+5
     local ok,blue,red=pcall(function()return territoryCapture.ground(BLUE),territoryCapture.ground(coalition.side.RED)end)
@@ -1042,6 +1060,37 @@ function territoryCapture.poll(players,now,mutate)
             h.last=now
             if now-h.since>=territoryCapture.holdSeconds and not chosen then chosen=s end
         else territoryCapture.hold[s.id]=nil end
+    end
+    -- Report the sites Blue ground troops are standing in and what still blocks
+    -- each one. Log a blocker only when it changes, so a live test can read it.
+    local armed,ready,oldest=0,0,0
+    local changes={}
+    for _,s in ipairs(territoryMap.sites) do
+        local why=territoryCapture.reason(s,blue,red)
+        if why then
+            local h=territoryCapture.hold[s.id]
+            if h then oldest=math.max(oldest,math.floor(now-h.since)) end
+            local inside=false
+            for _,p in ipairs(blue) do if garrison.inside(s,p) then inside=true;break end end
+            if inside then
+                if why=="eligible" then ready=ready+1;territoryCapture.reported[s.id]=nil
+                else
+                    armed=armed+1
+                    if territoryCapture.reported[s.id]~=why then
+                        territoryCapture.reported[s.id]=why
+                        changes[#changes+1]={id=s.id,why=why}
+                    end
+                end
+            end
+        end
+    end
+    local summary=armed.." "..ready.." "..oldest
+    if summary~=territoryCapture.lastReport then
+        territoryCapture.lastReport=summary
+        log("capture status "..debugSession.." "..armed.." "..ready.." "..oldest)
+    end
+    for i=1,math.min(#changes,6) do
+        log("capture blocked "..debugSession.." "..changes[i].id.." "..changes[i].why)
     end
     if mutate and chosen then return territoryCapture.claim(chosen) end
     return false
@@ -3247,6 +3296,10 @@ local function tick(_,now)
         if garrison.poll(players,now,safe and not busy and now>=pauseSyncUntil and next(players)~=nil) then busy=true end
         if territoryCapture.poll(players,now,safe and not busy and now>=pauseSyncUntil) then busy=true end
         if safe and not busy and now>=pauseSyncUntil and territoryCapture.syncNative(now) then busy=true end
+        -- Enemy Red air manifest: observe existing flights and poll for new sorties.
+        if enemyAir.poll(players,now,safe and not busy and now>=pauseSyncUntil) then busy=true end
+        -- Enemy counter-deliveries: poll for counter-group launches.
+        if enemyAir.deliveryPoll(players,now,safe and not busy and now>=pauseSyncUntil) then busy=true end
         -- Preserve the normal bridge heartbeat while tests are active.
         if now-debugLastReport>=5 then log("debug ready session="..debugSession);debugLastReport=now end
         -- Always remove unowned native inventory, even when an unclaimed

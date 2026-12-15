@@ -437,6 +437,26 @@ class DebugBridge:
                 return dict(active=int(m[2]),cleared=int(m[3]),review=int(m[4]))
         return None
 
+    def capture_status(self,session,lines=None):
+        source=self._read() if lines is None else lines
+        status=re.compile(re.escape(release.prefix())+rb'capture status ([a-f0-9]{32}) (\d+) (\d+) (\d+)\r?$')
+        blocked=re.compile(re.escape(release.prefix())+rb'capture blocked ([a-f0-9]{32}) (\d+) ([a-z_]+=\d+)\r?$')
+        found=None
+        for line in reversed(source):
+            m=status.search(line)
+            if m and m[1].decode()==session:
+                found=dict(armed=int(m[2]),eligible=int(m[3]),hold=int(m[4]),blocked=[])
+                break
+        if found is None:
+            return None
+        seen={}
+        for line in source:
+            b=blocked.search(line)
+            if b and b[1].decode()==session:
+                seen[int(b[2])]=b[3].decode()
+        found['blocked']=[dict(id=site,reason=seen[site]) for site in sorted(seen)[:6]]
+        return found
+
     def status(self):
         with self.lock:
             return self._status()

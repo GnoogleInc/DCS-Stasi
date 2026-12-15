@@ -792,6 +792,7 @@ function mapView(){
  (mapLayer!=='units'?'<label>Sites · '+visible.length+'<select size="6" id="siteList">'+[...visible].sort((a,b)=>a.name.localeCompare(b.name)).map(s=>option(String(s.id),s.name+' · '+kindNames[s.kind],String(siteSelected))).join('')+'</select></label>':'')+
  (mapLayer!=='sites'?mapDetails(groups,units):'')+
  (state?.garrisons?'<p>Garrisons · '+number(state.garrisons.active)+' active or under review · '+number(state.garrisons.cleared)+' cleared</p>':'')+
+ (state?.captures?'<p>Capture · '+number(state.captures.armed)+' site(s) with your ground troops · '+number(state.captures.eligible)+' ready · '+(state.captures.hold?number(state.captures.hold)+' s held':'no hold yet')+(state.captures.blocked.length?'<br>Blocked: '+state.captures.blocked.map(b=>'site '+b.id+' '+b.reason.replace('_',' ')).join(' · '):'')+'</p>':'')+
  '<button data-tab="Quick reference">F10 marker commands</button></aside></div>'+
  '<div class="mapstrip"><span>'+legend+'</span><span>'+(networkError?'Disconnected':state?.territoryReady?'Campaign ownership':'Opening preview')+' · '+(live?units.length+' units / '+groups.length+' groups'+(live.limited?' · capped':''):'Saved units only')+(state?.fogOfWar?' · Enemy units hidden':'')+'</span></div>';
 }
