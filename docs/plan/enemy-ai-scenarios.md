@@ -3,6 +3,9 @@
 15 December 2026. These are intended DCS game behaviours, not implemented
 features or passed tests. See [AI design](enemy-ai-design.md).
 
+See also [unified pseudocode](enemy-ai-pseudocode.md) for the shared
+state, calculation and scheduler specification across all scenarios.
+
 ## Scenario format
 
 For each discussed scenario, record the owner's accepted behaviour,

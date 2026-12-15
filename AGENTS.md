@@ -32,7 +32,7 @@ Before implementing or changing a feature, inspect the equivalent implementation
 
 ## Living enemy AI design
 
-Before related work, read [Enemy AI and shared flight planning](docs/plan/enemy-ai-design.md) and the latest owner decisions. Update that document when the owner agrees new AI behaviour. Keep provisional tuning and unverified native capabilities distinct from confirmed features; record actual findings in LEARNED.md. For each AI scenario discussed, maintain readable pseudocode, explicit decision calculations and their inputs, expected outcomes and acceptance checks in [the scenario register](docs/plan/enemy-ai-scenarios.md).
+Before related work, read [Enemy AI and shared flight planning](docs/plan/enemy-ai-design.md), the [unified pseudocode](docs/plan/enemy-ai-pseudocode.md) and the latest owner decisions. Update that document when the owner agrees new AI behaviour. Keep provisional tuning and unverified native capabilities distinct from confirmed features; record actual findings in LEARNED.md. For each AI scenario discussed, maintain readable pseudocode, explicit decision calculations and their inputs, expected outcomes and acceptance checks in [the scenario register](docs/plan/enemy-ai-scenarios.md).
 
 ## AI execution constraint (owner requirement)
 

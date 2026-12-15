@@ -92,6 +92,9 @@ D143 player proximity is simulation detail only, not Red intelligence.
   scores are review priorities, not mission authorisation or calibrated
   success estimates. Unsupported native tasks remain pending.
 
+The [unified AI pseudocode](enemy-ai-pseudocode.md) defines the proposed
+host-side calculation and native request/receipt boundaries before migration.
+
 ## Proposed migration sequence
 
 1. Define typed immutable snapshot, request and receipt contracts; adapt

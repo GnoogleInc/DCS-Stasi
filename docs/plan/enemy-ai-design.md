@@ -35,6 +35,11 @@ concerns the fictional DCS campaign and native simulator tasks.
 
 ## 2. Architecture proposal
 
+The [unified pseudocode specification](enemy-ai-pseudocode.md) consolidates
+S01–S13 into proposed data types, calculation rules, task states, event
+handling, receipts and implementation gates. Owner decisions take
+precedence over provisional pseudocode and tuning.
+
 See [external campaign engine](external-campaign-engine.md) for the consolidated
 host/native authority boundary, coarse terrain cache and proposed C++
 prototype/migration. The existing Python/Lua architecture remains live;
