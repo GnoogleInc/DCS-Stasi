@@ -483,10 +483,13 @@ FieldBindingKey identifies a native airfield binding in one session. GeometryRev
 
 FUNCTION publish_geometry_capture(capture):
     require current field binding, source context and capture identity
+    if capture superseded or authority validity revision differs:
+        retain historical diagnostics only; no invalidation of newer current geometry
     require all expected unique bounded chunks, valid record counts and matching digest
     require supported coherent source evidence and valid geometry mapping
     if any proof absent:
-        invalidate operational geometry; retain prior complete geometry as historical
+        invalidate operational geometry only if this capture still owns current refresh revision;
+        retain prior complete geometry as historical
         return INCOMPLETE
     transaction in authority:
         compare current field binding and validity revision
@@ -562,7 +565,7 @@ TYPE ReservationFence = (ReservationId, ReservationRevision, ClaimRefOrRoleRef,
 TYPE ReservationFootprint = (ReservationId, OriginalGeometryKey, ValidatedPhysicalSpaceRef, MappingQuality)
 TYPE ResourceDisposition = UNUSED_VERIFIED | OCCUPANCY_RELEASE_VERIFIED | HELD_UNCERTAIN
 
-Reservation index is authority-owned and contains all nonreleased reservations, including HELD and RELEASE_PENDING, across old geometry versions. Geometry revision is not a resource namespace that can evade existing physical conflicts. Physical space association requires proven mapping; unknown mapping holds the conservative affected field/overlap scope. Do not invent cross-field disjointness from different names or terminal indices. Different fields may be independent only when bindings and physical spaces proven distinct. Native adapter checks exact bounded authority scope projection before grant; projection overflow closes scope instead of truncating claims (N02A).
+Reservation index is authority-owned and contains all allocated nonreleased reservations, including HELD and RELEASE_PENDING, across old geometry versions; PROPOSED records are not allocated resources. Geometry revision is not a resource namespace that can evade existing physical conflicts. Physical space association requires proven mapping; unknown mapping holds the conservative affected field/overlap scope. Do not invent cross-field disjointness from different names or terminal indices. Different fields may be independent only when bindings and physical spaces proven distinct. Native adapter checks exact bounded authority scope projection before grant; projection overflow closes scope instead of truncating claims (N02A).
 
 FUNCTION commit_reservation(proposal):
     transaction in sole authority:
@@ -598,8 +601,9 @@ FUNCTION request_release(reservation, evidence):
 
 FUNCTION commit_release(reservation, expected_revision):
     transaction in sole authority:
-        compare exact reservation version and current scope/evidence disposition
+        validate immutable release decision identity and evidence reference
         if already RELEASED for same immutable release decision: return previous outcome
+        compare exact reservation version and current scope/evidence disposition
         if conflicting new evidence or unresolved intent: HELD; no release
         if UNUSED_VERIFIED or OCCUPANCY_RELEASE_VERIFIED:
             mark RELEASED; retain historical footprint and transaction evidence
@@ -697,6 +701,9 @@ AFT10: old observation arrives after newer valid motion fact. It remains histori
 | AF111 | unsupported civilian airborne cleanup request | unavailable pending role proof |
 | AF112 | old-session field receipt matches new terminal number | historical only; no new reservation mutation |
 
+| AF113 | superseded incomplete geometry capture arrives after successful newer refresh | historical only; do not invalidate current geometry |
+| AF114 | repeated exact release after scope revision advanced | return previous outcome before comparing mutable revisions |
+
 ## 30. Revision 3 status and next gate
 
-P4 paper fault/interleaving audit drafted with 20 findings, AF01–AF112 and AFT01–AFT10. Specifications only, not executed tests. Revision fixes the old-generation reservation exclusion defect, distinguishes current invalid facts from older stale facts, resolves positive versus negative search evidence, and adds durable no-effect/release races and host-stop handling. Provisional changes: validity revision, conservative cross-geometry field scope, sampled parking evidence model and typed receipt/fence rules; no owner gameplay policy changed. N02A 32 MiB/1 ms/8-step targets unchanged; actual caches and native bounded coverage still unmeasured. P5 next: consolidate sections into one normative aircraft/airfield contract, preserve fixtures, align role and scope interfaces with N02B.1/N03/N05, document outstanding native proof and role exceptions. No complete assembled-runtime audit, native DCS verification, production code or playable release. Native ATC overrides remain unavailable.
+P4 paper fault/interleaving audit drafted with 20 findings, AF01–AF114 and AFT01–AFT10. Specifications only, not executed tests. Revision fixes the old-generation reservation exclusion defect, distinguishes current invalid facts from older stale facts, resolves positive versus negative search evidence, and adds durable no-effect/release races and host-stop handling. Provisional changes: validity revision, conservative cross-geometry field scope, sampled parking evidence model and typed receipt/fence rules; no owner gameplay policy changed. N02A 32 MiB/1 ms/8-step targets unchanged; actual caches and native bounded coverage still unmeasured. P5 next: consolidate sections into one normative aircraft/airfield contract, preserve fixtures, align role and scope interfaces with N02B.1/N03/N05, document outstanding native proof and role exceptions. No complete assembled-runtime audit, native DCS verification, production code or playable release. Native ATC overrides remain unavailable.
