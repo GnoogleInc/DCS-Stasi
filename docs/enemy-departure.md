@@ -8,7 +8,14 @@ Native payload verification and simultaneous sortie caps remain unchanged.
 A confirmed stationary aircraft blocked before takeoff for 180 seconds
 can be retired and retried at the next departure mode. A new sortie
 requests its own paid stores, with no refund or reuse of uncertain stores.
-Do not retry an uncertain initial addGroup outcome: hold with diagnostics.
+When addGroup returns a group but both native identities remain absent
+for at least 20 seconds across at least three verification polls, with no
+observed birth or loss, the 40-second verification deadline advances
+parking to runway or runway to airborne. No automatic retry after the
+airborne attempt. Partial identity, observed birth followed by disappearance,
+or uncertain addGroup return still holds with diagnostics. A positively
+identified pending loss is recorded as lost, not retried. Reattempts use
+new paid loadouts under the existing accounting rules.
 On return, native landing and taxi remain in control; after stationary
 home touchdown, retire after 15 seconds when native LAND is confirmed,
 otherwise after 30 seconds at home. Never despawn while rolling.

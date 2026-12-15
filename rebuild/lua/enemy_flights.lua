@@ -393,7 +393,8 @@ function enemyAir.beginSpawn(r,record,data,category,now)
     local u=data.units[1]
     log("red spawn details "..debugSession.." "..r.id.." base="..r.base.." departure="..tostring(record.departure).." stand="..tostring(u.parking).." callsign="..tostring(u.callsign).." alt_type="..tostring(u.alt_type).." expected missiles="..(record.expectedMissiles or 0).." bombs="..(record.expectedBombs or 0))
     local ok,g=pcall(coalition.addGroup,country.id.CJTF_RED,category,data)
-    log("Red AFTER addGroup "..r.id.." returned="..tostring(ok and g~=nil))
+    record.addAccepted=ok and g~=nil
+    log("Red AFTER addGroup "..r.id.." returned="..tostring(record.addAccepted))
     if not ok or not g then
         record.addError="addGroup: "..tostring(g)
         record.lastError=record.addError
@@ -404,7 +405,11 @@ end
 function enemyAir.verifySpawn(r)
     local g=Group.getByName(r.group)
     local u=Unit.getByName(r.name)
-    if not g or not g:isExist() or not u or not u:isExist() then return nil,"native group/unit absent" end
+    local groupPresent=g and g:isExist()
+    local unitPresent=u and u:isExist()
+    if groupPresent or unitPresent then r.everPresent=true end
+    if not groupPresent and not unitPresent then return nil,"native group/unit absent",true end
+    if not groupPresent or not unitPresent then return nil,groupPresent and "native unit absent (group exists)" or "native group absent (unit exists)" end
     if u:getTypeName()~=r.model or u:getCoalition()~=coalition.side.RED then return nil,"native model/coalition mismatch" end
     local ug=u:getGroup()
     if not ug or ug:getName()~=r.group then return nil,"native group identity mismatch" end
@@ -431,7 +436,18 @@ function enemyAir.observeSpawn(now,mutate)
     for id,r in pairs(enemyAir.pendingSpawn) do
         if now>=r.checkAt then
             r.checkAt=now+2
-            local ok,u,why=pcall(enemyAir.verifySpawn,r)
+            if r.dead then
+                enemyAir.pendingSpawn[id]=nil
+                enemyAir.change(id,"l")
+                return true
+            end
+            local ok,u,why,absent=pcall(enemyAir.verifySpawn,r)
+            if ok and absent then
+                r.absentSince=r.absentSince or now
+                r.absentChecks=(r.absentChecks or 0)+1
+            else
+                r.absentSince=nil;r.absentChecks=0
+            end
             if ok and u then
                 r.unitId=u:getID();r.airborne=u:inAir()
                 enemyAir.pendingSpawn[id]=nil
@@ -454,6 +470,19 @@ function enemyAir.observeSpawn(now,mutate)
             end
             r.lastError=detail
             if now>=r.deadline then
+                -- A successful call followed by repeated absence, with no
+                -- birth/death or live identity observed, can try the next
+                -- departure mode. Never retry a partial or uncertain result.
+                local nextMode=r.departure=="parking" and 2 or r.departure=="runway" and 3 or nil
+                if nextMode and r.addAccepted and not r.everPresent and ok and absent
+                    and r.absentSince and now-r.absentSince>=20 and (r.absentChecks or 0)>=3 then
+                    enemyAir.pendingSpawn[id]=nil
+                    enemyAir.departureFloor[id]=nextMode
+                    enemyAir.cooldown[id]=now+10
+                    log("Red spawn absent; fallback "..id.." next mode "..nextMode)
+                    checkpointRequested=true
+                    return true
+                end
                 -- Destroy only the verified identity we created; do not
                 -- manufacture a replacement or refund an uncertain launch.
                 local clean,err=pcall(function()
@@ -699,9 +728,22 @@ world.addEventHandler({onEvent=function(_,e)
     local death=e.id==E.S_EVENT_DEAD or e.id==E.S_EVENT_CRASH or e.id==E.S_EVENT_UNIT_LOST
     local touch=E.S_EVENT_RUNWAY_TOUCH and e.id==E.S_EVENT_RUNWAY_TOUCH
     local landed=e.id==E.S_EVENT_LAND
-    if not e.initiator or not (death or touch or landed) then return end
+    local birth=E.S_EVENT_BIRTH and e.id==E.S_EVENT_BIRTH
+    if not e.initiator or not (death or touch or landed or birth) then return end
     local ok,name,id=pcall(function()return e.initiator:getName(),e.initiator:getID()end)
     if not ok then return end
+    for _,r in pairs(enemyAir.pendingSpawn) do
+        if r.name==name then
+            local matched,identity=pcall(function()
+                return e.initiator:getTypeName()==r.model and e.initiator:getCoalition()==coalition.side.RED
+            end)
+            if matched and identity then
+                r.everPresent=true
+                if death then r.dead=true end
+            end
+        end
+    end
+    if birth then return end
     for _,r in pairs(enemyAir.flights) do
         if r.name==name and r.unitId==id and not r.retiring then
             if death then r.dead=true

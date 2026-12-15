@@ -19,7 +19,7 @@ class Spawn(unittest.TestCase):
     def test_delayed_registration(self):
         body=SOURCE.split('function enemyAir.beginSpawn(',1)[1].split('function enemyAir.launch(',1)[0]
         mock=r'''
-local enemyAir={pendingSpawn={},flights={},modelRetry={},states={},qrfServed={},qrfCooldown={}}
+local enemyAir={pendingSpawn={},flights={},modelRetry={},states={},qrfServed={},qrfCooldown={},departureFloor={},cooldown={}}
 local debugSession=string.rep("a",32)
 local function log()end
 local function warn()end
@@ -51,6 +51,29 @@ enemyAir.beginSpawn(row,{name="unit",group="group",recon=true},data,0,20)
 assert(not enemyAir.observeSpawn(30,true))
 assert(enemyAir.observeSpawn(60,true))
 assert(enemyAir.states["2"]=="h" and enemyAir.modelRetry.model==660)
+-- A failed parking start with no birth and repeated complete absence
+-- advances to runway without manufacturing a new aircraft or marking lost.
+row.id="3"
+enemyAir.beginSpawn(row,{name="unit",group="group",departure="parking"},data,0,100)
+assert(not enemyAir.observeSpawn(110,true))
+assert(not enemyAir.observeSpawn(120,true))
+assert(not enemyAir.observeSpawn(130,true))
+assert(enemyAir.observeSpawn(140,true))
+assert(enemyAir.departureFloor["3"]==2 and not enemyAir.states["3"] and not enemyAir.pendingSpawn["3"])
+-- The final airborne mode is bounded: no unlimited spawning.
+row.id="4"
+enemyAir.beginSpawn(row,{name="unit",group="group",departure="air"},data,0,200)
+assert(not enemyAir.observeSpawn(210,true))
+assert(not enemyAir.observeSpawn(220,true))
+assert(enemyAir.observeSpawn(240,true))
+assert(enemyAir.states["4"]=="h")
+-- A birth followed by disappearance must not be treated as a failed start.
+row.id="5"
+enemyAir.beginSpawn(row,{name="unit",group="group",departure="parking",everPresent=true},data,0,300)
+assert(not enemyAir.observeSpawn(310,true))
+assert(not enemyAir.observeSpawn(320,true))
+assert(enemyAir.observeSpawn(340,true))
+assert(enemyAir.states["5"]=="h" and not enemyAir.departureFloor["5"])
 '''
         with tempfile.TemporaryDirectory() as tmp:
             p=Path(tmp)/'spawn.lua'

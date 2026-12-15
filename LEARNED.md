@@ -293,6 +293,15 @@ source or documentation; **pending** means the proposed fix still needs a live r
   or duplicated during a departure retry. Native testing pending.
   [Details](docs/enemy-departure.md)
 
+- **Observed / code — absent native starts need a bounded fallback.**
+  Commander reported a MiG-21 held for native group/unit absent. The
+  previous departure fallback covered parking selection and stationary
+  verified aircraft only. After a successful addGroup result, repeated
+  complete absence with no observed birth or loss can advance one
+  departure mode; partial identity, a native exception, or final airborne
+  failure remains held. Keep pending birth/loss events separate from
+  normal active-flight events. Exact DCS cause remains unverified.
+
 ## How to add a lesson
 
 Add one short bullet under the relevant section when a test exposes a
