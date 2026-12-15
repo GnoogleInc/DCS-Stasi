@@ -217,6 +217,8 @@ function enemyAir.hold(id,record,reason)
     if record then enemyAir.quarantine[id]=record end
     enemyAir.change(id,"h")
     warn("Red airframe held "..id.." "..tostring(reason))
+    local detail=tostring(reason):gsub("[%c]"," "):sub(1,240)
+    log("red hold reason "..debugSession.." "..id.." "..detail)
 end
 function enemyAir.quarantineCount()
     local combat,recon,delivery=0,0,0
@@ -288,10 +290,13 @@ function enemyAir.beginSpawn(r,record,data,category,now)
     record.started=now;record.checkAt=now+10;record.deadline=now+40
     enemyAir.pendingSpawn[r.id]=record
     log("Red BEFORE addGroup "..r.id.." "..r.model.." "..record.group)
+    local u=data.units[1]
+    log("red spawn details "..debugSession.." "..r.id.." base="..r.base.." stand="..tostring(u.parking).." callsign="..tostring(u.callsign).." alt_type="..tostring(u.alt_type).." expected missiles="..(record.expectedMissiles or 0).." bombs="..(record.expectedBombs or 0))
     local ok,g=pcall(coalition.addGroup,country.id.CJTF_RED,category,data)
     log("Red AFTER addGroup "..r.id.." returned="..tostring(ok and g~=nil))
     if not ok or not g then
-        record.lastError="addGroup: "..tostring(g)
+        record.addError="addGroup: "..tostring(g)
+        record.lastError=record.addError
         warn("Red native launch returned uncertain "..r.id.." "..record.lastError)
     end
     return true
@@ -343,7 +348,11 @@ function enemyAir.observeSpawn(now,mutate)
                 log("Red native flight verified "..id.." "..r.model.." "..r.group)
                 return true
             end
-            r.lastError=ok and tostring(why) or tostring(u)
+            local detail=ok and tostring(why) or tostring(u)
+            if detail~=r.lastError then
+                log("red spawn verification "..debugSession.." "..id.." "..detail:gsub("[%c]"," "):sub(1,240))
+            end
+            r.lastError=detail
             if now>=r.deadline then
                 -- Destroy only the verified identity we created; do not
                 -- manufacture a replacement or refund an uncertain launch.
@@ -358,7 +367,7 @@ function enemyAir.observeSpawn(now,mutate)
                 if not clean then warn("Red launch cleanup "..id.." "..tostring(err)) end
                 enemyAir.pendingSpawn[id]=nil
                 enemyAir.modelRetry[r.model]=now+600
-                enemyAir.hold(id,r,r.lastError)
+                enemyAir.hold(id,r,r.addError and (r.addError.."; "..r.lastError) or r.lastError)
                 return true
             end
         end
@@ -420,8 +429,8 @@ function enemyAir.launch(r,now,grant,reconTarget,qrf,strikeTarget)
         for _,index in ipairs(profile.pylons) do pylons[index]={CLSID=profile.clsid} end
     end
     local data={name=groupName,task=profile and (profile.role=="bomber" and "Pinpoint Strike" or profile.role=="strike" and "CAS" or "CAP") or "Nothing",lateActivation=false,uncontrolled=false,route={points=route},
-        units={{name=name,type=r.model,skill="High",parking=stand.id,x=stand.x,y=stand.z,alt=stand.y,speed=0,
-        onboard_num=string.format("%03d",enemyAir.serial%999+1),
+        units={{name=name,type=r.model,skill="High",parking=tostring(stand.id),x=stand.x,y=stand.z,alt=stand.y,alt_type="BARO",speed=0,
+        callsign=100+enemyAir.serial%900,onboard_num=string.format("%03d",enemyAir.serial%999+1),
         payload={pylons=pylons,fuel=info.desc.fuelMassMax or 2000,flare=0,chaff=0,gun=0}}}}
     local record={name=name,group=groupName,recon=reconTarget~=nil,reconSite=reconTarget and reconTarget.id,
         qrf=qrf and qrf.site,qrfAt=qrf and qrf.at,

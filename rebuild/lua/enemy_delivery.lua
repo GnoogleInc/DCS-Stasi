@@ -36,8 +36,8 @@ function enemyAir.launchDelivery(r,site,now,counterId)
         {type="Turning Point",action="Turning Point",x=dest.x,y=dest.z,alt=altitude,alt_type="BARO",speed=55,task=tasks(true)},
         {type="Land",action="Landing",airdromeId=b:getID(),x=home.x,y=home.z,alt=home.y,alt_type="BARO",speed=30,task=tasks()}}
     local data={name=groupName,task="Transport",lateActivation=false,uncontrolled=false,route={points=route},
-        units={{name=name,type=r.model,skill="High",parking=stand.id,x=stand.x,y=stand.z,alt=stand.y,speed=0,
-        onboard_num=string.format("%03d",enemyAir.serial%999+1),
+        units={{name=name,type=r.model,skill="High",parking=tostring(stand.id),x=stand.x,y=stand.z,alt=stand.y,alt_type="BARO",speed=0,
+        callsign=100+enemyAir.serial%900,onboard_num=string.format("%03d",enemyAir.serial%999+1),
         payload={pylons={},fuel=info.desc.fuelMassMax or 2000,flare=0,chaff=0,gun=0}}}}
     return enemyAir.beginSpawn(r,{name=name,group=groupName,delivery=site.site.id,dest=dest,
         delivered=false,counterId=counterId},data,Group.Category.HELICOPTER,now)

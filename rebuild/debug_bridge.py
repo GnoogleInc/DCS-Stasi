@@ -381,6 +381,18 @@ class DebugBridge:
                 return dict(seconds=seconds,pending=pending,verified=verified,airborne=airborne,missing=missing)
         return None
 
+    def enemy_hold_reasons(self,session,lines):
+        """Current-session native launch failure detail, never a save outcome."""
+        if not session:
+            return {}
+        pattern=re.compile(re.escape(release.prefix())+rb'red hold reason ([a-f0-9]{32}) (\d{1,12}) ([^\r\n]{1,240})\r?$')
+        result={}
+        for line in lines:
+            m=pattern.search(line)
+            if m and m[1].decode()==session:
+                result[m[2].decode()]=m[3].decode('utf8','replace')
+        return result
+
     def civilian_status(self,session,lines=None):
         pattern=re.compile(re.escape(release.prefix())+rb'civilian status ([a-f0-9]{32}) (\d+) (\d+) (\d+) (\d+) (\d+) (\d+) ([a-z_]+)\r?$')
         for line in reversed(self._read() if lines is None else lines):

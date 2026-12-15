@@ -8,6 +8,14 @@ from debug_bridge import DebugBridge
 import release
 
 class Presence(unittest.TestCase):
+    def test_hold_reasons_are_session_bound(self):
+        session='a'*32
+        def row(s,ident,reason):
+            return release.prefix()+f'red hold reason {s} {ident} {reason}'.encode()
+        self.assertEqual(DebugBridge.enemy_hold_reasons(None,session,[
+            row('b'*32,1,'wrong session'),row(session,2,'group absent'),
+            row(session,2,'payload mismatch')]),{'2':'payload mismatch'})
+
     def test_session_age_and_counts(self):
         session='a'*32
         def row(s=session, seconds=100, counts='1 2 1 0'):

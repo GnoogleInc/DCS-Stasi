@@ -273,6 +273,15 @@ source or documentation; **pending** means the proposed fix still needs a live r
   ranges; no mission runtime or external export overlay is needed.
   [Details](docs/unit-labels.md)
 
+- **Code/API — both Red aircraft spawn builders omitted required native
+  unit fields.** Include altitude type, numeric Red callsign and string
+  parking identifier. The Blue ramp builder already supplied a callsign.
+  Preserve the initial addGroup error separately from subsequent lookup
+  failures, and log session-bound verification/hold details for Commander.
+  The dashboard showed three held aircraft but the corresponding live log
+  was not supplied; this is a code defect, not a confirmed explanation of
+  those exact holds. Live verification pending.
+
 ## How to add a lesson
 
 Add one short bullet under the relevant section when a test exposes a

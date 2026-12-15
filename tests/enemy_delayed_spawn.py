@@ -8,11 +8,18 @@ ROOT=Path(__file__).resolve().parents[1]
 SOURCE=(ROOT/'rebuild/lua/enemy_flights.lua').read_text()
 
 class Spawn(unittest.TestCase):
+    def test_native_spawn_fields(self):
+        for path in ('enemy_flights.lua','enemy_delivery.lua'):
+            source=(ROOT/'rebuild/lua'/path).read_text()
+            self.assertIn('alt_type="BARO",speed=0,\n        callsign=',source)
+            self.assertIn('parking=tostring(stand.id)',source)
+
     @unittest.skipUnless(shutil.which('texlua'),'texlua required')
     def test_delayed_registration(self):
         body=SOURCE.split('function enemyAir.beginSpawn(',1)[1].split('function enemyAir.launch(',1)[0]
         mock=r'''
 local enemyAir={pendingSpawn={},flights={},modelRetry={},states={},qrfServed={},qrfCooldown={}}
+local debugSession=string.rep("a",32)
 local function log()end
 local function warn()end
 function enemyAir.change(id,state)enemyAir.states[id]=state end
@@ -28,7 +35,8 @@ Weapon={Category={MISSILE=1,SHELL=0}}
 '''
         check=r'''
 local row={id="1",base=1,model="model"}
-assert(enemyAir.beginSpawn(row,{name="unit",group="group",expectedMissiles=2},{},0,0))
+local data={units={{parking="1",callsign=101,alt_type="BARO"}}}
+assert(enemyAir.beginSpawn(row,{name="unit",group="group",expectedMissiles=2},data,0,0))
 assert(not enemyAir.states["1"] and not enemyAir.flights["1"])
 assert(not enemyAir.observeSpawn(9,true))
 assert(not enemyAir.observeSpawn(10,true))
@@ -38,7 +46,7 @@ assert(enemyAir.states["1"]=="p" and enemyAir.flights["1"].unitId==9)
 assert(not enemyAir.pendingSpawn["1"])
 visible=false
 row.id="2"
-enemyAir.beginSpawn(row,{name="unit",group="group",recon=true},{},0,20)
+enemyAir.beginSpawn(row,{name="unit",group="group",recon=true},data,0,20)
 assert(not enemyAir.observeSpawn(30,true))
 assert(enemyAir.observeSpawn(60,true))
 assert(enemyAir.states["2"]=="h" and enemyAir.modelRetry.model==660)
