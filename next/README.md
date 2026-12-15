@@ -188,13 +188,55 @@ The four new/changed source files match tested local fingerprints.
 Cumulative prior fixture count plus this increment: 31,312 assertions.
 Windows CI and actual DCS integration remain unverified.
 
-Next: test the default checkpoint path with the full legacy host and a
-real save; implement durable outbox, authority fencing and conflict holds,
-then connect the new journal under the sole existing authority. Benchmark
-transport and storage on the target platform. In parallel finish independent
-OS-level supervisor, approved fresh sensor acquisition, authenticated
-permission IPC and DCS close/save dispatch. No laptop protection or
-playable cutover is enabled. Run full release checks.
+## Durable outbox increment
+
+durable_outbox.py is a new isolated SQLite WAL/FULL candidate schema, not
+a migration of receipt_journal.py or the existing campaign treasury.
+It commits reservation, immutable payload digest, channel sequence and
+revision together. Only claim() grants a candidate delivery envelope:
+reserve() and exact replays return identity data, never dispatch permission.
+Claim commits the uncertain phase before returning, and recovery never
+automatically resends an uncertain command. Verified terminal settlement
+atomically updates the reservation, balance and receipt. Conflicting
+terminal evidence for an exact existing command latches a persistent global
+hold, including after reopening. No automatic hold clearing exists.
+Opening checks command identity, contiguous sequence and conservation.
+
+A trusted supervisor may CAS the authority epoch and issue a fresh token.
+Old connections fail reservation, claim and settlement after replacement.
+This is database fencing only, not authentication, OS-exclusive ownership
+or a guarantee against an old process sending an already-issued envelope.
+The real dispatch adapter must fence at invocation and verify independent
+power permission. No native commands can be sent by this prototype.
+It intentionally supports one account, fixed session and one unresolved
+delivery at a time, with conservative global conflict holds. Full multi-
+channel scope isolation, unresolved-command enumeration, cancellation,
+receipt proof acquisition, rehost and durable reconciliation workflow
+remain open. No separate live ledger has been enabled.
+
+bridge_review.py interprets the existing DebugBridge status and saved_receipts
+projection supplied by its caller. It never calls the bridge, clears a
+request, sends an order or settles a receipt. Even applied or saved-delivery
+candidates require independent verification. The adapter was tested against
+synthetic projections using inspected legacy field names; actual host
+connection and exact request ID control remain outstanding.
+
+Local Linux: 62 new targeted assertions passed, including six real process
+exits before/after commits for reserve, claim and settle. Verified replay,
+authority fencing, durable conflict latch and bridge hint isolation.
+The combined CTest run passed all eight existing suites but the execution
+window ended before the ninth completed; the ninth passed separately.
+Four new/changed repository paths match local fingerprints.
+Windows CI, native DCS behaviour and physical power-loss durability remain
+unverified.
+
+Next: add bounded unresolved-command recovery and native dispatch ownership
+fencing; connect read-only bridge observations under the existing authority,
+then implement role-specific receipt verification. Test the default save
+reader against a full legacy host and actual checkpoint. Continue independent
+OS-level guard, verified sensor acquisition, authenticated permission IPC
+and DCS close/save dispatch. No laptop protection or playable cutover is
+enabled. Run full release checks.
 Keep proven Lua and Python functions behind the integration boundary; no
 second authoritative ledger. Commander is private authenticated LAN-only;
 friends have no access. Bulk native tests follow offline validation.
