@@ -8,6 +8,7 @@ import tempfile
 import zipfile
 from parking_candidate import prepare
 import native_fence_candidate
+import native_workload_fence
 
 LIMIT = 4 * 1024 * 1024
 
@@ -39,6 +40,14 @@ def assemble_fenced(template, script, legacy_patch, hook_source):
     return candidate,hook
 
 
+def assemble_workload_fenced(template, script, legacy_patch, hook_source):
+    candidate,hook = assemble_fenced(template,script,legacy_patch,hook_source)
+    candidate,hook = native_workload_fence.mission(candidate),native_workload_fence.hook(hook)
+    if max(len(candidate),len(hook)) > LIMIT:
+        raise ValueError('workload fence exceeds budget')
+    return candidate,hook
+
+
 def syntax_check(source, compiler):
     """Trusted local luac only, compile without executing the mission."""
     compiler = Path(compiler).resolve(strict=True)
@@ -59,7 +68,7 @@ def main():
     hook = None
     if args.native_fence:
         hook_source = (Path(__file__).resolve().parents[2]/'rebuild'/'StasiDebugHook.lua').read_bytes()
-        result,hook = assemble_fenced(world04.TEMPLATE,world04.SCRIPT,world04.patch_runtime,hook_source)
+        result,hook = assemble_workload_fenced(world04.TEMPLATE,world04.SCRIPT,world04.patch_runtime,hook_source)
     else:
         result = assemble(world04.TEMPLATE, world04.SCRIPT, world04.patch_runtime)
     check_numeric_concat(result)
