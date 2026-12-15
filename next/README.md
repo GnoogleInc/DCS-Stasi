@@ -29,8 +29,13 @@ identity, watchdogs, authenticated expiring permits, battery notifications,
 checkpoint and shutdown, optional metrics, WHEA, and target measurement.
 No public web listener or network access has been added.
 
-Next: finish release reconciliation against the preserved archive; add
-verified sensor adapter and supervisor before enabling the new launcher.
+## First implementation evidence
+
+- CMake/GNU C++ 14.2 on Linux built both targets in Release mode; CTest passed (1/1 executable, 472 individual assertions). The four local source files matched fetched main by length and FNV-1a 64-bit fingerprint. The Linux probe correctly returned STARTUP_HOLD, unknown unsupported metrics and protection_operational=false.
+- GitHub Actions run 49600986420 reported failure for both jobs; step lists were empty and log retrieval returned BlobNotFound. Windows compilation and target sensor acquisition remain unverified. Do not count CI as passing.
+- The preserved 06a30 MIZ SHA-256 matched the recorded digest, its stored Lua CRC was valid, and the five differing source lines were restored. Re-fetched source equals archived Lua (0a7c50b0). Full release checker and prepared-runtime regression still pending.
+
+Next: add verified sensor adapter and independent supervisor before enabling the new launcher; run full release checks.
 Keep proven Lua and Python functions behind the integration boundary; no
 second authoritative ledger. Commander is private authenticated LAN-only;
 friends have no access. Bulk native tests follow offline validation.
