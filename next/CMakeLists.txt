@@ -56,3 +56,8 @@ if(BUILD_TESTING)
     ${CMAKE_CURRENT_SOURCE_DIR}/tests/legacy_parity_tests.py $<TARGET_FILE:StasiWorker>)
   set_tests_properties(legacy_parity PROPERTIES TIMEOUT 60)
 endif()
+if(BUILD_TESTING)
+  add_test(NAME journal_review COMMAND ${Python3_EXECUTABLE}
+    ${CMAKE_CURRENT_SOURCE_DIR}/tests/journal_review_tests.py $<TARGET_FILE:StasiWorker>)
+  set_tests_properties(journal_review PROPERTIES TIMEOUT 60)
+endif()
