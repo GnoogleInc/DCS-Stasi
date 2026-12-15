@@ -50,6 +50,7 @@ int main() {
         check(w.observe(at(1),1) && !w.expired(at(3)),"fresh heartbeat");
         check(!w.observe(at(3),1) && w.expired(at(4)),"replay cannot refresh heartbeat");
         check(!w.observe(at(0),2),"clock rollback rejected");
+        check(!w.observe(at(4),2),"expired watchdog cannot be revived");
     }
     Binding b{1,2,3};
     {
