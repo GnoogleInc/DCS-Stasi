@@ -41,3 +41,8 @@ if(BUILD_TESTING)
     ${CMAKE_CURRENT_SOURCE_DIR}/tests/shadow_worker_tests.py $<TARGET_FILE:StasiWorker>)
   set_tests_properties(shadow_worker PROPERTIES TIMEOUT 30)
 endif()
+if(BUILD_TESTING)
+  add_test(NAME shadow_client COMMAND ${Python3_EXECUTABLE}
+    ${CMAKE_CURRENT_SOURCE_DIR}/tests/shadow_client_tests.py $<TARGET_FILE:StasiWorker>)
+  set_tests_properties(shadow_client PROPERTIES TIMEOUT 30)
+endif()
