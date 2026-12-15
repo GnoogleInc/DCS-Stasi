@@ -30,15 +30,23 @@ def rejects(kind, fn):
     else: check(False)
 
 with tempfile.TemporaryDirectory() as tmp:
-    for mode in ('normal','revoked','busy','staged','wrong_session','duplicate','invalid','legacy','ownership'):
+    for mode in ('normal','revoked','busy','staged','wrong_session','duplicate','invalid','legacy','ownership','power_initial','power_late','power_owned_late'):
         root=Path(tmp)/mode;root.mkdir()
         b=DebugBridge();b.lock=threading.Lock();b.path=root/'request.txt'
         b.session=S;b.pending=None;b.last=None;b.clock=time.monotonic
         b._status=lambda:dict(session=S,control_enabled=True,enabled=True,message='ready')
         stage=b.path.with_suffix('.tmp')
-        owner=b.claim_owned_dispatch(S) if mode!='legacy' else None
+        owner=b.claim_owned_dispatch(S) if mode not in ('legacy','power_initial','power_late') else None
         invoke=lambda: b.submit_owned_airfield('Normal',S,R,lambda:True,owner=owner)
-        if mode=='normal':
+        if mode.startswith('power_'):
+            from types import SimpleNamespace
+            readings=iter((False,) if mode=='power_initial' else (True,False))
+            b.reader=SimpleNamespace(power_watch=SimpleNamespace(allowed=lambda:next(readings)))
+            if mode=='power_initial': rejects(RuntimeError,lambda:b._send(S,'airfield','Normal',1))
+            elif mode=='power_late': rejects(PermissionError,lambda:b._send(S,'airfield','Normal',1))
+            else: rejects(RuntimeError,invoke)
+            check(not b.path.exists() and not stage.exists() and b.pending is None)
+        elif mode=='normal':
             check(invoke()['id']==R)
             check(b.path.read_bytes()==f'{S}|{R}|airfield|Normal|1\n'.encode())
             check(b.pending['id']==R and not stage.exists())
