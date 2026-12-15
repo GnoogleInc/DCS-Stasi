@@ -34,3 +34,5 @@ Local prototype test, 15 December 2026: four unittest cases passed.
 These are one container run, not host or DCS latency, and exclude native
 telemetry/route costs. Re-run the benchmark on the host for comparison.
 No runtime or MIZ changes; no new playable release required.
+
+Future scenario fixtures: [AI acceptance scenarios](../../docs/plan/enemy-ai-scenarios.md). S01 records the owner-approved opening policy; not yet implemented or automated.

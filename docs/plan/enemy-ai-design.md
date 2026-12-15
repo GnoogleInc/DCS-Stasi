@@ -3,7 +3,7 @@
 15 December 2026 · DCS-Stasi Syria · **Design, not implementation or live test evidence**
 
 This is the living specification for the enemy commander discussion. See
-[D131–D138](decisions.md) for owner requirements. The architecture and tuning
+[D131–D139](decisions.md) for owner requirements. The architecture and tuning
 suggestions below are provisional unless explicitly approved. All behaviour
 concerns the fictional DCS campaign and native simulator tasks.
 
@@ -155,6 +155,20 @@ or spawning; a newly affordable missing prerequisite can be prepared;
 an issued mission does not count as success; confirmed changed game
 conditions trigger reassessment; capture follows verified ownership
 rules. Native DCS verification remains pending.
+
+## 3b. Opening campaign and instant procurement (D139)
+
+Start with an empty Red aircraft fleet rather than a scripted opening
+aircraft allocation. Red identifies its capability gaps, selects its
+own priorities and may gather information before expensive commitments.
+Purchases of aircraft and ammunition credit local owned inventory
+immediately after validated payment; no simulated supplier delivery
+delay. Native readiness and flight preparation remain separate.
+No fixed first aircraft, mandatory opening purchase sequence or free
+fleet. Retain reserve floors, finite stock and native verification.
+See [scenario S01](enemy-ai-scenarios.md) for acceptance conditions.
+Existing purchase cadence and role ordering remain unchanged until
+implementation; exact decision timing is still open.
 
 ## 4. Aircraft lifecycle and loadout planning
 
