@@ -637,3 +637,34 @@ watchdog and bridge tests. The native Win32 functions, complete
 Windows qualification, temperature provider, independent production
 guard and native command-consumption fencing are still unverified
 or incomplete. Do not claim operational full laptop protection.
+
+
+## Exact checkpoint confirmation
+
+The existing save command now creates an immutable ticket carrying the
+current campaign session, campaign revision, request identity, prior
+checkpoint sequence, campaign seconds and monotonic request time.
+Campaign.line creates a matching receipt only after the complete
+checkpoint passed checksum validation and Campaign.commit returned.
+The existing commit remains the sole campaign writer and verifies the
+saved file by reading it back. A different request, stale sequence,
+regressed campaign clock or malformed end frame cannot confirm the
+ticket. Receipt state is reset on campaign activation, new save request
+or timeout as appropriate. Commander status exposes confirmed_checkpoint.
+
+save_receipt.review is a nonblocking, read-only lookup for a future
+shutdown coordinator. It rejects a deadline beyond ten seconds from
+issuance, checks the current session/revision and exact receipt, and
+reports busy rather than waiting for the campaign lock. It is not an
+independent disk audit or a second persistence mechanism. The receipt
+is in memory, not an additional saved ledger.
+
+Local direct tests passed 27 new checkpoint receipt assertions and
+140 existing AC, launcher, bridge and qualification assertions.
+The actual request_save and line methods were exercised with synthetic
+mission frames and a mocked commit adapter, including simulated commit
+failure. A complete campaign store, native checkpoint and Windows
+qualification were not run. Automatic extra saves on unplug remain
+disabled because the temperature and resource safety predicates have
+not been qualified. No power-stop deadline was extended, no native
+mission changed, and no existing campaign save was rewritten.
