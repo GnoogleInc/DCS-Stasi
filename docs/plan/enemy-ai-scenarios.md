@@ -406,9 +406,118 @@ shared ground movement, transport and inventory managers first. No host
 flight-path tracking of undetected players. Detailed allocation and
 placement behavior is not specified here.
 
+## S05 — Proximity-dependent ground lifecycle and condition-based service (D143)
+
+Owner direction: at an actively loaded airbase with nearby players, Red
+aircraft depart from parking and taxi, and recover via taxi/parking.
+At a remote base use native runway departure, and recover after native
+landing without a full parking taxi sequence. Flights remain native and
+physical in either mode. Service turnaround depends on actual aircraft
+condition and replenishment needs, not one fixed delay.
+
+### Proposed departure/recovery policy
+
+Use the shared aircraft manager's verified identities, runway/parking
+availability and registration checks. Player proximity is a rendering
+and simulation-detail input only; it never enters Red intelligence or
+strategic decisions. Reuse existing native departure/landing checks.
+Distance thresholds, loaded-base semantics and hysteresis require
+validation. Do not switch modes by deleting an existing native aircraft.
+
+```text
+ON departure_requested:
+    IF base_loaded AND player_nearby:
+        mode = PARKING
+    ELSE:
+        mode = RUNWAY
+
+    IF native_departure_slot_unavailable:
+        queue_departure()
+    ELSE:
+        latch_mode_for_departure()
+        submit_to_shared_aircraft_manager()
+        await_verified_registration_and_takeoff()
+
+ON native_landing_observed:
+    confirm_exact_aircraft_and_eligible_airbase()
+    IF base_loaded AND player_nearby:
+        wait_for_verified_parking_and_stationary_state()
+    ELSE:
+        wait_for_verified_safe_ground_recovery()
+
+    snapshot_condition_and_remaining_stores()
+    request_shared_retirement_once()
+    WHEN native_absence_confirmed:
+        credit_same_airframe_to_servicing_once()
+```
+
+Never credit an airframe merely on a landing event. No recovery while
+airborne, moving unsafely, identity uncertain or native deletion pending.
+No forced airborne fallback from a blocked departure as a normal policy.
+Existing fallback behaviour requires review in implementation. A player
+entering/leaving proximity does not restart or duplicate a native task.
+For observed recovery, parking completion support must be validated;
+if native taxi/parking cannot be confirmed, keep the record pending.
+
+### Proposed turnaround calculation
+
+Use game-specific configurable service durations; do not assume exact
+native damage classification or actual maintenance processes. All work
+uses campaign seconds, not elapsed time while the mission is stopped.
+
+```text
+ON confirmed_recovery:
+    IF identity_or_condition_unknown:
+        state = HELD_FOR_REVIEW
+    ELSE IF aircraft_destroyed:
+        state = LOST
+    ELSE:
+        fuel_work = ceil(missing_fuel_fraction * fuel_service_max)
+        stores_work = ceil(missing_store_fraction * stores_service_max)
+        repair_work = configured_game_repair_duration(condition_class)
+        service_duration = base_inspection + fuel_work
+                           + stores_work + repair_work
+        ready_at = campaign_seconds + service_duration
+        state = SERVICING
+
+ON service_review:
+    IF campaign_seconds >= ready_at
+       AND required_paid_resources_available
+       AND service_receipts_verified:
+        state = AVAILABLE
+    ELSE:
+        retain_servicing_or_hold_reason()
+```
+
+Fractions are bounded [0,1] from verified game records; unknown values
+are not zero. Example condition classes are intact, minor damage, major
+damage, unserviceable and unknown. Exact coefficients, native condition
+readback, repair eligibility, serial vs parallel work and stock receipt
+rules remain to be determined. The timer alone cannot grant fuel, weapons,
+repair or aircraft readiness. No automatic repair of destroyed aircraft.
+Service and retirement receipts must survive restart without duplication.
+
+### Acceptance fixtures (not yet automated)
+
+1. Nearby loaded base: parking departure and visible taxi when supported.
+2. Remote base: runway departure; native takeoff remains mandatory.
+3. Nearby arrival: native landing and verified ground parking recovery.
+4. Remote arrival: native landing before safe retirement; no airborne
+   disappearance or premature credit.
+5. Proximity changes during departure or taxi: no duplicate airframe
+   or task reset.
+6. Runway unavailable: queue, not forced unsafe spawn.
+7. Different verified fuel/store/damage states produce different service
+   durations; missing telemetry holds rather than grants readiness.
+8. Server restart or repeated receipt: one airframe, one stock debit,
+   no elapsed service progress while stopped.
+9. Player proximity inputs are absent from strategic intelligence.
+
+This is design-only. Native DCS taxi, runway occupancy, condition and
+safe recovery behaviour must be tested before release.
+
 ## Further scenarios for discussion (not approved in detail)
 
-- S05: Aircraft low fuel or depleted stores.
 - S06: Obstructed observation or loss of surveillance.
 - S07: Home airfield unavailable.
 - S08: Repeated operation failure.

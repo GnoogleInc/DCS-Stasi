@@ -3,7 +3,7 @@
 15 December 2026 · DCS-Stasi Syria · **Design, not implementation or live test evidence**
 
 This is the living specification for the enemy commander discussion. See
-[D131–D142](decisions.md) for owner requirements. The architecture and tuning
+[D131–D143](decisions.md) for owner requirements. The architecture and tuning
 suggestions below are provisional unless explicitly approved. All behaviour
 concerns the fictional DCS campaign and native simulator tasks.
 
@@ -190,6 +190,14 @@ See [scenario S04](enemy-ai-scenarios.md) and the deferred adaptive regional
 development note. Scoring is review-only and normalization remains open.
 
 ## 4. Aircraft lifecycle and loadout planning
+
+D143: use parking/taxi at loaded airbases with nearby players; otherwise
+use native runway departure and safe post-landing recovery without full
+taxi. Proximity is simulation detail, not faction intelligence. Latch
+native task/identity, confirm retirement before stock credit, and make
+service time depend on verified condition, fuel and stores. See
+[scenario S05](enemy-ai-scenarios.md); native support and coefficients
+remain open.
 
 Proposed lifecycle: reserve → assigned → preparing → departing →
 performing assignment → returning → servicing → reserve. Confirm native
