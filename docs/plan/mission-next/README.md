@@ -14,7 +14,7 @@ working native features.
 |---|---|---|
 | N01 | [Architecture, ownership and process lifetimes](01-architecture.md) | Design baseline complete; prototype choices tracked as open |
 | N01B | [Native aircraft and airfield feasibility](01b-airfield-native-feasibility.md) | Public research recorded; live capability tests pending |
-| N02 | Native adapter catalogue and capability audit | Not started |
+| N02 | Native adapter catalogue and capability audit | In design; [N02A native foundation pseudocode](02a-native-foundation-pseudocode.md), revision 1; refinement pending |
 | N03 | Integration protocol, transport evaluation and live handoff | Not started |
 | N04 | Mission package, startup/admission and configuration | Not started |
 | N05 | Canonical campaign data, receipts and persistence | Not started |
@@ -49,8 +49,8 @@ or rewrite is assumed. N01 does not close those later gates.
 
 N01B records public airfield-control research and pending native tests. Do not claim clearance or runway overrides without native proof.
 
-Next: N02. Inventory current native managers and their callers, identify
-reusable interfaces, missing capabilities, ownership, validation state,
-reload boundary and native proof required. Produce an explicit
-capability matrix before designing a replacement transport. No
-playable change until staged design and implementation gates justify it.
+Owner direction: Level 4 compiled native plugin is the maximum integration depth for now. Accept native simulator API limitations; no private engine access or binary modification. Keep actual native pilot and physics.
+
+Pseudocode-first: each subsystem passes structure, behaviour, exact contracts, adverse fixtures and implementation-readiness refinement. Do not translate to production code until the owner approves the reviewed pseudocode. Revisit dependent designs when a contract changes.
+
+Current: N02A native integration foundation, revision 1. Refine the request/receipt state machine, queue capacity and callback lifecycle before completing N02A. N02B then inventories current native managers and their callers, reusable interfaces, missing capabilities, ownership, validation state, reload boundary and native proof required. Produce an explicit capability matrix before designing replacement transport. No playable change until staged design and implementation gates justify it.
