@@ -28,6 +28,10 @@ def prices(config):
 
 def compatible(model,config):
     ids=set(COMPAT.get(model,()))
+    # Explicit native-profile reference for AI-only bomber stores, which the
+    # player compatibility index does not cover.
+    ids.update({'Tu-95MS':('weapons.missiles.X_555',),
+                'Tu-160':('weapons.missiles.X_65',)}.get(model,()))
     return {k for k,v in prices(config).items() if v['item'] in ids}
 
 
@@ -98,18 +102,12 @@ def procure(state,seconds,territory,config,reserve_percent):
         if territory.get(base)!='red' or state.get('operations',{}).get(str(aircraft['at'])) in ('l','h'):
             continue
         role=aircraft['role']
-        # Avoid purchasing stores for aircraft without a native sortie
-        # integration. Historical stock and issue ledgers remain valid.
-        if role!='fighter' or aircraft['model']!='MiG-21Bis':
-            continue
-        category='weapons.missiles.' if role=='fighter' else 'weapons.bombs.'
-        options=[k for k in compatible(aircraft['model'],config) if goods[k]['item'].startswith(category)]
-        if not options:
-            continue
-        # Buy up to two compatible catalogue items per aircraft role.
-        # Native supported MiG-21bis stores take priority over other equal-cost
-        # catalogue options; no compatibility or issue rule is relaxed.
-        options.sort(key=lambda k:(0 if aircraft['model']=='MiG-21Bis' and k in ('r3s','r60') else 1,goods[k]['price'],k))
+        # Purchase only stores with implemented native simulator profiles.
+        import enemy_loadout09 as loadout
+        allowed=compatible(aircraft['model'],config)
+        options=sorted({p['sku'] for p in loadout.PROFILES.values()
+                        if p['model']==aircraft['model'] and loadout.role(p)==role
+                        and p['sku'] in allowed},key=lambda k:(goods[k]['price'],k))
         for index,sku in enumerate(options[:2]):
             key=(base,sku)
             target=TARGET_PER_AIRFRAME if index==0 else SECONDARY_PER_AIRFRAME
@@ -154,7 +152,7 @@ def issue(state,airframe_id,serial,basket,territory,config):
         raise ValueError('Invalid Red ammunition issue identity')
     rows={str(row['at']):row for row in state.get('airframes',[])}
     aircraft=rows.get(airframe_id)
-    if not aircraft or aircraft['role'] not in ('fighter','strike'):
+    if not aircraft or aircraft['role'] not in ('fighter','strike','bomber'):
         raise ValueError('Red airframe not eligible for ammunition')
     allowed=compatible(aircraft['model'],config)
     if (not isinstance(basket,dict) or not basket or not set(basket)<=allowed

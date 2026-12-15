@@ -216,6 +216,12 @@ source or documentation; **pending** means the proposed fix still needs a live r
   retain the agreed discount on each receipt. Never reprice past orders
   after a factory changes hands.
 
+- **Code/API — a native air role needs both a store profile and a task.**
+  Only procure supported roles automatically; count stores per rack rather
+  than pylons, debit before grant, verify ammunition category and quantity
+  after registration. Strike/bomber tasks use positively observed virtual
+  group IDs, never saved native IDs or scripted damage. Live tests pending.
+
 ## How to add a lesson
 
 Add one short bullet under the relevant section when a test exposes a

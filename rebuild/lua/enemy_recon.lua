@@ -56,6 +56,12 @@ function enemyAir.reconScan(now)
                                     row.air=math.min(100,row.air+1)
                                 elseif desc.category==Unit.Category.GROUND_UNIT then
                                     row.ground=math.min(100,row.ground+1)
+                                    -- Retain a positively observed virtual group identity only
+                                    -- in this mission. Never persist a native group ID.
+                                    local group=o:getGroup()
+                                    if group and group:isExist() and not row.groundGroup then
+                                        row.groundGroup=group:getName();row.groundGroupId=group:getID()
+                                    end
                                     local attrs=desc.attributes or {}
                                     if entry.type==true and (attrs["Air Defence"] or attrs["SAM elements"] or attrs["AAA"]) then
                                         row.airDefence=math.min(row.ground,row.airDefence+1)

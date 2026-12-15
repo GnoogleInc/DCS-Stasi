@@ -207,9 +207,10 @@ def procure(state, seconds, territory, config, settings=None):
         models=options(role)
         affordable=[k for k in models if type(config.get('aircraft_prices',{}).get(k)) is int
                     and 0<config['aircraft_prices'][k]<=budget]
+        affordable=[k for k in affordable if k in live_models]
         if not affordable:
             continue
-        model=min(affordable,key=lambda k:(k not in live_models,sum(a['model']==k for a in active),models.index(k)))
+        model=min(affordable,key=lambda k:(sum(a['model']==k for a in active),models.index(k)))
         price=config['aircraft_prices'][model]
         choice=(role,model,price)
         break
@@ -378,14 +379,16 @@ def summary(state, seconds, territory, losses, config, settings=None):
     labels={'a':'Reserve','f':'Flying / committed','p':'Active CAP','q':'Active QRF','t':'Upgrade transport','r':'Active reconnaissance','l':'Lost','h':'Held — unverified'}
     airframes = [dict(row, baseName=SITES[row['base']]['name'],
                       available=territory[row['base']]=='red' and str(row['at']) not in ops,
-                      status=labels[ops.get(str(row['at']),'a')] if str(row['at']) in ops or territory[row['base']]=='red' else 'Unavailable — base captured',
+                      status=('Active '+row['role'] if ops.get(str(row['at']))=='f' and row['role'] in ('strike','bomber') else labels[ops.get(str(row['at']),'a')]) if str(row['at']) in ops or territory[row['base']]=='red' else 'Unavailable — base captured',
                       commitment=commitment_preview(row, stage)) for row in rows]
     return dict(cash=state['cash'], earned=state['earned'], rate=policy(config, territory)['rate'],
                 spent=sum(row['cost'] for row in rows), progression=stage,
                 ammunition=enemy_ammo08.summary(state,territory,config),
                 airframes=airframes, availableAircraft=sum(a['available'] for a in airframes),
                 operationalAircraft=len(reserves(state,territory)),
-                activeAircraft=sum(v in ('f','p','r','q','t') for v in ops.values()), activeDeliveries=sum(v=='t' for v in ops.values()), activePatrols=sum(v=='p' for v in ops.values()), activeQrf=sum(v=='q' for v in ops.values()), qrfQueue=enemy_qrf15.queue(state,territory,seconds), activeRecon=sum(v=='r' for v in ops.values()), lostAircraft=sum(v=='l' for v in ops.values()),
+                activeAircraft=sum(v in ('f','p','r','q','t') for v in ops.values()), activeDeliveries=sum(v=='t' for v in ops.values()), activePatrols=sum(v=='p' for v in ops.values()), activeQrf=sum(v=='q' for v in ops.values()), qrfQueue=enemy_qrf15.queue(state,territory,seconds), activeRecon=sum(v=='r' for v in ops.values()),
+                activeStrikes=sum(a['role']=='strike' and ops.get(str(a['at']))=='f' for a in rows),
+                activeBombers=sum(a['role']=='bomber' and ops.get(str(a['at']))=='f' for a in rows), lostAircraft=sum(v=='l' for v in ops.values()),
                 heldAircraft=sum(v=='h' for v in ops.values()),
                 nextIncome=PERIOD - state['carry'], seconds=seconds,
                 sites=sum(owner == 'red' for owner in territory.values()),

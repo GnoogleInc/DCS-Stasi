@@ -10,7 +10,7 @@ updated CTLD and enemy role explanations. No changes to economic rates,
 prices or native flight paths. Native report covers tracked Red flights
 only and does not prove successful combat. Missing reports are not zeros.
 
-Open: factory discounts are explicitly still a policy preview; native strike
-and bomber missions are not implemented; physical CTLD crates/troops and
-paid FARP ammunition remain absent. Do not silently implement a second ledger
+Follow-up: factory discounts now apply to player purchase receipts; supported
+native strike and bomber profiles are integrated pending live testing.
+Physical CTLD crates/troops and paid FARP ammunition remain absent. Do not silently implement a second ledger
 or advertise these features as operational. Native DCS verification pending.

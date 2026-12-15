@@ -12,17 +12,36 @@ import enemy_ammo08 as ammo
 PROFILES={
     'r3s':dict(model='MiG-21Bis',sku='r3s',clsid='{R-3S}',pylons=(1,5)),
     'r60':dict(model='MiG-21Bis',sku='r60',clsid='{R-60}',pylons=(1,5)),
+    # DCS simulator store references from PyDCS plane and weapon tables.
+    'mig29a_r73':dict(model='MiG-29A',sku='r73',clsid='{FBC29BFE-3D24-4C64-B81D-941239D12249}',pylons=(1,7)),
+    'mig29s_r73':dict(model='MiG-29S',sku='r73',clsid='{FBC29BFE-3D24-4C64-B81D-941239D12249}',pylons=(1,7)),
+    'su27_r73':dict(model='Su-27',sku='r73',clsid='{FBC29BFE-3D24-4C64-B81D-941239D12249}',pylons=(1,10)),
+    'j11_r73':dict(model='J-11A',sku='r73',clsid='{FBC29BFE-3D24-4C64-B81D-941239D12249}',pylons=(1,10)),
+    'l39_bomb':dict(model='L-39ZA',sku='fab250m62',clsid='{FAB_250_M62}',pylons=(1,5),role='strike',category='bomb'),
+    'su25_bomb':dict(model='Su-25',sku='fab250m62',clsid='{FAB_250_M62}',pylons=(3,8),role='strike',category='bomb'),
+    'su25t_bomb':dict(model='Su-25T',sku='fab250m62',clsid='{FAB_250_M62}',pylons=(4,8),role='strike',category='bomb'),
+    'tu95_store':dict(model='Tu-95MS',sku='z7m086',clsid='{Kh-555}',pylons=(2,9),role='bomber',category='missile'),
+    'tu160_store':dict(model='Tu-160',sku='z7m089',clsid='{0290F5DE-014A-4BB1-9843-D717749B1DED}',pylons=(1,),units=6,role='bomber',category='missile'),
 }
 REQUEST=re.compile(r'([0-9]{1,12}):([0-9]{1,9})',re.ASCII)
 MAX_PENDING=2
 
 
+def role(p):
+    return p.get('role','fighter')
+
+
+def count(p):
+    return len(p['pylons'])*p.get('units',1)
+
+
 def source():
     rows=[]
     for key,p in sorted(PROFILES.items()):
-        rows.append('[%s]={model=%s,clsid=%s,pylons={%s}}'%(
+        rows.append('[%s]={model=%s,clsid=%s,pylons={%s},role=%s,category=%s,count=%d}'%(
             json.dumps(key),json.dumps(p['model']),json.dumps(p['clsid']),
-            ','.join(str(n) for n in p['pylons'])))
+            ','.join(str(n) for n in p['pylons']),json.dumps(role(p)),
+            json.dumps(p.get('category','missile')),count(p)))
     return ('{'+','.join(rows)+'}').encode('ascii')
 
 
@@ -60,7 +79,7 @@ def authorize(state,requests,previous,territory,config):
     aircraft={str(row['at']):row for row in state.get('airframes',[])}
     for ident,nonce in sorted(requests.items(),key=lambda item:int(item[0])):
         row=aircraft.get(ident)
-        if not row or row['role']!='fighter' or territory.get(row['base'])!='red' or ident in state.get('operations',{}):
+        if not row or row['role'] not in ('fighter','strike','bomber') or territory.get(row['base'])!='red' or ident in state.get('operations',{}):
             continue
         if ident in previous and previous[ident]['nonce']==nonce:
             grants[ident]=previous[ident]
@@ -72,14 +91,15 @@ def authorize(state,requests,previous,territory,config):
         local=next_state.get('ammo',ammo.empty())['bases'].get(row['base'],{})
         goods=ammo.prices(config)
         options=[(goods[p['sku']]['price'],key,p) for key,p in PROFILES.items()
-                 if p['model']==row['model'] and p['sku'] in ammo.compatible(row['model'],config)
-                 and ammo.stock(local.get(p['sku'],{'bought':0,'issued':0}))>=len(p['pylons'])]
+                 if p['model']==row['model'] and role(p)==row['role'] and p['sku'] in goods
+                 and p['sku'] in ammo.compatible(row['model'],config)
+                 and ammo.stock(local.get(p['sku'],{'bought':0,'issued':0}))>=count(p)]
         if not options:
             continue
         _,key,p=min(options,key=lambda choice:(choice[0],choice[1]))
         old=next_state.get('ammo',ammo.empty())['issues'].get(ident)
         serial=old['serial']+1 if old else 1
-        next_state=ammo.issue(next_state,ident,serial,{p['sku']:len(p['pylons'])},territory,config)
+        next_state=ammo.issue(next_state,ident,serial,{p['sku']:count(p)},territory,config)
         grants[ident]=dict(nonce=nonce,profile=key)
     return next_state,grants
 

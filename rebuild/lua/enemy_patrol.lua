@@ -26,3 +26,16 @@ function enemyAir.patrolTasks(enabled,x,z,altitude,speed)
     local finish=combo({roe(hold)})
     return start,patrol,finish
 end
+
+-- Native DCS group task against a positively detected game group.
+-- No scripted damage or fabricated weapon release.
+function enemyAir.strikeTasks(groupId)
+    local function roe(value)
+        return {number=1,enabled=true,auto=false,id="WrappedAction",params={action={id="Option",params={name=AI.Option.Air.id.ROE,value=value}}}}
+    end
+    local hold={id="ComboTask",params={tasks={roe(AI.Option.Air.val.ROE.WEAPON_HOLD)}}}
+    local engage={id="ComboTask",params={tasks={
+        roe(AI.Option.Air.val.ROE.OPEN_FIRE),
+        {number=2,enabled=true,auto=false,id="AttackGroup",params={groupId=groupId}}}}}
+    return hold,engage,hold
+end

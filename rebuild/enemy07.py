@@ -48,7 +48,7 @@ def manifest(session,state,territory,grants=None,seconds=None):
     for row in state.get('airframes',[]):
         key=str(row['at'])
         status=state.get('operations',{}).get(key,'a')
-        if status not in TERMINAL and (territory[row['base']]!='red' or row['role'] not in ('fighter','strike','recon','transport')):
+        if status not in TERMINAL and (territory[row['base']]!='red' or row['role'] not in ('fighter','strike','bomber','recon','transport')):
             status='x'
         rows.append(':'.join((key,row['base'],row['model'],status)))
     wire=session+'|'+('|'.join(rows) or 'none')
@@ -63,7 +63,7 @@ def manifest(session,state,territory,grants=None,seconds=None):
     if has_recon:
         import territory06
         hq=next(str(site['id']) for site in territory06.SITES if site['owner']=='blue')
-        targets=list(dict.fromkeys(targets+[hq]))
+        targets=list(dict.fromkeys([hq]+targets+[k for k in sorted(territory,key=int) if territory[k]=='blue']))[:13]
     if state.get('counterattacks'):
         wire+='~'+enemy_loadout09.wire(grants or {})+'~'+('|'.join(targets) if has_recon else 'none')+'~'+enemy_qrf15.wire(qrf)+'~'+enemy_upgrade16.wire(state.get('upgrades',{}))+'~'+enemy_counter18.wire(state['counterattacks'])
     elif state.get('upgrades'):
