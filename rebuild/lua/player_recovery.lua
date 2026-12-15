@@ -45,9 +45,9 @@ function Fleet.recovery.release(id,r,stand)
     end
 end
 function Fleet.recovery.parked(b,u)
-    if u:inAir() then return nil end
-    local p,v=u:getPoint(),u:getVelocity()
-    if not point(p) or not v or v.x^2+v.y^2+v.z^2>=0.25 or distance(p,b:getPoint())>4000^2 then return nil end
+    if not Fleet.aircraft.stationary(u,0.5) then return nil end
+    local p=u:getPoint()
+    if not point(p) or distance(p,b:getPoint())>4000^2 then return nil end
     local best,id=12^2,nil
     for _,t in pairs(b:getParking(false) or {}) do
         if (t.Term_Type==40 or t.Term_Type==72 or t.Term_Type==104) and t.vTerminalPos and t.Term_Index then
@@ -68,8 +68,9 @@ function Fleet.recovery.poll(b,players,now,mutate)
             if valid and u:getPlayerName() then
                 rec.since=now -- another crew member or a reconnect is still present
             elseif rec.phase=="retiring" then
-                if not exists then Fleet.recovery.release(id,r,rec.stand)
-                elseif now-rec.retired>20 then Fleet.recovery.hold(id,r,"retirement unverified") end
+                local outcome=Fleet.aircraft.retirement(rec,rec.retireGroup,name,now,20)
+                if outcome=="gone" then Fleet.recovery.release(id,r,rec.stand)
+                elseif outcome=="timeout" then Fleet.recovery.hold(id,r,"retirement unverified") end
             elseif exists and not valid then
                 Fleet.recovery.hold(id,r,"native identity changed")
             elseif valid and u:getLife()<=0 then
@@ -82,6 +83,7 @@ function Fleet.recovery.poll(b,players,now,mutate)
                     rec.phase="returning";rec.registration=nil
                     Fleet.recovery.dirty=true
                     log("player recovery replacement "..r.id.." "..replacement:getName())
+                    return false
                 elseif expired then Fleet.recovery.hold(id,r,"replacement unverified: "..tostring(why)) end
             elseif rec.phase=="returning" then
                 if not exists then
@@ -94,8 +96,8 @@ function Fleet.recovery.poll(b,players,now,mutate)
                         if mutate and now-(rec.stopped or now)>=10 then
                             local g=u:getGroup()
                             if g and g:isExist() and #g:getUnits()==1 and not u:getPlayerName() then
-                                rec.phase="retiring";rec.retired=now
-                                local ok=pcall(g.destroy,g)
+                                rec.phase="retiring";rec.retireAt=now;rec.retireGroup=g:getName()
+                                local ok=Fleet.aircraft.retire(rec.retireGroup,u:getName(),r.kind,BLUE,u:getID(),g:getID(),true)
                                 if not ok then Fleet.recovery.hold(id,r,"native retirement failed") end
                                 return true
                             end

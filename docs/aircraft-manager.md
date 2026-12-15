@@ -17,3 +17,5 @@ of all role-specific monitoring or retirement code. The legacy fleet.lua
 layout and parkedIdentity are references, not a second running system.
 The world build asserts there are no remaining direct aircraft pcall
 addGroup calls and fingerprints the manager. Native DCS verification pending.
+
+Single-aircraft retirement identity checks are now shared by ramp, Red, civilian and player recovery. Red, civilian and player recovery confirm delayed disappearance through the same helper; ramp retains its existing short settling window. Multi-aircraft supplier and test formation handoff stays role-specific.

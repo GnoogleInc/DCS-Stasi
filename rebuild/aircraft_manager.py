@@ -27,6 +27,10 @@ def patch_runtime(raw):
     raw=raw[:a]+b'local function onArrivalField(b,p) return Fleet.aircraft.onField(b,p) end\n'+raw[b:]
     replace(b'                    if g and g:isExist() and u:getTypeName()==r.kind and not u:getPlayerName() then',
             b'                    if Fleet.aircraft.lookup(d.name.."-GROUP",d.name,r.kind,BLUE) then')
+    replace(b'    local ok=pcall(g.destroy,g)\n    if not ok then failDisplay(r,"retirement uncertain")',
+            b'    local ok=Fleet.aircraft.retire(d.name.."-GROUP",d.name,r.kind,BLUE,d.unitId,d.groupId,true)\n    if not ok then failDisplay(r,"retirement uncertain")')
+    replace(b'                if not u or not u:isExist() then r.display=nil\n                elseif now-d.since>8 then failDisplay(r,"retirement still present")',
+            b'                if Fleet.aircraft.gone(d.name.."-GROUP",d.name) then r.display=nil\n                elseif now-d.since>8 then failDisplay(r,"retirement still present")')
     # Every aircraft creation must use the common boundary. Ground spawns
     # deliberately retain their own placement and accounting.
     import re

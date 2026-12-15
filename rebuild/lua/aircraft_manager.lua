@@ -65,6 +65,31 @@ function Fleet.aircraft.gone(groupName,unitName)
     local u=Unit.getByName(unitName)
     return not (g and g:isExist()) and not (u and u:isExist())
 end
+-- Callers mark retirement before the native call; a synchronous death
+-- notification must not turn successful recovery into an aircraft loss.
+function Fleet.aircraft.retire(groupName,unitName,model,side,unitId,groupId,groundOnly)
+    local ok,result=pcall(function()
+        local u,why,_,g=Fleet.aircraft.lookup(groupName,unitName,model,side)
+        assert(u,why)
+        assert(not unitId or u:getID()==unitId,"unit identity changed")
+        assert(not groupId or g:getID()==groupId,"group identity changed")
+        assert(#g:getUnits()==1,"cannot retire a formation as one aircraft")
+        if groundOnly then assert(Fleet.aircraft.stationary(u,2),"aircraft still moving") end
+        g:destroy()
+        return true
+    end)
+    if ok then return result end
+    return false,tostring(result)
+end
+function Fleet.aircraft.retirement(record,groupName,unitName,now,timeout)
+    local ok,gone=pcall(Fleet.aircraft.gone,groupName,unitName)
+    if ok and gone then
+        record.absentSince=record.absentSince or now
+        if now-record.absentSince>=4 then return "gone" end
+    else record.absentSince=nil end
+    if now-record.retireAt>=(timeout or 40) then return "timeout" end
+    return "pending"
+end
 function Fleet.aircraft.stationary(u,limit)
     if u:inAir() then return false end
     local v=u:getVelocity()

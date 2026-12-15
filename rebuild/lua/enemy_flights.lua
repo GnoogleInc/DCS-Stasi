@@ -258,7 +258,7 @@ function enemyAir.retireGround(r,u,now,nextMode)
     local g=u:getGroup()
     if not g or not g:isExist() or g:getName()~=r.group then return false end
     r.retiring=true;r.retireAt=now;r.retryDeparture=nextMode
-    local ok,err=pcall(function()g:destroy()end)
+    local ok,err=Fleet.aircraft.retire(r.group,r.name,r.model,coalition.side.RED,r.unitId,g:getID(),true)
     if not ok then r.retiring=nil;enemyAir.finish(r.id,"h",now);warn("Red retirement failed "..tostring(err)) end
     return true
 end
@@ -266,24 +266,18 @@ function enemyAir.observe(now,mutate)
     for id,r in pairs(enemyAir.flights) do
         if r.dead then enemyAir.finish(id,"l",now)
         elseif r.retiring then
-            local ok,absent=pcall(Fleet.aircraft.gone,r.group,r.name)
-            if ok and absent then
-                r.absentSince=r.absentSince or now
-                if now-r.absentSince>=4 then
-                    enemyAir.finish(id,nil,now)
-                    if r.retryDeparture then
-                        enemyAir.departureFloor[id]=r.retryDeparture
-                        enemyAir.cooldown[id]=now+30
-                        log("Red blocked departure recovered "..id.." next mode "..r.retryDeparture)
-                    else
-                        enemyAir.departureFloor[id]=nil
-                        log("Red landed and recovered "..id)
-                    end
+            local outcome=Fleet.aircraft.retirement(r,r.group,r.name,now)
+            if outcome=="gone" then
+                enemyAir.finish(id,nil,now)
+                if r.retryDeparture then
+                    enemyAir.departureFloor[id]=r.retryDeparture
+                    enemyAir.cooldown[id]=now+30
+                    log("Red blocked departure recovered "..id.." next mode "..r.retryDeparture)
+                else
+                    enemyAir.departureFloor[id]=nil
+                    log("Red landed and recovered "..id)
                 end
-            else
-                r.absentSince=nil
-                if now-r.retireAt>=40 then enemyAir.finish(id,"h",now) end
-            end
+            elseif outcome=="timeout" then enemyAir.finish(id,"h",now) end
         else
             local u=enemyAir.unit(r)
             if not u then

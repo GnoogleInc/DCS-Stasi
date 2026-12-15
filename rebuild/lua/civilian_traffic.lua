@@ -117,19 +117,26 @@ function civilianAir.path(band,players)
         end
     end
 end
-function civilianAir.cleanup(name)
-    local g=Group.getByName(name)
-    if g and g:isExist() then
-        local ok=pcall(function()g:destroy()end)
-        if not ok then return false end
+function civilianAir.cleanup(name,r,now)
+    if Fleet.aircraft.gone(name,r.unit) then
+        r.retireAt=now;r.absentSince=now
+        return true
     end
-    local after=Group.getByName(name)
-    return not after or not after:isExist()
+    local ok,why=Fleet.aircraft.retire(name,r.unit,r.model,coalition.side.NEUTRAL,r.unitId,r.groupId,false)
+    if ok then r.retireAt=now else warn("civilian retirement unverified "..tostring(why)) end
+    return ok
 end
 function civilianAir.observe(now,mutate)
     if now<civilianAir.scan then return false end
     civilianAir.scan=now+10
     for name,r in pairs(civilianAir.active) do
+        if r.retireAt then
+            local outcome=Fleet.aircraft.retirement(r,name,r.unit,now)
+            if outcome=="gone" then
+                if not r.invalid then civilianAir.completed=civilianAir.completed+1 end
+                civilianAir.active[name]=nil
+            elseif outcome=="timeout" then civilianAir.blocked=true end
+        else
         local u=Unit.getByName(r.unit)
         if r.registration then
             local native,why,expired=Fleet.aircraft.registration(r.registration,now)
@@ -141,7 +148,7 @@ function civilianAir.observe(now,mutate)
                     return true
                 end)
                 if ok and unarmed then
-                    r.registration=nil;r.invalid=false;r.unitId=native:getID()
+                    r.registration=nil;r.invalid=false;r.unitId=native:getID();r.groupId=native:getGroup():getID()
                     civilianAir.spawned=civilianAir.spawned+1
                     log("civilian flight verified "..r.model)
                 elseif ok or now>=r.registration.deadline then expired=true end
@@ -161,12 +168,10 @@ function civilianAir.observe(now,mutate)
             if not p or u:getLife()<=0 or not u:inAir() then remove=true
             elseif distance(p,r.dest)<r.arrival^2 then remove=true end
         end
-        if remove and mutate then
-            if civilianAir.cleanup(name) then
-                if not r.invalid then civilianAir.completed=civilianAir.completed+1 end
-                civilianAir.active[name]=nil
-            else civilianAir.blocked=true end
+        if remove and mutate and not civilianAir.blocked then
+            if not civilianAir.cleanup(name,r,now) then civilianAir.blocked=true end
             return true
+        end
         end
     end
     return false
