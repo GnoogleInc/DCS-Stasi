@@ -615,7 +615,11 @@ ground.drafts={}
 ground.draftMarks={}
 ground.draftSerial=0
 -- A movement order only. The existing territory census owns the hold and transfer.
-function ground.captureOrder(b,q)
+function ground.captureOrder(b,q,now)
+    if q.dispatchUntil and now>=q.dispatchUntil then
+        ground.say("M113 #"..q.vehicle.." route not ready. Retry with capture "..q.vehicle)
+        return false
+    end
     local target,best
     for _,s in pairs(territoryCapture.byId) do
         if garrison.inside(s,q) then
@@ -649,14 +653,23 @@ function ground.captureOrder(b,q)
         local ok,why=ground.spawn(b,records,false)
         if not ok then ground.say("Dispatch failed: "..tostring(why));return true end
         r=records[1];ground.records[r.id]=r;checkpointRequested=true
-        ground.say("Deployed M113 #"..r.id.." at Rayak for "..cost.." supplies")
+        ground.say("Deployed M113 #"..r.id.." at Rayak for "..cost.." supplies; movement order pending")
+        -- One native mutation per poll. Reuse the purchased vehicle on the next
+        -- safe tick rather than assuming its controller is already available.
+        q.vehicle=r.id;q.dispatchUntil=now+20
+        table.insert(ground.queue,1,q)
+        return true
     end
-    local ok,err=pcall(function()
+    local ok,result=pcall(function()
         local u=Unit.getByName(ground.name(r.id).." 1")
-        if not u or not u:isExist() or u:getLife()<=0 or u:getCoalition()~=BLUE or
-            u:getTypeName()~=ground.recipes.m113.native or u:getPlayerName() then return false end
+        if not u or not u:isExist() then return "waiting" end
+        if u:getLife()<=0 or u:getCoalition()~=BLUE or
+            u:getTypeName()~=ground.recipes.m113.native or u:getPlayerName() then return "invalid" end
         local group=u:getGroup()
-        if not group or group:getName()~=ground.name(r.id) or group:getSize()~=1 then return false end
+        if not group or not group:isExist() then return "waiting" end
+        if group:getName()~=ground.name(r.id) or group:getSize()~=1 then return "invalid" end
+        local controllerOK,controller=pcall(group.getController,group)
+        if not controllerOK or not controller then return "waiting" end
         local p=u:getPoint()
         local points={}
         local function add(x,z,action)
@@ -673,13 +686,17 @@ function ground.captureOrder(b,q)
             end
         end
         add(q.x,q.z,"Off Road")
-        return group:getController():setTask({id="Mission",params={route={points=points}}})~=false
+        return controller:setTask({id="Mission",params={route={points=points}}})~=false and "issued" or "rejected"
     end)
-    if ok and err then
+    if ok and result=="waiting" then
+        q.dispatchUntil=q.dispatchUntil or now+20
+        table.insert(ground.queue,1,q)
+        return false
+    elseif ok and result=="issued" then
         ground.say("M113 #"..r.id.." ordered to "..target.name..". Hold clear ground for 20 seconds. Track on Map.")
     else
-        if not ok then warn("capture route: "..tostring(err)) end
-        ground.say("No route issued. Check M113 #"..r.id.." is unoccupied, then retry with capture "..r.id)
+        if not ok then warn("capture route: "..tostring(result)) end
+        ground.say("No confirmed route. Check M113 #"..r.id.." is unoccupied, then retry with capture "..r.id)
     end
     return true
 end
@@ -794,7 +811,7 @@ function ground.poll(b,now,mutate)
         return false
     end
     if q.capture then
-        local ok,result=pcall(ground.captureOrder,b,q)
+        local ok,result=pcall(ground.captureOrder,b,q,now)
         if not ok then warn("capture dispatch: "..tostring(result));ground.say("Dispatch error. Check Ground forces before retrying");return true end
         return result
     end

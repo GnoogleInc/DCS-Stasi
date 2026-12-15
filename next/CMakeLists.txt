@@ -140,3 +140,9 @@ if(BUILD_TESTING AND STASI_LUA_EXECUTABLE)
     ${CMAKE_CURRENT_SOURCE_DIR}/tests/traffic_queries_tests.py ${STASI_LUA_EXECUTABLE})
   set_tests_properties(traffic_queries PROPERTIES TIMEOUT 45)
 endif()
+
+if(BUILD_TESTING AND STASI_LUA_EXECUTABLE)
+  add_test(NAME capture_dispatch COMMAND ${Python3_EXECUTABLE}
+    ${CMAKE_CURRENT_SOURCE_DIR}/tests/capture_dispatch_tests.py ${STASI_LUA_EXECUTABLE})
+  set_tests_properties(capture_dispatch PROPERTIES TIMEOUT 45)
+endif()

@@ -8,6 +8,16 @@ Private development repository for DCS Antistasi Syria. No build here is certifi
 
 Start with the [master roadmap](docs/plan/README.md), [agreed direction and open questions](docs/plan/decisions.md), [live test cards](docs/plan/live.md) or [regression catalogue](docs/plan/tests.md). The host runs local multiplayer and shuts down between sessions. Current builds are diagnostics. Zero cash leaves the campaign running. The host can adjust either balance from Debug. Viewer access is planned.
 
+## Current development priority
+
+Gameplay first; defer further performance work until the ordinary campaign can
+be played end to end. The current generated mission is the playable development
+build, not a separate testing mode. Verify startup and slot access, purchases and
+delivery, weapon rearm, ground deployment and capture, income and enemy response,
+and save/rehost in that order. Fix failures in these systems before expanding
+the engine or optimising further. No native DCS verification is claimed for
+offline fixtures.
+
 ## Current test · Foundation 06a30
 
 [Commander Windows request-file lock fix](docs/request-sharing.md)
