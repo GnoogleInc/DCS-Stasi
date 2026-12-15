@@ -23,7 +23,7 @@ public:
         return authenticated && peer_.observe(now, sequence);
     }
     bool begin_live(Time now) {
-        if (live_ || decision_.work_revoked || !last_tick_ || now < *last_tick_ ||
+        if (live_ || !last_.normal_work || decision_.work_revoked || !last_tick_ || now < *last_tick_ ||
             now - *last_tick_ > 1s || peer_.expired(now) || !sensor_.configured() ||
             !policy_.begin_live(now)) return false;
         live_ = true; return true;
@@ -48,7 +48,7 @@ public:
             last_.reason == Reason::power ? StopCause::unknown_power : StopCause::resource_pressure, evidence);
         else if (live_ && evidence.owned_process && evidence.exited) decision_ = stop_.trigger(now, StopCause::owner_stop, evidence);
         else decision_ = stop_.tick(now, evidence);
-        if (decision_.work_revoked || peer_.expired(now)) {
+        if (urgent || decision_.work_revoked || peer_.expired(now)) {
             last_.normal_work = false; last_.optional_work = false;
         }
         return {last_, decision_};
