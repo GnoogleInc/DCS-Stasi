@@ -115,3 +115,13 @@ if(BUILD_TESTING)
       WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} TIMEOUT 30)
   endif()
 endif()
+if(BUILD_TESTING)
+  add_test(NAME parking_state COMMAND ${Python3_EXECUTABLE}
+    ${CMAKE_CURRENT_SOURCE_DIR}/tests/parking_state_tests.py)
+  set_tests_properties(parking_state PROPERTIES TIMEOUT 30)
+  if(STASI_LUA_EXECUTABLE)
+    add_test(NAME parking_schedule COMMAND ${STASI_LUA_EXECUTABLE} tests/parking_schedule_tests.lua)
+    set_tests_properties(parking_schedule PROPERTIES
+      WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} TIMEOUT 30)
+  endif()
+endif()
