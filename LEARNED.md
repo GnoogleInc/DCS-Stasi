@@ -76,6 +76,13 @@ source or documentation; **pending** means the proposed fix still needs a live r
 
 ## Landing, routing and aircraft groups
 
+- **Code audit — runway stop is not parking.** In foundation.lua:2758–2778,
+  supplier stock-only handoff comments say outside the runway, but the
+  predicate includes `runway stop` and can select an early dwell. Preserve
+  this as a separate role-specific review, not general parking or clearance
+  evidence. Native effect and intended exception remain pending verification.
+  [N02B.2](docs/plan/mission-next/02b2-aircraft-airfield-pseudocode.md)
+
 - **Upstream API review — clearance is not native authority.** MOOSE
   documents limited runway control; its scheduler cannot be assumed to
   bypass DCS runway occupancy checks. Radio silence is not a bypass.
