@@ -153,13 +153,48 @@ New source files, CMake and the legacy reference source matched main by
 FNV-1a fingerprint. Actual child stalls, malformed frames and replacement
 were exercised. Windows CI and live DCS integration remain unverified.
 
-Next: wire a read-only snapshot extractor to existing authority state and
-exercise saved-campaign fixtures; add durable transaction and receipt
-fences, then benchmark the persistent transport on the target platform.
-In parallel finish the actual independent OS-level supervisor, approved
-fresh sensor acquisition, authenticated permission IPC and DCS close/save
-dispatch. No laptop protection or playable cutover is enabled by this
-increment. Run full release checks.
+## Checkpoint and transaction increment
+
+checkpoint_review.py reads an explicitly selected Syria version-5 save,
+checks the 8 MiB bound, rejects duplicate JSON keys/nonfinite numbers and
+checks the original canonical SHA-256 before invoking the existing
+campaign04.unpack validator and territory ownership helper. Returns the
+source digest and immutable EconomySnapshot. Call from a trusted host
+context with the existing rebuild modules on the import path. A supplied
+future comparison cut is not proof of elapsed play. Never select, migrate
+on disk or modify an existing save. The fixture uses a synthetic envelope
+and injected validator, not the full legacy dependency tree or a real save.
+
+receipt_journal.py is an isolated SQLite WAL/FULL prototype for a single
+fictional game account. Reserve and settle commit the intent, receipt,
+balance and revision atomically. Identical retries return their original
+revision; mismatched identities or conflicting terminal evidence fail.
+An unverified result cannot release a hold. Existing files are not silently
+initialised; campaign/schema/integrity and simple conservation invariants
+are checked when reopening. Only trusted authority code can supply
+verified terminal evidence: this flag and digest are not native proof.
+There is no native dispatch, outbox, durable conflict-scope latch, general
+posting ledger, exclusive authority lease or authenticated receipt
+acquisition yet. SQLite signed revisions are a bounded prototype choice,
+not the final unsigned-counter encoding in N05. No legacy-save migration
+or production treasury connection has been enabled.
+
+Local Linux Release CTest: 8/8 passed, including 77 new assertions.
+Actual child processes exited immediately before and after SQLite COMMIT
+for both reservation and settlement; reopening retained the correct
+all-or-nothing state, and retries did not double charge. This is a process
+interruption test, not a physical power-loss or Windows durability test.
+The four new/changed source files match tested local fingerprints.
+Cumulative prior fixture count plus this increment: 31,312 assertions.
+Windows CI and actual DCS integration remain unverified.
+
+Next: test the default checkpoint path with the full legacy host and a
+real save; implement durable outbox, authority fencing and conflict holds,
+then connect the new journal under the sole existing authority. Benchmark
+transport and storage on the target platform. In parallel finish independent
+OS-level supervisor, approved fresh sensor acquisition, authenticated
+permission IPC and DCS close/save dispatch. No laptop protection or
+playable cutover is enabled. Run full release checks.
 Keep proven Lua and Python functions behind the integration boundary; no
 second authoritative ledger. Commander is private authenticated LAN-only;
 friends have no access. Bulk native tests follow offline validation.
