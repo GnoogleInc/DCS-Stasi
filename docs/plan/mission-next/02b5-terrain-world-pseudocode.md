@@ -1,6 +1,6 @@
 # N02B.5 · Terrain and world observations
 
-15 December 2026 · Revision 1 · Pseudocode only. Source baseline 485771e8.
+15 December 2026 · Revision 2 · Pseudocode only. Source baseline 485771e8.
 Level 4 ceiling. This extends Fleet.placement and the N02B.2 field registry.
 The reader has no create, retire, stock, admission or accounting rights.
 A successful observation describes a particular request at a particular time.
@@ -244,3 +244,261 @@ N03 must specify bounded encoding and references. N05 must retain pending
 effect evidence. N06 must specify cache invalidation. N10 must exercise
 fixtures and measure maximum callback time, queue age and stop latency.
 No new gameplay behaviour or native permission follows from this design.
+
+## 7. Revision 2 · Bounded execution and expiry
+
+This section controls scheduling and lifetime where the earlier sketches omit
+a guard. The numbers below are proposed storage limits and accounting rules.
+They do not assert how quickly DCS will answer.
+
+### 7.1 Ownership and charges
+
+Use N02A's existing queues and clocks. A standalone admitted read owns one
+normal record. A manager prerequisite uses its existing validation step or a
+separately admitted read with an explicit dependency. Never allocate a nested
+record while holding the only slot needed for its completion. Reserve all
+required capacity before dependent admission or defer the parent. The final
+dynamic check is part of the manager's bounded grant turn. A bulk job is
+never a substitute for this check. Mandatory post-invocation evidence stays
+in the original verification lane. Optional previews cannot become mandatory
+by changing a request flag.
+
+| Work | Charge and yield boundary |
+|---|---|
+| Validate a request | One bounded header or one indexed row per visit. No traversal hidden in admission. |
+| Sample stable terrain | One channel at one point per observation visit including validation and append to pre-reserved row. |
+| Resolve fields | One bounded index entry or one geometry primitive comparison per visit. Revalidate the pinned input revision on resume. |
+| Search live objects | One indivisible call only if its entire visit limit, stop behaviour and elapsed bound fit the approved profile. Charge every visitor against that limit. |
+| Publish, release, reclaim | Separate N02A maintenance visits. One bounded transition each. No recursive release of a whole dependency graph. |
+
+The shared limit is eight steps and 1,000 µs per callback, whichever runs
+out first. The earlier seven-turn estimate is an arithmetic floor ignoring
+lane rotation. With maintenance and four regular lanes continuously eligible,
+one observation visit occurs per eight scheduled steps. Thus 54 full rotations
+cost 432 steps for 54 observation opportunities. Even if every callback fits
+eight steps and this job owns every observation visit, that takes 54 full
+callbacks from a rotation boundary before extra work. Short callbacks, other
+jobs and backpressure extend elapsed time. No bound in seconds follows.
+
+    visit(job, tick):
+        check owner lease, stop latch, job generation and caller authority
+        check monotonic and model clocks, input revisions and original deadlines
+        if invalid: close eligibility immediately, queue bounded cleanup, return
+        if no reserved destination: mark WAIT_BUFFER, return
+        bound = approved maximum for next indivisible step including return checks
+        if bound missing or exceeds whole tick limit: hold unsupported profile
+        else if bound > remaining tick time: defer without advancing cursor
+        else:
+            stage one result privately, measuring actual elapsed time
+            recheck latches, clocks, current token, input revisions and budget
+            if overrun: record elapsed, suppress clearance, suspend profile for review
+            else if invalidated: discard staged result, close eligibility
+            else if failed: record gap, advance only under explicit partial-read policy
+            else: commit row and cursor together under owner control
+
+No synchronous wait for a buffer, host reply or scheduler turn. A visit
+that defers still consumes a step. Park WAIT_BUFFER until a release or
+deadline makes it eligible. Preserve the rotating cursor. No catch-up work.
+A search visitor can request termination but cannot promise interruption.
+No yielding through a native iterator or retaining borrowed handles. If
+a live search plus final fences and invocation cannot fit the approved
+manager turn, disable that grant path pending a proven coherence protocol.
+
+### 7.2 Local storage and transfer
+
+Use the existing 16,384 B standalone record. Keep N02A's 1,024 B header,
+2,048 B receipt and 2,048 B evidence partitions unchanged. Within its
+11,264 B payload propose a 256 B immutable query descriptor, 256 B private
+cursor and up to 336 explicit 32 B input rows. Generated ranges instead
+use checked parameters in the descriptor. They cannot extend the inline
+array. An embedded aircraft or ground prerequisite cannot borrow these
+bytes from an already full variant. A separate read must fit independently.
+If referenced geometry or evidence cannot stay pinned within the existing
+budget, defer admission. No new arena.
+
+| Private cursor partition | Bytes | Contents |
+|---|---:|---|
+| Identity | 64 | immutable request digest and input revision digest |
+| Progress | 64 | eight U64 values for phase, next row, total rows, channel, range start, committed count, sequence and gap mask |
+| Clocks | 64 | admission, first observation, latest observation and expiry on each of two clocks |
+| Publication | 32 | four U64 fields of the N02A publication token |
+| Control | 32 | owner generation, cancellation epoch, status and first failure index as U64 |
+
+Header carries the session and record identity. Digests require the original
+pinned inputs. Encode unset timestamps and absence explicitly through status
+bits. Validate actual representation and alignment before enabling. Never
+copy the private cursor from a worker response.
+
+For indexed terrain results only, propose one outstanding chunk per job from
+the existing shared bulk pool. A 128 B header plus 2,044 × 32 B rows fits
+65,536 B exactly. Header budget is 32 B publication token, 32 B request
+digest, 32 B range fields (sequence, first, count, total) and 32 B content
+digest. Bind full job identity, immutable revisions, profile, channel schema
+and observation interval through the associated pinned record and receipt.
+A row uses U64 global index, two binary64 horizontal coordinates, signed
+32-bit height in millimetres and two U16 fields for surface and validity.
+This compact height is for preview only. Reject overflow, flag quantisation
+and never feed rounded heights back into placement comparisons. Exact
+profiles require a separately approved representation. N03 owns wire design.
+
+    build_range(job):
+        require 0 <= first <= total and validated nonzero total
+        if first == total: finish only with all ranges acknowledged and no gaps
+        count = min(2044, total - first)
+        stage rows in [first, first + count) in global index order
+        publish immutable chunk only after complete validation
+        keep first unchanged while awaiting exact acceptance
+        on matching acknowledgement of retained range:
+            advance first by count once, increment sequence with overflow check
+            release producer interest, wait for reader releases before reuse
+
+For a nonzero corridor, index = 3 × station + track, with tracks ordered
+left, centre, right relative to the directed segment under the declared
+frame. A chunk can split a station. Reconstruct from global index, never
+from chunk position. Zero length follows section 5. Check all products
+before allocation. A descriptor with zero input points is invalid. A
+complete field search with zero hits is a different, valid result.
+
+A repeated identical acknowledgement is inert. A future or conflicting
+range cannot advance progress. A stale generation cannot release a new
+slot. Transfer acceptance records consumer retention, not durable effect
+settlement. Incremental hashing and copying must fit charged visits. A
+transport reader may perform bulk work outside the native callback while
+holding an immutable lease. A consumer missing prior ranges after restart
+must restart the read under a new generation. Never combine two generations.
+
+### 7.3 Freshness and lifetime
+
+    eligible_for_grant(e, now):
+        require current session, owner, request, continuity and revision vector
+        require valid nondecreasing local clocks and complete required masks
+        for clock in [local monotonic, model]:
+            require first_required_sample <= last_sample <= now on that clock
+            require now < original_expiry on that clock
+            require now - first_required_sample < approved_max_age on that clock
+        require same permitted turn for dynamic evidence absent stronger proof
+        require current claim and all independent safety gates
+
+Set each expiry by checked addition at admission from the approved profile,
+capped by the caller's earlier deadline in that clock domain. No configured
+limit means no clearance. Use the earliest contributing observation per
+clock, including reused inputs. A revision-only static exemption requires
+explicit proof under N06. Missing timestamps, wrap, backwards time or equality
+at expiry close eligibility. Never compare clocks across processes. A pause
+cannot extend the real deadline. Displaying progress, chunk acceptance,
+retrying publication or replacing a worker cannot reset either deadline.
+N02A's 10 s no-progress diagnostic does not authorise cancellation of a
+parent, a refund or release of its held scope.
+
+    close_read(token, reason):
+        in owner order invalidate future acquisitions and grant eligibility
+        detach unfinished private work when no callback still owns it
+        retain immutable publications until exact readers release
+        preserve manager evidence independently if grant already linearised
+        queue normal bounded release and contiguous N02A reclamation
+
+    grant_turn(manager, evidence):
+        acquire current immutable evidence and reserve effect retention
+        repeat final_check fences from section 4 under the manager owner
+        if any failed: drop provisional interest, do not invoke
+        bind effect evidence before crossing the existing invocation boundary
+        invoke once through manager, follow original verification and receipt
+
+There is one grant path. The second sketch refines the last step of section
+4. It does not call a second grant. Before invocation, invalidation prevents
+use even if a reader still holds the bytes. After invocation, cancellation
+can stop a preview but cannot erase the effect. If authority or power changes
+during an indivisible call, preserve uncertainty and follow the restricted
+verification and shutdown rules. No normal rescan on battery.
+
+Reclaim only after all relevant producer, reader and effect interests are
+released or safely transferred, with required durable disposition and the
+normal sequence watermark. A timeout can invalidate eligibility without
+freeing memory. A lost reader requires proven detach or quarantine within
+the existing lane or archive budget. Exhaustion closes dependent admission.
+A late release must match full token and reader identity once. Generation
+wrap requires a fresh context before reuse.
+
+## 8. Revision 2 adverse cases
+
+| IDs | Injected events | Expected result |
+|---|---|---|
+| TW40–42 | 336 explicit rows, 337 rows, oversized generated product | fit payload, reject inline, reject before materialisation |
+| TW43–45 | 2,044 rows, 2,045 rows, split corridor station | one full chunk, full plus one row, preserve track order |
+| TW46–48 | ACK repeated, future ACK, old release after reuse | no second advance, no skipped range, no new pin released |
+| TW49–51 | no free buffer, deadline during wait, consumer forgets prior ranges | park, expire read, restart generation |
+| TW52–54 | callback ends before next step, overrun during search, unsupported stop semantics | defer unchanged, suppress clearance, disable negative proof |
+| TW55–57 | equality at real expiry, model rollback, repeated model timestamp | expire, fault, no additional dwell or renewed freshness |
+| TW58–60 | cancellation before acquire, after acquire before grant, after invocation | deny acquire, deny grant while retaining bytes, preserve effect |
+| TW61–63 | invalidation midway through row, rehost with old reader, archive full | no cursor advance, retain old bytes, deny dependent admission |
+| TW64–66 | lost callback on battery, conflicting duplicate chunk, stale prerequisite after field refresh | independent stop path, invalidate stream, revalidate affected input before grant |
+
+### Offline review
+
+Checked contiguous half-open chunk coverage and byte ceilings for totals
+1 through 10,000. Checked a small serial ordering model with publication,
+reader acquisition, close, reader release, grant attempt and wrong-generation
+release. Publication precedes acquisition and acquisition precedes release
+and grant attempt. Across 60 orders, 12 retained an effect and 48 did not.
+No released slot retained a live interest in that model. The model assumes
+an ordered owner and excludes native re-entry, concurrent memory ordering,
+transport failures and persistent recovery. It does not execute TW01–66.
+
+## 9. Dependency and capacity review
+
+Consider a 256-record window with a parent at its head and a later read
+whose release requires retirement. If the parent waits for that retirement,
+the watermark cannot pass the parent. A different cycle occurs if the
+parent pins the earliest read slot while waiting for a new free slot.
+
+Use the following stricter admission rule for this revision. It supersedes
+any interpretation of section 7.1 allowing parent-first child admission.
+
+    prepare_dependency(intent):
+        before parent admission obtain the stable prerequisite
+        reserve independent bounded retention for the required result
+        copy or transfer verified evidence under its immutable identity
+        verify destination ownership before dropping source interest
+        acknowledge the read through normal receipt handling
+        only now admit parent when normal window and capacity permit
+        recheck eligibility at admission and again at grant
+
+The parent consumes retained evidence, never a child retirement event.
+Do not keep the original request slot pinned for a future parent. If the
+only available transfer would require admitting the parent first, decline
+the design profile. Embedded validation can still run inside its own record.
+A stale prerequisite on an admitted parent closes grant eligibility. Use
+bounded in-record revalidation if supported. Otherwise report HELD for
+authority disposition under N02A. No new child behind that parent, implicit
+cancellation or automatic repeated intent. Never move physical checks out
+of the final turn to make the sequence fit.
+
+If handoff fails before destination ownership is confirmed, keep the source
+and prevent dependent admission. If confirmation is lost after transfer,
+reconcile using the same transfer identity before releasing either side.
+Two copies convey one right to use the evidence. Neither copy supplies a
+second effect entitlement. Unresolved ownership consumes reserved capacity.
+
+At one full 64 KiB chunk per record, two full 256-record lanes would require
+32 MiB for chunks alone. The actual shared transport and bulk pool is 4 MiB,
+at most 64 such chunks even before other uses. One outstanding chunk per job
+is a ceiling, never a reservation guarantee. Use only granted shared credits
+after other reservations, metadata, alignment and quarantined buffers have
+been accounted for. No credit means defer before starting a chunk. Do not
+hold a bulk buffer while waiting for an effect or a second bulk buffer.
+Effect retention requires independent budgeted storage. Missing proof of
+such storage disables the dependent profile.
+
+| IDs | Injected events | Expected result |
+|---|---|---|
+| TW67–69 | full window before parent, child requested behind admitted parent, stale retained proof | defer without original read pin, deny nested admission, close eligibility |
+| TW70–72 | lost transfer confirmation, pool exhausted by old readers, destination too small | reconcile same transfer, backpressure, no source release or truncation |
+
+Offline arithmetic checked all 256 starting offsets at each window length
+0 through 256. The 65,792 layouts had no duplicate occupied index and the
+next index collided with the oldest exactly at full capacity. This tests
+index arithmetic only. It does not establish scheduler liveness.
+
+Revision 2 closes the local scheduling and interruption review on paper.
+Next consolidate operation availability and proof obligations against N02A,
+N02B.2 and N02B.3 before marking the whole family locally complete.
