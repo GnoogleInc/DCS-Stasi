@@ -235,9 +235,98 @@ permission to launch an operation.
 Current neutral expansion/ownership execution is not established as a
 working feature. This scenario is a specification only.
 
+## S03 — Regional history and unexpected incidents (D141)
+
+Owner direction: distinguish unexpected incidents from recurring activity
+and established game frontlines. Red begins without an established history.
+Over time it retains regional incident records and uses them to review
+defence investment and routine game assignments. An unexpected incident
+in an otherwise quiet region should prompt a timely review of the QRF
+and observation queues. All assignments remain subject to existing native
+readiness and budget gates. Unobserved opponents remain unknown.
+
+### Proposed regional memory calculation
+
+Maintain a bounded aggregate of verified incident reports per game region.
+Separate historical frequency from current activity. Update on verified
+events and campaign time, not wall-clock time while the game is stopped.
+
+```text
+ON periodic_regional_review:
+    FOR region IN known_campaign_regions:
+        recent = normalized_report_count(region, recent_window)
+        history = normalized_report_count(region, history_window)
+        confidence = normalized_history_coverage(region)
+
+        IF confidence < history_minimum:
+            regional_state = "insufficient history"
+        ELSE IF recent >= active_threshold AND history >= active_threshold:
+            regional_state = "established activity"
+        ELSE IF recent >= active_threshold:
+            regional_state = "emerging activity"
+        ELSE IF history >= active_threshold:
+            regional_state = "recovering"
+        ELSE:
+            regional_state = "quiet"
+
+ON verified_incident:
+    previous = read_regional_summary_before_event()
+    record_incident_once()
+
+    IF previous.confidence < history_minimum:
+        classification = "uncertain / unexpected"
+    ELSE IF previous.state == "established activity":
+        classification = "expected"
+    ELSE IF previous.state == "quiet":
+        classification = "unexpected"
+    ELSE:
+        classification = "uncertain"
+
+    mark_regional_objectives_dirty()
+    mark_response_queue_dirty()
+    record_classification_and_evidence()
+```
+
+Normalized report count = min(100, 100 * verified unique report count /
+positive configurable reference count). History coverage measures the
+available duration of a region's recorded game history, not certainty that
+no enemy exists. Use stable event IDs to prevent repeated checkpoints
+from inflating counts. Exact windows and thresholds are provisional.
+Classification uses the prior snapshot, so the current event cannot
+itself establish an expected pattern.
+
+### Response and verification requirements
+
+Review an unexpected incident without treating it as a confirmed target
+or knowing who caused it. Consider existing game response and observation
+assignments through the common proposal interface. Routine defence
+development should reflect sustained regional game activity rather than
+a single old incident. Do not infer precise hidden positions or routes
+from an incident; a reported contact and its uncertainty remain distinct
+from actual native detection. No unsupported new combat or capture action
+is authorized by this classification.
+
+### Acceptance fixtures (not yet automated)
+
+1. Opening incident without history: uncertain/unexpected, never a
+   pre-established frontline.
+2. Repeated verified incidents across review windows: established
+   regional activity; retain past losses separately.
+3. Incident in a previously quiet region: unexpected classification
+   using the pre-event snapshot, not a global reassessment of every area.
+4. Activity subsides: recent score decreases while history remains
+   available; no indefinite ongoing-incident assumption.
+5. Duplicate checkpoint: no duplicate incident or resource commitment.
+6. Hidden opponent position and destination are absent from the
+   faction-private planner input.
+7. Unavailable response resources: record deferred review, no free
+   aircraft, stores or fabricated native mission.
+
+This is a design-only update. Regional history parameters, response
+policy, persistent report schema and native task support remain open.
+
 ## Further scenarios for discussion (not approved in detail)
 
-- S03: A Red site reports losses.
 - S04: Multiple competing incidents.
 - S05: Aircraft low fuel or depleted stores.
 - S06: Obstructed observation or loss of surveillance.

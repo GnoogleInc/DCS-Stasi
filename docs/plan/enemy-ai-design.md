@@ -3,7 +3,7 @@
 15 December 2026 · DCS-Stasi Syria · **Design, not implementation or live test evidence**
 
 This is the living specification for the enemy commander discussion. See
-[D131–D140](decisions.md) for owner requirements. The architecture and tuning
+[D131–D141](decisions.md) for owner requirements. The architecture and tuning
 suggestions below are provisional unless explicitly approved. All behaviour
 concerns the fictional DCS campaign and native simulator tasks.
 
@@ -171,6 +171,15 @@ fleet. Retain reserve floors, finite stock and native verification.
 See [scenario S01](enemy-ai-scenarios.md) for acceptance conditions.
 Existing purchase cadence and role ordering remain unchanged until
 implementation; exact decision timing is still open.
+
+## 3c. Regional activity memory (D141)
+
+Maintain short- and long-term verified game incident history, distinguish
+expected recurring activity from unexpected incidents and uncertainty,
+and review regional development and response queues accordingly. See
+[scenario S03](enemy-ai-scenarios.md) for proposed classification logic.
+Do not treat absent reports as clear airspace or infer hidden aircraft
+positions and routes. Existing resource and native validation gates apply.
 
 ## 4. Aircraft lifecycle and loadout planning
 
