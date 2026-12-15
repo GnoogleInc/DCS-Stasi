@@ -29,7 +29,7 @@ def airfield_kind(envelope):
     return kind
 
 
-def dispatch_next(box, lease, bridge, *, permit=None):
+def dispatch_next(box, lease, bridge, *, permit=None, owner=None):
     """Trusted authority only; claim before publish and never retry uncertainty.
 
     Uses database then bridge lock order. No caller may hold the bridge lock.
@@ -38,6 +38,8 @@ def dispatch_next(box, lease, bridge, *, permit=None):
     """
     if permit is None or permit() is not True:
         return Handoff('guard_denied')
+    if owner is None:
+        return Handoff('ownership_denied')
     page = box.recovery_page(lease, limit=1)
     if page.blocked:
         return Handoff('blocked')
@@ -59,7 +61,7 @@ def dispatch_next(box, lease, bridge, *, permit=None):
         if state[6] or permit() is not True:
             return Handoff('uncertain', claimed)
         result = bridge.submit_owned_airfield(kind, claimed.session,
-                                               claimed.request, permit)
+                                               claimed.request, permit, owner=owner)
         if (type(result) is not dict or result.get('id') != claimed.request or
                 result.get('result') != 'submitted'):
             raise Conflict('publication response mismatched; command uncertain')
