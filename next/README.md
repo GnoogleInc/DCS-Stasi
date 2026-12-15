@@ -533,3 +533,20 @@ No operational laptop protection or playable cutover is enabled.
 Keep proven Lua and Python functions behind the integration boundary; no
 second authoritative ledger. Commander is private authenticated LAN-only;
 friends have no access. Bulk native tests follow offline validation.
+
+
+## Diagnostic permission message format
+
+STPERM1 is a fixed 112-byte candidate codec for challenge, permit,
+restriction and terminal-fence messages. C++ and Python share the same
+canonical encoding and HMAC-SHA256 reference vector. The receiver checks
+the configured binding, direction and exact sequence, and permanently
+fences on invalid input. Keys must be independently provisioned for a
+single pair. This is not the production STAS transport, a key exchange,
+an IPC channel or an active permission adapter.
+
+Local direct tests passed 131 C++ and 132 Python assertions. The C++
+Linux backend uses OpenSSL; Windows uses CNG, which remains uncompiled
+and untested here. The CMake target reached linking but the local
+execution window expired; a complete CTest run is not claimed. No
+live protection, mission or campaign state changed.
