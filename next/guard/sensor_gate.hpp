@@ -34,7 +34,8 @@ public:
     double limit() const { return profile_.limit_c; }
     std::optional<SensorRequest> issue(Time now) {
         if (!configured() || next_ == UINT64_MAX) return {};
-        if (issued_ && (now < *issued_ || now - *issued_ < 1s)) return {};
+        if (issued_ && (now < *issued_ || now - *issued_ < 1s ||
+            (!answered_ && now - *issued_ < 2s))) return {};
         issued_ = now; answered_ = false; value_.reset();
         return SensorRequest{profile_.provider_epoch, ++next_};
     }
