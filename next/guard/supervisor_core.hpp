@@ -13,6 +13,8 @@ class SupervisorCore {
     Watchdog peer_;
     std::optional<Time> last_tick_;
     bool live_ = false;
+    bool owned_and_running_ = false;
+    bool startup_cancelled_ = false;
     Result last_{State::startup_hold, Reason::preflight, false, false, false};
     StopDecision decision_{StopPhase::idle, StopAction::none, SaveOutcome::last_verified, false};
 public:
@@ -23,19 +25,21 @@ public:
         return authenticated && peer_.observe(now, sequence);
     }
     bool begin_live(Time now) {
-        if (live_ || !last_.normal_work || decision_.work_revoked || !last_tick_ || now < *last_tick_ ||
+        if (live_ || startup_cancelled_ || !owned_and_running_ || !last_.normal_work || decision_.work_revoked || !last_tick_ || now < *last_tick_ ||
             now - *last_tick_ > 1s || peer_.expired(now) || !sensor_.configured() ||
             !policy_.begin_live(now)) return false;
         live_ = true; return true;
     }
     SupervisorResult tick(Time now, Sample host, StopEvidence evidence, bool owner_stop = false) {
         last_tick_ = now;
+        owned_and_running_ = evidence.owned_process && !evidence.exited;
+        if (!live_ && owner_stop) startup_cancelled_ = true;
         // A temperature embedded in an ordinary host sample is never trusted.
         host.cpu_c = sensor_.consume(now);
         last_ = policy_.update(now, host);
         const bool urgent = (host.cpu_c && *host.cpu_c >= sensor_.limit() - 5) ||
             (host.ram && *host.ram < GiB) || (host.commit && *host.commit < GiB) ||
-            (host.disk && *host.disk < 2 * GiB) || (host.charge && *host.charge <= 10);
+            (host.disk && *host.disk < 2 * GiB) || host.battery_critical || (host.charge && *host.charge <= 10);
         evidence.checkpoint_safe = evidence.checkpoint_safe && !urgent &&
             host.cpu_c && *host.cpu_c < sensor_.limit() - 10 && host.ram && *host.ram >= 2 * GiB && host.commit &&
             *host.commit >= 2 * GiB && host.disk && *host.disk >= 5 * GiB &&
@@ -48,7 +52,7 @@ public:
             last_.reason == Reason::power ? StopCause::unknown_power : StopCause::resource_pressure, evidence);
         else if (live_ && evidence.owned_process && evidence.exited) decision_ = stop_.trigger(now, StopCause::owner_stop, evidence);
         else decision_ = stop_.tick(now, evidence);
-        if (urgent || decision_.work_revoked || peer_.expired(now)) {
+        if (urgent || startup_cancelled_ || decision_.work_revoked || peer_.expired(now)) {
             last_.normal_work = false; last_.optional_work = false;
         }
         return {last_, decision_};
