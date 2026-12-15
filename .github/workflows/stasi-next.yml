@@ -1,0 +1,26 @@
+name: Stasi next foundation
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'next/**'
+      - '.github/workflows/stasi-next.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: cmake -S next -B out/stasi-next
+      - run: cmake --build out/stasi-next --config Release
+      - run: ctest --test-dir out/stasi-next -C Release --output-on-failure
+      - if: runner.os == 'Windows'
+        run: out/stasi-next/Release/StasiGuard.exe --probe
+      - if: runner.os == 'Linux'
+        run: out/stasi-next/StasiGuard --probe
