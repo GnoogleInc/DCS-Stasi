@@ -14,16 +14,21 @@ class PermissionCache {
     struct Pending { std::uint64_t id = 0; Time issued{}; };
     Binding binding_;
     std::array<Pending,3> pending_{};
-    std::optional<Time> last_issue_, expires_;
+    std::optional<Time> last_issue_, expires_, last_seen_;
     std::uint64_t next_ = 0, sequence_ = 0, power_ = 0, safety_ = 0;
     unsigned classes_ = 0;
     bool fenced_ = false;
     bool valid_binding() const { return binding_.guard && binding_.session && binding_.receiver; }
     void clear() { classes_ = 0; expires_.reset(); pending_ = {}; }
+    bool clock(Time now) {
+        if (last_seen_ && now < *last_seen_) fence();
+        last_seen_ = now;
+        return !fenced_;
+    }
 public:
     explicit PermissionCache(Binding binding) : binding_(binding) {}
     std::optional<Challenge> issue(Time now) {
-        if (fenced_ || !valid_binding()) return {};
+        if (!clock(now) || !valid_binding()) return {};
         if (last_issue_ && now < *last_issue_) { fence(); return {}; }
         if (last_issue_ && now - *last_issue_ < 1s) return {};
         for (auto& p : pending_) if (p.id && now - p.issued >= 3s) p = {};
@@ -35,7 +40,7 @@ public:
         return {};
     }
     bool accept(Time now, const Permit& permit, bool authenticated) {
-        if (fenced_ || !authenticated || permit.challenge.binding != binding_ ||
+        if (!clock(now) || !authenticated || permit.challenge.binding != binding_ ||
             permit.sequence <= sequence_ || permit.power_revision < power_ ||
             permit.safety_revision < safety_ || (permit.classes & ~3u) ||
             ((permit.classes & 2u) && !(permit.classes & 1u))) return false;
@@ -53,8 +58,8 @@ public:
         if (fenced_ || !authenticated || binding != binding_ || power < power_ || safety < safety_) return false;
         power_ = power; safety_ = safety; clear(); return true;
     }
-    bool permits(Time now, Work work) const {
-        return !fenced_ && expires_ && last_issue_ && now >= *last_issue_ && now < *expires_ &&
+    bool permits(Time now, Work work) {
+        return clock(now) && expires_ && last_issue_ && now >= *last_issue_ && now < *expires_ &&
             (classes_ & static_cast<unsigned>(work)) != 0;
     }
     void fence() { fenced_ = true; clear(); }
