@@ -349,3 +349,5 @@ These requirements supersede conflicting earlier patrol and reactive-only propos
 - D150: Optimise AI and simulator integration rather than artificially restricting strategic activity for performance. Work budgets limit computation, not arbitrary sortie counts. Retain finite resources, physical active flights, dynamic ground streaming and native validation. See S11.
 
 - D151: Mission-first equipment selection: derive aircraft and store requirements from the proposed DCS assignment, verified information and supported native task profiles rather than predetermined fleet purchases. Use shared compatibility, readiness, stock and financial validation; exact profile support requires testing. See S12.
+
+- D152: Plan multi-stage DCS game operations using explicit dependent assignments, verified information, resource requirements and native mission validity. Reconsider affected tasks when assumptions or outcomes change. Use bounded deterministic planning and verified completion gates; exact operation templates and native support remain open. See S13.

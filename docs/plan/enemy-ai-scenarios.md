@@ -1055,9 +1055,88 @@ existing native verification handshake. A richer shared catalogue,
 mission-profile validation and demand-driven procurement remain future
 implementation work.
 
-## Further scenarios for discussion (not approved in detail)
+## S13 — Multi-stage operations and dependency planning (D152)
 
-- Generic operational planning and assignment dependencies.
+Owner direction: plan game operations as ordered, dependent assignments
+rather than isolated dispatches. Consider reported opposition, unknown
+information, resource requirements and native mission-profile validity.
+Reconsider the plan when its assumptions or verified outcomes change.
+
+### Proposed bounded hierarchical planner
+
+An operation has a persistent ID, abstract objective, evidence revision,
+authorised budget, assumptions, completion criteria and a finite directed
+acyclic graph of tasks. Tasks declare required information, native
+capabilities, resources, dependencies and evidence of completion.
+Use a catalogue of validated game task templates, not unrestricted
+generation of new combat methods. Opposition reports are evidence
+inputs; unobserved conditions remain unknown. Detailed combat tactics,
+weapon employment and target-specific sequencing are not defined here.
+
+```text
+ON objective_selected:
+    read_verified_snapshot()
+    candidates = supported_game_operation_templates(objective)
+
+    FOR template IN bounded_candidates:
+        graph = expand_declared_task_dependencies(template)
+        IF graph_has_cycle OR graph_exceeds_work_limit:
+            reject_template_with_reason()
+        ELSE:
+            classify_prerequisites_as_met_unmet_or_unknown()
+            estimate_game_resource_requirements()
+            check_binding_commitments_and_financial_plan()
+            record_feasible_or_deferred_proposal()
+
+    submit_eligible_proposals_to_common_resource_review()
+
+ON operation_review:
+    FOR task IN stable_dependency_order:
+        IF dependencies_verified_complete AND prerequisites_valid:
+            submit_to_shared_assignment_validator()
+        ELSE:
+            retain_pending_task_and_reason()
+
+ON verified_result OR changed_relevant_assumption:
+    reconcile_outcome_and_receipts_once()
+    invalidate_affected_pending_tasks()
+    retain_completed_verified_work()
+    reconsider_remaining_operation()
+```
+
+An issued task is not evidence of success. Independent tasks may
+proceed concurrently only when resource reservations do not conflict.
+A failed task cannot unlock its dependants. Replanning preserves
+persistent identities, verified expenditures and completed outcomes.
+Unknown or unsupported prerequisites prevent execution, not necessarily
+continued planning. Alternatives are reconsidered through the same
+validated interfaces and financial rules. Use bounded incremental
+evaluation and deterministic ordering; no model inference, training,
+or exhaustive search.
+
+### Acceptance fixtures (not yet automated)
+
+1. Task with unmet dependency cannot execute.
+2. Independent tasks can proceed without duplicate resource allocation.
+3. A changed report invalidates only affected pending requirements.
+4. Failed, unconfirmed or merely dispatched task does not unlock
+   dependent tasks.
+5. Cyclic or oversized graph is rejected with an explicit reason.
+6. Insufficient resources defer the affected work without losing the
+   objective or inventing equipment.
+7. Replanning retains verified completed tasks and binding receipts.
+8. Restart restores graph and task state without replaying transactions.
+9. Repeated identical snapshots yield deterministic review results;
+   work-budget exhaustion retains pending computation.
+
+Design-only. Task schemas, bounded template expansion, validation,
+outcome receipts and native task integration require implementation
+and testing. Exact operation profiles and tactical decisions remain
+outside this specification.
+
+## Further design work
+
+- Define common task schemas, validation interfaces and test fixtures.
 
 For each scenario record inputs available to Red, desired game behaviour,
 forbidden state changes, and acceptance checks before implementation.

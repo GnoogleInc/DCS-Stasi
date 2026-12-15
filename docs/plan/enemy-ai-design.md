@@ -3,7 +3,7 @@
 15 December 2026 · DCS-Stasi Syria · **Design, not implementation or live test evidence**
 
 This is the living specification for the enemy commander discussion. See
-[D131–D151](decisions.md) for owner requirements. The architecture and tuning
+[D131–D152](decisions.md) for owner requirements. The architecture and tuning
 suggestions below are provisional unless explicitly approved. All behaviour
 concerns the fictional DCS campaign and native simulator tasks.
 
@@ -89,6 +89,12 @@ engagement remain independent. See [scenario S06](enemy-ai-scenarios.md)
 for the proposed record/freshness logic and acceptance fixtures.
 
 ## 3. Strategic objectives and operations queue
+
+D152: use bounded hierarchical decomposition and explicit task dependency
+graphs for multi-stage game operations. Verify prerequisites and outcomes,
+retain uncertainty, and revise affected pending tasks when evidence changes.
+See [S13](enemy-ai-scenarios.md) for the proposed scheduler and acceptance
+fixtures. Detailed combat tactics are not specified.
 
 D147: maintain a rolling financial forecast based on verified income and
 recurring paid expenses. Planned purchases and contingency reserves may
