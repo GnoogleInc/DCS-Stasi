@@ -84,9 +84,45 @@ No public web listener or network access has been added.
   including the Windows-only files which were not compiled. PowerShell and
   actual Windows sensor/provider behavior remain untested.
 
-Next: implement the actual independent OS-level supervisor loop, approved
-fresh-reading sensor acquisition, authenticated IPC and DCS checkpoint/close
-dispatch. The portable core does not yet control a running simulator.
+## External engine increment
+
+StasiWorker is a separately built C++ executable. Its initial functions
+are read-only copies of the arithmetic in rebuild/economy05.py: elapsed
+income and carry, site income and flat factory discount, and unit price.
+The old Python authority remains the only writer. No production host
+module imports or launches this worker yet.
+
+The initial shadow transport is inherited stdin/stdout, not the proposed
+N03 authenticated native protocol. Each ASCII frame has a 256-byte limit,
+exact operation schema, ordered nonzero sequence, nonzero caller revision
+and checked unsigned integer arithmetic. Invalid or replayed frames close
+the link. The worker only implements PING, INCOME, POLICY and PRICE; it has
+no native-command, save, network or ledger interface. A fresh child can
+recalculate immutable inputs without carrying old state.
+
+engine/shadow_client.py launches a trusted absolute executable for a bounded
+batch of at most 256 requests, with a timeout. It verifies each returned
+operation, sequence and revision, output framing and numeric ranges; any
+failure rejects the entire batch. The child is trusted: subprocess captures
+its output before validation, not an adversarial-process memory sandbox.
+The authority must still recheck its current revision before using a result.
+Persistent supervised worker lifetime, authenticated live links, replacement
+epochs, durable transactions and dispatch remain unimplemented. The one-shot
+transport is a development candidate, not a production selection.
+
+Linux Release CTest: 5/5 passed, 28,609 assertions total (1,188 guard,
+27,396 worker and 25 Python client). Worker fixtures use independent Python
+integer expressions matching inspected economy05 formulas; they are not a
+full legacy-source or saved-campaign replay. Tested new source files and
+CMake matched the committed fingerprints. Windows execution remains
+unverified. Python 3 is now needed for the CMake test configuration.
+
+Next: connect read-only snapshots from the existing authority and perform
+legacy-source parity and target transport benchmarks; implement supervised
+persistent worker replacement. In parallel, finish the actual independent
+OS-level supervisor loop, approved fresh-reading sensor acquisition,
+authenticated permission IPC and DCS checkpoint/close dispatch. The
+portable guard core does not yet control a running simulator.
 Run full release checks.
 Keep proven Lua and Python functions behind the integration boundary; no
 second authoritative ledger. Commander is private authenticated LAN-only;
