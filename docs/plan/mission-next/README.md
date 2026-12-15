@@ -13,6 +13,7 @@ working native features.
 | Stage | Design deliverable | Status |
 |---|---|---|
 | N01 | [Architecture, ownership and process lifetimes](01-architecture.md) | Design baseline complete; prototype choices tracked as open |
+| N01B | [Native aircraft and airfield feasibility](01b-airfield-native-feasibility.md) | Public research recorded; live capability tests pending |
 | N02 | Native adapter catalogue and capability audit | Not started |
 | N03 | Integration protocol, transport evaluation and live handoff | Not started |
 | N04 | Mission package, startup/admission and configuration | Not started |
@@ -45,6 +46,8 @@ transport selection follows N02/N03 evidence; no adopted external plugin
 or rewrite is assumed. N01 does not close those later gates.
 
 ## Continuation
+
+N01B records public airfield-control research and pending native tests. Do not claim clearance or runway overrides without native proof.
 
 Next: N02. Inventory current native managers and their callers, identify
 reusable interfaces, missing capabilities, ownership, validation state,
