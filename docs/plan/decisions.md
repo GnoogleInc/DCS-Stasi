@@ -347,3 +347,5 @@ These requirements supersede conflicting earlier patrol and reactive-only propos
 - D149: Amend D148: restore airborne aircraft with remaining stores using the existing loadout mechanism without another paid issue. Physical damage restoration may be omitted for surviving airborne aircraft; permanent losses and ground servicing persist. Exact store representation, fuel and native tasks require testing. See S10.
 
 - D150: Optimise AI and simulator integration rather than artificially restricting strategic activity for performance. Work budgets limit computation, not arbitrary sortie counts. Retain finite resources, physical active flights, dynamic ground streaming and native validation. See S11.
+
+- D151: Mission-first equipment selection: derive aircraft and store requirements from the proposed DCS assignment, verified information and supported native task profiles rather than predetermined fleet purchases. Use shared compatibility, readiness, stock and financial validation; exact profile support requires testing. See S12.

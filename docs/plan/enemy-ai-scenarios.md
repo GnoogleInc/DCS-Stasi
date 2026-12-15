@@ -991,9 +991,73 @@ Acceptance fixtures (not yet automated):
 
 Design-only. Native capacity and fixed-cap removal require testing.
 
+## S12 — Mission-first equipment selection (D151)
+
+Owner direction: derive aircraft and store requirements from the proposed
+DCS game assignment, not a predetermined aircraft purchasing sequence.
+Consider the objective, verified information and native mission-profile
+requirements. Support different validated simulator task families,
+including the previously discussed strike, rocket, bombing and SEAD
+profiles, where native support is established. Exact combat profile
+parameters and tactical selection rules are outside this specification.
+
+### Proposed compatibility and resource review
+
+Maintain a shared catalogue of native task compatibility, aircraft
+models, supported store/pylon combinations, simulator constraints,
+prices and validation status. Extend existing enemy_loadout09.py and
+shared warehouse/aircraft managers rather than create parallel paid
+stock or spawn mechanisms.
+
+```text
+ON assignment_proposed:
+    read_abstract_game_objective()
+    read_verified_information_and_requirements()
+    profiles = catalogue.lookup_supported_task_profiles()
+
+    FOR profile IN profiles:
+        IF required_information_unknown:
+            record_pending_information(profile)
+        ELSE IF native_task_or_loadout_unverified:
+            record_pending_validation(profile)
+        ELSE:
+            check_compatible_owned_aircraft_and_stores()
+            calculate_missing_inventory_and_game_cost()
+            check_financial_plan_and_existing_reservations()
+            record_eligible_resource_proposal_or_defer_reason()
+
+    submit_eligible_proposals_to_common_resource_review()
+
+ON validated_purchase_receipt:
+    reconcile_inventory_once()
+    recheck_assignment_prerequisites()
+```
+
+Compatibility and affordability are mandatory gates, not scores that
+can be overridden. Keep owned but unready aircraft distinct from ready
+ones. A compatible payload definition is not proof of native task
+success. No automatic purchase solely because a model is missing from
+a target fleet composition. No new detailed combat method or weapon
+employment optimisation is defined by this scenario.
+
+Acceptance fixtures (not yet automated):
+1. Two distinct native task families produce different catalogue
+   compatibility requirements.
+2. Unsupported aircraft/pylon/store combination is rejected.
+3. Missing information or native validation remains pending.
+4. Existing usable inventory is considered before new purchase review.
+5. Conflicting reservations cannot double-allocate aircraft or stores.
+6. Paid receipts are reconciled exactly once; no free equipment.
+7. Changed assignment requirements invalidate stale resource proposals.
+
+Design-only. Current enemy_loadout09.py uses static profiles and the
+existing native verification handshake. A richer shared catalogue,
+mission-profile validation and demand-driven procurement remain future
+implementation work.
+
 ## Further scenarios for discussion (not approved in detail)
 
-- Detailed aircraft/equipment selection and generic operational planning.
+- Generic operational planning and assignment dependencies.
 
 For each scenario record inputs available to Red, desired game behaviour,
 forbidden state changes, and acceptance checks before implementation.
