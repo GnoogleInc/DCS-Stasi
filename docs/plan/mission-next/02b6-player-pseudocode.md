@@ -1,6 +1,6 @@
 # N02B.6 · Player admission, checkout and recovery
 
-15 December 2026 · Revision 3 · Design only · Source baseline c625b38b
+15 December 2026 · Revision 4 · Design only · Source baseline c625b38b
 
 A player occupies a seat. A campaign serial represents one airframe. Crew
 can change without moving the airframe through stock. A slot request, an
@@ -692,7 +692,112 @@ orders ended under review. At conflict, 540 had no credit, 132 had one
 unused credit and 48 had a subsequent checkout. None credited twice.
 These are synthetic orderings, not observed rates.
 
-Next consolidate admission and recovery under one capability matrix,
-audit effect and evidence storage limits, and check full player lifecycle
-traces against the host stop and restart contracts. PL01–90 remain
-unexecuted native specifications. No production profile enabled.
+## 11. Revision 4 · Final local review
+
+Source baseline e08f0b50. The earlier src/mission/campaign/fleet.lua
+375–408 avoided destroying a player after failed spectator enforcement.
+Keep that protection. Lines 484–505 recorded cargo, removed the active
+binding, tried immediate cleanup after safe parking and otherwise treated
+departure as loss. Keep the cargo link and field destination. Replace early
+release and assumed loss with sections 7–9. This costs extra observations
+but allows reconnect and delayed native outcomes to be distinguished.
+
+### 11.1 Capability and cost limits
+
+Every row begins UNAVAILABLE. Exact build, role, mission context, timing
+and callback coverage determine eligibility. READ_ONLY_TEST requires explicit
+lab approval and isolated evidence. No test evidence opens normal admission.
+
+| Boundary | Enable only with | On failure |
+|---|---|---|
+| PLAYER.CENSUS | coherent bounded seat list and join generations | preserve positives, hold negative conclusions |
+| PLAYER.UNIT_OBSERVE | exact birth, ordered events and group coverage | protect possible human, hold claim |
+| PLAYER.SLOT_CHECK | synchronous local refusal, applicable observer and dynamic-slot mappings | close affected ordinary entry, preserve verified exit |
+| PLAYER.TO_SPECTATOR | exact compare before request and later independent assignment proof | no blind retry or destructive cleanup |
+| PLAYER.ADOPT | authority transaction, verified join, display and warehouse reconciliation | hold discrepancy, no new unit |
+| PLAYER.RETURN | separate control, assignment, arrival and relinquishment capabilities in section 9 | enable only proven steps, never infer next step |
+
+For each step reserve one ordinary N02A record and publication slot.
+Do not reserve a chain of dependent native records. Retain each accepted
+proof in separately budgeted storage before releasing the source. The
+next step uses a fresh record only after its inputs are independently
+retained. A verified effect awaiting settlement holds the claim even when
+its native record has been reclaimed under N02A.
+
+| Proposed representation | Size and bound |
+|---|---|
+| Player step request | 256 B header, three 256 B identity blocks, eight 128 B dependencies, eight 64 B revisions = 2,560 B of 11,264 B |
+| Inline evidence | 256 B identity, eight 64 B observations, eight 32 B digests, sixteen 32 B references, 512 B status and interval data = 2,048 B |
+| Critical transition | 128 B header, six 32 B references, eight 16 B IDs, 64 B status = 512 B |
+| Census | one 11,264 B shared slice per credited capture, 10,496 B used at 32 rows. Two simultaneous producer slices reserve 22,528 B. |
+
+Use the normal 2,048 B receipt and immutable publication copy. All numbers
+are proposed byte budgets, subject to actual alignment, pinned references
+and N03 encoding. Limits count references, never a licence to truncate
+crew, membership or event history. If proof does not fit, defer admission.
+Critical events use the existing ring. Overflow during a real join must
+latch a gap even when no space remains. Stop and entry protection cannot
+depend on acquiring a normal slot. No growth beyond N02A arenas.
+
+### 11.2 Order of decisions
+
+    evaluate(checkout):
+        latch stop and close new workload before considering any job
+        preserve pending effect references independent of crew or power
+        if possible human or pending join: assert protection immediately
+        if issued: route to original verifier only under permitted lease
+        if stop or stale lease or worker not reconciled: no new grant
+        if protected or continuity incomplete: no recovery grant
+        otherwise apply exact section 9 checks before each proposed effect
+
+The first three actions can coexist. Protection never discards an issued
+receipt. Verification routing is not authority to run on battery. The
+supervisor owns the sole StopRecord. On unplug at known charge above 30%
+with safe readings and save path, allow only its single checkpoint within
+10 real seconds of the original trigger. At 30% or below or unknown charge
+skip the wait. Urgent escalation supersedes any remaining wait. Never add
+a player grace period to shutdown. The ordinary 15 s close window is
+independent of the game clock. Replug does not cancel the stop. Require
+an explicit launch after the N02A-H stable AC preflight. A compatible
+worker handoff preserves identity only within the same running mission.
+
+### 11.3 End-to-end acceptance traces
+
+1. Host starts in Blue Observer. Premature ordinary entry is denied.
+   Restore and complete census publish one revision. Cold and hot attempts
+   on one serial produce one checkout. A second seat adds zero debits.
+2. Pilot exits while another crew member remains. Campaign pilot eligibility
+   and crew protection are separate. No takeover. A delayed leave for the
+   old assignment cannot remove a new primary or release stock.
+3. Last exit at a friendly stand. Dwell passes, native release is observed,
+   absence samples pass. Worker changes before accounting. Resume the same
+   receipt, settle once locally and publish availability only after readback.
+4. Pilot disconnects away from a field. Confirmed AI control permits one
+   return request. Reconnect after grant protects the unit and retains the
+   verifier. A missing response cannot create a replacement.
+5. Unplug during a pending handoff at 25% charge. Close immediately without
+   waiting for recovery. A later plug-in cannot restart the mission. Keep
+   unresolved evidence across launch without adopting old native identities.
+6. Confirmed loss before new birth reconciliation. Hold uncertain scope.
+   A similarly named new unit does not inherit loss. Keep the old cargo
+   debit and settle the original serial only against exact evidence.
+
+| IDs | Injected cases | Expected result |
+|---|---|---|
+| PL91–93 | evidence one byte over, page credit unavailable, critical ring full | defer, backpressure, latch gap |
+| PL94–96 | outstanding effect with human present, stale worker, missed lease refresh | protect and retain verifier, block new work, close admission |
+| PL97–99 | 30% unplug, replug during close, urgent alarm during checkpoint | skip wait, remain stopped, shorten deadline |
+| PL100–102 | old mission identity, cargo on return, repeated settlement ACK | reject reuse, preserve debit, no further credit |
+
+Offline review checked storage sums and 512 Boolean combinations of
+AC permission, lease, gate, scope, pending join, seat presence, issued
+effect, proof and worker readiness. With protection first in the diagnostic
+classification, 384 were protected, 64 routed to existing verification,
+63 held and one eligible for further checks. This does not measure latency
+or execute native effects.
+
+Local player design consolidated. PL01–102 and six traces remain native
+specifications. N03 must prove context ordering and bounded encoding, N04
+admission and role discovery, N05 retention and unresolved Q08 shutdown,
+N07–08 adoption and cargo joins, N10 multiplayer timing, native capability
+and supervisor behaviour. No production authorisation.
