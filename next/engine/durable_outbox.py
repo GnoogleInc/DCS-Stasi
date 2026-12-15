@@ -47,6 +47,24 @@ class Envelope:
     session: str
 
 
+@dataclass(frozen=True)
+class RecoveryItem:
+    envelope: Envelope
+    phase: str
+    accepted_revision: int
+    claimed_revision: int | None
+    terminal_revision: int | None
+    evidence: str | None
+
+
+@dataclass(frozen=True)
+class RecoveryPage:
+    revision: int
+    blocked: bool
+    items: tuple[RecoveryItem, ...]
+    next_after: int | None
+
+
 class Outbox:
     def __init__(self, path, campaign, session, *, opening=None):
         if not valid(ID, campaign) or not valid(ID, session):
@@ -223,6 +241,32 @@ class Outbox:
                 return new
         if contradiction:
             raise Conflict('contradictory receipt; durable global hold')
+
+    def recovery_page(self, lease, *, after=0, limit=32, expected_revision=None):
+        """Inspect unresolved work without claiming it; pin revision across pages."""
+        if (not number(after) or type(limit) is not int or not 1 <= limit <= 64 or
+                (expected_revision is not None and not number(expected_revision)) or
+                (after and expected_revision is None)):
+            raise ValueError('invalid recovery cursor')
+        with self.tx():
+            rev,_,_,_,_,_,blocked,_ = self._authorise(lease)
+            if expected_revision is not None and rev != expected_revision:
+                raise Conflict('recovery view changed; restart from first page')
+            rows = self.db.execute("SELECT seq,request,digest,amount,payload,phase,accepted_revision,claimed_revision,terminal_revision,evidence FROM command WHERE seq>? AND phase IN ('queued','uncertain') ORDER BY seq LIMIT ?", (after,limit+1)).fetchall()
+            items = tuple(self._recovery_item(row) for row in rows[:limit])
+            return RecoveryPage(rev,bool(blocked),items,items[-1].envelope.sequence if len(rows)>limit else None)
+
+    def _recovery_item(self, row):
+        return RecoveryItem(Envelope(*row[:5],self.session), *row[5:])
+
+    def lookup(self, lease, request):
+        """Original durable identity/outcome, never permission to invoke."""
+        if not valid(ID,request):
+            raise ValueError('invalid request identity')
+        with self.tx():
+            self._authorise(lease)
+            row = self.db.execute('SELECT seq,request,digest,amount,payload,phase,accepted_revision,claimed_revision,terminal_revision,evidence FROM command WHERE request=?',(request,)).fetchone()
+            return self._recovery_item(row) if row else None
 
     def close(self):
         self.db.close()
