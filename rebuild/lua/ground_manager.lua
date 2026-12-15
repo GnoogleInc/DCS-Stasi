@@ -37,21 +37,29 @@ function Fleet.ground.verify(name,expected,side)
     return nil,tostring(g)
 end
 Fleet.placement={}
-function Fleet.placement.field(b)
+function Fleet.placement.field(b,context)
+    local cached=context and context.fields[b]
+    if cached then return cached.rs,cached.ps end
     local ok,rs,ps=pcall(function()return b:getRunways(),b:getParking(false)end)
     if not ok or type(rs)~="table" or not next(rs) or type(ps)~="table" or not next(ps) then return nil end
     for _,r in pairs(rs) do
         if not point(r.position) or not finite(r.course) or not finite(r.length) or not finite(r.width) or r.length<=0 or r.width<=0 then return nil end
     end
+    if context then context.fields[b]={rs=rs,ps=ps} end
     return rs,ps
 end
-function Fleet.placement.fields(p,radius)
+function Fleet.placement.fields(p,radius,context)
     local fields={}
-    local ok,bases=pcall(world.getAirbases)
-    if not ok or type(bases)~="table" then return nil end
+    local bases=context and context.bases
+    if not bases then
+        local ok,result=pcall(world.getAirbases)
+        if not ok or type(result)~="table" then return nil end
+        bases=result
+        if context then context.bases=bases end
+    end
     for _,b in pairs(bases) do
         if b:isExist() and distance(p,b:getPoint())<radius^2 and b:getDesc().category==Airbase.Category.AIRDROME then
-            local rs,ps=Fleet.placement.field(b)
+            local rs,ps=Fleet.placement.field(b,context)
             if not rs then return nil end
             fields[#fields+1]={rs=rs,ps=ps}
         end

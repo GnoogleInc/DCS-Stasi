@@ -90,9 +90,9 @@ function StasiDebug.groundBudget(session,credit)
     return "accepted"
 end
 function ground.name(id) return "Stasi Blue Ground "..id end
-function ground.position(b,p,desc,restore)
+function ground.position(b,p,desc,restore,context)
     if not point(p) or not restore and distance(p,b:getPoint())>ground.radius^2 then return false end
-    local rs,ps=Fleet.placement.field(b)
+    local rs,ps=Fleet.placement.field(b,context)
     return rs~=nil and Fleet.placement.terrain(p,3,restore,{{rs=rs,ps=ps}}) and clear(p,footprint(desc,10))
 end
 -- A native four-pad FARP foundation. It is not a fleet destination until
@@ -100,9 +100,9 @@ end
 function ground.farpName(id) return "Stasi FARP "..id end
 -- Generic simulator terrain checks for field infrastructure, independent
 -- of the HQ radius. Do not create game objects on paved surfaces.
-function ground.remoteFarpPosition(b,p,rad,restore)
+function ground.remoteFarpPosition(b,p,rad,restore,context)
     if not point(p) then return false end
-    return Fleet.placement.terrain(p,2,restore,Fleet.placement.fields(p,4000)) and clear(p,rad)
+    return Fleet.placement.terrain(p,2,restore,Fleet.placement.fields(p,4000,context)) and clear(p,rad)
 end
 function ground.liveFarp(id)
     local r=ground.records[id]
@@ -133,12 +133,16 @@ function ground.spawnFarp(b,r,restore)
         ground.blocked=true;return false,"FARP identity already exists"
     end
     -- Check the whole generic pad footprint, not just its centre.
+    -- Reuse geometry only within this synchronous construction attempt.
+    local context={fields={}}
+    local centreHeight
     for _,offset in ipairs({{0,0},{55,0},{-55,0},{0,55},{0,-55},{55,55},{-55,55},{55,-55},{-55,-55}}) do
         local p={x=r.x+offset[1],y=0,z=r.z+offset[2]}
         local valid
-        if r.recipe=="farp_field" then valid=ground.remoteFarpPosition(b,p,10) else valid=ground.position(b,p,nil,restore) end
+        if r.recipe=="farp_field" then valid=ground.remoteFarpPosition(b,p,10,false,context) else valid=ground.position(b,p,nil,restore,context) end
         if not valid or land.getSurfaceType({x=p.x,y=p.z})~=1 then return false,"FARP footprint unavailable" end
-        if math.abs(p.y-land.getHeight({x=r.x,y=r.z}))>2 then return false,"FARP terrain not level" end
+        centreHeight=centreHeight or p.y
+        if math.abs(p.y-centreHeight)>2 then return false,"FARP terrain not level" end
     end
     for _,other in ipairs(ground.records) do
         if other.id~=r.id and other.alive and ground.recipes[other.recipe].staticFarp and distance(r,other)<200^2 then return false,"Another FARP is too close" end
