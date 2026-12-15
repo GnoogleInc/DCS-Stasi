@@ -19,7 +19,7 @@ class Spawn(unittest.TestCase):
     def test_delayed_registration(self):
         body=SOURCE.split('function enemyAir.beginSpawn(',1)[1].split('function enemyAir.launch(',1)[0]
         mock=r'''
-local enemyAir={pendingSpawn={},flights={},modelRetry={},states={},qrfServed={},qrfCooldown={},departureFloor={},cooldown={}}
+local enemyAir={pendingSpawn={},flights={},modelRetry={},states={},qrfServed={},qrfCooldown={},departureFloor={},cooldown={},drones={model=true}}
 Fleet={}
 function finite(n)return type(n)=="number" end
 local debugSession=string.rep("a",32)
@@ -76,6 +76,16 @@ assert(not enemyAir.observeSpawn(310,true))
 assert(not enemyAir.observeSpawn(320,true))
 assert(enemyAir.observeSpawn(340,true))
 assert(enemyAir.states["5"]=="h" and not enemyAir.departureFloor["5"])
+-- A clean unarmed drone may have no ammo table; a combat loadout may not.
+visible=true
+u.getAmmo=function()return nil end
+local drone={group="group",name="unit",model="model",recon=true,cleanRecon=true}
+assert(enemyAir.verifySpawn(drone)==u and drone.ammoUnavailable)
+local armed={group="group",name="unit",model="model",expectedMissiles=2}
+local found,reason=enemyAir.verifySpawn(armed)
+assert(not found and reason=="ammunition not ready")
+u.getAmmo=function()return {{desc={category=1},count=1}} end
+assert(not enemyAir.verifySpawn(drone))
 '''
         with tempfile.TemporaryDirectory() as tmp:
             p=Path(tmp)/'spawn.lua'

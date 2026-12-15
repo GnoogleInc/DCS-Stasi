@@ -333,6 +333,15 @@ source or documentation; **pending** means the proposed fix still needs a live r
   guarantee of individual human cockpit RWR export, persistent Blue
   history, or native F10 fog behavior. Live verification pending.
 
+- **Observed / code — verified presence does not mean sustained flight.**
+  User observed a MiG-21 take off and land soon afterwards; a Predator
+  was held for ammunition not ready. Native CAP now has a ten-minute
+  timed orbit with a separate en-route task. Clean unarmed recon may
+  register with nil ammo readback, explicitly logged; paid combat still
+  requires exact ammo counts. Actual takeoff/landing, early return and
+  current phase/fuel are logged separately from the saved sortie ledger.
+  Exact early-return cause and nil ammo native semantics remain unverified.
+
 ## How to add a lesson
 
 Add one short bullet under the relevant section when a test exposes a

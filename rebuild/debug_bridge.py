@@ -395,6 +395,19 @@ class DebugBridge:
                             located=located,identified=identified,shots=shots,hits=hits)
         return None
 
+    def enemy_live_flights(self,session,elapsed,lines):
+        if not session or not isinstance(elapsed,(int,float)):
+            return {}
+        pattern=re.compile(re.escape(release.prefix())+rb'red live flight ([a-f0-9]{32}) (\d{1,12}) (airborne|departing|landed|retiring) (\d+) (\d+) (-?\d+)\r?$')
+        result={}
+        for line in lines:
+            m=pattern.search(line)
+            if m and m[1].decode()==session:
+                at,age,fuel=map(int,m.groups()[3:])
+                if -15<=elapsed-at<=25 and 0<=age<=86400 and -1<=fuel<=200:
+                    result[m[2].decode()]=dict(phase=m[3].decode(),seconds=at,airborneInterval=age,fuel=fuel)
+        return result
+
     def enemy_hold_reasons(self,session,lines):
         """Current-session native launch failure detail, never a save outcome."""
         if not session:

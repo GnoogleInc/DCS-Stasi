@@ -16,12 +16,12 @@ function enemyAir.patrolTasks(enabled,x,z,altitude,speed)
     local start=combo({roe(hold)})
     local patrol=combo({
         roe(open),
-        {id="ControlledTask",params={
-            task={id="EngageTargets",params={targetTypes={"Air"},priority=0}},
-            stopCondition={duration=180}}},
+        -- EngageTargets is an en-route task; the orbit is the timed main
+        -- task. Do not treat engagement as a second finite main task.
+        {id="EngageTargets",params={targetTypes={"Air"},priority=0}},
         {id="ControlledTask",params={
             task={id="Orbit",params={pattern="Circle",point={x=x,y=z},altitude=altitude,speed=speed}},
-            stopCondition={duration=180}}}
+            stopCondition={duration=600}}}
     })
     local finish=combo({roe(hold)})
     return start,patrol,finish

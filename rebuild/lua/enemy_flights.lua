@@ -288,6 +288,10 @@ function enemyAir.observe(now,mutate)
                 r.missing=nil
                 if r.delivery and enemyAir.deliveryObserve(r,u,now,mutate) then return true end
                 if u:inAir() then
+                    if not r.airborneSince then
+                        r.airborneSince=now
+                        log("Red airborne "..id.." "..r.model)
+                    end
                     r.airborne=true;r.stopped=nil;r.departureStopped=nil;r.touchAtHome=nil;r.landedAtHome=nil
                 else
                     local b=enemyAir.home(r)
@@ -299,7 +303,12 @@ function enemyAir.observe(now,mutate)
                         -- recover an aircraft that cannot get to a parking stand,
                         -- but never remove it during a moving landing roll.
                         if home and slow and (not r.delivery or distance(p,r.dest)>250^2) then
-                            r.stopped=r.stopped or now
+                            if not r.stopped then
+                                r.stopped=now
+                                local age=math.floor(now-(r.airborneSince or now))
+                                log("Red stationary after return "..id.." airborne interval "..age.."s")
+                                if age<120 and not r.delivery then warn("Red early return "..id.." "..r.model.." after "..age.."s") end
+                            end
                             local delay=r.landedAtHome and 15 or 30
                             if mutate and now-r.stopped>=delay and enemyAir.retireGround(r,u,now) then return true end
                         else r.stopped=nil end
@@ -343,7 +352,17 @@ function enemyAir.verifySpawn(r)
     local controller=g:getController()
     if not controller then return nil,"controller not ready" end
     local ammo=u:getAmmo()
-    if type(ammo)~="table" then return nil,"ammunition not ready" end
+    if type(ammo)~="table" then
+        -- Only explicitly unarmed reconnaissance UAVs may lack an ammo
+        -- table. They are spawned clean with WEAPON_HOLD in the route.
+        -- Never waive readback for a paid combat loadout.
+        if ammo==nil and r.recon and enemyAir.drones[r.model] and r.cleanRecon
+            and not r.expectedMissiles and not r.expectedBombs then
+            r.ammoUnavailable=true
+            return u
+        end
+        return nil,"ammunition not ready"
+    end
     local missiles,bombs,other=0,0,0
     for _,entry in pairs(ammo) do
         local count=entry.count or 0
@@ -377,6 +396,8 @@ function enemyAir.observeSpawn(now,mutate)
             end
             if ok and u then
                 r.unitId=u:getID();r.airborne=u:inAir()
+                if r.airborne then r.airborneSince=r.airborneSince or now end
+                if r.ammoUnavailable then log("Red clean recon registered without ammo readback "..id) end
                 enemyAir.pendingSpawn[id]=nil
                 enemyAir.flights[id]=r
                 if r.strikeSite then
@@ -467,7 +488,7 @@ function enemyAir.launch(r,now,grant,reconTarget,qrf,strikeTarget)
         takeoffTask={id="ComboTask",params={tasks={hold}}}
         patrolTask={id="ComboTask",params={tasks={hold,{number=2,enabled=true,auto=false,id="ControlledTask",params={
             task={id="Orbit",params={pattern="Circle",point={x=x,y=z},altitude=altitude,speed=speed}},
-            stopCondition={duration=180}}}}}}
+            stopCondition={duration=600}}}}}}
         landingTask=takeoffTask
     end
     enemyAir.serial=enemyAir.serial+1
@@ -490,7 +511,7 @@ function enemyAir.launch(r,now,grant,reconTarget,qrf,strikeTarget)
         payload={pylons=pylons,fuel=info.desc.fuelMassMax or 2000,flare=0,chaff=0,gun=0}}}}
     local record={name=name,group=groupName,departure=mode,departurePoint=stand,recon=reconTarget~=nil,reconSite=reconTarget and reconTarget.id,
         qrf=qrf and qrf.site,qrfAt=qrf and qrf.at,
-        strikeSite=strikeTarget and strikeTarget.site.id,
+        strikeSite=strikeTarget and strikeTarget.site.id,cleanRecon=reconTarget~=nil and grant==nil,
         expectedMissiles=profile and profile.category=="missile" and profile.count or nil,
         expectedBombs=profile and profile.category=="bomb" and profile.count or nil}
     if grant then
@@ -530,6 +551,12 @@ function enemyAir.reportPresence(now)
         if ok and present then
             verified=verified+1
             if inAir then airborne=airborne+1 end
+            local phase=inAir and "airborne" or r.retiring and "retiring" or r.airborne and "landed" or "departing"
+            local fuel=-1
+            local read,value=pcall(function()return enemyAir.unit(r):getFuel()end)
+            if read and finite(value) then fuel=math.max(0,math.min(200,math.floor(value*100+0.5))) end
+            local age=r.airborneSince and math.max(0,math.floor(now-r.airborneSince)) or 0
+            log("red live flight "..debugSession.." "..r.id.." "..phase.." "..(campaignOffset+math.floor(now-started)).." "..age.." "..fuel)
         else missing=missing+1 end
     end
     log("red presence "..debugSession.." "..(campaignOffset+math.floor(now-started)).." "..pending.." "..verified.." "..airborne.." "..missing)
@@ -656,7 +683,8 @@ world.addEventHandler({onEvent=function(_,e)
     local touch=E.S_EVENT_RUNWAY_TOUCH and e.id==E.S_EVENT_RUNWAY_TOUCH
     local landed=e.id==E.S_EVENT_LAND
     local birth=E.S_EVENT_BIRTH and e.id==E.S_EVENT_BIRTH
-    if not e.initiator or not (death or touch or landed or birth) then return end
+    local takeoff=(E.S_EVENT_TAKEOFF and e.id==E.S_EVENT_TAKEOFF) or (E.S_EVENT_RUNWAY_TAKEOFF and e.id==E.S_EVENT_RUNWAY_TAKEOFF)
+    if not e.initiator or not (death or touch or landed or birth or takeoff) then return end
     local ok,name,id=pcall(function()return e.initiator:getName(),e.initiator:getID()end)
     if not ok then return end
     for _,r in pairs(enemyAir.pendingSpawn) do
@@ -667,6 +695,7 @@ world.addEventHandler({onEvent=function(_,e)
             if matched and identity then
                 r.everPresent=true
                 if death then r.dead=true end
+                if takeoff then r.airborneSince=r.airborneSince or timer.getTime() end
             end
         end
     end
@@ -674,6 +703,9 @@ world.addEventHandler({onEvent=function(_,e)
     for _,r in pairs(enemyAir.flights) do
         if r.name==name and r.unitId==id and not r.retiring then
             if death then r.dead=true
+            elseif takeoff then
+                r.airborne=true;r.airborneSince=r.airborneSince or timer.getTime()
+                log("Red takeoff event "..r.id.." "..r.model)
             else
                 local same,home=pcall(function()
                     local b=enemyAir.home(r)
@@ -681,7 +713,10 @@ world.addEventHandler({onEvent=function(_,e)
                 end)
                 if same and home then
                     r.airborne=true;r.touchAtHome=true
-                    if landed then r.landedAtHome=true end
+                    if landed then
+                        r.landedAtHome=true
+                        log("Red landing event "..r.id.." airborne interval "..math.floor(timer.getTime()-(r.airborneSince or timer.getTime())).."s")
+                    end
                 end
             end
         end
