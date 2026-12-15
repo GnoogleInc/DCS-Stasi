@@ -6,7 +6,37 @@ SOURCE=Path(__file__).resolve().parent/'lua'/'ground_manager.lua'
 def fingerprint():
     return hashlib.sha256(SOURCE.read_bytes()+SOURCE.with_name('intelligence_manager.lua').read_bytes()+Path(__file__).read_bytes()).hexdigest()
 
+def optimize_poll(raw):
+    # Do not enumerate Red ground units unless there is a possible capture.
+    # This is a fresh census on every eligible poll, not cached occupancy.
+    old=b'''    local ok,blue,red=pcall(function()return territoryCapture.ground(BLUE),territoryCapture.ground(coalition.side.RED)end)
+    if not ok then territoryCapture.hold={};warn("capture census unavailable");return false end
+    local chosen
+    for _,s in ipairs(territoryMap.sites) do'''
+    new=b'''    local ok,blue=pcall(territoryCapture.ground,BLUE)
+    if not ok then territoryCapture.hold={};warn("capture census unavailable");return false end
+    if #blue==0 then territoryCapture.hold={};return false end
+    local candidates,noRed={},{}
+    for _,s in ipairs(territoryMap.sites) do
+        if territoryCapture.eligible(s,blue,noRed) then candidates[#candidates+1]=s
+        else territoryCapture.hold[s.id]=nil end
+    end
+    if #candidates==0 then return false end
+    local ok,red=pcall(territoryCapture.ground,coalition.side.RED)
+    if not ok then territoryCapture.hold={};warn("capture census unavailable");return false end
+    local chosen
+    for _,s in ipairs(candidates) do'''
+    observe=b'function garrison.observe(r,now)\n    local g=Group.getByName(r.name)'
+    settled=b'    if now-r.started<10 then return nil end\n'
+    for before,after in ((old,new),(observe,b'function garrison.observe(r,now)\n    if r.phase~="retiring" and now-r.started<10 then return nil end\n    local g=Group.getByName(r.name)'),(settled,b'')):
+        if raw.count(before)!=1:
+            raise ValueError('Ground poll optimisation anchor changed: '+str(before[:90]))
+        raw=raw.replace(before,after)
+    return raw
+
+
 def patch_runtime(raw):
+    raw=optimize_poll(raw)
     def replace(old,new):
         nonlocal raw
         if raw.count(old)!=1:

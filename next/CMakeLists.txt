@@ -122,3 +122,9 @@ if(BUILD_TESTING AND STASI_LUA_EXECUTABLE)
     ${CMAKE_CURRENT_SOURCE_DIR}/tests/aircraft_observation_tests.py ${STASI_LUA_EXECUTABLE})
   set_tests_properties(aircraft_observation PROPERTIES TIMEOUT 45)
 endif()
+
+if(BUILD_TESTING AND STASI_LUA_EXECUTABLE)
+  add_test(NAME ground_poll COMMAND ${Python3_EXECUTABLE}
+    ${CMAKE_CURRENT_SOURCE_DIR}/tests/ground_poll_tests.py ${STASI_LUA_EXECUTABLE})
+  set_tests_properties(ground_poll PROPERTIES TIMEOUT 45)
+endif()
