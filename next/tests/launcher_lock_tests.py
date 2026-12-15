@@ -37,6 +37,7 @@ with tempfile.TemporaryDirectory() as tmp:
         ROOT=profile/'checkout'; (ROOT/'next'/'engine').mkdir(parents=True)
         (ROOT/'next'/'engine'/'profile_lock.py').write_bytes((Path(__file__).resolve().parents[1]/'engine'/'profile_lock.py').read_bytes())
     os=SimpleNamespace(name='nt')
+    require_ac=lambda: None
     default_log=lambda: log
     CONFIG={'aircraft_prices':{}}
     liveries07=SimpleNamespace(discover=lambda *_:{})
