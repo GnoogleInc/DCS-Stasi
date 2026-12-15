@@ -21,6 +21,7 @@ import release
 import liveries07
 from commander03 import Reader, default_log, handler, CONFIG
 from debug_bridge import DebugBridge
+from host_power import require_ac
 
 ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_DCS = Path(r"D:\DCS World\bin-mt\DCS.exe")
@@ -149,6 +150,7 @@ def main():
         raise RuntimeError("This launcher is intended for Windows.")
     if sys.version_info < (3, 9):
         raise RuntimeError("Python 3.9 or newer is required.")
+    require_ac()
     if not args.dcs.is_file() and args.dcs == DEFAULT_DCS:
         args.dcs = DEFAULT_DCS.parent.parent / "bin" / "DCS.exe"
     if not MISSION.is_file():
@@ -180,6 +182,7 @@ def run_server(server,args,mission,reader):
         report(f"Host this mission in multiplayer: {mission}")
         print("Keep this window open. Commander will stop when DCS exits.", flush=True)
         dcs = None
+        require_ac()
         try:
             dcs = subprocess.Popen([str(args.dcs.resolve())], cwd=str(args.dcs.resolve().parent))
             report(f"Launched {args.dcs} (PID {dcs.pid})")
