@@ -64,6 +64,10 @@ Build persistence before financial actions. A read-only mock dashboard can be de
 | 06h · world activity | Reintroduce audited opposition components individually. Add bounded in-game AI activity, finite supply, Red-only fog of war and memory, regional patrols, abstract ground reinforcement and linearly increasing aggression and faster reactions with Blue progress. Stream enemy ground units and parked aircraft by type-dependent distance. Blue map has full visibility, excluding enemy inventory data. Friendly ground streaming only far from both players and enemies. No player mission generator. | WAR. No prohibited friendly AI roles, Red knowledge leaks or limitless local replacements. |
 | 06i · endurance | Repeated evenings, updates, shutdowns, restores, content changes, load and balance reviews. | LONG and PERF on matched inputs. Keep first-playable scenarios passing. |
 
+## Track E · initiative-driven enemy AI
+
+Follow the staged implementation and acceptance criteria in [Enemy AI and shared flight planning](enemy-ai-design.md). Establish reliable native flight lifecycle before dynamic assignments, forecast-driven loadout allocation, continuous rotation, reconnaissance/AWACS, long-range game installations and mission-specific profiles. Preserve existing release gates. Owner decisions D131–D136 supersede conflicting earlier reactive patrol proposals; numeric targets remain provisional.
+
 ## How to choose work after a failure
 
 1. If a clean control also fails, keep the suspect feature off and reproduce on the same environment. Record version, hooks and timing before changing anything.

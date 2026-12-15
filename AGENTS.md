@@ -30,6 +30,10 @@ Every new playable increment is a normal mission release. Commit its built `.miz
 
 Before implementing or changing a feature, inspect the equivalent implementation in the latest pre-rebuild Stasi version and relevant earlier versions. Compare behaviour, native DCS integration, stability, performance and complexity against the current approach. Reuse or adapt proven code where it is better; improve it when a concrete deficiency is found. Do not rewrite blindly or reintroduce known crash paths. Record the reference files, chosen approach and reason in the change notes; validate the result before release.
 
+## Living enemy AI design
+
+Before related work, read [Enemy AI and shared flight planning](docs/plan/enemy-ai-design.md) and the latest owner decisions. Update that document when the owner agrees new AI behaviour. Keep provisional tuning and unverified native capabilities distinct from confirmed features; record actual findings in LEARNED.md.
+
 ## Shared mechanics (owner requirement)
 
 - Before adding a system, inspect existing managers and extend shared

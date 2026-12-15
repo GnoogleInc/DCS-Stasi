@@ -308,3 +308,14 @@ D82: Add two native `Ka-50` Black Sharks to the 15-aircraft Rayak opening fleet.
 - D129: Add native DCS player recovery through build-time recovery26 patch, preserving the same occupied fleet record. Six-second crew absence grace. Try single-unit AI takeover of existing aircraft, or one unarmed same-model ferry replacement only when explicit leave event, recent healthy airborne sample, fuel and absent original group are verified. No replacement after native loss/ejection; uncertain outcomes held rather than duplicated. Release after verified stop at compatible HQ parking and verified removal. Native landing/task behavior untested. In-flight recoveries save as held across rehost, not free available stock; exact damage, livery, pylon loadout and resumed return positions are not preserved in this first implementation.
 
 - D130: Verify utility source reconstruction, preserve basic roster state if optional recovery telemetry fails, persist recovery holds without display-fault exception, trigger first decision after at least one campaign second and wake dispatcher on new manifest rows or paid grants. No native test performed.
+
+## Accepted enemy AI direction — 15 December 2026
+
+These requirements supersede conflicting earlier patrol and reactive-only proposals. Implementation and tuning remain pending; see [the living AI design](enemy-ai-design.md).
+
+- D131: Red has initiative; continuous patrol presence, planning ahead, mission assignments and compatible loadout selection based on finite game resources.
+- D132: CAP and QRF can change assignment in flight, conditioned on native readiness, remaining fuel/stores and recovery feasibility. Aircraft may observe, engage, remain distant, disengage or return as appropriate in the game.
+- D133: Integrate native S-200/SA-5 game installations as long-range deterrence; avoid ordinary local streaming making them ineffective. Exact integration and balance remain open.
+- D134: Passive reconnaissance should persist where possible and use observation assignments rather than compulsory target overflight.
+- D135: Add rotating enemy AWACS assignments, consider terrain obstruction and defer assignments when no suitable observation area exists. Native sensor results determine intelligence.
+- D136: Shared mission-aware waypoint planning across aircraft roles, with validated aircraft and native task/loadout compatibility. Exact flight profile parameters, performance and native support remain open.
