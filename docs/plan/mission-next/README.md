@@ -18,7 +18,7 @@ working native features.
 | N03 | [Integration protocol, transport evaluation and live handoff](03-protocol-and-live-handoff.md) | Protocol designed. Target transport comparison open. |
 | N04 | [Mission package, startup/admission and configuration](04-startup-and-admission.md) | Startup and local admission designed. |
 | N05 | [Canonical campaign data, receipts and persistence](05-canonical-state-and-recovery.md) | Storage design and isolated transaction checks. |
-| N06 | [Map-independent packages, static export, cache and navigation](06-map-cache-and-navigation.md) | Map index and navigation checked offline; portability requirement approved, implementation pending. |
+| N06 | [Syria map cache and navigation](06-map-cache-and-navigation.md) | Map index and navigation checked offline; multi-map infrastructure deferred. |
 | N07 | [Physical lifecycle, warehouse and streaming interfaces](07-physical-lifecycle-and-streaming.md) | Physical transitions specified. |
 | N08 | [Player controls, logistics and Commander workflows](08-commander-and-player-workflows.md) | Player and host workflows specified. |
 | N09 | [Campaign economy, objective reviews and generic assignment scheduler](09-economy-and-scheduler.md) | Economy and scheduler checked offline. |
@@ -47,7 +47,7 @@ or rewrite is assumed. N01 does not close those later gates.
 
 ## Continuation
 
-Owner direction: map independence is mandatory for the redesign. Syria is the first supported terrain, not a core dependency. Other maps must be addable through validated map data packages and terrain-specific mission templates without changing core gameplay code or recompiling the engine. Apply the [N06 package contract and portability tests](06-map-cache-and-navigation.md#6-mandatory-map-independence-owner-approved-direction) across N03–N10; retain map-bound saves, capability checks and Level 4 limitations. Other terrains are not yet supported or verified.
+Owner direction (scope clarification): deliver a working Syria campaign before introducing multi-map support. Reuse the existing Syria catalogue, mission template and data paths; keep map data separate where practical without speculative abstraction. The [N06 portability proposal](06-map-cache-and-navigation.md#6-deferred-map-portability-future-direction) is retained for later, not an initial release gate. Defer generic package loading, map generation/editor, map selection and second-map acceptance tests. Retain Syria identity checks, save integrity, capability validation and Level 4 limitations.
 
 N01B records public airfield-control research and pending native tests. Do not claim clearance or runway overrides without native proof.
 
