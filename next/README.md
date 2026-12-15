@@ -477,13 +477,59 @@ fixture and an optional Lua interpreter fixture. No DCS Lua environment,
 actual airbase, Windows, or full regression suite was exercised.
 No MIZ or legacy source changed.
 
-Next: integrate the candidate into a separately prepared mission
-observation path with explicit sampling budgets; reuse actual allocator
-clearance/reservation results and stable saved stand associations.
-Connect typed aircraft and ground lifecycle interfaces, complete the
-independent guard and native consumption fence, and test full legacy
-host/checkpoint and release checks. No operational protection or playable
-cutover is enabled.
+## Parking associations, reservations and candidate scheduling increment
+
+parking_state.py projects the existing validated checkpoint fleet rows and
+world.stands map into immutable serial/model/state/stand associations.
+Only available or occupied legacy records may retain a stand, with unique
+serials and stand IDs. The Rayak association review compares a saved stand
+ID with a supplied observation; it never proves which aircraft occupies
+a stand, or that a saved association is still valid. A separate reader
+reports the existing ramp allocator's nominal candidates and selected
+large/plane reserve IDs. This is a momentary allocator result, not a
+persistent reservation lease or a second allocation system.
+
+ParkingCache binds observations to a session and configured sites.
+Duplicate validated frames do not refresh their age, and older or
+conflicting validated sequences invalidate the usable entry. Missing or
+invalid reports clear the usable entry. The cache expires at a maximum
+20 host-monotonic seconds and also checks mission-time freshness. Clock
+rollback permanently fences the cache instance. High-water tracking
+covers successfully parsed frames only, not every invalid/incomplete
+header; the initial caller-provided observation time is not authenticated
+producer time. Reservation review is stateless across polls. These
+diagnostics cannot authorise native allocation.
+
+native/parking_schedule.lua attempts one Rayak observation per 15 model
+seconds, with no catch-up burst, even on observation failure. It emits an
+invalid marker for failed collection and stops on an observed clock
+rollback or normal-frame emit exception. Reservation reporting is separately
+rate-limited and uses only the existing reserve(b) result; it does not
+rerun world searches. The fixed site identity is appropriate only for the
+legacy Rayak ramp scope. No operational guard permission is supplied.
+
+parking_candidate.prepare is an opt-in in-memory source assembly helper.
+It requires unique anchors and rejects double application. It inserts the
+modules in a scoped block, calls the observer at the existing report tick
+only when safe, not busy, past pause synchronisation and pilots exist,
+and reports the reserve results at the existing ramp allocation point.
+No launcher invokes this helper, and no mission archive or legacy source
+was modified. All three patch anchors were verified unique against main;
+the full patched DCS source has not been compiled or executed.
+
+Local direct tests: 40 new Python parking-state/assembly assertions and
+23 Lua 5.4 sampler/reservation assertions passed. The Python parking reader
+(20, including prior Lua-output cross-checks) and physical projection
+regression (29) also passed. Five new source files match local tested
+fingerprints. CMake registers new Python and optional Lua suites.
+Synthetic fixtures only; no actual DCS airbase, full mission assembly
+test, Windows or complete CTest run is claimed.
+
+Next: qualify the full candidate runtime in a separate preparation path,
+extend the existing lifecycle interfaces for aircraft and ground assets,
+and continue independent authenticated guard and native-consumption
+fencing. Full legacy checkpoint/host and release validation remain open.
+No operational laptop protection or playable cutover is enabled.
 Keep proven Lua and Python functions behind the integration boundary; no
 second authoritative ledger. Commander is private authenticated LAN-only;
 friends have no access. Bulk native tests follow offline validation.
