@@ -711,3 +711,33 @@ optional Lua and complete-checkout source checks. No full candidate
 compile, Windows or DCS run was performed. The playable release,
 production hook, launcher and saved campaign data are unchanged by
 this candidate increment.
+
+
+## Candidate callback and slot restrictions
+
+The native-fence inspection path now also applies
+native_workload_fence.py. It checks explicit source anchors and the
+audited inventory of five event registrations and two timer
+registrations; missing, duplicate or changed anchors reject assembly.
+The mission latch gates restore, ground budget, enemy aircraft and
+save requests, CTLD transport commands, construction markers,
+territory drawing and the five audited event callbacks. Earlier
+callbacks may run before the StasiDebug table exists without error.
+A fenced map callback returns without rescheduling itself.
+
+The companion hook observes the same stop marker when a player
+requests a slot, without waiting for a simulation frame. After
+observing stop it denies unit slots, preserves spectator access
+subject to the existing slot handler, and keeps the stop latch
+permanent for that hook instance. It does not eject existing pilots
+or stop DCS's own AI and physics. This remains a stop-only candidate,
+not a permission lease, and no live launcher publishes its marker.
+A paused mission or unavailable bridge can still prevent delivery.
+The full generated runtime has not been compiled or run in DCS.
+
+Local direct tests passed 36 new Python assembly assertions and
+18 Lua 5.4 callback/slot fixture assertions, plus 23 existing fence
+assembly, 19 fence Lua, nine candidate assembly and 40 parking state
+assertions (145 total). CMake registers the new fixture suites.
+The release archive, installed hook, campaign saves and production
+launcher remain unchanged.
