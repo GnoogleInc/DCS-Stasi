@@ -1,5 +1,6 @@
 """Start Commander and DCS with a temporary Saved Games debug hook."""
 import argparse
+import importlib.util
 from campaign04 import autosave
 import csv
 import hashlib
@@ -125,6 +126,18 @@ def installed_debug_hook(bridge):
         if owned and target.exists() and target.read_bytes()==source:
             target.unlink()
 
+def profile_authority(log):
+    # Load only the shared lock module; the legacy launcher supports Python 3.9.
+    spec=importlib.util.spec_from_file_location('stasi_profile_lock',ROOT/'next'/'engine'/'profile_lock.py')
+    if spec is None or spec.loader is None:
+        raise RuntimeError('Stasi profile ownership module unavailable')
+    module=importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    try:
+        return module.ProfileLock(log.parent.parent)
+    except (OSError,module.ProfileBusy) as exc:
+        raise RuntimeError('Cannot acquire Stasi profile ownership; close other Stasi hosts and check the profile path.') from exc
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--dcs", type=Path, default=DEFAULT_DCS)
@@ -140,20 +153,22 @@ def main():
         args.dcs = DEFAULT_DCS.parent.parent / "bin" / "DCS.exe"
     if not MISSION.is_file():
         raise FileNotFoundError(str(MISSION))
-    if processes():
-        raise RuntimeError("Close DCS and its updater before launching Stasi.")
-    # Bind before starting DCS; never attach to or kill an unrelated server.
-    reader=Reader(args.log)
-    with ThreadingHTTPServer(("127.0.0.1", args.port), handler(reader)) as server:
-        debug=DebugBridge(reader,CONFIG['aircraft_prices'])
-        debug.fog_of_war=args.fog_of_war
-        report('F10 visibility: '+('Fog of war (campaign)' if args.fog_of_war else 'All (development)'))
-        debug.arrival_liveries=liveries07.discover(args.dcs.resolve().parent.parent,debug.profile)
-        report("Civilian arrival liveries: "+(", ".join(
-            k+" ["+", ".join(v)+"]" for k,v in debug.arrival_liveries.items()) or "none found; using DCS defaults"))
-        server.RequestHandlerClass=handler(reader,debug)
-        with installed_debug_hook(debug), autosave(debug):
-            return run_server(server,args,debug.campaign.ready_path or "Check Commander for recovery",reader)
+    args.log=args.log.resolve()
+    with profile_authority(args.log):
+        if processes():
+            raise RuntimeError("Close DCS and its updater before launching Stasi.")
+        # Bind before starting DCS; never attach to or kill an unrelated server.
+        reader=Reader(args.log)
+        with ThreadingHTTPServer(("127.0.0.1", args.port), handler(reader)) as server:
+            debug=DebugBridge(reader,CONFIG['aircraft_prices'])
+            debug.fog_of_war=args.fog_of_war
+            report('F10 visibility: '+('Fog of war (campaign)' if args.fog_of_war else 'All (development)'))
+            debug.arrival_liveries=liveries07.discover(args.dcs.resolve().parent.parent,debug.profile)
+            report("Civilian arrival liveries: "+(", ".join(
+                k+" ["+", ".join(v)+"]" for k,v in debug.arrival_liveries.items()) or "none found; using DCS defaults"))
+            server.RequestHandlerClass=handler(reader,debug)
+            with installed_debug_hook(debug), autosave(debug):
+                return run_server(server,args,debug.campaign.ready_path or "Check Commander for recovery",reader)
 
 def run_server(server,args,mission,reader):
     thread = threading.Thread(target=server.serve_forever, daemon=True)
