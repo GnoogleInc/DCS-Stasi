@@ -1,6 +1,6 @@
-# N02A — Level 4 native foundation: pseudocode baseline (revision 1)
+# N02A — Level 4 native foundation: pseudocode foundation (revision 2)
 
-15 December 2026. Owner selected Level 4 native plugins as maximum access for now; accept simulator API limitations. Design all subsystems in pseudocode, progressively refine before production code. N02A is an initial draft, not completed N02 or permission to begin implementation.
+15 December 2026. Owner selected Level 4 native plugins as maximum access for now; accept simulator API limitations. Design all subsystems in pseudocode, progressively refine before production code. N02A revision 2 refines the initial draft; not completed N02 or permission to begin implementation. Sections 11–20 are normative refinements of sections 2–6, particularly for admission, sequence ownership, callback ordering, memory and recovery.
 
 ## 0. Scope and evidence
 
@@ -150,18 +150,12 @@ ON transport_receive(bytes):
     decode bounded typed frame using negotiated schema
     validate peer, session and message type
     IF malformed: reject without executing
-    IF inbound queue full: signal BUSY_NOT_ACCEPTED; no silent discard
-    enqueue owned immutable value
+    route frame to context ingress owner; apply section 13 atomic admission
     send transport ack only; never label mutation verified
 
 ON permitted_context_tick(context, now_model, now_monotonic):
     enter context token
-    drain critical event copies and pending verification within measured work budget
-    WHILE budget remains AND matching queued request exists:
-        pop eligible request for this context
-        execute_request(request, context)
-        check elapsed monotonic time before next call
-    sample only due observation subscriptions within remaining budget
+    run bounded rotating service schedule in section 16
     publish immutable snapshots/events/metrics nonblocking
     leave context token
 
@@ -170,9 +164,8 @@ No hard real-time guarantee: one synchronous native call may exceed the soft bud
 FUNCTION execute_request(req, context):
     require current context token
     IF wrong session/generation: reject STALE_SESSION, no mutation
-    IF request key already in local registry:
-        IF digest differs: reject ID_CONFLICT
-        ELSE: return last recorded receipt, do not invoke again
+    require an existing QUEUED record reserved by the ingress admission contract in section 13
+    IF record not QUEUED: return its current receipt; do not invoke again
     IF !accept_operation(req.op, req.mode): reject UNSUPPORTED
     validate parameters (types, finite ranges, identity and role)
     IF failed: reject INVALID_REQUEST
@@ -276,4 +269,343 @@ Record per operation: accepted/rejected/invoked/verified/uncertain counts; queue
 
 ## 10. Open questions and refinement targets
 
-P1/P2 baseline: boundaries, lifecycle, capabilities, requests and errors now explicit. P3/P4/P5 not complete. Next refinement within N02A: specify exact states/transitions for local receipt registry (including pending queue vs duplicate, bounded tombstones), queue capacity/overflow policy and context fairness, authority handshake and callback sequencing, concrete synthetic traces and schema constraints. Avoid duplicating N03 wire protocol. Native loader ABI, separate Lua contexts, actual callable set, timing limits, DLL lifetime/reload, unchanged-client multiplayer all require local experiments. N02B later inventories all actual callers and formalizes entity/airfield contracts. No gameplay code or playable release changes.
+Revision 2 extends the P1/P2 baseline with P3 local request/receipt states, bounded queue rules, callback scheduling and fault traces (sections 11–20). P4 systematic adverse review and P5 implementation-readiness remain pending. N03 owns exact wire protocol; do not implement it here. Native loader ABI, separate Lua contexts, actual callable set, timing limits, DLL lifetime/reload, unchanged-client multiplayer all require local experiments. N02B later inventories all actual callers and formalizes entity/airfield contracts. No gameplay code or playable release changes.
+
+
+---
+
+## 11. Revision 2 scope, invariants and decisions
+
+Baseline: main 9fc92ea. Re-read N02A revision 1, project development rules, LEARNED.md and D153 live integration. Retain earlier source inspection. No new gameplay capability or transport selection. This revision chooses a conservative queueing and sequencing contract; actual sizing and timing require profiling.
+
+INVARIANT I01: every mutable native invocation is associated with exactly one admitted execution key and durable authority intent.
+INVARIANT I02: a local duplicate cannot invoke again in the same adapter generation, including after receipt retirement.
+INVARIANT I03: no native call occurs from a transport thread, a stale context, or a nested event callback.
+INVARIANT I04: receipt acceptance, invocation, physical verification and durable ledger application are distinct.
+INVARIANT I05: an ambiguous native outcome never releases a reservation as though proven not applied.
+INVARIANT I06: the bridge cannot silently overwrite critical event/receipt evidence. Missing evidence is explicit.
+INVARIANT I07: bounded bridge storage does not impose a maximum number of campaign aircraft; capacity exhaustion causes backpressure/deferred observations, not fabricated outcomes or deletion.
+INVARIANT I08: a worker restart never rebinds a mission or clears native assignments.
+INVARIANT I09: native registration and destruction retain existing delayed verification and serialization constraints.
+INVARIANT I10: only one active transport and one canonical ledger writer per live mission.
+INVARIANT I11: model time governs simulated progress; monotonic real time governs bridge health and profiling. No wall-clock campaign advancement.
+INVARIANT I12: each accepted request and effect domain stays scoped to its exact session; no stale pointer or identity survives rehost.
+
+Not claimed: exactly-once physical effect across DCS crashes; lossless buffering for infinite outages; strict real-time scheduling; native ATC overrides; thread safety of DCS APIs; live DLL unload. The design fails closed rather than inventing guarantees.
+
+## 12. Logical types and clocks (wire-independent)
+
+TYPE U64 = unsigned 64-bit integer, range 0..2^64-1
+TYPE NonzeroCounter = U64 restricted to 1..2^64-1
+TYPE MonotonicUs = U64 microseconds relative to process-local monotonic origin
+TYPE ModelUs = nonnegative U64 microseconds relative to mission clock
+TYPE Id128 = opaque 128-bit nonzero identity
+TYPE Digest256 = opaque 256-bit canonical request digest (algorithm specified N03)
+TYPE Context = GAME_GUI | MISSION
+TYPE ChannelKey = (SessionKey, Context)
+TYPE ExecutionKey = (ChannelKey, DispatchSequence: NonzeroCounter)
+TYPE ReceiptVersion = NonzeroCounter
+TYPE RequestEnvelope = (
+    ExecutionKey, RequestKey, PayloadDigest, OperationId,
+    OperationSchemaMajor, OperationSchemaMinor,
+    CapabilityManifestRevision, RequestedMode, TypedPayload
+)
+TYPE ReceiptRecord = (
+    ExecutionKey, RequestKey, PayloadDigest, Phase, ReceiptVersion,
+    ReasonCode, AcceptedMonotonicUs,
+    InvokedModelUs?, InvocationBoundaryCrossed,
+    NextVerifyModelUs?, VerifyDeadlineModelUs?,
+    LatestEvidenceRefs, DurableDispositionAck
+)
+TYPE EventKey = (SessionKey, ProducerStream, EventSequence)
+TYPE ProducerStream = MISSION_EVENTS | SERVER_EVENTS
+TYPE EventGap = (ProducerStream, FirstMissing, LastMissing, FaultRevision, Scope)
+TYPE EvidenceRef = (SessionKey, ProducerStream or ObservationStream, Sequence)
+TYPE ContextLease = (SessionKey, Context, BindingGeneration)
+
+All counters increment checked, never wrap. Overflow is an explicit fault requiring safe session retirement; never silently reset counters. RequestKey stays durable across engine epochs; ExecutionKey stays bound to the exact accepted session and context. Authority assigns sequences in its durable intent transaction, and binds each RequestKey to one immutable ExecutionKey and digest. It may not reassign the same request on a later sequence or new session; after a proven non-effect, a genuinely new request requires a fresh RequestKey and explicit authority decision. A reconciled prior outcome is not re-execution.
+
+Coordinates and payload units belong to per-operation contracts; do not use ambiguous triples or implicit degrees/radians. All floating values finite; conversion of native time rejects NaN, infinity and out-of-range values. Convert seconds to microseconds rounded down; repeated timestamps are legal, decreasing model time in the same session is a clock fault, not a timer reset. Compare deadlines using checked difference/addition. Monotonic times are local diagnostics, never compared across processes without a defined mapping.
+
+No pointer, Lua stack index, native handle, callback closure or unvalidated string crosses the transport. Maximum names/reason strings and actual encoded widths to be reconciled with N02B/N03. Oversize payload is explicit, not truncated into a different command.
+
+## 13. Ingress, duplicate handling and bounded retention
+
+Each context owns an independent ordered dispatch stream. The authority sends in ascending sequence order per stream; no requirement for global ordering across contexts. An authenticated authority is trusted to preserve its immutable RequestKey mapping durably. Local sequence protection is not a substitute for that authority invariant. No secondary command sender.
+
+TYPE StreamState = (
+    NextExpectedSequence = 1,
+    RetiredThrough = 0,
+    LiveRecords[capacity],
+    ReadyFifo,
+    FaultLatch
+)
+
+Transport acceptance means bytes arrived; admission acceptance means the native context owns a record. Only the context owner may mutate StreamState. Incoming staging full -> BUSY_NOT_ACCEPTED; authority retains intent. Owner processes ingress during permitted tick; never wait on network. Frame rejected for authentication, bad envelope or wrong session does not advance the stream. A valid envelope with unsupported operation or invalid business parameters is admitted then terminally rejected, consuming its sequence so it cannot stall all later valid work.
+
+FUNCTION admit(frame, state):
+    require context lease current
+    IF envelope invalid OR session mismatch:
+        return BAD_ENVELOPE_OR_STALE_SESSION
+    n = frame.ExecutionKey.DispatchSequence
+    IF n <= state.RetiredThrough:
+        return RETIRED_SEQUENCE_NO_INVOKE(n, state.RetiredThrough)
+    IF n < state.NextExpectedSequence:
+        record = state.LiveRecords.lookup(n)
+        IF record missing:
+            latch INTERNAL_INVARIANT_FAULT; hold mutations
+            return HELD
+        IF record.RequestKey != frame.RequestKey OR record.digest != frame.digest:
+            latch ID_CONFLICT; hold affected stream
+            return ID_CONFLICT
+        return CURRENT_RECEIPT(record)
+    IF n > state.NextExpectedSequence:
+        return SEQUENCE_GAP(expected=state.NextExpectedSequence)
+    IF live RequestKey already bound to different sequence:
+        latch ID_CONFLICT; return ID_CONFLICT
+    IF link not ONLINE OR gate disallows admission:
+        return DEFERRED_NOT_ACCEPTED
+    IF cannot reserve record + payload slot + receipt mailbox + FIFO entry:
+        return BUSY_NOT_ACCEPTED
+    atomically within single context ownership:
+        record = new QUEUED record(version=1, invocation=false)
+        insert record at n; append ready FIFO
+        NextExpectedSequence = checked_increment(n)
+    publish receipt state QUEUED
+    return ADMITTED(n)
+
+A duplicate in staging is harmless; it reaches admit twice but only one record is inserted. Queue admission and dedup insertion are a single owner operation; no interval exists where a record is enqueued but absent from dedup. Retired sequences are permanently non-executable within the generation, including a changed digest; report retired status, not a fabricated success or recovered exact receipt. Authority retrieves exact receipt from its durable journal.
+
+FUNCTION accept_disposition_ack(ack):
+    require authenticated current channel or explicitly identified archived channel
+    record = lookup(ack.sequence)
+    require ack.RequestKey, digest, final ReceiptVersion match record
+    require phase in {VERIFIED, REJECTED, NOT_APPLIED, UNCERTAIN}
+    require authority durably committed final result or durable unresolved hold
+    record.DurableDispositionAck = true
+    WHILE LiveRecords[RetiredThrough + 1] is final AND acked:
+        remove that record and release all its slots
+        RetiredThrough += 1
+    publish RetiredThrough
+
+Final records beyond an unacknowledged gap remain pinned. Do not use TTL/LRU to evict an unacknowledged or pending mutation. An acknowledged UNCERTAIN record may retire locally only if the authority explicitly owns its unresolved hold; subsequent resolution is a separate evidence/reconciliation record, never re-invocation. The authority must preserve its RequestKey mapping for the entire campaign; if mapping is lost, keep dispatch closed until reconciled. Local dedup survives reconnect only while same runtime/generation survives; on lost runtime, allocate new generation and reconcile all old intents before enabling new requests.
+
+## 14. Exact request transitions
+
+| Current | Trigger | Next | Native mutation allowed? |
+|---|---|---|---|
+| absent | valid admission and all slots reserved | QUEUED v1 | no |
+| QUEUED | capability/role/schema/identity invalid | REJECTED | no |
+| QUEUED | valid prechecks, current context and online | VALIDATED | no |
+| QUEUED or VALIDATED | explicit cancellation before invocation | NOT_APPLIED | no |
+| VALIDATED | recheck identity, ownership, link, gate, evidence capacity; proven failure | NOT_APPLIED | no |
+| VALIDATED | final guard succeeds, mark intent | INVOKING | one invocation |
+| INVOKING | native returns proof meeting operation contract | VERIFIED | no further invocation |
+| INVOKING | native result needs readback | VERIFYING | no further invocation |
+| INVOKING | error or ambiguous effect | UNCERTAIN | no further invocation |
+| VERIFYING | evidence proves operation effect | VERIFIED | no |
+| VERIFYING | evidence proves no effect under operation contract | NOT_APPLIED | no |
+| VERIFYING | deadline, contradictory or inaccessible evidence | UNCERTAIN | no |
+| terminal | matching durable disposition ACK | terminal acked | no |
+| terminal acked at contiguous head | retire | no local record; watermark prevents execution | no |
+
+All other transitions invalid. State changes increment ReceiptVersion. No terminal->queued or invoking->validated. Every verification is read-only; a retry mutation, if justified, is a separate authority request. A native API return of false/nil or Lua exception after invocation boundary is not proof of no effect. If link drops before invocation, retain queued/validated records without effect until resync (or explicit cancellation/closure); no implied expiration. If link drops after boundary, complete readback where permitted. State changes and receipt publication do not require a socket round trip.
+
+FUNCTION try_invoke(record):
+    require current phase VALIDATED
+    IF not current lease OR not online OR affected fault: defer
+    IF group mutation already attempted this mission tick: defer
+    resolve native identities and all operation-specific preconditions
+    IF definite precondition failure: transition NOT_APPLIED; return
+    reserve receipt slot and operation-specific evidence capacity
+    IF unavailable: defer
+    record.InvocationBoundaryCrossed = true
+    transition INVOKING before native call
+    enter non-reentrant invocation guard
+    call permitted shared manager once
+    leave guard when control returns
+    classify native return against operation-specific verifier
+    transition VERIFIED, VERIFYING or UNCERTAIN
+    release transient call resources, not outstanding receipt reservation
+
+A successful precondition check is not an atomic reservation inside DCS. Native effect may differ. If a link closes exactly after the final online check, the already granted invocation may finish; authority treats it as potentially invoked until evidence arrives. No promise of instantaneous cancellation. An event raised synchronously during the call copies evidence, never calls another mutation. The current source lesson of one native group addition/removal per mission tick is retained as an initial conservative guard, not a general cap on sorties; future measured changes need a separate gate.
+
+## 15. Bounded storage profile (provisional engineering choice)
+
+Fixed-size arenas in DLL, no unbounded per-event allocations in callbacks. Two context lanes each use this initial profile. Sizes are reserved bytes per slot including its local representation, not guaranteed capacity of arbitrary encoded payload. Where a value does not fit, reject before admission or use explicitly defined read-only chunk stream. No silent truncation.
+
+| Arena | Count per context | Bytes per slot | Bytes per context |
+|---|---:|---:|---:|
+| Ingress staging | 64 | 16,384 | 1,048,576 |
+| Admitted record + owned request payload | 256 | 16,384 | 4,194,304 |
+| Latest receipt + terminal evidence reference mailbox | 256 | 2,048 | 524,288 |
+| Critical event ring | 4,096 | 512 | 2,097,152 |
+| Replaceable telemetry records | 8,192 | 256 | 2,097,152 |
+| Indexes, FIFO, verifier calendar, fault/control slots, scratch | reserved arena | — | 1,048,576 |
+| Total | — | — | 11,010,048 (10.5 MiB) |
+
+Both lanes: 22,020,096 bytes = 21 MiB. Shared bounded transport/bulk buffers: 4 MiB. Closed-generation evidence archives: 4 MiB. Shared diagnostics/configuration arena: 3 MiB. Total initial bridge-owned arena budget = 32 MiB. Excludes Lua/DCS allocations, library/socket/OS buffers, DLL code, stacks and allocator overhead; measure process footprint separately. These are design starting values, not a measured requirement or a hard cap on DCS memory.
+
+Arena metadata must fit its own reserve; compile-time and runtime layout checks required before enabling profile. No dynamic heap fallback on the simulator callback. If an operation's required descriptor or evidence is too large, that capability remains disabled until a bounded contract exists. Read-only bulk responses use at most 64 KiB chunks in shared buffers, with explicit job ID, range, completion, cancellation and backpressure; detailed wire contract N03. Large warehouse/terrain requests must be subdivided or assigned a documented bounded operation, not silently drop entries. No partial multi-step mutation treated as complete.
+
+FUNCTION allocate_admission():
+    IF any required slot unavailable: BUSY_NOT_ACCEPTED
+    ELSE reserve all or none under context ownership
+
+Receipts are latest-state mailboxes plus reserved terminal evidence references. Intermediate QUEUED/VALIDATED/INVOKING versions may be superseded before transport delivery; the authority has durable intent, and terminal receipt must carry invocation-boundary flag, final version and verifier evidence. It must not require every intermediate version. Never overwrite an unacknowledged terminal outcome with another outcome. For full evidence too large for mailbox, reserve separate evidence capacity before invocation or defer. If post-call evidence cannot be captured, UNCERTAIN plus explicit reason, not a fabricated verified receipt. Critical native events remain independent; an event reference alone is not evidence if the event was lost.
+
+FUNCTION coalesce_telemetry(key, value):
+    key includes session, identity generation, observation field
+    IF key present: replace only with newer observation sequence
+    ELSE IF free slot: insert
+    ELSE: mark sample coverage incomplete; defer new subscription
+    never evict terminal receipts or critical events
+
+Archive capacity for prior generations is finite. On closing, retain unacknowledged critical evidence or explicit gap marker. If the archive cannot retain a whole old generation, publish a conservative old-session evidence-loss marker via reserved control storage and hold affected old requests at the authority. If even fault metadata cannot be retained, set process-wide HISTORY_INCOMPLETE and keep new mutable admissions closed until authority reconciliation; never overwrite unresolved history and pretend a clean start. N03/N05 define durable archive transfer and recovery.
+
+## 16. Callback service order, fairness and concurrency
+
+Initial proposed service settings (not performance measurements):
+- Soft callback bridge budget: 1,000 monotonic microseconds per context callback.
+- Maximum 8 service steps per callback; one step is one bounded local operation or one operation-specific bounded native call segment. No hidden unbounded loop inside a step.
+- Four rotating lanes: ingress/control, due verification, ready request, due observation. Persist round-robin cursor across callbacks. If a lane has no eligible work, skip it without a service step; stop after four consecutive empty lanes.
+- Each eligible visit processes at most one step. FIFO within ingress/request lane; due verification and observation ordered by earliest due time then stable sequence/ID, with one outstanding job per subscription. A completed subscription is reinserted after advancing its due time; no catch-up storm.
+- One group add/remove attempt per advancing mission tick (group mutation guard). Other multi-operation writes need explicit bounded operation contract. GameGUI cannot invoke mission-native managers.
+- Critical event capture is performed in its native callback, outside this scheduler. Transport worker drains published event/receipt mailboxes without DCS API access. Lifecycle and fault latch application precedes regular scheduling and is bounded.
+
+FUNCTION permitted_tick(lease, model_time, monotonic_time):
+    IF lease invalid: return
+    IF callback already active in this context: return REENTRANT_DEFER
+    enter context guard
+    start = monotonic_now()
+    apply bounded pending lifecycle/fault notices
+    steps=0; empty_visits=0
+    WHILE steps < 8 AND elapsed(start) < 1000 AND empty_visits < 4:
+        lane = cursor
+        cursor = (cursor + 1) modulo 4
+        IF lane has eligible bounded step:
+            perform one step
+            steps += 1; empty_visits=0
+            IF elapsed(start) >= 1000: break
+        ELSE: empty_visits += 1
+    publish bounded changed-state notices
+    record duration and overrun
+    leave guard
+
+With all four lanes continuously eligible and sufficiently short steps, 8 steps give two visits per lane. If only one step fits a callback, the cursor still advances, so each lane gets a turn within four successful eligible steps, not necessarily four wall-clock callbacks. If one native call blocks indefinitely, no fairness or latency guarantee is possible. Measure actual callback cost and budget overrun, including lifecycle/event overhead; budget is checked before calls, not a preemption mechanism.
+
+Each Lua context is bound only through supported initialization and callback ownership. A context lane is single-writer for records, counters and queues. Transport worker is producer of ingress and consumer of published outputs; native context is inverse. SPSC queues or immutable double-buffered mailboxes with release/acquire publication are candidates only if actual producer/consumer ownership is proved. A mailbox slot cannot be reused until consumer release; if consumer holds it, retain latest update locally and defer publishing. No unsafe write over a concurrently read buffer. Exact atomic layout/lifetime belongs to implementation design; no assumption that C++ atomics make simulator APIs thread-safe.
+
+If lifecycle callbacks or events arrive on another thread, do not reuse an unsafe SPSC producer; use separately owned bounded producer streams and a verified nonblocking handoff, or disable affected capability until ownership is known. No blocking lock on DCS callback. No raw Lua state or handle crosses contexts. Reentrant callbacks may capture bounded immutable evidence only. If concurrent callback semantics cannot be proved, default to single permitted mutation context and disable other mutable paths; do not attempt simultaneous simulator calls. A stale callback checks binding generation before doing any work.
+
+## 17. Events, gap tracking and reconnect
+
+Each producer has its own monotonic sequence (no invented total order between GameGUI and mission events). Reserve sequence before capture. A dropped event consumes its sequence. Critical ring may not overwrite unread data; a separate fault latch records first/last lost sequence and affected scope. Scope unknown => entire producer stream affected. The interval is a conservative incomplete range, not a claim every sequence within it was lost.
+
+ON event_capture(raw):
+    require current producer lease
+    sequence = checked_increment(last_event_sequence)
+    copy bounded scalar data while native handles valid
+    IF valid copy AND ring slot available:
+        publish immutable event(sequence)
+    ELSE:
+        widen fault interval to include sequence
+        increment FaultRevision
+        hold affected mutable dispatch
+    return
+
+Fault latch is owned by producer, copied through a reserved control mailbox. Only clear after authority acknowledges exact revision/range AND reconciliation or durable unresolved hold is recorded. If a second loss occurs after publication, revision increments; old ACK cannot clear newer gap. Producer retries latest marker until acknowledged. Event ring entry retired only after authority durable event ACK or explicit authority disposition of gap, never on transport ACK. For cross-producer correlation, use session/entity IDs and model timestamps; equal or out-of-order timestamps do not prove order. The authority applies entity lifecycle and receipts under their own evidence contracts.
+
+Reconnect (N03 defines transport encoding, auth and journal protocol):
+    1. Close mutable admission and dispatch on link loss; continue allowed verification.
+    2. Authenticate peer, verify protocol and exact session/generation; compare authority incarnation.
+    3. Exchange per-channel NextExpectedSequence, RetiredThrough, live receipt versions,
+       event watermarks, gap revisions, capability manifest revision.
+    4. Authority reconciles immutable RequestKey mappings and any queued/invoked/uncertain records.
+    5. Transfer missing evidence or explicitly record unrecoverable gaps.
+    6. Authority authorizes resume for reconciled scopes using current session/manifest.
+    7. Transition ONLINE; resume existing queues, no new bootstrap.
+
+Queued ingress frames from old link incarnation must be discarded or revalidated; they cannot bypass the resume gate. An already admitted record remains bound to the original request; authority may explicitly cancel only if local phase proves not invoked. If authority has lost durable intent/sequence mapping or runtime generation differs, do not reconstruct mutations from guesses; require reconciliation or hold. Old mission evidence never becomes new mission state merely because the same persistent airframe exists.
+
+## 18. Worked synthetic traces
+
+T01 Duplicate before invocation:
+  start expected=1, retired=0; receive seq1 R digest A twice.
+  first -> admitted v1; expected=2; one FIFO entry; second -> same QUEUED v1.
+  invoke once -> VALIDATED v2, INVOKING v3, VERIFYING v4, VERIFIED v5.
+  authority durable ACK(v5) -> retired=1, no live record.
+  receive seq1 again -> RETIRED_SEQUENCE_NO_INVOKE. Invocation count=1.
+
+T02 Out-of-order and backpressure:
+  expected=5; receive seq6 -> SEQUENCE_GAP(5); expected stays 5.
+  seq5 with no free slot -> BUSY_NOT_ACCEPTED; expected stays 5.
+  after release, seq5 admitted -> expected=6. seq6 admitted next -> expected=7.
+  No accepted record or native effect from first two failed submissions.
+
+T03 Out-of-order receipt ACK:
+  seq1 and seq2 terminal; ACK seq2 first -> retired=0, both records pinned.
+  ACK seq1 -> retired advances to 2, both reclaimed.
+  Duplicate seq2 -> retired status; no execution.
+
+T04 Fault revision race:
+  lose event 101 -> gap revision 1 [101,101].
+  send marker; lose event 103 -> revision 2 [101,103].
+  ACK revision 1 -> does not clear. ACK revision 2 + reconcile -> clear.
+  Event 102 if present still delivered; range expresses incomplete coverage.
+
+T05 Native interruption:
+  R invocation boundary crossed; DCS crashes before result.
+  Authority knows intent but not effect; R unresolved, reservation held.
+  new generation cannot execute R. Reconcile native/session outcome via N05.
+  Only separately authorised fresh request if non-effect established.
+
+T06 Scheduler overrun:
+  budget 1000 us; first eligible operation consumes 1350 us.
+  record overrun 350 us (excluding additional measured finalization).
+  no next step, cursor already advanced. Native call not interrupted.
+  next permitted callback begins from next lane.
+
+T07 Link loss and pause:
+  native verification deadline model=40 s; last model=20 s; mission paused 60 real s.
+  real link health can become OFFLINE; model deadline still 20 s away.
+  no automatic retry or new spending; verification resumes on model advance.
+
+## 19. Additional reference fixtures (specified, not executed)
+
+| ID | Input | Expected |
+|---|---|---|
+| F26 | duplicate seq1 before admission/execution | one record, one FIFO entry, <=1 invocation |
+| F27 | same live sequence, different digest | ID_CONFLICT; stream held |
+| F28 | duplicate sequence <= RetiredThrough | RETIRED_SEQUENCE_NO_INVOKE |
+| F29 | seq6 arrives when expected=5 | SEQUENCE_GAP(5); no advance |
+| F30 | capacity full on exact next sequence | BUSY_NOT_ACCEPTED; sequence unchanged |
+| F31 | valid envelope unsupported op | admitted then REJECTED; sequence consumed |
+| F32 | ack terminal v4 with v3 | refuse retirement |
+| F33 | ACK seq2 before seq1 | both pinned until contiguous ACK |
+| F34 | UNCERTAIN ACK without durable hold | refuse retirement |
+| F35 | valid new request tries same live RequestKey with new seq | conflict; no invocation |
+| F36 | 256 live records, 257th request | backpressure, no overwrite or gameplay asset deletion |
+| F37 | event gap rev2 after rev1 sent | ACK rev1 cannot clear rev2 |
+| F38 | telemetry table full | incomplete coverage, critical evidence preserved |
+| F39 | all four lanes eligible, eight short steps | exactly two visits per lane |
+| F40 | only one step fits per callback | rotating cursor, four eligible steps reach all lanes |
+| F41 | reentrant birth during native invocation | copy event; zero nested mutation |
+| F42 | stale callback after generation change | no native work |
+| F43 | incoming frame from old link after reconnect | discard/revalidate; no bypass |
+| F44 | same request after runtime loss | no re-execution; authority reconciliation |
+| F45 | model time decreases inside session | clock fault; no timer reset |
+| F46 | sequence counter would overflow | explicit fault; no wrap/reuse |
+| F47 | receipt mailbox consumer still reading | no overwrite; defer publication |
+| F48 | oversized command or evidence before invocation | reject/defer; zero partial effect |
+| F49 | archive full and no loss marker capacity | HISTORY_INCOMPLETE, mutations closed |
+| F50 | group addition already attempted same tick | second group mutation deferred |
+| F51 | 2 context pools plus shared arenas | 33,554,432 bytes bridge-owned arena target |
+| F52 | link lost just after final invocation guard | possible invocation, reconcile; no false cancellation |
+| F53 | terminal receipt supersedes intermediate status | final version + boundary/evidence sufficient; authority no invented intermediate history |
+| F54 | critical event reference missing due to gap | cannot verify using reference alone |
+| F55 | same model timestamp repeated | permitted; no fake model progress |
+
+## 20. Revision 2 review and next pass
+
+P3 local contracts now specify execution identity, admission, retirement, transitions, two clock domains, bounded storage, scheduling, publication and reconnection semantics. Design arithmetic: lane 10.5 MiB * 2 + 4 + 4 + 3 = 32 MiB. Fixtures F01–F55 and T01–T07 are specified, not executed. No production code. P4/P5 remain open: perform systematic state-machine and fault/interleaving review, especially authority-incarnation changes, closing while invocation is active, receipt/evidence lifetime and archive bounds; refine any contradiction in this file rather than adding a second competing contract. N03 must align transport encoding, durable mapping, auth, publication acknowledgements and gap recovery; N02B must specify exact operation schemas, evidence sizes and native context proof. Native loader, ABI, callback threads, timing and multiplayer remain unverified. Initial budget, capacities and sequencing choices are engineering proposals selected without separate owner tuning; revise after measurement.
