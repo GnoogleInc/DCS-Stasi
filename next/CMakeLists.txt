@@ -78,3 +78,8 @@ if(BUILD_TESTING)
     ${CMAKE_CURRENT_SOURCE_DIR}/tests/owned_bridge_tests.py)
   set_tests_properties(native_dispatch owned_bridge PROPERTIES TIMEOUT 30)
 endif()
+if(BUILD_TESTING)
+  add_test(NAME airfield_receipts COMMAND ${Python3_EXECUTABLE}
+    ${CMAKE_CURRENT_SOURCE_DIR}/tests/airfield_receipt_tests.py)
+  set_tests_properties(airfield_receipts PROPERTIES TIMEOUT 30)
+endif()
