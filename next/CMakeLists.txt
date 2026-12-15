@@ -71,3 +71,10 @@ if(BUILD_TESTING)
     ${CMAKE_CURRENT_SOURCE_DIR}/tests/recovery_host_tests.py $<TARGET_FILE:StasiWorker>)
   set_tests_properties(recovery_host PROPERTIES TIMEOUT 30)
 endif()
+if(BUILD_TESTING)
+  add_test(NAME native_dispatch COMMAND ${Python3_EXECUTABLE}
+    ${CMAKE_CURRENT_SOURCE_DIR}/tests/native_dispatch_tests.py)
+  add_test(NAME owned_bridge COMMAND ${Python3_EXECUTABLE}
+    ${CMAKE_CURRENT_SOURCE_DIR}/tests/owned_bridge_tests.py)
+  set_tests_properties(native_dispatch owned_bridge PROPERTIES TIMEOUT 30)
+endif()
