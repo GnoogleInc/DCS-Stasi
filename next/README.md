@@ -443,11 +443,47 @@ All three new files and the reused parser matched local fingerprints.
 Both suites registered in CMake; no combined regression, complete
 legacy host, Windows or live DCS run is claimed for this increment.
 
-Next: expose native parking stand and airfield capacity observations,
-connect typed aircraft and ground lifecycle interfaces, and test a full
-legacy checkpoint/host. Complete native consumption fencing and the
-independent authenticated guard channel before active dispatcher cutover.
-No changes to playable mission, campaign saves or operational safety.
+## Parking stand observation increment
+
+native/parking_observation.lua is a standalone candidate producer, not
+installed into the playable mission. It reads the existing DCS
+getParking(false) and getParking(true) interfaces, applying the same
+40/72/104 terminal-type and TO_AC exclusions as the existing native
+parking allocator. It compares identities and rounded geometry, rejects
+an inconsistent free subset and emits bounded multipart records tagged
+with session, site, sequence and mission seconds, followed by Adler-32.
+The candidate limits observations to 512 stands and 4096 scanned rows.
+It neither calls the native allocator nor creates or removes objects.
+
+parking_review.py parses the new candidate wire format into immutable
+stand observations. It rejects incomplete newer frames rather than
+silently falling back, checks identity, order, checksum and mission-time
+freshness, and exposes the existing Parking.fits compatibility classes.
+Universal stands can appear in multiple candidate sets and must never
+be added together as independent capacity. A native free flag is not
+world.searchObjects clearance, an exclusive reservation, or verified
+availability for a specific airframe footprint. The original mission
+continues to own actual stand allocation, collision checks and delivery
+reservations. No scheduling, trusted site binding, continuous acquisition
+or cross-poll sequence fencing is enabled by this module.
+
+Local tests: 12 Lua 5.4 mock-airbase checks, 20 Python checks including
+two cross-language comparisons of actual Lua output (one 512-stand
+frame), plus 29 existing physical projection and 11 legacy census
+assertions passed. The first Lua fixture run exposed an erroneous test
+pattern; corrected to a plain string comparison and reran successfully.
+All four new source fingerprints match main. CMake registers the Python
+fixture and an optional Lua interpreter fixture. No DCS Lua environment,
+actual airbase, Windows, or full regression suite was exercised.
+No MIZ or legacy source changed.
+
+Next: integrate the candidate into a separately prepared mission
+observation path with explicit sampling budgets; reuse actual allocator
+clearance/reservation results and stable saved stand associations.
+Connect typed aircraft and ground lifecycle interfaces, complete the
+independent guard and native consumption fence, and test full legacy
+host/checkpoint and release checks. No operational protection or playable
+cutover is enabled.
 Keep proven Lua and Python functions behind the integration boundary; no
 second authoritative ledger. Commander is private authenticated LAN-only;
 friends have no access. Bulk native tests follow offline validation.
