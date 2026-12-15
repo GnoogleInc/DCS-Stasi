@@ -14,6 +14,9 @@ tasks; target-specific weapon employment, interception, attack routing
 and defensive placement tactics are not specified. A score is a review
 priority, not a predicted combat outcome or execution authorization.
 
+For detailed typed contracts, algorithms, reference defaults and exact
+fixture expectations, see [module implementation specifications](ai-implementation/README.md).
+
 ## 1. State, types and invariants
 
 ```text

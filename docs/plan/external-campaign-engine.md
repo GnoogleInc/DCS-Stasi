@@ -95,6 +95,9 @@ D143 player proximity is simulation detail only, not Red intelligence.
 The [unified AI pseudocode](enemy-ai-pseudocode.md) defines the proposed
 host-side calculation and native request/receipt boundaries before migration.
 
+See [detailed module contracts](ai-implementation/README.md) for typed
+state, deterministic algorithms, reference fixtures and validation gates.
+
 ## Proposed migration sequence
 
 1. Define typed immutable snapshot, request and receipt contracts; adapt

@@ -1,0 +1,46 @@
+{
+  "schema_version": 1,
+  "status": "provisional_fixture_defaults_not_runtime",
+  "score_scale": 10000,
+  "review": {
+    "work_steps_per_cycle": 256,
+    "source_quality_bp": {
+      "identified": 10000,
+      "observed": 7500,
+      "reported": 4000
+    },
+    "observation_ttl_s": 1800,
+    "recent_window_s": 900,
+    "history_window_s": 7200,
+    "recent_reference": 8,
+    "history_reference": 24,
+    "minimum_history_duration_s": 7200,
+    "history_minimum_bp": 10000,
+    "active_threshold_bp": 5000,
+    "operating_budget_reference": 250000,
+    "value_reference": 100,
+    "incident_reference": 8
+  },
+  "finance": {
+    "forecast_period_s": 3600,
+    "forecast_periods": 24,
+    "previous_rate_weight": 7,
+    "new_rate_weight": 3,
+    "desired_reserve_fixture": 75000
+  },
+  "service": {
+    "inspection_s": 60,
+    "fuel_max_s": 300,
+    "stores_max_s": 300,
+    "repair_s": {
+      "intact": 0,
+      "minor": 600,
+      "major": 2400
+    }
+  },
+  "cache": {
+    "sample_format": "int32_le_elevation_m+uint8_surface+validity_bits",
+    "tile_cells": 128
+  },
+  "notes": "Native proximity, task compatibility, actual map bounds and IPC remain unverified and must not default to supported. Work limits are not strategic sortie caps."
+}
