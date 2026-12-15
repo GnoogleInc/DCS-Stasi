@@ -3,7 +3,7 @@
 15 December 2026 · DCS-Stasi Syria · **Design, not implementation or live test evidence**
 
 This is the living specification for the enemy commander discussion. See
-[D131–D143](decisions.md) for owner requirements. The architecture and tuning
+[D131–D144](decisions.md) for owner requirements. The architecture and tuning
 suggestions below are provisional unless explicitly approved. All behaviour
 concerns the fictional DCS campaign and native simulator tasks.
 
@@ -79,6 +79,14 @@ Proposed technical approach:
 
 No timings above are measured performance claims. Exact budgets, refresh
 intervals and implementation details remain provisional.
+
+## 2b. Shared faction intelligence (D144)
+
+Use a central faction-private strategic observation database. Publish
+verified reports immediately to strategic systems, persist historical
+records and age them in campaign time. Native aircraft detection and
+engagement remain independent. See [scenario S06](enemy-ai-scenarios.md)
+for the proposed record/freshness logic and acceptance fixtures.
 
 ## 3. Strategic objectives and operations queue
 

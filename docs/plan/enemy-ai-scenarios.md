@@ -516,9 +516,70 @@ Service and retirement receipts must survive restart without duplication.
 This is design-only. Native DCS taxi, runway occupancy, condition and
 safe recovery behaviour must be tested before release.
 
+## S06 — Shared faction intelligence and persistent observation (D144)
+
+Owner-approved direction: native Red observations contribute to a central,
+faction-private strategic intelligence database. Accepted reports are
+available immediately to Red's strategic systems. Individual aircraft
+continue to use native DCS detection and engagement mechanics. AWACS,
+reconnaissance and ground sensors may contribute verified observations;
+none grants access to hidden opponent telemetry. Preserve historical
+records across campaign sessions and age them in campaign time.
+
+### Proposed record and freshness logic
+
+Keep observation state (reported, observed, identified, stale, lost
+contact, confirmed destroyed) separate from identification, source and
+historical evidence. A missing report is unknown, not a negative contact.
+A lost contact is not confirmed destruction. Native sensor identities
+are session-scoped unless a verified persistent identity is available.
+Do not merge records across sessions by guessing identity.
+
+```text
+ON verified_report:
+    validate_faction_source_and_campaign_clock()
+    reject_duplicate_or_conflicting_receipt()
+    append_or_update_verified_observation()
+    publish_shared_read_only_revision()
+    mark_affected_information_reviews_dirty()
+
+PERIODICALLY:
+    FOR record IN bounded_observation_index:
+        age = campaign_seconds - record.last_seen
+        quality = configured_source_quality(record.evidence_class)
+        freshness = quality * max(0, 1 - age / positive_expiry_period)
+        IF freshness == 0:
+            mark_observation_stale_without_erasing_history()
+    persist_verified_changes_at_checkpoint()
+```
+
+Proposed illustrative quality values: identified native observation 100,
+unidentified native observation 75, incident report 40. These and the
+expiry periods are tuning parameters, not calibrated probabilities or
+claims that a contact is still present. Identification and position
+availability are independent evidence fields. Preserve existing native
+detection gates and no omniscient host census. Bound history, deduplicate
+receipts, and distinguish current observations from archived summaries.
+No wall-clock decay while the campaign is stopped.
+
+### Acceptance fixtures (not yet automated)
+
+1. Verified Red observation is visible in the next strategic snapshot
+   without an artificial communication delay.
+2. Hidden Blue objects and player positions are absent from the input.
+3. Unidentified detection cannot become identified without evidence.
+4. Duplicate, stale or conflicting reports cannot fabricate freshness.
+5. Missing detection or obstructed observation is not proof of absence.
+6. Campaign restart retains historical evidence without reusing stale
+   native identities as current contacts.
+7. Loss of a sensor does not erase past reports or create new observations.
+8. Native aircraft engagement remains unchanged by strategic publication.
+
+Design-only. Exact native sensor capability, persistence schema, history
+limits, freshness tuning and live AWACS integration remain unverified.
+
 ## Further scenarios for discussion (not approved in detail)
 
-- S06: Obstructed observation or loss of surveillance.
 - S07: Home airfield unavailable.
 - S08: Repeated operation failure.
 - S09: Treasury near reserve floor.
