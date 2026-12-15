@@ -18,6 +18,7 @@ struct Sample {
     std::optional<double> cpu_c; // verified CPU die/package reading only
     std::optional<std::uint64_t> ram, commit, disk; // available bytes
     std::optional<unsigned> charge;
+    bool battery_critical = false;
 };
 struct Result {
     State state;
@@ -86,13 +87,14 @@ public:
         if (!live_) unknown_power_.reset();
         // Evaluate hard stops even if a different required sensor is missing.
         Reason critical = Reason::healthy;
-        if (valid_cpu(s) && *s.cpu_c >= limit_ - 5) critical = Reason::temperature;
+        if (s.battery_critical || (s.charge && *s.charge <= 10)) critical = Reason::power;
+        else if (valid_cpu(s) && *s.cpu_c >= limit_ - 5) critical = Reason::temperature;
         else if (s.ram && *s.ram < GiB) critical = Reason::ram;
         else if (s.commit && *s.commit < GiB) critical = Reason::commit;
         else if (s.disk && *s.disk < 2 * GiB) critical = Reason::disk;
         if (critical != Reason::healthy) {
             if (live_) stop(critical);
-            else { state_ = State::startup_hold; reason_ = critical; samples_ = 0; last_preflight_sample_.reset(); }
+            else { state_ = State::startup_hold; reason_ = critical; samples_ = 0; last_preflight_sample_.reset(); ac_since_.reset(); }
             return result();
         }
         const bool thermal_limit = hot_.reached(valid_cpu(s) && *s.cpu_c >= limit_ - 15, now, 10s);
