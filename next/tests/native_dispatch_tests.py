@@ -21,7 +21,7 @@ def rejects(kind, fn):
 
 class Bridge:
     def __init__(self): self.calls=[]
-    def submit_owned_airfield(self, kind, session, request, permit):
+    def submit_owned_airfield(self, kind, session, request, permit, *, owner):
         if permit() is not True: raise RuntimeError('guard revoked')
         self.calls.append((kind,session,request))
         return {'id':request,'result':'submitted'}
@@ -36,9 +36,10 @@ with tempfile.TemporaryDirectory() as tmp:
         envelope=box.reserve(lease,R,1 if mode=='bad_cost' else 0,payload,1)
         bridge=Bridge()
         check(dispatch_next(box,lease,bridge).state=='guard_denied')
+        check(dispatch_next(box,lease,bridge,permit=lambda:True).state=='ownership_denied')
         check(box.lookup(lease,R).phase=='queued' and not bridge.calls)
         if mode in ('bad_payload','bad_cost'):
-            rejects(ValueError,lambda:dispatch_next(box,lease,bridge,permit=lambda:True))
+            rejects(ValueError,lambda:dispatch_next(box,lease,bridge,owner=bridge,permit=lambda:True))
             check(box.lookup(lease,R).phase=='queued' and not bridge.calls)
         elif mode=='changed':
             from dataclasses import replace
@@ -46,7 +47,7 @@ with tempfile.TemporaryDirectory() as tmp:
             check(box.lookup(lease,R).phase=='queued')
         elif mode=='revoked':
             decisions=iter((True,True,False))
-            check(dispatch_next(box,lease,bridge,permit=lambda:next(decisions)).state=='uncertain')
+            check(dispatch_next(box,lease,bridge,owner=bridge,permit=lambda:next(decisions)).state=='uncertain')
             check(not bridge.calls and box.lookup(lease,R).phase=='uncertain')
         elif mode=='replaced':
             # Replace after claim, before the second transaction acquires its lock.
@@ -57,25 +58,25 @@ with tempfile.TemporaryDirectory() as tmp:
                 new.append(box.activate(1))
                 return result
             box.claim=claim
-            rejects(Conflict,lambda:dispatch_next(box,lease,bridge,permit=lambda:True))
+            rejects(Conflict,lambda:dispatch_next(box,lease,bridge,owner=bridge,permit=lambda:True))
             lease=new[0]
             check(not bridge.calls and box.lookup(lease,R).phase=='uncertain')
         else:
             if mode=='failed':
-                def fail(*args): raise OSError('simulated write failure')
+                def fail(*args,**kwargs): raise OSError('simulated write failure')
                 bridge.submit_owned_airfield=fail
-                rejects(OSError,lambda:dispatch_next(box,lease,bridge,permit=lambda:True))
+                rejects(OSError,lambda:dispatch_next(box,lease,bridge,owner=bridge,permit=lambda:True))
             elif mode=='wrong_id':
-                bridge.submit_owned_airfield=lambda *args:{'id':C,'result':'submitted'}
-                rejects(Conflict,lambda:dispatch_next(box,lease,bridge,permit=lambda:True))
+                bridge.submit_owned_airfield=lambda *args,**kwargs:{'id':C,'result':'submitted'}
+                rejects(Conflict,lambda:dispatch_next(box,lease,bridge,owner=bridge,permit=lambda:True))
             else:
-                result=dispatch_next(box,lease,bridge,permit=lambda:True)
+                result=dispatch_next(box,lease,bridge,owner=bridge,permit=lambda:True)
                 check(result.state=='submitted' and result.envelope==envelope)
                 check(bridge.calls==[('Normal',S,R)])
             check(box.lookup(lease,R).phase=='uncertain')
         if box.lookup(lease,R).phase=='uncertain':
             calls=len(bridge.calls)
-            check(dispatch_next(box,lease,bridge,permit=lambda:True).state=='uncertain')
+            check(dispatch_next(box,lease,bridge,owner=bridge,permit=lambda:True).state=='uncertain')
             check(len(bridge.calls)==calls)
             check(box.state()[2]==100)
         box.close()
