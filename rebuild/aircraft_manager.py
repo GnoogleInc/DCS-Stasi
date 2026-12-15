@@ -7,7 +7,56 @@ SOURCE=Path(__file__).resolve().parent/'lua'/'aircraft_manager.lua'
 def fingerprint():
     return hashlib.sha256(SOURCE.read_bytes()+Path(__file__).read_bytes()).hexdigest()
 
+def optimize_parking(raw):
+    # The neighbour's small-aircraft footprint depends only on the current
+    # stand list and blocks, not on the candidate being scored. Reuse it
+    # within one choice; never cache native clearance or occupancy.
+    old=b'''    if not finite(rad) or rad<=0 then return nil end
+    for _,s in ipairs(rows) do'''
+    new=b'''    if not finite(rad) or rad<=0 then return nil end
+    local neighbours={}
+    for _,other in ipairs(rows) do
+        if point(other) and other.free then
+            local usable=true
+            local p={x=other.x,z=other.z,rad=10.6}
+            for _,b in ipairs(blocks) do
+                if not Parking.separated(p,b) then usable=false;break end
+            end
+            if usable then neighbours[#neighbours+1]=other end
+        end
+    end
+    for _,s in ipairs(rows) do'''
+    inner=b'''                for _,other in ipairs(rows) do
+                    if other.id~=s.id and point(other) and other.free and distance(s,other)<(rad+14.6)^2 then
+                        local usable=true
+                        for _,b in ipairs(blocks) do
+                            if not Parking.separated({x=other.x,z=other.z,rad=10.6},b) then usable=false;break end
+                        end
+                        if usable then cost=cost+1 end
+                    end
+                end'''
+    scored=b'''                for _,other in ipairs(neighbours) do
+                    if other.id~=s.id and distance(s,other)<(rad+14.6)^2 then cost=cost+1 end
+                end'''
+    helper=b'''function Parking.hasWaiting(records)
+    for _,r in ipairs(records) do
+        if r.state=="available" and not r.display and not r.noDisplay then return true end
+    end
+    return false
+end
+'''
+    reserve=b'function Parking.reserve(rows,blocks,clear)'
+    idle=b'if not busy and not rampDisabled and now>=nextRamp and not arrivalActive(b) then'
+    for before,after in ((old,new),(inner,scored),(reserve,helper+reserve),
+                         (idle,b'if not busy and not rampDisabled and now>=nextRamp and Parking.hasWaiting(fleet.records) and not arrivalActive(b) then')):
+        if raw.count(before)!=1:
+            raise ValueError('Parking optimisation anchor changed: '+str(before[:90]))
+        raw=raw.replace(before,after)
+    return raw
+
+
 def patch_runtime(raw):
+    raw=optimize_parking(raw)
     def replace(old,new):
         nonlocal raw
         if raw.count(old)!=1:
