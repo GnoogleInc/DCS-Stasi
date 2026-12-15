@@ -140,7 +140,10 @@ function ground.liveFarp(id)
     if not a or not a:isExist() or a:getCoalition()~=BLUE then return nil end
     return r
 end
-function ground.sitePosition(b,p,desc,restore,site,support)
+function ground.sitePosition(b,p,desc,restore,site,support,fieldCargo)
+    if fieldCargo or (restore and site==ground.hq and distance(p,b:getPoint())>ground.radius^2) then
+        return ground.remoteFarpPosition(b,p,footprint(desc,10),restore)
+    end
     if site==ground.hq then return ground.position(b,p,desc,restore) end
     if not restore then
         local origin=ground.liveFarp(site-1000)
@@ -223,7 +226,7 @@ function ground.observeFarp(r)
         r.alive=false;r.health=0;checkpointRequested=true
     end
 end
-function ground.spawn(b,records,restore)
+function ground.spawn(b,records,restore,fieldCargo)
     if #records==1 and ground.recipes[records[1].recipe].staticFarp then
         return ground.spawnFarp(b,records[1],restore)
     end
@@ -236,7 +239,7 @@ function ground.spawn(b,records,restore)
             local desc=Unit.getDescByName(recipe.native)
             if not desc or desc.category~=Unit.Category.GROUND_UNIT then return false,"model unavailable" end
             local p={x=r.x,y=0,z=r.z}
-            if not ground.sitePosition(b,p,desc,restore,r.site,recipe.farpSupport) then return false,"placement unavailable for "..recipe.native.."; choose clear flat ground away from roads, runway, parking and buildings" end
+            if not ground.sitePosition(b,p,desc,restore,r.site,recipe.farpSupport,fieldCargo) then return false,"placement unavailable for "..recipe.native.."; choose clear flat ground away from roads, runway, parking and buildings" end
             local rad=footprint(desc,10)
             for _,q in ipairs(placed) do
                 if distance(p,q)<(rad+q.rad+4)^2 then return false,"overlapping component footprints" end
@@ -595,7 +598,7 @@ function ground.guideRejected(b,q)
 end
 -- Search each game component independently. The complete package is
 -- still verified and charged as a single native construction transaction.
-function ground.planPositions(b,q,site,package)
+function ground.planPositions(b,q,site,package,fieldCargo)
     local spacing,radius,heading=q.spacing or 70,q.radius or 300,q.heading or 0
     local radians=heading*math.pi/180
     local candidates={{x=math.floor(q.x+0.5),z=math.floor(q.z+0.5)}}
@@ -634,7 +637,7 @@ function ground.planPositions(b,q,site,package)
             for _,other in ipairs(placed) do
                 if distance(p,other)<math.max(spacing,item.rad+other.rad+4)^2 then available=false;break end
             end
-            if available and ground.sitePosition(b,p,item.desc,false,site,false) then selected=p;break end
+            if available and ground.sitePosition(b,p,item.desc,false,site,false,fieldCargo) then selected=p;break end
         end
         if not selected then return nil,"no clear position for "..ground.recipes[item.record.recipe].native.." (try a larger search radius, smaller spacing or another marker)" end
         selected.rad=item.rad;placed[#placed+1]=selected
@@ -820,6 +823,10 @@ function ground.poll(b,now,mutate)
     if ground.addFarpSupport(b,now) then return true end
     if #ground.queue==0 then return false end
     local q=table.remove(ground.queue,1)
+    if q.unitCargo then
+        if ground.unloadUnitCargo then return ground.unloadUnitCargo(b,q) end
+        return false
+    end
     if q.capture then
         local ok,result=pcall(ground.captureOrder,b,q)
         if not ok then warn("capture dispatch: "..tostring(result));ground.say("Dispatch error. Check Ground forces before retrying");return true end

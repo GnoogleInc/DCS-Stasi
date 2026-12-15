@@ -230,6 +230,14 @@ source or documentation; **pending** means the proposed fix still needs a live r
   bridge calls. A pre-start role is not a checked-out airframe.
   [Startup](docs/startup-gate.md)
 
+- **Code/API — transported units use the existing construction ledger.**
+  Pay supplies when loading; on verified unloading the same debit moves
+  from the cargo receipt to the permanent ground records. A deployed
+  receipt references exactly one unique package. Loaded cargo is lost on
+  disconnect/rehost under existing rules. Queue native deployment rather
+  than spawning directly from a radio callback. Live test pending.
+  [Unit cargo](docs/unit-cargo.md)
+
 ## How to add a lesson
 
 Add one short bullet under the relevant section when a test exposes a

@@ -18,16 +18,27 @@
       "label": "Infantry",
       "category": "Infantry",
       "points": 10,
-      "status": "native_recipe_pending",
-      "faction": "blue"
+      "status": "single_unit_runtime_candidate",
+      "faction": "blue",
+      "native": "Soldier M4 GRG"
     },
     {
       "id": "infantry_squad",
       "label": "Infantry squad",
       "category": "Infantry",
       "points": 80,
-      "status": "native_recipe_pending",
-      "faction": "blue"
+      "status": "single_unit_runtime_candidate",
+      "faction": "blue",
+      "components": [
+        "Soldier M4 GRG",
+        "Soldier M4 GRG",
+        "Soldier M4 GRG",
+        "Soldier M4 GRG",
+        "Soldier M4 GRG",
+        "Soldier M4 GRG",
+        "Soldier M4 GRG",
+        "Soldier M4 GRG"
+      ]
     },
     {
       "id": "m113",
@@ -557,6 +568,29 @@
       "status": "enemy_integration_pending",
       "faction": "red",
       "ammo_supplier": true
+    },
+    {
+      "id": "infantry_section",
+      "label": "Infantry section",
+      "category": "Infantry",
+      "points": 40,
+      "status": "single_unit_runtime_candidate",
+      "faction": "blue",
+      "components": [
+        "Soldier M4 GRG",
+        "Soldier M4 GRG",
+        "Soldier M4 GRG",
+        "Soldier M4 GRG"
+      ]
+    },
+    {
+      "id": "humvee",
+      "label": "Armed Humvee",
+      "category": "Armour",
+      "points": 150,
+      "status": "single_unit_runtime_candidate",
+      "native": "M1043 HMMWV Armament",
+      "faction": "blue"
     }
   ],
   "deployment": {
@@ -660,6 +694,31 @@
         2000
       ]
     },
-    "field_deposits": true
+    "field_deposits": true,
+    "unit_cargo": {
+      "infantry_section": {
+        "mass": 400,
+        "label": "4 infantry"
+      },
+      "infantry_squad": {
+        "mass": 800,
+        "label": "8 infantry"
+      },
+      "humvee": {
+        "mass": 2500,
+        "label": "Humvee"
+      },
+      "m113": {
+        "mass": 12000,
+        "label": "M113"
+      }
+    },
+    "unit_capacity_kg": {
+      "Mi-24P": 800,
+      "UH-1H": 800,
+      "Mi-8MT": 800,
+      "CH-47Fbl1": 5000,
+      "C-130J-30": 15000
+    }
   }
 }

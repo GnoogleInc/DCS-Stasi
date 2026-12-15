@@ -6,8 +6,8 @@ MAX_LOAD=2000
 CAPACITY=2000
 FIELD_COST=250
 AMOUNTS=(25,50,100,200,250,500,1000,2000)
-STATES=('loaded','delivered','lost','field','built')
-CODES={'loaded':'l','delivered':'d','lost':'x','field':'f','built':'b'}
+STATES=('loaded','delivered','lost','field','built','deployed')
+CODES={'loaded':'l','delivered':'d','lost':'x','field':'f','built':'b','deployed':'u'}
 
 
 def farps(ground):
@@ -21,11 +21,29 @@ def validate(rows,ground):
     deposited={}
     funded={}
     fields={}
+    claimed=set()
     for i,r in enumerate(rows,1):
         if not isinstance(r,dict) or type(r.get('id')) is not int or r['id']!=i:
             raise ValueError('Invalid supply transport identity')
         state=r.get('state')
-        if state not in STATES or set(r)!=( {'id','amount','state','destination','x','z'} if state in ('field','built') else {'id','amount','state','destination'}):
+        if 'recipe' in r:
+            recipe=r['recipe']
+            if not isinstance(recipe,str) or recipe not in ground06.RULES['transport']['unit_cargo'] or set(r)!={'id','amount','state','destination','recipe'}:
+                raise ValueError('Invalid unit cargo recipe')
+            package=ground06.PACKAGES[ground06.BUILD[recipe]]
+            cost=sum(ground06.RECIPES[k]['points'] for k in package)
+            if type(r['amount']) is not int or r['amount']!=cost or type(r['destination']) is not int or state not in ('loaded','lost','deployed'):
+                raise ValueError('Invalid unit cargo receipt')
+            d=r['destination']
+            if state=='deployed':
+                ids=range(d,d+len(package))
+                if d<1 or d+len(package)-1>len(ground) or any(j in claimed for j in ids) or any(ground[j-1]['recipe']!=k or ground[j-1]['site']!=ground06.HQ for j,k in zip(ids,package)):
+                    raise ValueError('Invalid or duplicate deployed cargo reference')
+                claimed.update(ids)
+            elif d!=0:
+                raise ValueError('Undelivered unit cargo has destination')
+            continue
+        if state=='deployed' or state not in STATES or set(r)!=( {'id','amount','state','destination','x','z'} if state in ('field','built') else {'id','amount','state','destination'}):
             raise ValueError('Invalid supply transport fields')
         if type(r['amount']) is not int or r['amount'] not in AMOUNTS or type(r['destination']) is not int:
             raise ValueError('Invalid supply cargo')
@@ -62,10 +80,10 @@ def advance(previous,rows,ground):
     if len(rows)<len(previous):
         raise ValueError('Transport history disappeared')
     for a,b in zip(previous,rows):
-        if a['id']!=b['id'] or a['amount']!=b['amount']:
+        if a['id']!=b['id'] or a['amount']!=b['amount'] or a.get('recipe')!=b.get('recipe'):
             raise ValueError('Supply transport identity changed')
         if a['state']=='loaded':
-            if b['state'] not in ('loaded','delivered','lost','field','built'):
+            if b['state'] not in (('loaded','lost','deployed') if 'recipe' in a else ('loaded','delivered','lost','field','built')):
                 raise ValueError('Invalid cargo transition')
         elif a['state']=='field':
             if b['state'] not in ('field','built') or any(a[k]!=b[k] for k in ('x','z')):
@@ -76,7 +94,7 @@ def advance(previous,rows,ground):
 
 
 def debit(rows):
-    return sum(r['amount'] for r in rows)
+    return sum(r['amount'] for r in rows if r['state']!='deployed')
 
 
 def stock(rows,ground):
@@ -98,7 +116,7 @@ def field_stock(rows):
 
 def wire(rows):
     return '|'.join(f"{r['id']}:{r['amount']}:{CODES[r['state']]}:{r['destination']}"+
-                    (f":{r['x']}:{r['z']}" if r['state'] in ('field','built') else '') for r in rows) or 'none'
+                    (':'+r['recipe'] if 'recipe' in r else f":{r['x']}:{r['z']}" if r['state'] in ('field','built') else '') for r in rows) or 'none'
 
 
 def parse(raw,ground):
@@ -110,6 +128,9 @@ def parse(raw,ground):
     rows=[]
     for item in raw.split('|'):
         i,n,state,d,*pos=item.split(':')
+        if len(pos)==1 and state in ('l','x','u'):
+            rows.append(dict(id=int(i),amount=int(n),state=codes[state],destination=int(d),recipe=pos[0]))
+            continue
         if state not in codes or len(pos)!=(2 if state in ('f','b') else 0):
             raise ValueError('Unknown transport state')
         r=dict(id=int(i),amount=int(n),state=codes[state],destination=int(d))

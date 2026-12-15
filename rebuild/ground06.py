@@ -194,9 +194,11 @@ def runtime():
     build='{'+','.join('['+json.dumps(k)+']='+json.dumps(v) for k,v in sorted(BUILD.items()))+'}'
     carriers='{'+','.join('['+json.dumps(k)+']={'+','.join(map(str,v))+'}' for k,v in RULES['transport']['load_options'].items())+'}'
     amounts='{'+','.join('['+str(n)+']=true' for n in RULES['transport']['amounts'])+'}'
+    unit_cargo='{'+','.join('['+json.dumps(k)+']={mass='+str(v['mass'])+',label='+json.dumps(v['label'])+'}' for k,v in RULES['transport']['unit_cargo'].items())+'}'
+    unit_caps='{'+','.join('['+json.dumps(k)+']='+str(v) for k,v in RULES['transport']['unit_capacity_kg'].items())+'}'
     return ((ROOT/'rebuild/lua/ground_construction.lua').read_text(encoding='ascii')
             .replace('__RECIPES__',recipes).replace('__PACKAGES__',packages).replace('__BUILD__',build).replace('__HQ__',HQ)
-            .replace('__LIMIT__',str(LIMIT)).replace('__RADIUS__',str(RULES['deployment']['radius_m']))) + '\n' + (ROOT/'rebuild/lua/supply_transport.lua').read_text(encoding='ascii').replace('__CARRIERS__',carriers).replace('__AMOUNTS__',amounts)
+            .replace('__LIMIT__',str(LIMIT)).replace('__RADIUS__',str(RULES['deployment']['radius_m']))) + '\n' + (ROOT/'rebuild/lua/supply_transport.lua').read_text(encoding='ascii').replace('__CARRIERS__',carriers).replace('__AMOUNTS__',amounts).replace('__UNIT_CARGO__',unit_cargo).replace('__UNIT_CAPS__',unit_caps)
 
 
 def fingerprint():
