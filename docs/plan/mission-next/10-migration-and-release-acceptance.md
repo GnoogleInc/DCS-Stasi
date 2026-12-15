@@ -1,5 +1,8 @@
 # N10 · Migration and release acceptance
 
+**Owner decision — 15 December 2026:** No built-in hardware watchdog or AC-only restriction. The owner monitors the host independently. All earlier host-safety, hardware permission, sensor qualification and protective shutdown requirements in this design programme are superseded. Retain the ordinary launcher, campaign persistence, native DCS controls and owner-only Commander access.
+
+
 15 December 2026 · Design review based on 293ce28c · No playable cutover
 
 Keep the [roadmap](../roadmap.md), [regression catalogue](../tests.md)

@@ -15,7 +15,6 @@ import supply06
 import ground06
 import transport07
 import release
-import save_receipt
 from manage04 import Management,verify_orders,MAX,CONFIG
 import json
 import logging
@@ -485,8 +484,6 @@ class Campaign(Management,world04.HostWorld):
             self.parts[(seq,int(part))]=rest[:-1]
             return
         fields=rest.split()
-        if len(fields) not in (3,4) or (len(fields)==4 and not ID.fullmatch(fields[3])):
-            raise ValueError('Bad checkpoint end receipt')
         count,seconds,digest=fields[:3]
         request=fields[3] if len(fields)==4 else None
         if not 1<=int(count)<=375:
@@ -506,13 +503,9 @@ class Campaign(Management,world04.HostWorld):
         self.commit(int(seconds),raw)
         self.latest=seq
         if self.waiting and request==self.waiting:
-            receipt=save_receipt.confirm(self.save_ticket,self.session,self.revision,request,seq,int(seconds),digest,time.monotonic())
-            if receipt is not None:
-                self.save_receipt=receipt
-                self.confirmed=self.waiting
-                self.waiting=None
-                self.save_ticket=None
-                self.request.unlink(missing_ok=True)
+            self.confirmed=self.waiting
+            self.waiting=None
+            self.request.unlink(missing_ok=True)
 
     def poll(self):
         try:
@@ -546,7 +539,6 @@ class Campaign(Management,world04.HostWorld):
                     self.refresh_world()
                     if self.waiting and time.monotonic()-self.issued>45:
                         self.waiting=None
-                        self.save_ticket=None
                         self.request.unlink(missing_ok=True)
                         self.message='Save unconfirmed. Unpause and check the hook before retrying.'
             except OSError as exc:

@@ -12,7 +12,6 @@ import freight_prices
 import warehouse_catalog
 import territory06
 import release
-import save_receipt
 
 CONFIG=json.loads((Path(__file__).resolve().parents[1]/'src/Commander/CampaignDefaults.json').read_text(encoding='utf8'))
 freight_prices.check_catalog(CONFIG)
@@ -88,7 +87,6 @@ class Management:
         self.request.unlink(missing_ok=True)
         self.waiting=None
         self.confirmed=None
-        self.save_ticket=self.save_receipt=None
         self.loaded=False
         self.history_cache={}
         self.blocked=False
@@ -170,7 +168,6 @@ class Management:
             self.root=folder
         self.loaded=False
         self.waiting=self.confirmed=None
-        self.save_ticket=self.save_receipt=None
         self.request.unlink(missing_ok=True)
         self.revision=secrets.token_hex(12)
 
@@ -277,23 +274,7 @@ class Management:
                         release=release.CURRENT,saveDirectory=str(self.root),
                         archiveDirectory=str(self.archive_root),
                         pending=self.selection['next'],waiting=self.waiting,confirmed=self.confirmed,
-                        loaded=self.loaded,history=self.history(),message=self.message,
-                        confirmed_checkpoint=save_receipt.view(self.save_receipt))
-
-    def request_save(self):
-        from campaign04 import atomic
-        with self.guard:
-            if not self.loaded or self.waiting or self.b.startup_gate()!='ready':
-                raise RuntimeError('Wait for Campaign READY and any outstanding save.')
-            token=secrets.token_hex(16)
-            t=save_receipt.ticket(self.session,self.revision,token,self.latest,self.saved_seconds,time.monotonic())
-            atomic(self.request,(self.session+'|'+token).encode('ascii'))
-            self.save_ticket=t
-            self.save_receipt=None
-            self.confirmed=None
-            self.waiting=token
-            self.issued=t.issued
-            return t
+                        loaded=self.loaded,history=self.history(),message=self.message)
 
     def command(self,q):
         from campaign04 import atomic,encode,read,unpack
@@ -309,7 +290,13 @@ class Management:
                 self.stage_clock(q.get('seconds'))
                 return dict(message='Mission time set for next host. Save before leaving the current mission, then rehost the displayed file.')
             if action=='save':
-                return dict(request=self.request_save().request)
+                if not self.loaded or self.waiting or self.b.startup_gate()!='ready':
+                    raise RuntimeError('Wait for Campaign READY and any outstanding save.')
+                token=secrets.token_hex(16)
+                atomic(self.request,(self.session+'|'+token).encode('ascii'))
+                self.waiting=token
+                self.issued=time.monotonic()
+                return dict(request=token)
             if action=='cancel':
                 self.select(self.selection['active'],None)
                 return dict(message='Selection cancelled. Current campaign will continue.')

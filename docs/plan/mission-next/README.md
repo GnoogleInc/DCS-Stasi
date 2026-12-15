@@ -8,6 +8,8 @@ including D131–D153 and earlier gameplay decisions, remain authoritative.
 Existing AI design and module specifications are inputs, not a claim of
 working native features.
 
+**Owner decision — 15 December 2026:** No built-in hardware watchdog or AC-only restriction. The owner monitors the host independently. All earlier host-safety, hardware permission, sensor qualification and protective shutdown requirements in this design programme are superseded. Retain the ordinary launcher, campaign persistence, native DCS controls and owner-only Commander access.
+
 ## Design sequence
 
 | Stage | Design deliverable | Status |
@@ -65,7 +67,7 @@ N02B.3 ground and static local paper review complete. GS01–GS84 and eight trac
 
 N02B.4 warehouse local paper review complete. WH01–WH48 and four traces remain unexecuted. Catalogue checks establish unique configured item keys and valid mass fields. Native support, complete inventory coverage, competing native changes, restoration and interruption recovery still require proof. Retain guaranteed orders separately from usable physical stock.
 
-N02B.5 revision 3 completes local terrain design review. Seven operations mapped, TW01–90 and four walkthroughs unexecuted. Offline arithmetic, ordering and reduced decision-table checks only. Native profiles remain unavailable pending proof. N02B.6 revision 3 specifies player adoption, control transfer, verified parking, recovery and interrupted settlement. PL01–90 unexecuted. Offline arithmetic and reduced event models only. Next consolidate capabilities, check effect and evidence storage limits and trace player lifecycles through stop and restart. Then finish cargo and mission-setting operation families and the N02 catalogue audit before N03. Keep Level 4, independent AC-only protection and pseudocode-first design. No production implementation or playable change until owner design approval and applicable proof gates.
+N02B.5 revision 3 completes local terrain design review. Seven operations mapped, TW01–90 and four walkthroughs unexecuted. Offline arithmetic, ordering and reduced decision-table checks only. Native profiles remain unavailable pending proof. N02B.6 revision 3 specifies player adoption, control transfer, verified parking, recovery and interrupted settlement. PL01–90 unexecuted. Offline arithmetic and reduced event models only. Next consolidate capabilities, check effect and evidence storage limits and trace player lifecycles through stop and restart. Then finish cargo and mission-setting operation families and the N02 catalogue audit before N03. Keep Level 4 and pseudocode-first design. No production implementation or playable change until owner design approval and applicable proof gates.
 
 N02B.6 [player management](02b6-player-pseudocode.md) revision 4
 consolidated. PL01–102 and six traces pending live proof.
@@ -84,12 +86,11 @@ pending. The 448,574-byte pre-host intermediate assembled identically twice.
 Lua 5.4 compile only. Final MIZ, target runtime, performance and native
 behaviour unverified.
 
-N03–N10 have design coverage. Owner approved implementation on main, with Syria only, reuse of working DCS functions, offline checks and bulk live testing. Refine pseudocode when implementation exposes an unresolved contract. The 06a30 source mirror was restored from the checksum-verified archive (0a7c50b0); full release checks still pending. See [N10 release checks](10-migration-and-release-acceptance.md). The isolated [C++ foundation](../../../next/README.md) is under implementation; the existing playable launcher remains unchanged. Keep Level 4 and AC-only simulation; required hardware and genuinely new native capability verification precede heavy live workloads. Commander is for the owner only, authenticated over the private LAN; no friend/viewer access or public forwarding. No current web listener has been changed.
+N03–N10 have design coverage. Owner approved implementation on main, with Syria only, reuse of working DCS functions, offline checks and bulk live testing. Refine pseudocode when implementation exposes an unresolved contract. The 06a30 source mirror was restored from the checksum-verified archive (0a7c50b0); full release checks still pending. See [N10 release checks](10-migration-and-release-acceptance.md). The isolated [C++ foundation](../../../next/README.md) is under implementation; the existing playable launcher remains unchanged. Keep Level 4; genuinely new native capability verification precedes live deployment. Commander is for the owner only, authenticated over the private LAN; no friend/viewer access or public forwarding. No current web listener has been changed.
 
 ### Foundation references
 
 - [N02A native foundation](02a-native-foundation-pseudocode.md)
-- [N02A-H independent supervisor](02a-host-safety-pseudocode.md)
 - [N02B.1 entity lifecycle](02b1-native-entity-lifecycle-pseudocode.md)
 - [N02B.2 aircraft and airfields](02b2-aircraft-airfield-pseudocode.md)
 - [N02B.3 ground and statics](02b3-ground-static-pseudocode.md)

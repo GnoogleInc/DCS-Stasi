@@ -21,9 +21,6 @@ import release
 import liveries07
 from commander03 import Reader, default_log, handler, CONFIG
 from debug_bridge import DebugBridge
-from host_power import require_ac
-from power_watch import PowerWatch
-from owned_window import request_close
 
 ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_DCS = Path(r"D:\DCS World\bin-mt\DCS.exe")
@@ -55,12 +52,6 @@ def monitor(child, reader, server_thread):
     previous = None
     seen = child is not None
     while server_thread.is_alive():
-        watch = getattr(reader, 'power_watch', None)
-        if watch is not None and watch.stop.is_set():
-            reader.process_status = 'power stop'
-            if not watch.done.wait(16):
-                report('Power stop still unverified. Close DCS manually.')
-            return 2
         try:
             current = processes()
         except (OSError, ValueError, subprocess.SubprocessError) as exc:
@@ -158,7 +149,6 @@ def main():
         raise RuntimeError("This launcher is intended for Windows.")
     if sys.version_info < (3, 9):
         raise RuntimeError("Python 3.9 or newer is required.")
-    require_ac()
     if not args.dcs.is_file() and args.dcs == DEFAULT_DCS:
         args.dcs = DEFAULT_DCS.parent.parent / "bin" / "DCS.exe"
     if not MISSION.is_file():
@@ -181,8 +171,8 @@ def main():
                 return run_server(server,args,debug.campaign.ready_path or "Check Commander for recovery",reader)
 
 def run_server(server,args,mission,reader):
-    thread = None
-    watch = None
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
     try:
         url = f"http://127.0.0.1:{server.server_port}"
         report(f"Commander: {url}")
@@ -190,26 +180,19 @@ def run_server(server,args,mission,reader):
         report(f"Host this mission in multiplayer: {mission}")
         print("Keep this window open. Commander will stop when DCS exits.", flush=True)
         dcs = None
-        require_ac()
         try:
             dcs = subprocess.Popen([str(args.dcs.resolve())], cwd=str(args.dcs.resolve().parent))
             report(f"Launched {args.dcs} (PID {dcs.pid})")
         except OSError as exc:
             report(f"Start DCS manually. Could not launch {args.dcs}: {exc}")
-        watch = reader.power_watch = PowerWatch(dcs,report,request_close)
-        thread = threading.Thread(target=server.serve_forever, daemon=True)
-        thread.start()
         try:
             webbrowser.open(url)
         except Exception as exc:
             print("Open Commander manually:", url, "(", exc, ")", flush=True)
         return monitor(dcs, reader, thread)
     finally:
-        if thread is not None:
-            server.shutdown()
-            thread.join()
-        if watch is not None:
-            watch.close()
+        server.shutdown()
+        thread.join()
 
 if __name__ == "__main__":
     try:

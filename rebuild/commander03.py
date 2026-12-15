@@ -260,9 +260,6 @@ def handler(reader,debug=None):
                 self.connection.settimeout(5)
                 q=json.loads(self.rfile.read(n))
                 session=self.headers.get('X-Stasi-Session','')
-                watch=getattr(reader,'power_watch',None)
-                if watch is not None and not watch.allowed() and not (self.path=='/api/campaign' and q=={'action':'status'}):
-                    raise RuntimeError('Host power verification unavailable or stopped')
                 if self.path=='/api/campaign':
                     if not hasattr(debug,'campaign'):
                         raise RuntimeError('Campaign manager unavailable')
