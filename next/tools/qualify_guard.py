@@ -19,7 +19,7 @@ TARGETS=('StasiGuard','guard_policy_tests','supervisor_tests','guard_integration
 TESTS=('guard_policy','supervisor','guard_integration','host_metrics','supervisor_driver',
        'monitor_loop','host_acquisition','permission_issuer','permission_wire_cpp',
        'permission_wire_python','permission_probe','permission_stream','sensor_acquisition',
-       'host_power','launcher_lock','power_watch','owned_bridge')
+       'host_power','launcher_lock','power_watch','owned_bridge','save_receipt')
 
 
 def command(args, timeout):
