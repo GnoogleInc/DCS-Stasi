@@ -262,13 +262,44 @@ matched the tested local FNV-1a fingerprints. The full CTest attempt
 exceeded the execution window; the existing outbox also passed separately
 under CTest. Do not claim a complete new regression run or Windows proof.
 
-Next: implement a fenced native dispatcher with exact request identity
-and role-specific receipt verification. Test the adapter with the full
-legacy host and an actual checkpoint. Then reuse existing native lifecycle
-managers behind the validated bridge rather than rewriting them. Continue
-independent OS-level guard, verified sensor acquisition, authenticated
-permission IPC and DCS close/save dispatch. No laptop protection or playable
-cutover is enabled. Run full release checks.
+## Exact-ID native handoff increment
+
+native_dispatch.py is an opt-in candidate for zero-cost existing airfield
+controls only. It validates the typed payload before claiming the exact
+head envelope. Claim commits uncertainty; a second transaction rechecks
+the current authority token and guard predicate and keeps database epoch
+activation fenced during synchronous publication. No automatic resend,
+settlement or refund is possible after a publication failure. Use the lock
+order database then bridge, off native callbacks. The predicate must be
+fresh and independently authenticated; a real guard channel does not
+yet exist. No launcher calls this adapter.
+
+The existing rebuild/debug_bridge.py now has a private-host-only
+submit_owned_airfield method using its existing _send implementation.
+The original request ID is retained, an occupied request/staging file
+is not overwritten, and permission is checked again immediately before
+publication. The ordinary legacy path retains generated IDs and its
+previous behavior. The existing hook wire format, MIZ and save files
+are unchanged. No new HTTP route has been added. Actual exclusive bridge
+ownership, native-consumption fencing and role-specific verified receipt
+acquisition remain required before activation. Database fencing alone
+cannot stop the hook consuming an already published file or another
+legacy writer. An acknowledgement is not proof of a completed effect.
+
+Targeted Linux results: 48 dispatcher assertions and 18 existing bridge
+method assertions passed (66 new). The latter executed the two exact
+source methods in a mock host against temporary files; source fingerprint
+matched main. The existing outbox (62) and recovery/host (23) suites also
+passed. No actual DCS process, full legacy host, Windows or full CTest
+regression was exercised in this increment. Existing known CI failure
+and laptop protection enforcement remain open.
+
+Next: add role-specific receipt acquisition, exclusive bridge activation
+and native-consumption fencing before expanding to other existing lifecycle
+managers. Test the full legacy host and real checkpoint. Continue independent
+OS-level guard, verified sensor acquisition, authenticated permission IPC
+and DCS close/save dispatch. No playable cutover or laptop protection is
+enabled. Run full release checks.
 Keep proven Lua and Python functions behind the integration boundary; no
 second authoritative ledger. Commander is private authenticated LAN-only;
 friends have no access. Bulk native tests follow offline validation.
