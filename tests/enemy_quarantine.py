@@ -24,6 +24,8 @@ class EnemyQuarantine(unittest.TestCase):
         source=FLIGHTS.split('function enemyAir.hold(',1)[1].split('function enemyAir.unit(',1)[0]
         script="""local enemyAir={flights={},quarantine={},cooldown={},states={}}
 local function warn(_) end
+local function log(_) end
+local debugSession=string.rep("a",32)
 function enemyAir.change(id,state) enemyAir.states[id]=state end
 local live={}
 Group={getByName=function(name)return live[name] end}

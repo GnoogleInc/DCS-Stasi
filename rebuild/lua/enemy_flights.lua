@@ -247,9 +247,102 @@ function enemyAir.unit(r)
     local u=Unit.getByName(r.name)
     if u and u:isExist() and u:getID()==r.unitId then return u end
 end
+-- Native DCS game departure modes, in preference order. No synthetic flight.
+enemyAir.departureFloor={}
+function enemyAir.departure(b,info,id,speed,x,z,task)
+    local floor=enemyAir.departureFloor[id] or 1
+    if floor<=1 then
+        local ok,stand=pcall(function()return Parking.choose(rows(b),{},info.mode,info.rad,clear)end)
+        if ok and stand then
+            return stand,{type="TakeOffParking",action="From Parking Area",airdromeId=b:getID(),
+                x=stand.x,y=stand.z,alt=stand.y,alt_type="BARO",speed=0,task=task},"parking"
+        end
+    end
+    if floor<=2 then
+        local ok,runways=pcall(function()return b:getRunways()end)
+        if ok then
+            for _,r in pairs(runways or {}) do
+                if point(r.position) and finite(r.position.y) and finite(r.course) and finite(r.length) and finite(r.width)
+                    and r.length>0 and r.width>=2*info.rad then
+                    local p=r.position
+                    local free=true
+                    -- DCS chooses its native takeoff threshold; check the full strip.
+                    local steps=math.max(1,math.ceil(r.length/60))
+                    for i=0,steps do
+                        local offset=r.length*(i/steps-0.5)
+                        local q={x=p.x+math.cos(r.course)*offset,y=p.y,z=p.z-math.sin(r.course)*offset}
+                        if not clear(q,math.max(info.rad,r.width/2)) then free=false;break end
+                    end
+                    if free then
+                        local stand={x=p.x,y=p.y,z=p.z,heading=-r.course}
+                        return stand,{type="TakeOff",action="From Runway",airdromeId=b:getID(),
+                            x=p.x,y=p.z,alt=p.y,alt_type="BARO",speed=0,task=task},"runway"
+                    end
+                end
+            end
+        end
+    end
+    local p=b:getPoint()
+    local heading=math.atan2(z-p.z,x-p.x)
+    local airSpeed=speed
+    if info.mode=="large" then airSpeed=math.max(airSpeed,160) end
+    local min=tonumber(info.desc.speedMin)
+    if min and finite(min) and min>0 then airSpeed=math.max(airSpeed,min*1.15) end
+    for i=0,3 do
+        local q={x=p.x,y=math.max(p.y,land.getHeight({x=p.x,y=p.z}))+1200+i*350,z=p.z,heading=heading}
+        local free=true
+        for _,flight in pairs(enemyAir.pendingSpawn) do
+            if flight.departure=="air" and flight.departurePoint and distance(q,flight.departurePoint)<1000^2 and math.abs(q.y-flight.departurePoint.y)<300 then free=false end
+        end
+        if free then
+            local checked=true
+            world.searchObjects(Object.Category.UNIT,{id=world.VolumeType.SPHERE,params={point=q,radius=350}},function(o)
+                if o:isExist() then checked=false;return false end
+                return true
+            end)
+            if checked then
+                return q,{type="Turning Point",action="Turning Point",x=q.x,y=q.z,alt=q.y,alt_type="BARO",
+                    speed=airSpeed,task=task},"air"
+            end
+        end
+    end
+end
+-- Destroy only a known, live native instance. Confirm disappearance on later
+-- ticks before releasing ownership; do not regard a destroy call as a receipt.
+function enemyAir.retireGround(r,u,now,nextMode)
+    local g=u:getGroup()
+    if not g or not g:isExist() or g:getName()~=r.group then return false end
+    r.retiring=true;r.retireAt=now;r.retryDeparture=nextMode
+    local ok,err=pcall(function()g:destroy()end)
+    if not ok then r.retiring=nil;enemyAir.finish(r.id,"h",now);warn("Red retirement failed "..tostring(err)) end
+    return true
+end
 function enemyAir.observe(now,mutate)
     for id,r in pairs(enemyAir.flights) do
         if r.dead then enemyAir.finish(id,"l",now)
+        elseif r.retiring then
+            local ok,absent=pcall(function()
+                local g=Group.getByName(r.group)
+                local u=Unit.getByName(r.name)
+                return not (g and g:isExist()) and not (u and u:isExist())
+            end)
+            if ok and absent then
+                r.absentSince=r.absentSince or now
+                if now-r.absentSince>=4 then
+                    enemyAir.finish(id,nil,now)
+                    if r.retryDeparture then
+                        enemyAir.departureFloor[id]=r.retryDeparture
+                        enemyAir.cooldown[id]=now+30
+                        log("Red blocked departure recovered "..id.." next mode "..r.retryDeparture)
+                    else
+                        enemyAir.departureFloor[id]=nil
+                        log("Red landed and recovered "..id)
+                    end
+                end
+            else
+                r.absentSince=nil
+                if now-r.retireAt>=40 then enemyAir.finish(id,"h",now) end
+            end
         else
             local u=enemyAir.unit(r)
             if not u then
@@ -259,23 +352,30 @@ function enemyAir.observe(now,mutate)
             else
                 r.missing=nil
                 if r.delivery and enemyAir.deliveryObserve(r,u,now,mutate) then return true end
-                if u:inAir() then r.airborne=true;r.stopped=nil
-                elseif r.airborne then
+                if u:inAir() then
+                    r.airborne=true;r.stopped=nil;r.departureStopped=nil;r.touchAtHome=nil;r.landedAtHome=nil
+                else
                     local b=enemyAir.home(r)
                     local v=u:getVelocity()
-                    if b and v and (not r.delivery or distance(u:getPoint(),r.dest)>250^2) and distance(b:getPoint(),u:getPoint())<2500^2 and v.x*v.x+v.y*v.y+v.z*v.z<4 then
-                        r.stopped=r.stopped or now
-                        if mutate and now-r.stopped>=30 then
-                            local g=u:getGroup()
-                            if g and g:getName()==r.group then
-                                r.retiring=true
-                                local ok=pcall(function()g:destroy()end)
-                                if ok and not enemyAir.unit(r) then enemyAir.finish(id,nil,now)
-                                else enemyAir.finish(id,"h",now) end
-                                return true
-                            end
+                    local p=u:getPoint()
+                    local home=b and p and distance(b:getPoint(),p)<(r.touchAtHome and 6000 or 2500)^2
+                    local slow=v and v.x*v.x+v.y*v.y+v.z*v.z<4
+                    if r.airborne then
+                        -- Native taxiing is preferred. After a home touchdown,
+                        -- recover an aircraft that cannot get to a parking stand,
+                        -- but never remove it during a moving landing roll.
+                        if home and slow and (not r.delivery or distance(p,r.dest)>250^2) then
+                            r.stopped=r.stopped or now
+                            local delay=r.landedAtHome and 15 or 30
+                            if mutate and now-r.stopped>=delay and enemyAir.retireGround(r,u,now) then return true end
+                        else r.stopped=nil end
+                    elseif home and slow and (r.departure=="parking" or r.departure=="runway") then
+                        r.departureStopped=r.departureStopped or now
+                        if mutate and now-r.departureStopped>=180 then
+                            local nextMode=r.departure=="parking" and 2 or 3
+                            if enemyAir.retireGround(r,u,now,nextMode) then return true end
                         end
-                    else r.stopped=nil end
+                    else r.departureStopped=nil end
                 end
                 if now-r.started>=((r.recon or r.delivery) and 10800 or (r.qrf or r.strikeSite) and 3600 or 1800) then enemyAir.finish(id,"h",now) end
             end
@@ -291,7 +391,7 @@ function enemyAir.beginSpawn(r,record,data,category,now)
     enemyAir.pendingSpawn[r.id]=record
     log("Red BEFORE addGroup "..r.id.." "..r.model.." "..record.group)
     local u=data.units[1]
-    log("red spawn details "..debugSession.." "..r.id.." base="..r.base.." stand="..tostring(u.parking).." callsign="..tostring(u.callsign).." alt_type="..tostring(u.alt_type).." expected missiles="..(record.expectedMissiles or 0).." bombs="..(record.expectedBombs or 0))
+    log("red spawn details "..debugSession.." "..r.id.." base="..r.base.." departure="..tostring(record.departure).." stand="..tostring(u.parking).." callsign="..tostring(u.callsign).." alt_type="..tostring(u.alt_type).." expected missiles="..(record.expectedMissiles or 0).." bombs="..(record.expectedBombs or 0))
     local ok,g=pcall(coalition.addGroup,country.id.CJTF_RED,category,data)
     log("Red AFTER addGroup "..r.id.." returned="..tostring(ok and g~=nil))
     if not ok or not g then
@@ -379,8 +479,6 @@ function enemyAir.launch(r,now,grant,reconTarget,qrf,strikeTarget)
     if not b then return false end
     local info=spec(r.model)
     if not info or (info.mode~="plane" and info.mode~="large") then return false end
-    local stand=Parking.choose(rows(b),{},info.mode,info.rad,clear)
-    if not stand then return false end
     local p=b:getPoint()
     local x,z=p.x+8000,p.z+8000
     local speed,landingSpeed=130,90
@@ -420,8 +518,10 @@ function enemyAir.launch(r,now,grant,reconTarget,qrf,strikeTarget)
     local name="STASI-RED-"..debugSession:sub(1,8).."-"..r.id.."-"..enemyAir.serial
     local groupName=name.."-GROUP"
     if Group.getByName(groupName) or Unit.getByName(name) then return false end
+    local stand,departure,mode=enemyAir.departure(b,info,r.id,speed,x,z,takeoffTask)
+    if not stand then return false end
     local route={
-        {type="TakeOffParking",action="From Parking Area",airdromeId=b:getID(),x=stand.x,y=stand.z,alt=stand.y,alt_type="BARO",speed=0,task=takeoffTask},
+        departure,
         {type="Turning Point",action="Turning Point",x=x,y=z,alt=altitude,alt_type="BARO",speed=speed,task=patrolTask},
         {type="Land",action="Landing",airdromeId=b:getID(),x=p.x,y=p.z,alt=p.y,alt_type="BARO",speed=landingSpeed,task=landingTask}}
     local pylons={}
@@ -429,10 +529,10 @@ function enemyAir.launch(r,now,grant,reconTarget,qrf,strikeTarget)
         for _,index in ipairs(profile.pylons) do pylons[index]={CLSID=profile.clsid} end
     end
     local data={name=groupName,task=profile and (profile.role=="bomber" and "Pinpoint Strike" or profile.role=="strike" and "CAS" or "CAP") or "Nothing",lateActivation=false,uncontrolled=false,route={points=route},
-        units={{name=name,type=r.model,skill="High",parking=tostring(stand.id),x=stand.x,y=stand.z,alt=stand.y,alt_type="BARO",speed=0,
+        units={{name=name,type=r.model,skill="High",parking=stand.id and tostring(stand.id) or nil,x=stand.x,y=stand.z,alt=stand.y,alt_type="BARO",speed=departure.speed,heading=stand.heading,
         callsign=100+enemyAir.serial%900,onboard_num=string.format("%03d",enemyAir.serial%999+1),
         payload={pylons=pylons,fuel=info.desc.fuelMassMax or 2000,flare=0,chaff=0,gun=0}}}}
-    local record={name=name,group=groupName,recon=reconTarget~=nil,reconSite=reconTarget and reconTarget.id,
+    local record={name=name,group=groupName,departure=mode,departurePoint=stand,recon=reconTarget~=nil,reconSite=reconTarget and reconTarget.id,
         qrf=qrf and qrf.site,qrfAt=qrf and qrf.at,
         strikeSite=strikeTarget and strikeTarget.site.id,
         expectedMissiles=profile and profile.category=="missile" and profile.count or nil,
@@ -596,10 +696,25 @@ function enemyAir.poll(players,now,mutate)
     return busy
 end
 world.addEventHandler({onEvent=function(_,e)
-    if not e.initiator or (e.id~=E.S_EVENT_DEAD and e.id~=E.S_EVENT_CRASH and e.id~=E.S_EVENT_UNIT_LOST) then return end
+    local death=e.id==E.S_EVENT_DEAD or e.id==E.S_EVENT_CRASH or e.id==E.S_EVENT_UNIT_LOST
+    local touch=E.S_EVENT_RUNWAY_TOUCH and e.id==E.S_EVENT_RUNWAY_TOUCH
+    local landed=e.id==E.S_EVENT_LAND
+    if not e.initiator or not (death or touch or landed) then return end
     local ok,name,id=pcall(function()return e.initiator:getName(),e.initiator:getID()end)
     if not ok then return end
     for _,r in pairs(enemyAir.flights) do
-        if r.name==name and r.unitId==id and not r.retiring then r.dead=true end
+        if r.name==name and r.unitId==id and not r.retiring then
+            if death then r.dead=true
+            else
+                local same,home=pcall(function()
+                    local b=enemyAir.home(r)
+                    return b and e.place and e.place:getID()==b:getID()
+                end)
+                if same and home then
+                    r.airborne=true;r.touchAtHome=true
+                    if landed then r.landedAtHome=true end
+                end
+            end
+        end
     end
 end})

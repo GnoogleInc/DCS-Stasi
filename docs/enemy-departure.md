@@ -1,0 +1,19 @@
+# Native enemy aircraft departure and landing recovery
+
+For DCS game AI only. Verified Red-owned home airfield required. Choose
+parking and native taxi first; if unavailable, use a clear runway;
+if unavailable, create a real airborne aircraft above that airfield.
+Fixed-wing combat, UAV and Mi-8 transport use the same departure planner.
+Native payload verification and simultaneous sortie caps remain unchanged.
+A confirmed stationary aircraft blocked before takeoff for 180 seconds
+can be retired and retried at the next departure mode. A new sortie
+requests its own paid stores, with no refund or reuse of uncertain stores.
+Do not retry an uncertain initial addGroup outcome: hold with diagnostics.
+On return, native landing and taxi remain in control; after stationary
+home touchdown, retire after 15 seconds when native LAND is confirmed,
+otherwise after 30 seconds at home. Never despawn while rolling.
+Retirement requires verified disappearance over multiple ticks; an
+uncertain retirement is held. Departure preference resets after recovery.
+No automatic relocation to a different airfield. All timings simulation
+seconds. Test the actual DCS runway and airborne behavior before relying
+on it; native APIs and traffic can still refuse a departure.

@@ -11,8 +11,9 @@ class Spawn(unittest.TestCase):
     def test_native_spawn_fields(self):
         for path in ('enemy_flights.lua','enemy_delivery.lua'):
             source=(ROOT/'rebuild/lua'/path).read_text()
-            self.assertIn('alt_type="BARO",speed=0,\n        callsign=',source)
-            self.assertIn('parking=tostring(stand.id)',source)
+            self.assertIn('alt_type="BARO",speed=departure.speed,heading=stand.heading,\n        callsign=',source)
+            self.assertIn('parking=stand.id and tostring(stand.id) or nil',source)
+            self.assertIn('enemyAir.departure(b,info,r.id,',source)
 
     @unittest.skipUnless(shutil.which('texlua'),'texlua required')
     def test_delayed_registration(self):

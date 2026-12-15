@@ -12,8 +12,6 @@ function enemyAir.launchDelivery(r,site,now,counterId)
     local b=enemyAir.home(r)
     local info=spec(r.model)
     if not b or not info or info.mode~="helicopter" then return false end
-    local stand=Parking.choose(rows(b),{},info.mode,info.rad,clear)
-    if not stand then return false end
     local dest=enemyAir.deliveryPoint(site,info.rad)
     if not dest then return false end
     local home=b:getPoint()
@@ -31,15 +29,17 @@ function enemyAir.launchDelivery(r,site,now,counterId)
         if landing then list[2]={number=2,enabled=true,auto=false,id="Land",params={point={x=dest.x,y=dest.z},durationFlag=true,duration=120}} end
         return {id="ComboTask",params={tasks=list}}
     end
+    local stand,departure,mode=enemyAir.departure(b,info,r.id,55,dest.x,dest.z,tasks())
+    if not stand then return false end
     local route={
-        {type="TakeOffParking",action="From Parking Area",airdromeId=b:getID(),x=stand.x,y=stand.z,alt=stand.y,alt_type="BARO",speed=0,task=tasks()},
+        departure,
         {type="Turning Point",action="Turning Point",x=dest.x,y=dest.z,alt=altitude,alt_type="BARO",speed=55,task=tasks(true)},
         {type="Land",action="Landing",airdromeId=b:getID(),x=home.x,y=home.z,alt=home.y,alt_type="BARO",speed=30,task=tasks()}}
     local data={name=groupName,task="Transport",lateActivation=false,uncontrolled=false,route={points=route},
-        units={{name=name,type=r.model,skill="High",parking=tostring(stand.id),x=stand.x,y=stand.z,alt=stand.y,alt_type="BARO",speed=0,
+        units={{name=name,type=r.model,skill="High",parking=stand.id and tostring(stand.id) or nil,x=stand.x,y=stand.z,alt=stand.y,alt_type="BARO",speed=departure.speed,heading=stand.heading,
         callsign=100+enemyAir.serial%900,onboard_num=string.format("%03d",enemyAir.serial%999+1),
         payload={pylons={},fuel=info.desc.fuelMassMax or 2000,flare=0,chaff=0,gun=0}}}}
-    return enemyAir.beginSpawn(r,{name=name,group=groupName,delivery=site.site.id,dest=dest,
+    return enemyAir.beginSpawn(r,{name=name,group=groupName,departure=mode,departurePoint=stand,delivery=site.site.id,dest=dest,
         delivered=false,counterId=counterId},data,Group.Category.HELICOPTER,now)
 end
 function enemyAir.deliveryObserve(r,u,now,mutate)

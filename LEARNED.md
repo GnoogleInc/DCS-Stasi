@@ -282,6 +282,17 @@ source or documentation; **pending** means the proposed fix still needs a live r
   was not supplied; this is a code defect, not a confirmed explanation of
   those exact holds. Live verification pending.
 
+- **Code/API — native Red departure and landing recovery.** Prefer
+  parking/taxi, then clear runway, then an airborne native start above
+  the verified home airfield. A confirmed aircraft stationary before
+  takeoff for 180 seconds may be retired and retried with the next mode
+  only after native disappearance is verified. Never retry an uncertain
+  addGroup outcome. Normal native landing/taxi remains preferred;
+  recover stationary aircraft at home after touchdown and confirm
+  disappearance before returning ownership. Paid stores are not refunded
+  or duplicated during a departure retry. Native testing pending.
+  [Details](docs/enemy-departure.md)
+
 ## How to add a lesson
 
 Add one short bullet under the relevant section when a test exposes a
