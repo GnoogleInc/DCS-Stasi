@@ -220,3 +220,16 @@ if(BUILD_TESTING)
     ${CMAKE_CURRENT_SOURCE_DIR}/tests/save_receipt_tests.py)
   set_tests_properties(save_receipt PROPERTIES TIMEOUT 30)
 endif()
+if(BUILD_TESTING)
+  add_test(NAME native_fence_assembly COMMAND ${Python3_EXECUTABLE}
+    ${CMAKE_CURRENT_SOURCE_DIR}/tests/native_fence_tests.py)
+  add_test(NAME candidate_full_fenced_source COMMAND ${Python3_EXECUTABLE}
+    ${CMAKE_CURRENT_SOURCE_DIR}/engine/candidate_runtime.py --native-fence)
+  set_tests_properties(native_fence_assembly PROPERTIES TIMEOUT 30)
+  set_tests_properties(candidate_full_fenced_source PROPERTIES TIMEOUT 60)
+  if(STASI_LUA_EXECUTABLE)
+    add_test(NAME native_fence_lua COMMAND ${Python3_EXECUTABLE}
+      ${CMAKE_CURRENT_SOURCE_DIR}/tests/native_fence_tests.py --lua ${STASI_LUA_EXECUTABLE})
+    set_tests_properties(native_fence_lua PROPERTIES TIMEOUT 45)
+  endif()
+endif()
