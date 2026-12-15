@@ -55,8 +55,70 @@ end
     return raw
 
 
+def optimize_observation(raw):
+    def replace(old,new):
+        nonlocal raw
+        if raw.count(old)!=1:
+            raise ValueError('Aircraft observation anchor changed: '+str(old[:90]))
+        raw=raw.replace(old,new)
+    # Model metadata is static for this mission. Never cache a failed lookup.
+    replace(b'local function spec(kind)\n    local ok,d=pcall(Unit.getDescByName,kind)',
+            b'Parking.modelSpecs={}\nlocal function spec(kind)\n    if type(kind)~="string" then return nil end\n    local cached=Parking.modelSpecs[kind]\n    if cached then return cached end\n    local ok,d=pcall(Unit.getDescByName,kind)')
+    replace(b'    return {mode=mode,rad=rad,desc=d}\nend\nlocal function rows(b)',
+            b'    local info={mode=mode,rad=rad,desc=d}\n    Parking.modelSpecs[kind]=info\n    return info\nend\nlocal function rows(b)')
+    # The shared retirement boundary already checks native identity, player
+    # occupancy, formation size and movement. Keep saved IDs mandatory.
+    replace(b'''    local u=Unit.getByName(d.name)
+    if not u or not u:isExist() then
+        failDisplay(r,"display absent before retirement");return false
+    end
+    if d.unitId~=u:getID() or u:getPlayerName() then
+        failDisplay(r,"display identity changed");return false
+    end
+    local g=Group.getByName(d.name.."-GROUP")
+    if not g or not g:isExist() or g:getID()~=d.groupId then
+        failDisplay(r,"display group identity changed");return false
+    end
+    d.phase="retiring";d.since=now
+    log("BEFORE retire "..r.id)
+    local ok=pcall(g.destroy,g)
+    if not ok then failDisplay(r,"retirement uncertain")''',
+            b'''    if not d.unitId or not d.groupId then
+        failDisplay(r,"display identity unavailable");return false
+    end
+    d.phase="retiring";d.since=now
+    log("BEFORE retire "..r.id)
+    local ok,why=Fleet.aircraft.retire(d.name.."-GROUP",d.name,r.kind,BLUE,d.unitId,d.groupId,true)
+    if not ok then failDisplay(r,"retirement uncertain: "..tostring(why))''')
+    replace(b'''            local u=Unit.getByName(d.name)
+            if d.phase=="retiring" then
+                if not u or not u:isExist() then r.display=nil''',
+            b'''            if d.phase=="retiring" then
+                if Fleet.aircraft.gone(d.name.."-GROUP",d.name) then r.display=nil''')
+    replace(b'''                if u and u:isExist() then
+                    local g=Group.getByName(d.name.."-GROUP")
+                    local p=u:getPoint()
+                    if g and g:isExist() and u:getTypeName()==r.kind and not u:getPlayerName() then''',
+            b'''                local u,why,absent,g=Fleet.aircraft.lookup(d.name.."-GROUP",d.name,r.kind,BLUE)
+                if u then
+                    local p=u:getPoint()''')
+    replace(b'''                    else failDisplay(r,"post-spawn identity not confirmed") end
+                elseif now-d.since>8 then failDisplay(r,"display not observed",true)
+                else pending=true end
+            elseif d.phase=="visible" then
+                if not u''',
+            b'''                elseif absent or why=="native unit absent (group exists)" then
+                    if now-d.since>8 then failDisplay(r,"display not observed",true)
+                    else pending=true end
+                else failDisplay(r,"post-spawn identity not confirmed") end
+            elseif d.phase=="visible" then
+                local u=Unit.getByName(d.name)
+                if not u''')
+    return raw
+
+
 def patch_runtime(raw):
-    raw=optimize_parking(raw)
+    raw=optimize_observation(optimize_parking(raw))
     def replace(old,new):
         nonlocal raw
         if raw.count(old)!=1:
@@ -74,12 +136,6 @@ def patch_runtime(raw):
         raise ValueError('Shared airfield geometry anchor changed')
     a=raw.index(start);b=raw.index(end,a)
     raw=raw[:a]+b'local function onArrivalField(b,p) return Fleet.aircraft.onField(b,p) end\n'+raw[b:]
-    replace(b'                    if g and g:isExist() and u:getTypeName()==r.kind and not u:getPlayerName() then',
-            b'                    if Fleet.aircraft.lookup(d.name.."-GROUP",d.name,r.kind,BLUE) then')
-    replace(b'    local ok=pcall(g.destroy,g)\n    if not ok then failDisplay(r,"retirement uncertain")',
-            b'    local ok=Fleet.aircraft.retire(d.name.."-GROUP",d.name,r.kind,BLUE,d.unitId,d.groupId,true)\n    if not ok then failDisplay(r,"retirement uncertain")')
-    replace(b'                if not u or not u:isExist() then r.display=nil\n                elseif now-d.since>8 then failDisplay(r,"retirement still present")',
-            b'                if Fleet.aircraft.gone(d.name.."-GROUP",d.name) then r.display=nil\n                elseif now-d.since>8 then failDisplay(r,"retirement still present")')
     # Every aircraft creation must use the common boundary. Ground spawns
     # deliberately retain their own placement and accounting.
     import re
