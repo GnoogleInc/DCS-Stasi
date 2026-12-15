@@ -1,6 +1,6 @@
-# N02B.1 — Shared native entity lifecycle (revision 4, consolidated)
+# N02B.1 — Shared native entity lifecycle (revision 5, member disposition amendment)
 
-15 December 2026. Design only. Baseline main 72f08470. This is the single local shared entity specification replacing revisions 1–3, retained in [Git history](https://github.com/GnoogleInc/DCS-Stasi/blob/72f0847075601a595b139155ca2b70d77cc9d43fbef11d1c232d9700219037fa/docs/plan/mission-next/02b1-native-entity-lifecycle-pseudocode.md). Level 4 only, [N02A](02a-native-foundation-pseudocode.md) and [host protection](02a-host-safety-pseudocode.md) apply. No production implementation approval.
+15 December 2026. Design only. Original baseline main 72f08470. Revision 5 amends 593a0923 for ground recovery. This is the single local shared entity specification replacing revisions 1–3, retained in [Git history](https://github.com/GnoogleInc/DCS-Stasi/blob/72f0847075601a595b139155ca2b70d77cc9d43fbef11d1c232d9700219037fa/docs/plan/mission-next/02b1-native-entity-lifecycle-pseudocode.md). Level 4 only, [N02A](02a-native-foundation-pseudocode.md) and [host protection](02a-host-safety-pseudocode.md) apply. No production implementation approval.
 
 ## 1. Source evidence and migration boundary
 
@@ -75,7 +75,7 @@ TYPE NativeId = (SessionKey, NativeObjectKind, ExactNativeInteger)
 TYPE NamespaceGrant = (SessionKey, NamespaceToken: Id128, FirstSerial, LastSerial, AuthorityRevision)
 TYPE NameReservation = (RepresentationKey, GroupSerial, GroupName, MemberOrdinals, NameDigest, ReservationId)
 TYPE MemberDefinition = (Ordinal, PersistentEntityId?, ModelCatalogId, ExpectedSide, NativeUnitName)
-TYPE MembershipRevision = (Revision, OriginalDefinitionsDigest, AcceptedLiveSet, AcceptedLossSet, UnresolvedSet)
+TYPE MembershipRevision = (Revision, OriginalDefinitionsDigest, AcceptedLiveSet, AcceptedLossSet, AcceptedRetiredSet, UnresolvedSet)
 TYPE RegisteredIdentity = (RepresentationKey, GroupName, GroupId, OriginalDefinitionsDigest, MemberNativeIds, RegistrationEvidence)
 TYPE RepresentationClaim = (EntityKey, ClaimEpoch, RepresentationKey, ClaimVersion, Role, State, OriginRequestKey)
 TYPE ClaimState = RESERVED | PHYSICAL_PENDING | PHYSICAL_REGISTERED | HANDOFF_PENDING | ABSENT_AWAITING_SETTLEMENT | HELD | RELEASED
@@ -214,7 +214,7 @@ FUNCTION observe_membership(binding, accepted_revision):
     compare name, model string, side, category, group membership and numeric IDs when known
     copy fields and validity; no handles escape
     if enumeration or required read fails: UNREADABLE, retain valid subfields
-    else if any conflicting identity/unexpected member/lost member reappears: MISMATCH
+    else if any conflicting identity/unexpected member/lost or retired member reappears: MISMATCH
     else if group and all original expected members definitively absent: ABSENT
     else if any member occupied: PLAYER_OCCUPIED
     else if expected live member missing or orphan member exists: PARTIAL
@@ -230,7 +230,22 @@ FUNCTION sample_binding(binding, field_mask):
     copy only permitted scalar fields, per-field validity and clock
     publish through observation lane; cache is diagnostic, not final mutation permission
 
-Authority stores original definitions permanently for representation. Registration IDs immutable once accepted; extra members or changed model/coalition/ID are conflicts. Accepted live/loss/unresolved sets must partition original member ordinals without overlaps; an unresolved previously registered member is not removed from identity checks. An unregistered member belongs to unresolved set. A prior absence that later resolves to same verified live identity may move from unresolved to live after exact accepted evidence; a verified loss reappearance is conflict, never automatic resurrection. Desired profile updates are separate from physical membership revision. One compare-and-commit membership transaction advances revision once; duplicate evidence/decision is idempotent. No loss accounting twice if death and disappearance both reported.
+Authority stores original definitions permanently for representation. Registration IDs immutable once accepted; extra members or changed model/coalition/ID are conflicts. Accepted live/loss/retired/unresolved sets must partition original member ordinals without overlaps; an unresolved previously registered member is not removed from identity checks. An unregistered member belongs to unresolved set. A prior absence that later resolves to same verified live identity may move from unresolved to live after exact accepted evidence; a verified loss reappearance is conflict, never automatic resurrection. Desired profile updates are separate from physical membership revision. One compare-and-commit membership transaction advances revision once; duplicate evidence/decision is idempotent. No loss accounting twice if death and disappearance both reported.
+
+Revision 5. AcceptedRetiredSet is empty by default. Only a role with an explicit member handoff contract may populate it. Retired means verified removal under the matching intent, distinct from loss. Retain original IDs and require continuing absence for both sets. All existing aircraft roles require an empty retired set. Encode four disjoint U32 masks within the existing 32-member profile, with bit ordinal minus one. Reject bits outside the original set. No extra native slot. A retired member reappearing is a conflict. No generic event may add, revive or refund a retired member.
+
+FUNCTION commit_member_handoff(intent, proof):
+    inside authority disposition transaction, return prior decision on exact duplicate
+    require exact active member handoff fence and its own matching verified proof
+    compare frozen group, claim versions, prior revision and original definition digest
+    require target in live set, at least one remaining survivor, no unresolved member
+    require complete continuing identity of others and absence of lost and retired members
+    if any contradiction or competing evidence: hold group and affected stock, no credit
+    atomically move target live -> retired, advance revision, commit role accounting,
+        release only target physical claim and close this fence
+    preserve registration and other asset claims, publish updated projection before next grant
+
+This is a role-specific branch of apply_disposition before whole-representation retirement. It cannot accept a partial whole-group removal. Ordinary membership changes remain subject to the incompatible-intent rule below.
 
 FUNCTION accept_membership_decision(decision):
     require exact original representation and registered IDs where available
@@ -242,7 +257,7 @@ FUNCTION accept_membership_decision(decision):
     else commit accepted membership revision and associated eligible loss accounting atomically
 
 
-A member never seen after spawn remains unresolved, not automatically lost. An accepted absence pending loss does not release asset claims. A later exact live observation can resolve pending absence; verified loss reappearance is conflict. Original identity and accepted live/loss/unresolved sets stay separate and partition original membership. Role-specific loss settlement and partial formation settlement must be defined in N05/N02B role contracts; no default partial credit.
+A member never seen after spawn remains unresolved, not automatically lost. An accepted absence pending loss does not release asset claims. A later exact live observation can resolve pending absence; verified loss reappearance is conflict. Original identity and accepted live/loss/retired/unresolved sets stay separate and partition original membership. Role-specific loss settlement and partial formation settlement must be defined in N05/N02B role contracts; no default partial credit.
 
 ## 6. Single creation and registration flow
 
@@ -287,7 +302,7 @@ FUNCTION prepare_retire(record):
     require exact registered binding, current authority handoff fence and role
     require complete current expected-survivor identity and no unresolved members
     require all surviving members eligible; check native occupancy, ground/stationary proof where required
-    require original lost members absent and no unexpected members
+    require original lost and retired members absent and no unexpected members
     reserve bounded verifier evidence
     return prepared operation for final native grant
 
@@ -592,4 +607,4 @@ ET10: role registration verified; authority stores identity and retains PHYSICAL
 
 ## 14. Acceptance and change control
 
-Local N02B.1 design gate complete at paper level (P1–P5), ready for downstream aircraft/airfield design, not production implementation. E01–E116 and ET01–ET10 specified, not executed. The 32-member profile, name format, timings, evidence packing and stronger sampled-absence rule remain provisional choices, not user gameplay changes. N02B role contracts, complete assembled runtime inventory, cache budget, actual native semantics and N03/N05 proof gates remain explicit. Reopen this baseline if downstream contracts expose a contradiction. No production code, runtime build, or playable release changed. Next N02B.2: aircraft and airfield native management, beginning with supported observations and lifecycle-specific capabilities.
+Local N02B.1 design gate complete at paper level (P1–P5), ready for downstream aircraft/airfield design, not production implementation. E01–E116 and ET01–ET10 specified, not executed. The 32-member profile, name format, timings, evidence packing and stronger sampled-absence rule remain provisional choices, not user gameplay changes. N02B role contracts, complete assembled runtime inventory, cache budget, actual native semantics and N03/N05 proof gates remain explicit. Reopen this baseline if downstream contracts expose a contradiction. No production code, runtime build, or playable release changed. Revision 5 checks are specified in N02B.3 under member recovery. Actual role capability, atomic settlement and encoding remain unverified.
