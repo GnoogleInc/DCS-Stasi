@@ -134,3 +134,9 @@ if(BUILD_TESTING AND STASI_LUA_EXECUTABLE)
     ${CMAKE_CURRENT_SOURCE_DIR}/tests/placement_tests.py ${STASI_LUA_EXECUTABLE})
   set_tests_properties(placement PROPERTIES TIMEOUT 45)
 endif()
+
+if(BUILD_TESTING AND STASI_LUA_EXECUTABLE)
+  add_test(NAME traffic_queries COMMAND ${Python3_EXECUTABLE}
+    ${CMAKE_CURRENT_SOURCE_DIR}/tests/traffic_queries_tests.py ${STASI_LUA_EXECUTABLE})
+  set_tests_properties(traffic_queries PROPERTIES TIMEOUT 45)
+endif()

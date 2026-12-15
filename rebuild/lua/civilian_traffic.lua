@@ -74,11 +74,20 @@ function civilianAir.exclusions(players)
     return points,lines
 end
 function civilianAir.safeRoute(a,b,points,lines)
+    -- Cheap conservative broad phase. Keep the original exact checks near
+    -- the route, including a one-metre margin for floating point rounding.
+    local minX,maxX=math.min(a.x,b.x),math.max(a.x,b.x)
+    local minZ,maxZ=math.min(a.z,b.z),math.max(a.z,b.z)
     for _,r in ipairs(points) do
-        if civilianAir.pointSegment2(r.point,a,b)<r.radius^2 then return false end
+        local p,pad=r.point,r.radius+1
+        if p.x>=minX-pad and p.x<=maxX+pad and p.z>=minZ-pad and p.z<=maxZ+pad and
+            civilianAir.pointSegment2(p,a,b)<r.radius^2 then return false end
     end
     for _,r in ipairs(lines) do
-        if civilianAir.segmentDistance2(a,b,r.a,r.b)<15000^2 then return false end
+        local c,d=r.a,r.b
+        if math.max(c.x,d.x)>=minX-15001 and math.min(c.x,d.x)<=maxX+15001 and
+            math.max(c.z,d.z)>=minZ-15001 and math.min(c.z,d.z)<=maxZ+15001 and
+            civilianAir.segmentDistance2(a,b,c,d)<15000^2 then return false end
     end
     return true
 end

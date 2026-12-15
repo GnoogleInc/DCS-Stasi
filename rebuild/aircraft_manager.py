@@ -117,8 +117,35 @@ def optimize_observation(raw):
     return raw
 
 
+def optimize_inbound(raw):
+    # Only the static airfield geometry is shared within this count. Aircraft
+    # observations stay live, and a failed geometry query is never cached.
+    header=b'function landingTests.countInbound(b,now)\n    local n=0'
+    call=b'landingTests.approaching(b,u:getPoint(),u:getVelocity())'
+    if raw.count(header)!=1 or raw.count(call)!=2:
+        raise ValueError('Inbound observation anchors changed')
+    replacement=b'''function landingTests.countInbound(b,now)
+    local bp,runways
+    local view={
+        getPoint=function()
+            if bp then return bp end
+            local p=b:getPoint()
+            if point(p) and finite(p.y) then bp=p end
+            return p
+        end,
+        getRunways=function()
+            if runways then return runways end
+            local rs=b:getRunways()
+            if type(rs)=="table" and next(rs) then runways=rs end
+            return rs
+        end
+    }
+    local n=0'''
+    return raw.replace(header,replacement).replace(call,b'landingTests.approaching(view,u:getPoint(),u:getVelocity())')
+
+
 def patch_runtime(raw):
-    raw=optimize_observation(optimize_parking(raw))
+    raw=optimize_inbound(optimize_observation(optimize_parking(raw)))
     def replace(old,new):
         nonlocal raw
         if raw.count(old)!=1:
