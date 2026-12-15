@@ -12,15 +12,13 @@ The current 06a30 archive contained seven entries and passed ZIP CRC and
 its recorded SHA-256 check. Its 1,199,889 bytes hashed to
 c1d06857d291fabb3048da5459437d1f27e5f975156bcb8d8eb1a92809366959.
 
-**Open release check.** The embedded foundation.lua is 191,448 bytes and
+**Historical release check (source mirror reconciled).** The embedded foundation.lua is 191,448 bytes and
 the source mirror is 192,322 bytes. Lines 724–728 differ in five garrison
 template definitions. The raw equality predicate in tools/check_release.py
 therefore fails. Both inputs through world04.patch_runtime yielded the same
 448,574 bytes and SHA-256 recorded in the [N02 audit](02-native-adapter-catalogue.md).
 That equivalence does not waive the release check. Preserve the signed-off
-archive and its digest. Before a future playable increment, reconcile the
-source and template through the approved release workflow. Do not replace
-the existing release or weaken the raw check.
+archive and its digest. Before a future playable increment, retain the raw equality check. On owner-approved implementation start, the archive SHA-256 was recomputed and matched the recorded digest; the stored Lua entry passed CRC and differed from the mirror only at lines 724–728. The mirror was restored from the preserved archive in commit 0a7c50b0; fetching both at that commit confirmed exact text equality. No archive was replaced and no check was weakened. Full tools/check_release.py execution, Lua 5.1 compile and prepared-runtime regression still need a checkout/CI run.
 
 Prepared two isolated archives using world04.prepare, the archived template,
 the source atomic writer, a synthetic identity and empty livery overrides.
@@ -88,7 +86,5 @@ replaced with a simulated success.
 
 ## 4. Decision
 
-N01–N10 now have design coverage. RG01 has partial offline evidence and
-an outstanding raw-template mismatch. RG02–12 require integrated proof.
-The plan is ready for design review only. No permission to change production
-code, select an unmeasured transport or host a new build is implied.
+N01–N10 now have design coverage. RG01 has partial offline evidence; the previously open source-mirror mismatch was reconciled. Full release checker execution remains pending. RG02–12 require integrated proof.
+Owner approved starting implementation. Keep release and native verification gates before playable cutover. Reuse existing DCS functions and collect native results in bulk, except required safety and genuinely new capability checks. No unmeasured transport or unsupported native capability is approved by this change.
