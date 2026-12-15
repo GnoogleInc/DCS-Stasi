@@ -4,6 +4,10 @@
 
 This is a design increment, not working gameplay. Owner decisions D131–D152 take precedence. Defaults below are provisional engineering/test values unless already approved. The implementation may begin with Python reference functions and a C++ equivalent after measurement; no LLM, ML or remote inference. Scope is deterministic game state management, administrative review, finances, generic dependency scheduling, simulator compatibility and native lifecycle. Native simulator combat is not replaced by custom tactical algorithms. Detailed combat tactics, target-specific weapon employment, interception and threat-avoidance routing are outside this specification.
 
+See the [staged next mission design programme](../mission-next/README.md).
+These AI module contracts are inputs to that broader design, not a replacement
+for the native adapter and integration design gates.
+
 ## Modules and ownership
 
 | Module | Inputs | Outputs | Authoritative writes |

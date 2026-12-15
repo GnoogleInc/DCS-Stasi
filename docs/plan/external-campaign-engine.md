@@ -6,6 +6,10 @@ rewrite or a measured performance improvement. The existing runtime remains
 unchanged. See [owner decisions](decisions.md), [AI design](enemy-ai-design.md)
 and [S01–S13](enemy-ai-scenarios.md).
 
+See the [next mission architecture](mission-next/01-architecture.md) for
+process lifetimes, authority, migration and failure boundaries. The staged
+[design programme](mission-next/README.md) governs the order of further work.
+
 ## Authority boundaries
 
 D153: the [persistent integration service](ai-implementation/09-live-integration.md)

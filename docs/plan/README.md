@@ -1,5 +1,7 @@
 # DCS-Stasi Syria · campaign development plan
 
+Next mission design programme: [staged architecture and design gates](mission-next/README.md).
+
 13 December 2026 · Planning revision 1 · Current playable test **Foundation 02** · Live slot result pending
 
 Build a continuous cooperative war across Syria. A small group shares one finite fleet, one treasury and one movable headquarters. A single pilot can continue the same campaign alone. The world remembers what the group did and waits for someone to return.

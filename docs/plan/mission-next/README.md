@@ -1,0 +1,53 @@
+# Next Stasi mission — staged design programme
+
+15 December 2026. Owner requested comprehensive design in consecutive
+finished sections, rather than a rushed whole-system redesign.
+This is a design programme, not a playable release. Continue from the
+first unfinished stage, never skip a gate. Existing owner decisions,
+including D131–D153 and earlier gameplay decisions, remain authoritative.
+Existing AI design and module specifications are inputs, not a claim of
+working native features.
+
+## Design sequence
+
+| Stage | Design deliverable | Status |
+|---|---|---|
+| N01 | [Architecture, ownership and process lifetimes](01-architecture.md) | Design baseline complete; prototype choices tracked as open |
+| N02 | Native adapter catalogue and capability audit | Not started |
+| N03 | Integration protocol, transport evaluation and live handoff | Not started |
+| N04 | Mission package, startup/admission and configuration | Not started |
+| N05 | Canonical campaign data, receipts and persistence | Not started |
+| N06 | Static map export, cache and general game navigation | Not started |
+| N07 | Physical lifecycle, warehouse and streaming interfaces | Not started |
+| N08 | Player controls, logistics and Commander workflows | Not started |
+| N09 | Campaign economy, objective reviews and generic assignment scheduler | Not started |
+| N10 | Migration plan, offline/native tests and release acceptance | Not started |
+
+N09 references the existing [AI module contracts](../ai-implementation/README.md).
+Native simulator combat remains native; detailed tactical optimization
+is not part of this engineering programme.
+
+## Gate rules
+
+For each stage, inspect actual current source and relevant legacy
+implementation/documentation, record the selected design, alternatives
+and reasons, define interfaces and ownership, enumerate failure cases,
+specify measurable acceptance tests, and mark unresolved assumptions.
+A design gate is complete when its contracts are explicit and open
+dependencies are tracked; an implementation gate requires actual tests.
+Never describe a proposed contract as an implemented feature.
+If a missing decision genuinely blocks the next section, resolve it
+before advancing. Do not quietly choose a conflicting gameplay rule.
+
+The first stage establishes logical architecture independent of whether
+C++ or Python is used and independent of transport selection. Real
+transport selection follows N02/N03 evidence; no adopted external plugin
+or rewrite is assumed. N01 does not close those later gates.
+
+## Continuation
+
+Next: N02. Inventory current native managers and their callers, identify
+reusable interfaces, missing capabilities, ownership, validation state,
+reload boundary and native proof required. Produce an explicit
+capability matrix before designing a replacement transport. No
+playable change until staged design and implementation gates justify it.
