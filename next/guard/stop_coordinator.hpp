@@ -95,11 +95,15 @@ public:
 class Watchdog {
     std::optional<Time> last_;
     std::uint64_t sequence_ = 0;
+    mutable bool fenced_ = false;
 public:
     bool observe(Time now, std::uint64_t sequence) {
-        if (!sequence || sequence <= sequence_ || (last_ && expired(now))) return false;
+        if (fenced_ || (last_ && expired(now)) || !sequence || sequence <= sequence_) return false;
         last_ = now; sequence_ = sequence; return true;
     }
-    bool expired(Time now) const { return !last_ || now < *last_ || now - *last_ >= 3s; }
+    bool expired(Time now) const {
+        if (last_ && (now < *last_ || now - *last_ >= 3s)) fenced_ = true;
+        return fenced_ || !last_;
+    }
 };
 } // namespace stasi::guard
