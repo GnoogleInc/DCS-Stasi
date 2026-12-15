@@ -14,7 +14,7 @@ working native features.
 |---|---|---|
 | N01 | [Architecture, ownership and process lifetimes](01-architecture.md) | Design baseline complete; prototype choices tracked as open |
 | N01B | [Native aircraft and airfield feasibility](01b-airfield-native-feasibility.md) | Public research recorded; live capability tests pending |
-| N02 | Native adapter catalogue and capability audit | In design; [N02A native foundation pseudocode](02a-native-foundation-pseudocode.md), revision 2; exact local contracts drafted; fault review pending |
+| N02 | Native adapter catalogue and capability audit | In design; [N02A native foundation pseudocode](02a-native-foundation-pseudocode.md), revision 3; fault review drafted; [built-in host safety](02a-host-safety-pseudocode.md) added |
 | N03 | Integration protocol, transport evaluation and live handoff | Not started |
 | N04 | Mission package, startup/admission and configuration | Not started |
 | N05 | Canonical campaign data, receipts and persistence | Not started |
@@ -53,4 +53,4 @@ Owner direction: Level 4 compiled native plugin is the maximum integration depth
 
 Pseudocode-first: each subsystem passes structure, behaviour, exact contracts, adverse fixtures and implementation-readiness refinement. Do not translate to production code until the owner approves the reviewed pseudocode. Revisit dependent designs when a contract changes.
 
-Current: N02A native integration foundation, revision 2. The local request/receipt state machine, bounded queues, sequence retirement and callback service policy are drafted. Next: revision 3 systematic fault/interleaving review of authority restart, mission closure, publication ownership, receipt/evidence lifetime and archive exhaustion; then implementation-readiness review. The 55 reference fixtures and seven traces remain specifications, not executed tests. N02B then inventories current native managers and their callers, reusable interfaces, missing capabilities, ownership, validation state, reload boundary and native proof required. Produce an explicit capability matrix before designing replacement transport. No playable change until staged design and implementation gates justify it.
+Current: N02A revision 3. Fault/interleaving review adds closure fencing, authority incarnation, publication lifetime, effect conflicts and mandatory integrated host safety. 72 native fixtures, 11 traces and 28 guard fixtures are specifications only. Next: refine bounded publication and fault scopes, scheduler and host safety contracts, then implementation-readiness review. N02B then inventories current native managers and their callers, reusable interfaces, missing capabilities, ownership, validation state, reload boundary and native proof required. Produce an explicit capability matrix before designing replacement transport. No playable change until staged design and implementation gates justify it.
