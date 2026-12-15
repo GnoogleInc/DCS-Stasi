@@ -76,6 +76,15 @@ source or documentation; **pending** means the proposed fix still needs a live r
 
 ## Landing, routing and aircraft groups
 
+- **Upstream API review — clearance is not native authority.** MOOSE
+  documents limited runway control; its scheduler cannot be assumed to
+  bypass DCS runway occupancy checks. Radio silence is not a bypass.
+  Native landing-style options and formation lineup are worth versioned
+  tests; terrain roadnet/stand data is a read-only discovery lead. Keep
+  desired, accepted and observed states distinct. No native occupancy
+  override, exact runway or taxi assignment interface established.
+  [N01B investigation](docs/plan/mission-next/01b-airfield-native-feasibility.md)
+
 - **Observed — runway preference is not a clearance.** Aircraft routed
   toward 04 circled and landed on 22 at Rayak. Request 22 where appropriate;
   native ATC retains final authority. [06a6](docs/native06a6.md)
