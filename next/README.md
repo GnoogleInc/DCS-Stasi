@@ -16,8 +16,10 @@ Windows power, charge, physical memory, system commit and free disk.
 Unknown readings remain unknown. Exit code zero means probe execution, not
 a launch permit. The probe never launches, attaches to or terminates DCS.
 No verified CPU sensor provider is present; normal work cannot be enabled
-from actual probe results. No permission IPC, process supervision, shutdown
-or launcher integration exists yet. Do not rely on this for laptop safety.
+from actual probe results. A stop coordinator, watchdog, permission cache and Windows owned-process
+primitive now exist, but are not connected to the probe or launcher.
+No authenticated IPC, actual DCS checkpoint/close route or live supervisor
+loop exists yet. Do not rely on this for laptop safety.
 
 The C++ policy is separate from OS acquisition and uses explicit monotonic
 timestamps for deterministic offline tests. Missing required readings block
@@ -35,7 +37,31 @@ No public web listener or network access has been added.
 - GitHub Actions run 49600986420 reported failure for both jobs; step lists were empty and log retrieval returned BlobNotFound. Windows compilation and target sensor acquisition remain unverified. Do not count CI as passing.
 - The preserved 06a30 MIZ SHA-256 matched the recorded digest, its stored Lua CRC was valid, and the five differing source lines were restored. Re-fetched source equals archived Lua (0a7c50b0). Full release checker and prepared-runtime regression still pending.
 
-Next: add verified sensor adapter and independent supervisor before enabling the new launcher; run full release checks.
+## Supervisor increment
+
+- Stop coordinator: one checkpoint attempt (10 s), bounded close wait (15 s,
+  urgent 5 s), optional single termination escalation only with explicit
+  authorisation and owned-process evidence. No successful exit inferred from
+  a sent request. Save result is unknown until the matching receipt is verified.
+- Watchdog: sequence and monotonic time, 3 s deadline; expired epochs cannot
+  be revived. Permission cache: maximum three outstanding challenges, 1 s
+  issue cadence, 3 s receiver-local expiry, revision fencing and revocation.
+  Transport authentication and provider identity must still be implemented.
+- Windows owned-process primitive: retain creation handle and time, no attach
+  by PID; harmless child fixture tests denial without authorisation and
+  confirmed exit after escalation. The helper is not a production launcher:
+  preflight fencing, launch race handling and coordinated close remain open.
+- Read-only --watch option emits a diagnostic snapshot every 5 seconds
+  (subject to OS delays). Ctrl+C stops it. It does not enforce protection;
+  CPU readings remain unknown. Live safety polling needs a separate bounded loop.
+- Local Linux Release build and CTest: 2/2 executables, 518 assertions
+  (472 policy + 46 supervisor). All nine source files matched main by FNV-1a.
+  Windows-only process tests were not compiled or executed locally. Prior CI
+  failure still unresolved; no claim of passing Windows CI or DCS tests.
+
+Next: select and validate a real CPU temperature provider, wire an independent
+supervisor loop and authenticated permission channel, then connect the existing
+checkpoint/close paths and launcher. Run full release checks.
 Keep proven Lua and Python functions behind the integration boundary; no
 second authoritative ledger. Commander is private authenticated LAN-only;
 friends have no access. Bulk native tests follow offline validation.
