@@ -204,8 +204,15 @@ end
 function depot.sync(b,now,force)
     if not depot.desired or depot.blocked or (not force and now-depot.last<10) then return end
     depot.last=now
+    local acquired,w=pcall(function()return b:getWarehouse()end)
+    if not depot.ready and (not acquired or not w) then
+        -- Native startup can precede warehouse registration. No stock has
+        -- been touched by this attempt, so wait for the next normal poll.
+        warn("warehouse startup waiting: "..tostring(w))
+        return
+    end
     local ok,err=pcall(function()
-        local w=assert(b:getWarehouse())
+        assert(acquired and w,"native warehouse unavailable")
         if not depot.support then depot.initSupport(w) end
         local current=depot.read(w)
         if not depot.ready then
