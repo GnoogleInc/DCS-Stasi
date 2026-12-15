@@ -1,6 +1,6 @@
-# N02A-H — Built-in Stasi host protection (pseudocode revision 1)
+# N02A-H — Built-in Stasi host protection (pseudocode revision 2)
 
-15 December 2026. Owner intends laptop testing and wants system telemetry built into Stasi. One installation, one Start Stasi launcher, one Commander interface. No separate user-facing monitor required. The supervisor runs as an independent bundled process so a DCS/engine crash cannot kill its monitoring. This document is design only.
+15 December 2026. Owner intends laptop testing and wants system telemetry built into Stasi. One installation, one Start Stasi launcher, one Commander interface. No separate user-facing monitor required. The supervisor runs as an independent bundled process so a DCS/engine crash cannot kill its monitoring. This document is design only. Revision 2 makes verified AC power mandatory for normal campaign operation; section 7 is normative for battery policy.
 
 ## 1. Integration and authority
 
@@ -27,7 +27,7 @@ ESSENTIAL: event capture, verification, receipt reconciliation, bounded checkpoi
 | System commit total and limit | GetPerformanceInfo | 1 s |
 | CPU load and per-process CPU time | GetSystemTimes/GetProcessTimes | 1 s |
 | DCS/engine/authority/guard private bytes and working set | GetProcessMemoryInfo | 1 s |
-| Battery charge, AC status | GetSystemPowerStatus | 2 s |
+| Battery charge, AC status | GetSystemPowerStatus plus power-source notifications | 1 s while active; 5 s standby |
 | Disk space, process I/O | GetDiskFreeSpaceEx, OS counters | 5 s |
 | SSD temperatures/health, fans, battery temperature | approved read-only sensors if available | 2–5 s |
 | New WHEA hardware events | Windows Event Log subscription | asynchronous |
@@ -49,9 +49,9 @@ FUNCTION sample_due(now):
 FUNCTION preflight():
     verify locally trusted profile, model/limit applicability and monotonic clock
     verify guard and receiver permissions
-    require ten consecutive fresh 1-second CPU/RAM/commit samples
+    require ten consecutive fresh 1-second CPU/RAM/commit/power samples and verified stable AC
     require sufficient physical RAM, commit and disk headroom
-    IF verified CPU temperature unavailable: STARTUP_HOLD
+    IF verified CPU temperature unavailable OR AC not confirmed: STARTUP_HOLD
     IF active protect/stop threshold or required metric invalid: STARTUP_HOLD
     ELSE allow launch under NORMAL or LIMITED
     show precise unavailable sensor and reason in launcher/Commander
@@ -66,7 +66,7 @@ Initial conservative tuning, not measured hardware limits:
 | Available commit headroom | <4 GiB for 5 s | <2 GiB for 3 s | <1 GiB once |
 | Free campaign/log volume | <10 GiB | <5 GiB | <2 GiB |
 | CPU usage | >=90% for 15 s, optional-work reduction only | never on use alone | never on use alone |
-| Battery | unplugged, limit optional work | <=20% for 5 s | <=10% or OS critical |
+| Battery / AC | AC online but verified sustained net discharge: limited | AC absent/unknown: revoke normal work immediately | confirmed unplug during live session: controlled stop; critical charge/OS critical: urgent stop |
 | Required CPU/RAM/commit sensor stale | — | >3 s | >=15 s since last valid sample |
 | New WHEA event | corrected fault, alert | >=3 corrected faults in 60 s | reported uncorrected/fatal |
 
@@ -78,15 +78,16 @@ FUNCTION evaluate():
     IF desired exceeds current: enter desired
     ELSE IF recovery eligible continuously 60 s: step down one level
     publish current reasons, coverage and state
+    intersect thermal/resource permissions with independent AC-power gate
     renew permissions for exact session and receiver challenge
 
-Recovery: CPU <80 C or lower model-specific recovery limit; RAM and commit >=5 GiB; disk >=12 GiB; no new WHEA for 60 s; AC connected (or explicitly approved battery mode with charge >30%); required readings fresh. CPU-load-only warning clears <75% for 60 s. Missing optional metrics do not block recovery from unrelated trigger. STOP_LATCHED persists until explicit owner acknowledgement, resolved cause and new preflight. No auto relaunch.
+Recovery: CPU <80 C or lower model-specific recovery limit; RAM and commit >=5 GiB; disk >=12 GiB; no new WHEA for 60 s; AC confirmed stable for 30 s and no unresolved battery stop; required readings fresh. CPU-load-only warning clears <75% for 60 s. Missing optional metrics do not block recovery from unrelated trigger. STOP_LATCHED persists until explicit owner acknowledgement, resolved cause and new preflight. No auto relaunch.
 
 ## 4. Safety control and graceful stopping
 
 Guard sends every 1 s. Receiver initiates a unique challenge, starts its own local monotonic 3 s expiry window, accepts only fresh matching response and strictly increasing sequence; no replay or cross-clock timestamp comparison. Challenge/lease session/guard instance bound. New guard instance requires revalidation and new challenge; on expiry receivers fail closed for NORMAL/OPTIONAL. Native final invocation gate checks fresh lease before each new operation; authority cannot override it. In-flight native calls may return later; never abort native thread. Essential readback remains allowed within bounded resources. If guard dies, supervisor independently watches child and begins graceful stop after lease expiry plus 12 s without recovery; no engine-only restart clears a thermal stop.
 
-NORMAL: normal workload, optional only within measured headroom.
+NORMAL: verified stable AC, normal workload, optional only within measured headroom. Battery mode never permits NORMAL or OPTIONAL campaign workload.
 LIMITED: pause bulk/export/benchmarks, reduce nonessential polling, reduce external planner worker concurrency (proposed laptop max normal 2 planning threads, limited 1; benchmark before final).
 PROTECT: stop normal/optional admissions; allow essential receipts; request supported DCS pause or graceful stop if severe persists 10 s; if no confirmed reduction, escalate to stop.
 STOP_LATCHED: revoke new work immediately, alert owner, request controlled stop of owned mission and engine; checkpoint only if safe, bounded and confirmed; never wait indefinitely for save while hot.
@@ -148,3 +149,112 @@ Provisional overhead goals: guard private memory <=64 MiB excluding optional hel
 | G28 | no emergency termination permission | request graceful close, alert owner, no forced kill |
 
 Validation order: synthetic sensor and clock fixtures; simulated hung provider/guard/engine, PID reuse and storage failure; measure guard overhead; actual laptop sensor identity and idle readings; controlled ordinary DCS workload with owner supervising; no deliberate overheating, resource exhaustion or bypass of OEM safeguards. Native pause/close and sensor availability remain unverified. No implementation until pseudocode gate. Sources: https://www.amd.com/en/products/processors/laptop/ryzen/ai-300-series/amd-ryzen-ai-7-350.html ; https://learn.microsoft.com/en-us/windows/win32/memory/memory-performance-information ; https://learn.microsoft.com/en-us/windows/win32/api/dxgi1_4/nf-dxgi1_4-idxgiadapter3-queryvideomemoryinfo ; https://github.com/LibreHardwareMonitor/LibreHardwareMonitor . Review 15 December 2026.
+
+
+## 7. Revision 2 — strict integrated battery policy
+
+Owner direction: restrict Stasi massively whenever the laptop is not plugged in. Selected default: AC-only live simulation, bounded safe stop on unplug, optional read-only idle Commander on battery. No reduced active DCS mode, even for 100% battery. This is a conservative design decision, not a measured laptop power budget. No changes to system power plan, charge limits, BIOS, voltages, fans, battery firmware, or unrelated applications. Charge threshold/conservation mode belongs to OEM software; not under Stasi control.
+
+TYPE PowerSource = AC_CONFIRMED | BATTERY | SHORT_TERM_DC | UNKNOWN
+TYPE PowerGate = STARTUP_BLOCK | AC_STABILISING | AC_READY | BATTERY_DRAIN_STOP | POWER_UNKNOWN_HOLD | BATTERY_IDLE
+TYPE PowerRecord = (source, charge_percent?, charging?, battery_present?, saver?, net_battery_watts?, quality, observed_monotonic_ms, generation)
+TYPE BatteryStop = (latched, first_unplug_ms, reason, checkpoint_attempted, close_requested, owner_acknowledged)
+
+Windows GetSystemPowerStatus ACLineStatus: 0 offline, 1 online, 255 unknown. BatteryLifePercent 255 means unknown, not 255% or full. BatteryFlag 255 means unknown, do not bit-test as a valid flag. AC power notification GUID_ACDC_POWER_SOURCE includes AC, DC and short-term DC; short-term DC is not confirmed mains. Use RegisterPowerSettingNotification / supported window or service notification path; treat notifications as immediate invalidation/hints and confirm status via fresh OS read. Poll at 1 s while active even if notifications fail; target detection <=1 s plus OS/scheduling delay, not hard guarantee. Positive unplug/DC notice closes gate before poll. Conflicting notification/query, failed call or stale power sample >3 s => UNKNOWN. Resume/sleep, provider restart or clock fault invalidates AC proof and all prior permits. Desktop without battery still requires confirmed AC for normal operation; no-battery flag must not be treated as AC proof by itself.
+
+FUNCTION on_power_change_hint(hint):
+    IF hint is DC, short-term DC, unknown, or contradictory:
+        revoke NORMAL and OPTIONAL immediately
+        invalidate previous AC-stability interval
+    schedule immediate bounded power query
+    do not perform native calls inside OS notification callback
+
+FUNCTION update_power(now, sample):
+    validate generation, units, quality and freshness
+    IF sample invalid, stale or conflicting:
+        close AC gate; record POWER_UNKNOWN_HOLD
+        IF live session:
+            request controlled stop after 3 s continuous uncertainty
+        RETURN
+    IF sample.source != AC_CONFIRMED:
+        close AC gate
+        invalidate AC stability
+        IF live session AND no BatteryStop:
+            latch battery stop once
+            begin bounded checkpoint/close sequence
+        ELSE IF no live session: BATTERY_IDLE
+        RETURN
+    IF new confirmed AC interval:
+        begin stability timer
+    IF continuously valid AC for >=30 s AND preflight passes:
+        IF no stop latch OR explicit owner restart after stop completed:
+            AC_READY
+        ELSE:
+            keep stop latched
+    ELSE:
+        AC_STABILISING
+    no automatic restart
+
+Normal startup requires stable AC for 30 s (including at least ten valid one-second preflight samples). Read-only idle mode may start on battery; it must not launch DCS, start campaign worker, advance campaign clocks, generate plans, mutate saved state, run exports, build caches, or host a live campaign. Close dormant engine rather than spin on a paused queue. Existing native DCS independently started by user cannot be killed; show explicit manual stop warning and refuse attachment/workload. No bypass via Commander, engine replacement, stale permit or old config. User can close Stasi entirely at any time.
+
+FUNCTION begin_battery_stop(now):
+    latch stop before any checkpoint request
+    suspend all new simulation/planning and optional work
+    stop external engine proposals; cancel background jobs
+    preserve native critical event capture and in-flight readback
+    issue supported graceful stop request sequence
+    IF valid noncritical host state AND charge known >30% AND disk/save safe:
+        request one bounded checkpoint, max wait 10 s from first unplug
+        do not pause model before required checkpoint if that prevents it
+        close DCS as soon as checkpoint confirmed or deadline reached
+    ELSE:
+        request DCS close immediately; no save wait
+    IF OS critical OR charge <=10% OR critical thermal/hardware stop:
+        apply urgent stop policy; no checkpoint delay
+    IF charge <=30% OR unknown charge OR power status unreliable:
+        no checkpoint wait; close immediately
+    after close request, allow up to 15 s for graceful exit (5 s urgent)
+    IF owned process remains AND owner pre-authorised emergency termination:
+        use retained verified process handle only; mark save uncertain
+    ELSE if still running:
+        persistent visible warning; manual close required
+    when workloads exited: BATTERY_IDLE, retain stop latch
+
+Unplug latch is not cleared by immediate reconnection, so power flapping cannot thrash launch/stop or enable work halfway through a save. Once shutdown starts, finish it. Owner must explicitly relaunch or resume from verified checkpoint after stable AC and preflight; never automatically restart DCS on charger insertion. Campaign progression ends when native session stops; no offline catch-up. If no final checkpoint was verified, report last verified save time and unresolved operations. Existing emergency stop takes priority if conditions worsen during battery drain stop.
+
+## 8. Battery idle and charging awareness
+
+Battery idle: no campaign engine or simulator; retain lightweight launcher/guard and cached Commander only if owner leaves them open. Suspend chart animation, automatic log refresh, browser polling, all benchmarks, map generation, model/terrain exports, live native polling, discovery jobs, and all periodic work other than safety/AC detection and requested cached views. Guard power poll 5 s and notification-driven; active stop still 1 s. EcoQoS on Stasi-owned idle helpers where Windows supports it (SetProcessInformation ProcessPowerThrottling, verify result, no promise of watt cap). Never modify global Windows power plan or DCS thread affinity; no hard DCS CPU throttle claimed. Idle target <=0.5% total CPU averaged 60 s and <=64 MiB guard private bytes, no constant wakeups or periodic save writes. Browser/OS overhead separate. If unable to meet target, close optional UI/helpers and report. At <=20% or OS low-battery indication, close optional cached UI/server and retain only minimal launcher/guard until owner exits; at <=10% or OS critical, flush bounded safety log if possible and exit Stasi-owned idle components. No automatic laptop shutdown.
+
+Read-only battery metrics if reliably available: charge %, charging/discharging, charge/discharge rate W, design/full-charge capacity Wh, health estimate full/design, temperature, cycle count and runtime estimate. Unknown stays unknown; use Windows estimate only when valid, no fabricated wattage/health. Never combine inconsistent battery sensor units or imply precise cell health. Do not treat 'not charging' as failure when OEM charge limit reached. If verified net discharge while AC reported (candidate >=5 W discharge for >=30 s, sample gaps <=2 s), enter LIMITED, stop optional work; if continues >=60 s total or charge falls >=2 percentage points in 5 min with corroborating valid discharge, controlled stop due insufficient adapter power. Thresholds provisional and must be verified against actual provider sign/units. Unknown net-rate sensor does not imply discharge; show coverage warning. Battery temperature safety threshold only verified OEM/component limit; no guessed generic battery max. No need to disable built-in protection or force charge cycling.
+
+## 9. Battery fixtures (not executed)
+
+| ID | Scenario | Expected |
+|---|---|---|
+| G29 | unplugged at 100% on startup | no DCS/engine launch; battery idle only |
+| G30 | active AC, fresh DC notification | normal/optional permission revoked before query; confirm and stop |
+| G31 | no notification, poll observes DC | revoke and stop; no wait for low charge |
+| G32 | ACLineStatus=255 | UNKNOWN, not AC; hold then stop if live and persists 3 s |
+| G33 | short-term DC/UPS | not AC ready |
+| G34 | battery percent=255/unknown during unplug | skip checkpoint wait; request close |
+| G35 | unplug at 75%, checkpoint verified after 4 s | close immediately after receipt; <=10 s checkpoint budget |
+| G36 | unplug at 25% | immediate close request, no checkpoint wait |
+| G37 | checkpoint cannot finish within 10 s | close; retain last verified save, unresolved receipt status |
+| G38 | unplug and replug during shutdown | finish stop; no relaunch |
+| G39 | 29 s stable AC | startup remains held |
+| G40 | 30 s stable AC and preflight valid after manual restart | eligible to launch |
+| G41 | engine restart while on battery | no normal permission, no new DCS launch |
+| G42 | AC but OEM charge cap, no verified discharge | no discharge fault |
+| G43 | verified 6 W discharge 30 s while AC | LIMITED; optional work off |
+| G44 | discharge continues 60 s total while AC | controlled stop |
+| G45 | missing discharge sensor | unavailable coverage; no invented watts |
+| G46 | battery idle at 20% | optional cached UI/server stop |
+| G47 | battery idle at 10% | owned idle components exit; no OS shutdown |
+| G48 | OS sleep/resume during AC proof | invalidate proof/leases; revalidate |
+| G49 | unplug during already granted native call | call may complete; no subsequent normal grant |
+| G50 | stale AC permit replay after unplug | reject by generation/challenge/freshness |
+| G51 | owner-launched unrelated DCS | no termination; visible manual stop warning |
+| G52 | EcoQoS unsupported | idle still disables work, report unsupported, no system-wide power changes |
+
+Sources for OS contracts: https://learn.microsoft.com/en-us/windows/win32/api/winbase/ns-winbase-system_power_status ; https://learn.microsoft.com/en-us/windows/win32/power/power-setting-guids ; https://learn.microsoft.com/en-us/windows/win32/procthread/quality-of-service ; https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-setprocessinformation . Reviewed 15 December 2026. G01–G52 are specifications only. Native graceful close, AC notification latency, sensor sign/units and idle resource use require validation. Never test by deliberately draining or overheating laptop.
