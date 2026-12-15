@@ -493,6 +493,9 @@ class DebugBridge:
 
     def _send(self,expected_session,action,kind,qty,config=None,order=None,free=False,_owned=None):
         with self.lock:
+            watch=getattr(getattr(self,'reader',None),'power_watch',None)
+            if watch is not None and not watch.allowed():
+                raise RuntimeError('Host power verification unavailable or stopped')
             active=getattr(self,'_dispatch_owner',None)
             if ((active is not None and _owned is None) or
                     (_owned is not None and (active is None or _owned[2] is not active
@@ -551,6 +554,9 @@ class DebugBridge:
             try:
                 if _owned is None:
                     tmp.write_bytes(wire.encode('ascii'))
+                    if watch is not None and not watch.allowed():
+                        tmp.unlink(missing_ok=True)
+                        raise PermissionError('Host power permission lost before publish')
                     os.replace(tmp,self.path)
                 else:
                     # Preserve exact identity. The authority owns this bridge
@@ -563,7 +569,7 @@ class DebugBridge:
                             tmp.unlink(missing_ok=True)
                             raise
                     try:
-                        if permit() is not True or self.path.exists():
+                        if (watch is not None and not watch.allowed()) or permit() is not True or self.path.exists():
                             raise RuntimeError('Owned publication denied before send')
                         os.replace(tmp,self.path)
                     finally:
