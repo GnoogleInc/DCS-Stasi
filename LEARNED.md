@@ -5,6 +5,11 @@ small: problem, what worked or did not, rule for future changes, and evidence.
 **Observed** means reported in DCS or an audit; **code/API** means verified in
 source or documentation; **pending** means the proposed fix still needs a live run.
 
+## Stasi next foundation
+
+- **Offline archive check — 06a30 source mirror.** Verify the preserved MIZ SHA-256 before extracting its Lua. Stored Lua CRC matched; only lines 724–728 differed. Restored mirror, re-fetched and compared exactly (0a7c50b0). Full release checker and prepared runtime regression pending. Do not change archive digest or weaken equality check.
+- **Implementation — guard probe is not protection.** Windows power/memory/commit/disk acquisition has no verified CPU sensor or process shutdown yet. Treat missing readings as unknown, fail closed; a successful diagnostic command is not permission to start DCS. Never count rapid repeated readings as spaced preflight evidence.
+
 ## Placement coverage
 
 - **Code/API — a search radius can miss overlapping footprints.** The
