@@ -74,6 +74,15 @@ function Fleet.recovery.poll(b,players,now,mutate)
                 Fleet.recovery.hold(id,r,"native identity changed")
             elseif valid and u:getLife()<=0 then
                 Fleet.loss(r);active[id]=nil;Fleet.recovery.dirty=true
+            elseif rec.phase=="creating" then
+                local replacement,why,expired=Fleet.aircraft.registration(rec.registration,now)
+                if replacement then
+                    local nextId=key(replacement)
+                    active[id]=nil;active[nextId]=r;r.key=nextId
+                    rec.phase="returning";rec.registration=nil
+                    Fleet.recovery.dirty=true
+                    log("player recovery replacement "..r.id.." "..replacement:getName())
+                elseif expired then Fleet.recovery.hold(id,r,"replacement unverified: "..tostring(why)) end
             elseif rec.phase=="returning" then
                 if not exists then
                     -- Never respawn an AI recovery that has itself disappeared.
@@ -140,20 +149,9 @@ function Fleet.recovery.poll(b,players,now,mutate)
                             units={{name=n,type=r.kind,skill="High",x=p.x,y=p.z,alt=p.y,alt_type="BARO",
                                 heading=snap.heading,speed=snap.speed,
                                 payload={pylons={},fuel=snap.fuel,flare=0,chaff=0,gun=0}}}}
-                        local ok,new=pcall(coalition.addGroup,country.id.CJTF_BLUE,cat,data)
-                        local verified,replacement=pcall(function()
-                            local unit=ok and new and new:getUnit(1)
-                            if unit and unit:isExist() and unit:getName()==n and unit:getTypeName()==r.kind and
-                                unit:getCoalition()==BLUE and not unit:getPlayerName() then return unit end
-                        end)
-                        if not verified or not replacement then
-                            Fleet.recovery.hold(id,r,"replacement unverified")
-                        else
-                            local nextId=key(replacement)
-                            active[id]=nil;active[nextId]=r;r.key=nextId
-                            rec.phase="returning"
-                            log("player recovery replacement "..r.id.." "..n)
-                        end
+                        rec.registration=Fleet.aircraft.watch(data.name,n,r.kind,BLUE,now)
+                        local ok,new=Fleet.aircraft.spawn(country.id.CJTF_BLUE,cat,data)
+                        if not ok or not new then warn("player recovery creation uncertain "..r.id) end
                         return true
                     end
                 end

@@ -51,7 +51,8 @@ DCS is the authority for anything physical. Python never touches a running missi
 1. **`Fleet`**, pure. Serial ledger `AS-001…`: `new, credit, claim, release, loss, counts`.
 2. **`Parking`**, pure. Capacity-aware stand choice: `separated, fits, choose, reserve`.
 3. **DCS adapters.** `base, rows, clear, spec, reserve` read the world; they never write.
-4. **Ramp displays.** `create, retire, updateDisplays` own the inert parked aircraft.
+4. **Shared aircraft manager** (`rebuild/lua/aircraft_manager.lua`, injected by `aircraft_manager.py`). Native creation, identity, delayed registration, departure planning and home-airfield geometry. All seven aircraft creation paths use it; route and ownership policy remain with their callers.
+4a. **Ramp displays.** `create, retire, updateDisplays` own the inert parked aircraft.
 5. **Players.** `roster` observes; `reconcile` binds a player unit to a serial (claim, release, loss).
 6. **`publish`.** Writes available aircraft counts into the Rayak warehouse.
 7. **`StasiFleet.acceptDelivered`.** The only entry point that credits an aircraft.

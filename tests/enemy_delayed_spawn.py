@@ -20,6 +20,8 @@ class Spawn(unittest.TestCase):
         body=SOURCE.split('function enemyAir.beginSpawn(',1)[1].split('function enemyAir.launch(',1)[0]
         mock=r'''
 local enemyAir={pendingSpawn={},flights={},modelRetry={},states={},qrfServed={},qrfCooldown={},departureFloor={},cooldown={}}
+Fleet={}
+function finite(n)return type(n)=="number" end
 local debugSession=string.rep("a",32)
 local function log()end
 local function warn()end
@@ -27,16 +29,16 @@ function enemyAir.change(id,state)enemyAir.states[id]=state end
 function enemyAir.hold(id,r,why)enemyAir.states[id]="h";enemyAir.reason=why end
 country={id={CJTF_RED=1}}
 local visible=false
-local g={isExist=function()return true end,getName=function()return "group" end,getController=function()return {} end,destroy=function()visible=false end}
-local u={isExist=function()return true end,getTypeName=function()return "model" end,getCoalition=function()return 1 end,getGroup=function()return g end,getAmmo=function()return {{desc={category=1},count=2}} end,getID=function()return 9 end,inAir=function()return false end}
-Group={getByName=function()if visible then return g end end}
+local g={isExist=function()return true end,getName=function()return "group" end,getID=function()return 7 end,getController=function()return {} end,destroy=function()visible=false end}
+local u={isExist=function()return true end,getName=function()return "unit" end,getPlayerName=function()end,getTypeName=function()return "model" end,getCoalition=function()return 1 end,getGroup=function()return g end,getAmmo=function()return {{desc={category=1},count=2}} end,getID=function()return 9 end,inAir=function()return false end}
+Group={Category={AIRPLANE=0,HELICOPTER=1},getByName=function()if visible then return g end end}
 Unit={getByName=function()if visible then return u end end}
 coalition={side={RED=1},addGroup=function()return g end}
 Weapon={Category={MISSILE=1,SHELL=0}}
 '''
         check=r'''
 local row={id="1",base=1,model="model"}
-local data={units={{parking="1",callsign=101,alt_type="BARO"}}}
+local data={name="group",route={points={{}}},units={{name="unit",type="model",x=0,y=0,alt=100,speed=0,parking="1",callsign=101,alt_type="BARO"}}}
 assert(enemyAir.beginSpawn(row,{name="unit",group="group",expectedMissiles=2},data,0,0))
 assert(not enemyAir.states["1"] and not enemyAir.flights["1"])
 assert(not enemyAir.observeSpawn(9,true))
@@ -77,7 +79,8 @@ assert(enemyAir.states["5"]=="h" and not enemyAir.departureFloor["5"])
 '''
         with tempfile.TemporaryDirectory() as tmp:
             p=Path(tmp)/'spawn.lua'
-            p.write_text(mock+'function enemyAir.beginSpawn('+body+check)
+            manager=(ROOT/'rebuild/lua/aircraft_manager.lua').read_text()
+            p.write_text(mock+manager+'\nfunction enemyAir.beginSpawn('+body+check)
             result=subprocess.run(['texlua',str(p)],capture_output=True)
             self.assertEqual(result.returncode,0,result.stdout+result.stderr)
 

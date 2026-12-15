@@ -131,8 +131,31 @@ function civilianAir.observe(now,mutate)
     civilianAir.scan=now+10
     for name,r in pairs(civilianAir.active) do
         local u=Unit.getByName(r.unit)
-        local remove=r.invalid or now>=r.deadline
-        if not u or not u:isExist() then remove=true
+        if r.registration then
+            local native,why,expired=Fleet.aircraft.registration(r.registration,now)
+            if native then
+                local ok,unarmed=pcall(function()
+                    for _,a in pairs(assert(native:getAmmo(),"ammo unavailable")) do
+                        if type(a.count)=="number" and a.count>0 then return false end
+                    end
+                    return true
+                end)
+                if ok and unarmed then
+                    r.registration=nil;r.invalid=false;r.unitId=native:getID()
+                    civilianAir.spawned=civilianAir.spawned+1
+                    log("civilian flight verified "..r.model)
+                elseif ok or now>=r.registration.deadline then expired=true end
+            end
+            if expired then
+                civilianAir.unavailable[r.model]=true
+                civilianAir.rejected=civilianAir.rejected+1
+                r.registration=nil
+                warn("civilian spawn not verified "..r.model.." "..tostring(why or "payload"))
+            end
+        end
+        local remove=not r.registration and (r.invalid or now>=r.deadline)
+        if r.registration then remove=false
+        elseif not u or not u:isExist() then remove=true
         else
             local p=u:getPoint()
             if not p or u:getLife()<=0 or not u:inAir() then remove=true
@@ -183,30 +206,9 @@ function civilianAir.spawn(band,model,now,players)
     local r={unit=unit,model=model,band=band.name,dest=b,arrival=math.max(1200,speed*12),
         deadline=now+length/speed*2+300,invalid=true}
     civilianAir.active[name]=r
-    local ok,g=pcall(coalition.addGroup,civilianAir.country,Group.Category.AIRPLANE,data)
-    local verified=false
-    if ok and g then
-        local checked,result=pcall(function()
-            local u=g:getUnit(1)
-            if not u or not u:isExist() or u:getName()~=unit or u:getTypeName()~=model or
-                u:getCoalition()~=coalition.side.NEUTRAL then return false end
-            for _,ammo in pairs(u:getAmmo() or {}) do
-                if type(ammo.count)=="number" and ammo.count>0 then return false end
-            end
-            return true
-        end)
-        verified=checked and result
-    end
-    if not verified then
-        civilianAir.unavailable[model]=true
-        civilianAir.rejected=civilianAir.rejected+1
-        warn("civilian spawn not verified "..model.." country="..tostring(civilianAir.country).." native="..tostring(ok))
-        -- Keep the record until verified cleanup, preventing orphan growth.
-        return true
-    end
-    r.invalid=false
-    civilianAir.spawned=civilianAir.spawned+1
-    log("civilian flight "..model.." "..(skin or "default livery").." country="..civilianAir.country)
+    r.registration=Fleet.aircraft.watch(name,unit,model,coalition.side.NEUTRAL,now)
+    local ok,g=Fleet.aircraft.spawn(civilianAir.country,Group.Category.AIRPLANE,data)
+    if not ok or not g then warn("civilian creation uncertain "..model) end
     return true
 end
 function civilianAir.poll(players,now,mutate)

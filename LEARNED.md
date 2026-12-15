@@ -302,6 +302,17 @@ source or documentation; **pending** means the proposed fix still needs a live r
   failure remains held. Keep pending birth/loss events separate from
   normal active-flight events. Exact DCS cause remains unverified.
 
+- **Code/API — aircraft creation belongs in one native boundary.**
+  All seven aircraft creation paths now go through Fleet.aircraft.spawn;
+  do not add a new direct aircraft addGroup call. Shared identity checks,
+  registration windows, departure planner and airfield geometry reuse
+  existing Blue ramp and supplier logic. Civilian and replacement
+  recovery verification is deferred instead of inspecting a fresh group
+  immediately. Role-specific receipts and mission routes stay separate.
+  Legacy reference: src/mission/campaign/fleet.lua (stand allocation,
+  callsigns); delayed readback retained from the rebuild. Live pending.
+  [Architecture](docs/aircraft-manager.md)
+
 ## How to add a lesson
 
 Add one short bullet under the relevant section when a test exposes a
