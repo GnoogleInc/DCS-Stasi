@@ -471,7 +471,16 @@ class DebugBridge:
     def purchase(self, q, expected_session, config, free=False):
         return self._send(expected_session,None,None,1,config,q,free=free)
 
-    def _send(self,expected_session,action,kind,qty,config=None,order=None,free=False):
+    def submit_owned_airfield(self,kind,expected_session,request_id,permit):
+        """Trusted local authority only; not a browser or legacy submit route."""
+        if (not isinstance(kind,str) or kind not in ('Normal','Silent','RapidOn','RapidOff','Runway04','Runway22','RunwayAuto','AlignOn','AlignOff')
+                or not isinstance(expected_session,str) or not re.fullmatch(r'[0-9a-f]{32}',expected_session)
+                or not isinstance(request_id,str) or not re.fullmatch(r'[0-9a-f]{32}',request_id)
+                or not callable(permit)):
+            raise ValueError('Invalid owned airfield request')
+        return self._send(expected_session,'airfield',kind,1,_owned=(request_id,permit))
+
+    def _send(self,expected_session,action,kind,qty,config=None,order=None,free=False,_owned=None):
         with self.lock:
             state=self._status()
             if expected_session is not None and expected_session!=state['session']:
@@ -493,7 +502,15 @@ class DebugBridge:
                     eligible=any(u['id']==int(kind) and u[field]>0 for u in units)
                 if not eligible:
                     raise RuntimeError('Equipment is not currently eligible for this action. Refresh map.')
-            request_id=secrets.token_hex(16)
+            if _owned is None:
+                request_id=secrets.token_hex(16)
+            else:
+                request_id,permit=_owned
+                if (action!='airfield' or config is not None or qty!=1 or self.session!=expected_session
+                        or (self.last and self.last.get('id')==request_id)
+                        or self.path.exists() or self.path.with_suffix('.tmp').exists()
+                        or permit() is not True):
+                    raise RuntimeError('Owned publication fenced or bridge not clear')
             if config is not None:
                 if self.reader.snapshot().get('release') != release.CURRENT:
                     raise RuntimeError('Host Foundation '+release.CURRENT+' for Market orders.')
@@ -516,8 +533,25 @@ class DebugBridge:
             wire=f'{self.session}|{request_id}|{action}|{kind}|{qty}{tail}\n'
             tmp=self.path.with_suffix('.tmp')
             try:
-                tmp.write_bytes(wire.encode('ascii'))
-                os.replace(tmp,self.path)
+                if _owned is None:
+                    tmp.write_bytes(wire.encode('ascii'))
+                    os.replace(tmp,self.path)
+                else:
+                    # Preserve exact identity. The authority owns this bridge
+                    # exclusively; check the fresh guard immediately before publish.
+                    with tmp.open('xb') as stage:
+                        try:
+                            stage.write(wire.encode('ascii'))
+                        except BaseException:
+                            stage.close()
+                            tmp.unlink(missing_ok=True)
+                            raise
+                    try:
+                        if permit() is not True or self.path.exists():
+                            raise RuntimeError('Owned publication denied before send')
+                        os.replace(tmp,self.path)
+                    finally:
+                        tmp.unlink(missing_ok=True)
             except OSError:
                 if config is not None:
                     self.book['orders'][-1]['status']='rejected'
