@@ -72,8 +72,8 @@ def initial(data, config):
     return validate(dict(earned=0, carry=0, cash=cash, defeated=False), data['orders'], config)
 
 
-def advance(previous, old_seconds, seconds, orders, config, territory=None):
-    earned, carry = income(previous, old_seconds, seconds, policy(config,territory)['rate'])
+def advance(previous, old_seconds, seconds, orders, config, territory=None, *, calculate_income=income):
+    earned, carry = calculate_income(previous, old_seconds, seconds, policy(config,territory)['rate'])
     adjustment=previous.get('adjustment',0)
     cash = balance(orders, earned, config, adjustment)
     state=dict(earned=earned, carry=carry, cash=cash, defeated=False)

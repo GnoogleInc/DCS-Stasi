@@ -461,3 +461,24 @@ second authoritative ledger. Commander is private authenticated LAN-only;
 friends have no access. Bulk native tests follow offline validation.
 
 
+
+
+## First campaign worker integration
+
+The existing campaign checkpoint thread now uses the built StasiWorker for
+income arithmetic if the executable is present under out/stasi-next/Release
+or out/stasi-next. Build using the commands above; no launcher switch or
+separate service is needed. Python still calculates the existing site policy,
+validates the entire economy and writes the same checkpoint format. The worker
+is created lazily on the save thread and reused until that thread exits.
+An unavailable, failed or invalid worker result falls back to the existing
+Python calculation for the rest of that host run. A missing executable does
+not prevent hosting. The income interval, oil and factory benefits, prices
+and balances are unchanged.
+
+Local integration fixture: 607 assertions passed, including 200 successive
+economy updates, process reuse, child failure and missing executable fallback.
+Catalogue inputs were fixtures; real DCS and Windows remain untested. This
+first integration is not a performance claim: moving simple income arithmetic
+out of Python is not itself a meaningful DCS speedup. The purpose is to reuse
+the working external engine path for later heavier campaign computations.

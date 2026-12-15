@@ -3,6 +3,7 @@ import hashlib
 import world04
 import inventory05
 import economy05
+from economy_worker import EconomyWorker
 import enemy06
 import enemy07
 import enemy_ammo08
@@ -299,7 +300,8 @@ class Campaign(Management,world04.HostWorld):
         enemy_counter18.validate_reversion(self.territory,next_territory,counter)
         counter=enemy_counter18.confirm(counter,None,seconds,next_territory)
         # New territory applies only after the verified checkpoint.
-        next_economy=economy05.advance(self.economy,self.saved_seconds,seconds,orders,CONFIG,self.territory)
+        next_economy=economy05.advance(self.economy,self.saved_seconds,seconds,orders,CONFIG,self.territory,
+                                       calculate_income=getattr(self,'calculate_income',economy05.income))
         next_enemy=enemy06.advance(self.enemy,self.saved_seconds,seconds,self.territory,
                                    getattr(self,'garrison_losses',[]),next_world.get('garrisonLosses',[]),CONFIG)
         flight_wire,upgrade_wire=enemy_upgrade16.split(flight_wire)
@@ -532,6 +534,14 @@ class Campaign(Management,world04.HostWorld):
                 logging.exception('Campaign persistence failure')
 
     def watch(self,stop):
+        with EconomyWorker() as worker:
+            self.calculate_income=worker.income
+            try:
+                self.watch_loop(stop)
+            finally:
+                self.calculate_income=economy05.income
+
+    def watch_loop(self,stop):
         while True:
             try:
                 self.poll()

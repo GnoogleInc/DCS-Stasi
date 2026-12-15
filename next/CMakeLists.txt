@@ -104,3 +104,9 @@ if(BUILD_TESTING)
     ${CMAKE_CURRENT_SOURCE_DIR}/engine/candidate_runtime.py)
   set_tests_properties(lifecycle_review candidate_runtime candidate_full_source PROPERTIES TIMEOUT 60)
 endif()
+
+if(BUILD_TESTING)
+  add_test(NAME live_economy COMMAND ${Python3_EXECUTABLE}
+    ${CMAKE_CURRENT_SOURCE_DIR}/tests/live_economy_tests.py $<TARGET_FILE:StasiWorker>)
+  set_tests_properties(live_economy PROPERTIES TIMEOUT 60)
+endif()
