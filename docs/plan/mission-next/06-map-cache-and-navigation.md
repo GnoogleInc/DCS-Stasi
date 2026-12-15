@@ -131,3 +131,14 @@ masks of a 3 × 3 uniform grid. No actual Syria terrain was exported.
 
 Local design complete. MP01–18, native coordinate anchors, actual export
 coverage, memory footprint, path execution and latency remain N10 tests.
+
+### Encoding boundary
+
+The earlier ai-implementation/06-map-persistence.md reference uses metre
+cell centres with signed little-endian 32-bit heights, one surface byte and
+a separate validity bitset. Keep that as a distinct schema. The millimetre
+vertex example here is a preview candidate only. Never identify either by
+byte count alone. Record origin, units, sample convention, byte order,
+validity layout and level. Apply floor to coordinates relative to origin.
+The test index uses origin (0,0). Reject out-of-domain coordinates instead
+of clamping. No silent centre-to-vertex conversion.
