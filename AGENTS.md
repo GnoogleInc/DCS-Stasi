@@ -34,6 +34,10 @@ Before implementing or changing a feature, inspect the equivalent implementation
 
 Before related work, read [Enemy AI and shared flight planning](docs/plan/enemy-ai-design.md) and the latest owner decisions. Update that document when the owner agrees new AI behaviour. Keep provisional tuning and unverified native capabilities distinct from confirmed features; record actual findings in LEARNED.md.
 
+## AI execution constraint (owner requirement)
+
+- Do not introduce LLMs, machine learning, model inference/training, or remote AI services for campaign decisions. Prefer bounded deterministic rules and measurable latency. Do not block native simulation ticks on host planning.
+
 ## Shared mechanics (owner requirement)
 
 - Before adding a system, inspect existing managers and extend shared

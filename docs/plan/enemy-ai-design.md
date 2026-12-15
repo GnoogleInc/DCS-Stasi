@@ -3,7 +3,7 @@
 15 December 2026 · DCS-Stasi Syria · **Design, not implementation or live test evidence**
 
 This is the living specification for the enemy commander discussion. See
-[D131–D137](decisions.md) for owner requirements. The architecture and tuning
+[D131–D138](decisions.md) for owner requirements. The architecture and tuning
 suggestions below are provisional unless explicitly approved. All behaviour
 concerns the fictional DCS campaign and native simulator tasks.
 
@@ -46,6 +46,39 @@ Extend the existing aircraft, ground, terrain, warehouse, economy and
 intelligence managers. Do not create parallel spawning or accounting
 systems for new aircraft roles. Keep faction knowledge and financial
 ledgers separate. The host census is never an intelligence source.
+
+## 2a. Deterministic, low-latency decision engine
+
+Owner requirement (D138): no LLM, neural network, machine-learning model,
+training loop, inference service or cloud AI dependency. Use ordinary
+Python and Lua algorithms, with native DCS execution. Historical game
+statistics may inform explicitly defined arithmetic rules; do not train
+a model or modify the decision rules autonomously.
+
+Proposed technical approach:
+
+- Utility scoring ranks eligible game objectives using fixed, inspectable
+  rules. Mandatory validity and resource gates cannot be overridden by
+  a high score.
+- Use bounded hierarchical task decomposition and reusable prerequisite
+  graphs, not an exhaustive decision tree or unbounded search.
+- Track execution with finite-state machines and small behaviour trees.
+- Keep indexed snapshots and cached immutable game data; invalidate
+  affected records on relevant events rather than rescanning everything.
+- Separate fast local state checks from slower host planning. Use a
+  priority queue, bounded work per cycle, and incremental continuation
+  when a computation reaches its budget. Never block a DCS simulation tick
+  waiting for the host planner.
+- Stable ordering, explicit seeded variation where desired, and recorded
+  decision reasons make replay and regression testing reproducible.
+- Measure decision latency and native tick overhead independently. Report
+  median, p95 and worst-case time on representative campaign fixtures.
+  Proposed pure rule-evaluation goal is single-digit milliseconds for
+  ordinary updates on the host, subject to measurement; native queries,
+  route validation and full planning are separate costs.
+
+No timings above are measured performance claims. Exact budgets, refresh
+intervals and implementation details remain provisional.
 
 ## 3. Strategic objectives and operations queue
 
