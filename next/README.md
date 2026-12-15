@@ -117,13 +117,49 @@ full legacy-source or saved-campaign replay. Tested new source files and
 CMake matched the committed fingerprints. Windows execution remains
 unverified. Python 3 is now needed for the CMake test configuration.
 
-Next: connect read-only snapshots from the existing authority and perform
-legacy-source parity and target transport benchmarks; implement supervised
-persistent worker replacement. In parallel, finish the actual independent
-OS-level supervisor loop, approved fresh-reading sensor acquisition,
-authenticated permission IPC and DCS checkpoint/close dispatch. The
-portable guard core does not yet control a running simulator.
-Run full release checks.
+## Persistent shadow worker increment
+
+The diagnostic PersistentWorker retains a trusted child and inherited
+stdin/stdout across batches. A single owner serialises up to 256 requests
+per exchange, checks monotonic frame sequence and exact response framing,
+uses a bounded reply read, and kills/reaps only its own read-only child on
+timeout or protocol failure. It uses a transfer thread per batch and must
+not run on the DCS callback or safety loop. No authenticated live protocol,
+production process supervisor, executable sandbox or OS-level guard
+integration is implied. The diagnostic child must not spawn descendants;
+a timeout during cleanup is an explicit failure, not proof of process exit.
+
+ShadowSession handshakes a candidate before retiring the incumbent, then
+increments the in-memory epoch. Rejected candidates leave the incumbent
+unchanged. Reviews carry session identity, epoch and caller-owned revision.
+A different session, replaced worker, changed revision or dead/closed
+worker invalidates the result. The caller must perform a final authoritative
+revision check under its own transaction boundary. No durable epoch or
+authority transfer exists yet.
+
+EconomySnapshot converts immutable inputs into the existing worker
+operations, retaining the prior verified ownership for elapsed income.
+The fixed 201-site Syria limit and bounded quote batch are intentional for
+the initial scope. The caller must supply validated ownership and time;
+this is not a complete live campaign snapshot extractor or ledger.
+Legacy parity executes the actual three pure functions and period constant
+from rebuild/economy05.py, isolated by AST from the terrain imports.
+It compares 200 synthetic snapshots, including income period boundaries,
+oil/factory policy and price extremes. No real saved campaign was loaded.
+
+Local Linux Release CTest: 7/7 passed, 31,235 assertions total (1,188 guard,
+27,396 worker, 25 one-shot client, 222 persistent worker, 2,404 parity).
+New source files, CMake and the legacy reference source matched main by
+FNV-1a fingerprint. Actual child stalls, malformed frames and replacement
+were exercised. Windows CI and live DCS integration remain unverified.
+
+Next: wire a read-only snapshot extractor to existing authority state and
+exercise saved-campaign fixtures; add durable transaction and receipt
+fences, then benchmark the persistent transport on the target platform.
+In parallel finish the actual independent OS-level supervisor, approved
+fresh sensor acquisition, authenticated permission IPC and DCS close/save
+dispatch. No laptop protection or playable cutover is enabled by this
+increment. Run full release checks.
 Keep proven Lua and Python functions behind the integration boundary; no
 second authoritative ledger. Commander is private authenticated LAN-only;
 friends have no access. Bulk native tests follow offline validation.
