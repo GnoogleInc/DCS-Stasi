@@ -471,17 +471,33 @@ class DebugBridge:
     def purchase(self, q, expected_session, config, free=False):
         return self._send(expected_session,None,None,1,config,q,free=free)
 
-    def submit_owned_airfield(self,kind,expected_session,request_id,permit):
+    def claim_owned_dispatch(self,expected_session):
+        """One-way in-process activation; launcher must ensure sole OS owner."""
+        with self.lock:
+            if (getattr(self,'_dispatch_owner',None) is not None or self.session!=expected_session
+                    or not isinstance(expected_session,str) or not re.fullmatch(r'[0-9a-f]{32}',expected_session)
+                    or self.pending is not None or self.path.exists() or self.path.with_suffix('.tmp').exists()):
+                raise RuntimeError('Bridge ownership unavailable')
+            self._dispatch_owner=object()
+            self._dispatch_session=expected_session
+            return self._dispatch_owner
+
+    def submit_owned_airfield(self,kind,expected_session,request_id,permit,*,owner):
         """Trusted local authority only; not a browser or legacy submit route."""
         if (not isinstance(kind,str) or kind not in ('Normal','Silent','RapidOn','RapidOff','Runway04','Runway22','RunwayAuto','AlignOn','AlignOff')
                 or not isinstance(expected_session,str) or not re.fullmatch(r'[0-9a-f]{32}',expected_session)
                 or not isinstance(request_id,str) or not re.fullmatch(r'[0-9a-f]{32}',request_id)
                 or not callable(permit)):
             raise ValueError('Invalid owned airfield request')
-        return self._send(expected_session,'airfield',kind,1,_owned=(request_id,permit))
+        return self._send(expected_session,'airfield',kind,1,_owned=(request_id,permit,owner))
 
     def _send(self,expected_session,action,kind,qty,config=None,order=None,free=False,_owned=None):
         with self.lock:
+            active=getattr(self,'_dispatch_owner',None)
+            if ((active is not None and _owned is None) or
+                    (_owned is not None and (active is None or _owned[2] is not active
+                                             or expected_session!=self._dispatch_session))):
+                raise RuntimeError('Bridge dispatcher ownership fenced')
             state=self._status()
             if expected_session is not None and expected_session!=state['session']:
                 raise RuntimeError('Mission changed. Refresh the Debug tab before submitting.')
@@ -505,7 +521,7 @@ class DebugBridge:
             if _owned is None:
                 request_id=secrets.token_hex(16)
             else:
-                request_id,permit=_owned
+                request_id,permit,owner=_owned
                 if (action!='airfield' or config is not None or qty!=1 or self.session!=expected_session
                         or (self.last and self.last.get('id')==request_id)
                         or self.path.exists() or self.path.with_suffix('.tmp').exists()
