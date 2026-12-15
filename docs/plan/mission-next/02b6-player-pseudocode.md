@@ -11,7 +11,7 @@ without assuming that DCS can grant every requested seat.
 ## 1. Current source and decisions
 
 Read against N02A, N02B.1–2, N02B.5 and decisions D09, D60–62, D79,
-D94 and D153. Q08 shutdown while airborne remains separate. Source trace
+D94, D129 and D153. Q08 shutdown while airborne remains separate. Source trace
 only. The prepared mission and a multiplayer server were not run.
 
 | Source under rebuild/ | Finding and design consequence |
@@ -801,3 +801,16 @@ specifications. N03 must prove context ordering and bounded encoding, N04
 admission and role discovery, N05 retention and unresolved Q08 shutdown,
 N07–08 adoption and cargo joins, N10 multiplayer timing, native capability
 and supervisor behaviour. No production authorisation.
+
+### D129 compatibility check
+
+Retain the six-second grace after verified last crew departure in advancing
+eligible model time. Explicit departure, a recent healthy airborne sample,
+fuel evidence and original group absence are necessary for the historical
+single same-model unarmed ferry option. Native loss or ejection excludes
+replacement. Ejection alone does not settle a financial loss. Preserve one
+campaign serial and use a fresh native identity. Exact livery, damage or
+loadout replication is not established. Hold unsupported state rather than
+asserting equivalence. The verified HQ parking path remains supported in
+the design, with D79 local return only for a fully proven friendly field.
+Keep an in-progress recovery held at rehost.
