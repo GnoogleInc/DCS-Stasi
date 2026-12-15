@@ -1,4 +1,4 @@
-#include "guard_policy.hpp"
+#include "host_metrics.hpp"
 #include <filesystem>
 #include <iostream>
 #include <string>
@@ -13,17 +13,15 @@ static Sample read_host(const std::filesystem::path& volume) {
 #ifdef _WIN32
     SYSTEM_POWER_STATUS power{};
     if (GetSystemPowerStatus(&power)) {
-        if (power.ACLineStatus == 1) s.power = Power::ac;
-        else if (power.ACLineStatus == 0) s.power = Power::battery;
-        if (power.BatteryLifePercent <= 100) s.charge = power.BatteryLifePercent;
+        normalize_power(s, power.ACLineStatus, power.BatteryFlag, power.BatteryLifePercent);
     }
     MEMORYSTATUSEX memory{};
     memory.dwLength = sizeof(memory);
     if (GlobalMemoryStatusEx(&memory)) s.ram = memory.ullAvailPhys;
     PERFORMANCE_INFORMATION perf{};
     perf.cb = sizeof(perf);
-    if (GetPerformanceInfo(&perf, sizeof(perf)) && perf.CommitLimit >= perf.CommitTotal)
-        s.commit = static_cast<std::uint64_t>(perf.CommitLimit - perf.CommitTotal) * perf.PageSize;
+    if (GetPerformanceInfo(&perf, sizeof(perf)))
+        s.commit = commit_headroom(perf.CommitLimit, perf.CommitTotal, perf.PageSize);
 #endif
     std::error_code ec;
     auto space = std::filesystem::space(volume, ec);
@@ -52,6 +50,7 @@ int main(int argc, char** argv) {
         std::cout << '\n';
     };
     metric("charge_percent", s.charge);
+    std::cout << "battery_critical_flag=" << (s.battery_critical ? "true" : "not_reported") << '\n';
     metric("available_ram_bytes", s.ram);
     metric("available_commit_bytes", s.commit);
     metric("available_disk_bytes", s.disk);
@@ -60,7 +59,7 @@ int main(int argc, char** argv) {
               << "\nnormal_work=" << (r.normal_work ? "true" : "false")
               << "\nprotection_operational=false\n";
     std::cout << std::flush;
-    if (watch) std::this_thread::sleep_until(start + 5s);
+    if (watch) std::this_thread::sleep_until(start + 1s);
     } while (watch);
     return 0; // probe itself succeeded; never interpret as launch permission
 }
