@@ -193,3 +193,8 @@ if(BUILD_TESTING AND TARGET permission_wire_tests)
     ${CMAKE_CURRENT_SOURCE_DIR}/tests/permission_probe_tests.py $<TARGET_FILE:StasiPermissionProbe>)
   set_tests_properties(permission_probe PROPERTIES TIMEOUT 60)
 endif()
+if(BUILD_TESTING AND TARGET StasiPermissionProbe)
+  add_test(NAME permission_stream COMMAND ${Python3_EXECUTABLE}
+    ${CMAKE_CURRENT_SOURCE_DIR}/tests/permission_stream_tests.py $<TARGET_FILE:StasiPermissionProbe>)
+  set_tests_properties(permission_stream PROPERTIES TIMEOUT 60)
+endif()
