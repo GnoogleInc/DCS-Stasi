@@ -33,14 +33,17 @@ static Sample read_host(const std::filesystem::path& volume) {
     return s;
 }
 int main(int argc, char** argv) {
-    if (argc < 2 || argc > 3 || std::string(argv[1]) != "--probe") {
-        std::cerr << "Usage: StasiGuard --probe [campaign/log volume]\n"
+    if (argc < 2 || argc > 3 || (std::string(argv[1]) != "--probe" && std::string(argv[1]) != "--watch")) {
+        std::cerr << "Usage: StasiGuard --probe|--watch [campaign/log volume]\n"
                      "Read-only diagnostics; does not start or stop DCS.\n";
         return 2;
     }
     auto volume = argc == 3 ? std::filesystem::path(argv[2]) : std::filesystem::current_path();
-    const auto s = read_host(volume);
+    const bool watch = std::string(argv[1]) == "--watch";
     Policy policy;
+    do {
+    const auto start = Clock::now();
+    const auto s = read_host(volume);
     const auto r = policy.update(Clock::now(), s);
     std::cout << "power=" << (s.power == Power::ac ? "AC" : s.power == Power::battery ? "BATTERY" : "UNKNOWN") << '\n';
     auto metric = [](const char* key, const auto& v) {
@@ -56,5 +59,8 @@ int main(int argc, char** argv) {
     std::cout << "state=" << name(r.state) << "\nreason=" << name(r.reason)
               << "\nnormal_work=" << (r.normal_work ? "true" : "false")
               << "\nprotection_operational=false\n";
+    std::cout << std::flush;
+    if (watch) std::this_thread::sleep_until(start + 5s);
+    } while (watch);
     return 0; // probe itself succeeded; never interpret as launch permission
 }
