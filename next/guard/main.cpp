@@ -1,4 +1,5 @@
 #include "host_metrics.hpp"
+#include "monitor_loop.hpp"
 #include <filesystem>
 #include <iostream>
 #include <string>
@@ -38,11 +39,20 @@ int main(int argc, char** argv) {
     }
     auto volume = argc == 3 ? std::filesystem::path(argv[2]) : std::filesystem::current_path();
     const bool watch = std::string(argv[1]) == "--watch";
-    Policy policy;
+    // Unapproved profile: diagnostics only, no sensor/peer or process actions.
+    MonitorLoop monitor(CpuProfile{0,"","",100,false});
+    std::uint64_t sequence = 0;
     do {
     const auto start = Clock::now();
     const auto s = read_host(volume);
-    const auto r = policy.update(Clock::now(), s);
+    const auto completed = Clock::now();
+    const auto tick = monitor.poll(completed, HostObservation{++sequence,start,completed,s},
+        StopEvidence{}, false, [] { return false; }, [](StopAction) { return false; });
+    if (!tick) {
+        if (watch) std::this_thread::sleep_until(completed + 1s);
+        continue;
+    }
+    const auto& r = tick->result.supervisor.policy;
     std::cout << "power=" << (s.power == Power::ac ? "AC" : s.power == Power::battery ? "BATTERY" : "UNKNOWN") << '\n';
     auto metric = [](const char* key, const auto& v) {
         std::cout << key << '=';
@@ -57,9 +67,10 @@ int main(int argc, char** argv) {
     metric("verified_cpu_c", s.cpu_c);
     std::cout << "state=" << name(r.state) << "\nreason=" << name(r.reason)
               << "\nnormal_work=" << (r.normal_work ? "true" : "false")
+              << "\nhost_sample_fresh=" << (tick->host_fresh ? "true" : "false")
               << "\nprotection_operational=false\n";
     std::cout << std::flush;
-    if (watch) std::this_thread::sleep_until(start + 1s);
+    if (watch) std::this_thread::sleep_until(completed + 1s);
     } while (watch);
     return 0; // probe itself succeeded; never interpret as launch permission
 }
