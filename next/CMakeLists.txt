@@ -46,3 +46,13 @@ if(BUILD_TESTING)
     ${CMAKE_CURRENT_SOURCE_DIR}/tests/shadow_client_tests.py $<TARGET_FILE:StasiWorker>)
   set_tests_properties(shadow_client PROPERTIES TIMEOUT 30)
 endif()
+if(BUILD_TESTING)
+  add_test(NAME persistent_worker COMMAND ${Python3_EXECUTABLE}
+    ${CMAKE_CURRENT_SOURCE_DIR}/tests/persistent_worker_tests.py $<TARGET_FILE:StasiWorker>)
+  set_tests_properties(persistent_worker PROPERTIES TIMEOUT 30)
+endif()
+if(BUILD_TESTING)
+  add_test(NAME legacy_parity COMMAND ${Python3_EXECUTABLE}
+    ${CMAKE_CURRENT_SOURCE_DIR}/tests/legacy_parity_tests.py $<TARGET_FILE:StasiWorker>)
+  set_tests_properties(legacy_parity PROPERTIES TIMEOUT 60)
+endif()
