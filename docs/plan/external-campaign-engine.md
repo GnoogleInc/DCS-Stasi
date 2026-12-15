@@ -36,6 +36,10 @@ nonblocking processing, verified receipts and idempotent reconciliation.
 A lost or late reply must not mean a second native mutation. No arbitrary
 Lua from browser or external planner; no injected C++ DLL in DCS.
 
+See [external DCS project review](ai-implementation/10-external-references.md)
+for transport candidates, reusable design patterns and prototype tests.
+DCS-gRPC is an evaluation candidate, not an adopted dependency.
+
 ## External coarse map
 
 Start with the existing 201-site static catalogue (rebuild/territory06.py,

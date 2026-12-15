@@ -16,6 +16,7 @@ This is a design increment, not working gameplay. Owner decisions D131–D152 ta
 | [06 Map, persistence and performance](06-map-persistence.md) | Native terrain export, verified revisions | Cache, checkpoints, diagnostics | Atomic files, no competing world authority |
 | [08 After-action accounting](08-after-action.md) | Verified operation outcomes and receipts | Completion and cost review | Outcome records only |
 | [09 Live integration](09-live-integration.md) | Engine hello, verified state, native capability handshake | Safe worker handoff and reconnect | Persistent integration authority |
+| [10 External references](10-external-references.md) | Public project documentation | Transport and adapter evaluation plan | None |
 | [07 Reference fixtures](07-fixtures.md) | Synthetic inputs | Exact expected outputs | None |
 
 [Provisional configuration](config.example.json) is an illustrative test configuration, not loaded by the game. Validate it before use; never silently use missing defaults for native capabilities.

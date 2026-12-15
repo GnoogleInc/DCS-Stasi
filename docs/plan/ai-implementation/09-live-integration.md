@@ -39,6 +39,11 @@ prove transport/reconnect using existing whitelist and receipt guarantees.
 Do not expose arbitrary Lua execution. No generic source upload from UI.
 The existing trusted arrival-module mechanism is not a general reload API.
 
+See [external reference review](10-external-references.md) for DCS-gRPC,
+MOOSE, MIST, SRS and other integration patterns. Evaluate gRPC alongside
+existing file/log and hook socket candidates with benign fixtures before
+choosing a transport; do not enable arbitrary evaluation.
+
 ## Version handshake
 
 ```text

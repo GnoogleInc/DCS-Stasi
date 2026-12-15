@@ -349,6 +349,13 @@ source or documentation; **pending** means the proposed fix still needs a live r
   (201 synthetic sites, 100 aircraft) median 0.276 ms, p95 0.432 ms.
   No live integration or DCS latency measured. See tools/ai_lab/README.md.
 
+- **Code/API (upstream documentation) — external DCS RPC is established.**
+  DCS-gRPC documents typed RPCs, event streams, bounded request throughput
+  and optional authentication. MOOSE/MIST centralize events and scheduling.
+  Evaluate transport with harmless read-only fixtures; keep Eval disabled,
+  preserve Stasi receipts and identity guarantees. No local validation yet.
+  [Reference review](docs/plan/ai-implementation/10-external-references.md)
+
 ## How to add a lesson
 
 Add one short bullet under the relevant section when a test exposes a
