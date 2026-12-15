@@ -14,7 +14,7 @@ working native features.
 |---|---|---|
 | N01 | [Architecture, ownership and process lifetimes](01-architecture.md) | Design baseline complete; prototype choices tracked as open |
 | N01B | [Native aircraft and airfield feasibility](01b-airfield-native-feasibility.md) | Public research recorded; live capability tests pending |
-| N02 | Native adapter catalogue and capability audit | In design; [N02A native foundation pseudocode](02a-native-foundation-pseudocode.md), revision 6; N02A local design consolidated, downstream proof pending; [built-in host safety](02a-host-safety-pseudocode.md) revision 4, AC-only simulation; [N02B.1 shared entity lifecycle](02b1-native-entity-lifecycle-pseudocode.md) revision 5, local design consolidated; [N02B.2 aircraft and airfields](02b2-aircraft-airfield-pseudocode.md) revision 4, local design consolidated; [N02B.3 ground and statics](02b3-ground-static-pseudocode.md) and [N02B.4 warehouses](02b4-warehouse-pseudocode.md) locally specified. [N02B.5 terrain and world queries](02b5-terrain-world-pseudocode.md) revision 3, local design consolidated. [N02B.6 player management](02b6-player-pseudocode.md) revision 3 in review |
+| N02 | [Native adapter catalogue and assembled caller audit](02-native-adapter-catalogue.md) | Local design consolidated. Live capability and migration gates open. |
 | N03 | Integration protocol, transport evaluation and live handoff | Not started |
 | N04 | Mission package, startup/admission and configuration | Not started |
 | N05 | Canonical campaign data, receipts and persistence | Not started |
@@ -64,3 +64,34 @@ N02B.3 ground and static local paper review complete. GS01–GS84 and eight trac
 N02B.4 warehouse local paper review complete. WH01–WH48 and four traces remain unexecuted. Catalogue checks establish unique configured item keys and valid mass fields. Native support, complete inventory coverage, competing native changes, restoration and interruption recovery still require proof. Retain guaranteed orders separately from usable physical stock.
 
 N02B.5 revision 3 completes local terrain design review. Seven operations mapped, TW01–90 and four walkthroughs unexecuted. Offline arithmetic, ordering and reduced decision-table checks only. Native profiles remain unavailable pending proof. N02B.6 revision 3 specifies player adoption, control transfer, verified parking, recovery and interrupted settlement. PL01–90 unexecuted. Offline arithmetic and reduced event models only. Next consolidate capabilities, check effect and evidence storage limits and trace player lifecycles through stop and restart. Then finish cargo and mission-setting operation families and the N02 catalogue audit before N03. Keep Level 4, independent AC-only protection and pseudocode-first design. No production implementation or playable change until owner design approval and applicable proof gates.
+
+N02B.6 [player management](02b6-player-pseudocode.md) revision 4
+consolidated. PL01–102 and six traces pending live proof.
+
+N02B.7 [cargo and field receipts](02b7-cargo-pseudocode.md) local design
+complete. CG01–36 and three traces pending. Independent native cargo mass
+evidence is unresolved.
+
+N02B.8 [mission settings](02b8-mission-settings-pseudocode.md) local design
+complete. MS01–24 and two traces pending. Isolated Python tests reproduced
+copy acceptance and nested label issues. No production changes.
+
+N02B.9 [observations and player interfaces](02b9-observations-and-player-io.md)
+local design complete. IO01–24 and two traces pending. N02 catalogue NA01–18
+pending. The 448,574-byte pre-host intermediate assembled identically twice.
+Lua 5.4 compile only. Final MIZ, target runtime, performance and native
+behaviour unverified.
+
+Next N03 protocol and live handoff. Preserve Level 4, AC-only simulation
+and the pseudocode-first rule. Owner approval and applicable proof gates
+are required before production implementation.
+
+### Foundation references
+
+- [N02A native foundation](02a-native-foundation-pseudocode.md)
+- [N02A-H independent supervisor](02a-host-safety-pseudocode.md)
+- [N02B.1 entity lifecycle](02b1-native-entity-lifecycle-pseudocode.md)
+- [N02B.2 aircraft and airfields](02b2-aircraft-airfield-pseudocode.md)
+- [N02B.3 ground and statics](02b3-ground-static-pseudocode.md)
+- [N02B.4 warehouses](02b4-warehouse-pseudocode.md)
+- [N02B.5 terrain and world queries](02b5-terrain-world-pseudocode.md)
