@@ -578,9 +578,91 @@ No wall-clock decay while the campaign is stopped.
 Design-only. Exact native sensor capability, persistence schema, history
 limits, freshness tuning and live AWACS integration remain unverified.
 
+## S07 — Airbase incident, emergency assignments and relocation (D145)
+
+Owner direction: when a Red airbase is attacked, review every resident
+aircraft for emergency native defensive assignment or relocation. Aircraft
+unable to undertake a defensive assignment but eligible to fly may
+relocate. When a base is lost, airborne aircraft assigned to that base
+should recover at another nearby eligible friendly airbase. Aircraft
+that cannot safely depart remain subject to physical game outcomes.
+No free evacuation, teleportation, automatic repair or duplicated aircraft.
+
+### Proposed state and decision logic
+
+Base operational state is distinct from ownership. A verified incident
+can interrupt routine scheduling; it does not by itself prove a base has
+changed ownership. Use shared native validation and resource reservations
+for every assignment. An emergency request is not a successful takeoff.
+
+```text
+ON verified_base_incident:
+    update_base_operational_state()
+    suspend_conflicting_routine_requests()
+
+    FOR aircraft IN own_resident_aircraft:
+        IF native_readiness_unknown OR aircraft_unserviceable:
+            record_held_reason()
+        ELSE IF eligible_for_native_defensive_assignment:
+            submit_emergency_assignment_for_validation()
+        ELSE IF eligible_for_native_relocation:
+            submit_relocation_for_validation()
+        ELSE:
+            record_held_reason()
+
+ON verified_base_unavailable_or_lost:
+    invalidate_pending_departure_and_arrival_reservations()
+    reconcile_ground_assets_and_local_inventory()
+
+    FOR aircraft IN verified_airborne_aircraft_with_affected_home:
+        alternatives = eligible_friendly_recovery_bases()
+        IF alternatives_not_empty:
+            rank_by_simulator_distance_with_stable_tie_break()
+            request_native_recovery_at_nearest_eligible_base()
+        ELSE:
+            record_recovery_pending_and_review_native_options()
+
+ON verified_recovery:
+    reconcile_same_airframe_identity_and_destination()
+    apply_S05_service_and_receipt_rules()
+```
+
+Recovery eligibility uses verified friendly ownership, native aircraft
+compatibility, availability, recovery validity and capacity. A pending
+request does not transfer inventory. Reassignment must preserve native
+identity and existing accounting; failed validation leaves a pending
+record, not an automatic successful diversion. Do not spawn all resident
+aircraft simultaneously without capacity checks or cancel verified
+airborne tasks by deleting and recreating aircraft. Keep aircraft that
+are destroyed, inaccessible or held distinct from recovered assets.
+Ground stock at a lost airbase is reconciled by the authoritative
+ownership and inventory managers; it does not follow airborne aircraft.
+
+### Acceptance fixtures (not yet automated)
+
+1. Verified airbase incident reviews every associated aircraft record
+   without granting new aircraft or supplies.
+2. Serviceable aircraft with different native role eligibility receive
+   appropriate assignment reviews; unserviceable aircraft remain held.
+3. Blocked departure capacity queues requests, rather than overlapping
+   native spawns.
+4. Verified loss of home base invalidates stale reservations but does
+   not destroy or duplicate already-airborne aircraft.
+5. Nearest base ineligible: select next eligible recovery option; no
+   eligible base: hold recovery review with an explicit reason.
+6. A recovery request, repeated receipt or restart does not transfer
+   inventory twice.
+7. Verified landing at another base reconciles the same aircraft and
+   its condition-dependent servicing at the new location.
+8. Ground assets are not credited elsewhere without verified movement.
+
+Design-only. Native in-flight reassignment, base operational-state
+signals, recovery capacity and inventory ownership reconciliation must
+be validated. Symmetric airbase ownership remains an integration
+dependency.
+
 ## Further scenarios for discussion (not approved in detail)
 
-- S07: Home airfield unavailable.
 - S08: Repeated operation failure.
 - S09: Treasury near reserve floor.
 - S10: Server restart with outstanding assignments.

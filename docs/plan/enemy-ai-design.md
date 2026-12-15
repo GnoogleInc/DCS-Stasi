@@ -3,7 +3,7 @@
 15 December 2026 · DCS-Stasi Syria · **Design, not implementation or live test evidence**
 
 This is the living specification for the enemy commander discussion. See
-[D131–D144](decisions.md) for owner requirements. The architecture and tuning
+[D131–D145](decisions.md) for owner requirements. The architecture and tuning
 suggestions below are provisional unless explicitly approved. All behaviour
 concerns the fictional DCS campaign and native simulator tasks.
 
@@ -198,6 +198,13 @@ See [scenario S04](enemy-ai-scenarios.md) and the deferred adaptive regional
 development note. Scoring is review-only and normalization remains open.
 
 ## 4. Aircraft lifecycle and loadout planning
+
+D145: a verified airbase incident triggers an emergency review of resident
+aircraft, including native defensive assignment or relocation eligibility.
+If a base becomes unavailable or is lost, review recovery of its airborne
+aircraft at nearby eligible friendly airbases. Preserve identity, finite
+resources and native validation; no teleportation or automatic transfer.
+See [scenario S07](enemy-ai-scenarios.md).
 
 D143: use parking/taxi at loaded airbases with nearby players; otherwise
 use native runway departure and safe post-landing recovery without full
