@@ -215,3 +215,8 @@ if(BUILD_TESTING)
     ${CMAKE_CURRENT_SOURCE_DIR}/tests/power_watch_tests.py)
   set_tests_properties(power_watch PROPERTIES TIMEOUT 30)
 endif()
+if(BUILD_TESTING)
+  add_test(NAME save_receipt COMMAND ${Python3_EXECUTABLE}
+    ${CMAKE_CURRENT_SOURCE_DIR}/tests/save_receipt_tests.py)
+  set_tests_properties(save_receipt PROPERTIES TIMEOUT 30)
+endif()
