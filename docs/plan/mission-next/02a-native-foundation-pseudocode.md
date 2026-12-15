@@ -1,6 +1,6 @@
-# N02A — Level 4 native foundation: pseudocode foundation (revision 4)
+# N02A — Level 4 native foundation: pseudocode foundation (revision 5)
 
-15 December 2026. Owner selected Level 4 native plugins as maximum access for now; accept simulator API limitations. Design all subsystems in pseudocode, progressively refine before production code. N02A revision 4 refines the initial draft; not completed N02 or permission to begin implementation. Sections 11–20, 21–25 and 26–30 are normative refinements of sections 2–6, particularly for admission, sequence ownership, callback ordering, memory and recovery.
+15 December 2026. Owner selected Level 4 native plugins as maximum access for now; accept simulator API limitations. Design all subsystems in pseudocode, progressively refine before production code. N02A revision 5 refines the initial draft; not completed N02 or permission to begin implementation. Sections 11–20, 21–25, 26–30 and 31–37 are normative refinements of sections 2–6, particularly for admission, sequence ownership, callback ordering, memory and recovery.
 
 ## 0. Scope and evidence
 
@@ -68,7 +68,7 @@ ON trusted_plugin_bootstrap():
 
 ON server_mission_load_begin():
     mark previous session CLOSING
-    revoke previous context leases and reject old pending uninvoked requests
+    revoke previous work grants; retain cleanup leases until safe boundary (section 32)
     retain previous session receipts/evidence until authority acknowledges
     clear only session-local handles, caches and registration tokens
     create fresh AdapterGeneration and challenge
@@ -95,7 +95,7 @@ ON native_restore_completed(evidence):
 ON mission_stop():
     phase = CLOSING
     refuse new mutations
-    remove or invalidate owned callbacks using supported APIs
+    remove or invalidate ordinary work callbacks using supported APIs; retain cleanup access only while valid (section 32)
     report final evidence without blocking simulator
     detach Lua state bindings before their lifetime ends
     keep unresolved receipts; do not invent a shutdown save
@@ -172,11 +172,10 @@ FUNCTION execute_request(req, context):
     IF insufficient receipt capacity OR authority not ready: defer without mutation
     resolve native identities immediately before call
     IF missing/mismatch: reject with exact reason
-    record local INVOKING intent before native API call
-    publish invocation evidence through reserved receipt capacity
-    result = call existing shared native manager on context
-    IF precondition failure proven before call: transition NOT_APPLIED
-    ELSE IF Lua error OR ambiguous native result: transition UNCERTAIN
+    transition VALIDATED and use grant_invocation (sections 23, 28, 33)
+    IF no grant: defer or terminalize proven pre-invocation failure
+    ELSE result = call existing shared native manager exactly once through grant_invocation
+    IF Lua error OR ambiguous native result: transition UNCERTAIN
     ELSE IF observation sufficient for operation contract: transition VERIFIED
     ELSE: transition VERIFYING; schedule bounded readback
     publish phase/evidence, never infer completion from transport ack
@@ -337,7 +336,7 @@ TYPE StreamState = (
     NextExpectedSequence = 1,
     RetiredThrough = 0,
     LiveRecords[capacity],
-    ReadyFifo,
+    ReadyBitmap,
     FaultLatch
 )
 
@@ -365,11 +364,11 @@ FUNCTION admit(frame, state):
         latch ID_CONFLICT; return ID_CONFLICT
     IF link not ONLINE OR gate disallows admission:
         return DEFERRED_NOT_ACCEPTED
-    IF cannot reserve record + payload slot + receipt mailbox + FIFO entry:
+    IF cannot reserve record + payload slot + receipt mailbox + ready bitmap entry:
         return BUSY_NOT_ACCEPTED
     atomically within single context ownership:
         record = new QUEUED record(version=1, invocation=false)
-        insert record at n; append ready FIFO
+        insert record at n; mark ready bitmap slot
         NextExpectedSequence = checked_increment(n)
     publish receipt state QUEUED
     return ADMITTED(n)
@@ -824,3 +823,176 @@ T14: unplug at 80%, positive DC notification; guard revokes lease, receiver gate
 ## 30. Review and remaining gates
 
 Revision 4 refines bounded publication, scheduling/fairness, scope ownership, and strict AC-only live workload. F01–F90, T01–T14 and linked G01–G52 are unexecuted fixtures. Proposed local arena partition is internally arithmetically consistent but actual encoded receipt/evidence and C++ alignment require verification. Next pass: audit every state transition and control channel for progress/termination, precise bounded index/control mailbox layout, native context ownership and simulator lifecycle assumptions; implementation-readiness review only after contradictions resolved. N02B catalogue and N03/N05 durable protocol still open. No production code or DCS release; no native runtime or actual battery/thermal sensor measured here.
+
+
+---
+
+## 31. Revision 5 — termination and consistency audit
+
+Baseline main 1f33a168. Reviewed the complete N02A contract and linked host safety revision 2, alongside AGENTS.md and LEARNED.md. This is a paper design audit, not an executed test or implementation. The following findings are corrected by the normative rules in sections 32–37. Earlier pseudocode is an overview and must not be implemented as a second independent path.
+
+| Finding | Prior ambiguity | Revised rule |
+|---|---|---|
+| C01 | command FIFO could prevent ACK/cancel needed to free capacity | independent control queues and bounded service |
+| C02 | revoking all callbacks at close could prevent cleanup | separate ordinary-work grant and cleanup lease |
+| C03 | pending operation and receipt publication could wait indefinitely without visible reason | wall-clock watchdog with explicit held states, not inferred failure |
+| C04 | old authority allocates sequence then cancels before adapter sees it | authenticated same-sequence no-invocation tombstone |
+| C05 | sequence window and slot indexing could drift | contiguous modulo mapping; no holes; check sequence before access |
+| C06 | safety class could be supplied by caller or reused after change | static operation-owned class; independent gate and monotonic revisions |
+| C07 | control/ACK storm or stale control frame could consume callback budget | bounded prioritised service, typed replay/ownership checks |
+| C08 | rehost archive full with old callbacks pinned | no second allocation; hold new mutable binding and surface blocker |
+| C09 | startup cannot run ordinary campaign mutation before READY | explicit restore-only gate, safety still mandatory |
+| C10 | group mutation guard ambiguous under repeated model timestamp | owned mission scheduler epoch; no advance from wall clock or repeated timestamp |
+| C11 | record and dependency/effect scope could exceed provisional budget | exact arena subdivisions, fixed representation and fail closed |
+| C12 | no formal distinction between local terminal state and external uncertain hold | request terminal immutable; authority resolution separate |
+| C13 | callback stopped or link unavailable during lease expiry | external watchdog remains authoritative for closure; no simulator call from worker |
+| C14 | closure request could reset deadline when repeated | first timestamp and earliest deadline; no extension |
+
+No unconditional eventual completion guarantee is possible with an unresponsive DCS process, failed OS, permanently missing authority, or unavailable sensors. Progress means a bounded local step, a terminal disposition with evidence, or an externally visible held/escalated condition. Never claim that a held operation completed merely to unblock a queue.
+
+## 32. Lifecycle and gate precedence
+
+TYPE WorkGrant = NONE | RESTORE_ONLY | READY_WORK
+TYPE CleanupLease = (SessionKey, Context, BindingGeneration, NativeContextStillValid)
+TYPE ClosurePhase = OPEN | REQUESTED | DRAINING | DETACHED | PINNED | RECLAIMED
+TYPE Binding = (SessionKey, BindingGeneration, AdapterPhase, ClosurePhase, OrdinaryWorkGrant, CleanupLease, ActiveCallbackCount)
+
+Allowed lifecycle transitions:
+UNBOUND -> STARTING -> RESTORING -> READY
+STARTING/RESTORING/READY -> CLOSING -> UNBOUND
+READY -> DEGRADED -> READY only after exact reconciled revision.
+DEGRADED -> CLOSING. STARTING/RESTORING may report degraded reason without permitting READY.
+No ordinary state transition from CLOSING to READY. A subsequent mission has a new SessionKey.
+
+Separate phase from permissions. Restoration operations are enumerated in N02B and may run only in RESTORING with RESTORE_ONLY, valid AC/safety permission, sole authority and approved capability. They are normal load-increasing work where applicable. Startup observer exception remains, but does not grant campaign mutations. READY_WORK is derived only from the existing single startup admission authority. Neither link ONLINE nor guard NORMAL independently changes phase.
+
+ON request_close(session, reason):
+    latch first closure timestamp for exact binding
+    set OrdinaryWorkGrant=NONE
+    set ClosurePhase=REQUESTED
+    publish independent closure notice
+    preserve cleanup lease if native context still valid
+    do not invalidate active callback's memory or wait on native thread
+
+ON owner_cleanup_step():
+    require current cleanup lease and safe supported context
+    set ClosurePhase=DRAINING
+    process at most one bounded pending record disposition or evidence publication
+    queued/validated without invocation -> NOT_APPLIED
+    verifying -> read only if still valid/permitted; else UNCERTAIN
+    if native context destroyed: no further DCS calls; unresolved durable intents held
+    detach callbacks only at proven safe lifecycle boundary
+    set ClosurePhase=DETACHED when no future native access possible
+    if active callback/consumer leases remain: PINNED
+    reclaim only once all references released and disposition/evidence retention satisfied
+
+External worker may signal close, but cannot detach Lua, free callback memory or mark invocation not applied. If closure callback never arrives, supervisor reports context unresponsive and applies host stop policy. New mutable binding is forbidden until old context ownership and arena availability proven. Old evidence remains associated with old generation. Pinned arena stays within original or archive reservation, never allocate a third unbudgeted lane.
+
+## 33. Control plane and admission sequencing
+
+Control cannot depend on command capacity or the success of a native command. Separate channels:
+- Atomic/latching gates: safety revoke, closure, link fence, fault escalation. Restrictive updates only from authorised owner, visible before next grant; no full command queue dependency.
+- Reserved control ingress: exact receipt/event ACK, cancellation, resume, snapshot/gap reconciliation, publication release (local worker channel separate from authenticated network input).
+- Ordinary ingress: bounded typed requests.
+- Output control: fixed per-channel status/watermark/gap/health mailboxes, plus bounded control replies; latest state can supersede previous status, not terminal evidence.
+
+Authority never sends an unauthorised skip. Each sequence assigned durably is either submitted as original immutable request or as authenticated WITHDRAW_UNINVOKED for that exact request key/digest/sequence. The latter is a control disposition, not a mutation. It consumes sequence only if it is the next expected and a normal record/receipt slot is reserved; record immediately becomes NOT_APPLIED with InvocationBoundaryCrossed=false. If already admitted, cancellation allowed only QUEUED or VALIDATED with no grant; terminal returns existing receipt; INVOKING/VERIFYING returns TOO_LATE. If old sequence retired, return retired watermark, not a new cancellation claim. Out-of-order withdrawal returns expected sequence. An authority must not change a request digest to skip the sequence. Withdrawing an unsubmitted intent cannot jump an unresolved earlier slot. If capacity full, control ACKs can still reclaim slots; withdrawal retries under bounded backoff. If durable mapping missing, fence stream and reconcile, never fabricate sequence advance.
+
+FUNCTION owner_service_callback():
+    load gate snapshot; apply restrictive latches before any grant
+    if eligible reserved control message and within budget:
+        process at most one bounded control item
+    run rotating four-lane work within remaining 1 ms / 8 total steps
+    bounded publication and reclaim step(s) counted in budget, except constant-time gate/metrics
+    no blocking wait; retain deferred work
+
+Control priority must not permanently starve verification: if at least two service steps fit, reserve one for rotating lane. If only one fits across repeated callbacks, alternate nonurgent control and rotating work; urgent stop/fence latch is always observed first, never postponed by quota. Actual control/verification latency measured; no hard timing promise. Flooded ingress returns busy, not allocation. ACKs and release tokens validated exact identities and revisions, duplicate ACK idempotent. For full control queue, sender retains and retries exact message; safety/closure revocation not carried solely in this queue. No unbounded retry inside callback. Link/guard liveness and fault escalation independent of DCS callbacks.
+
+Safety work class and permitted contexts are fixed by compiled operation registry, never caller-selectable. ESSENTIAL includes bounded reads, already-invoked verification, event capture, evidence publishing, checkpoint/close control only. It cannot create units, replenish resources, grant new campaign tasks, start simulation or perform ordinary restore. Any stop/close action that requires native mutation is a separately listed, capability-verified lifecycle operation and cannot bypass its own gate. Unknown class denied.
+
+## 34. Exact bounded local index and control reserve
+
+Existing 32 MiB total arena budget unchanged. Section 15 per-context 1,048,576-byte index/control/scratch reserve is partitioned as below; counts are design ceilings, not C++ ABI measurements.
+
+| Partition | Bytes | Contract |
+|---|---:|---|
+| Request indexes and ready/verification metadata | 131,072 | 256 entries x 256 B = 65,536 plus bounded index/bitmap reserve 65,536 |
+| Effect-scope/hold projection | 131,072 | 1,024 entries x 128 B; unknown/overflow -> GLOBAL hold |
+| Reserved network control ingress | 65,536 | 64 x 1,024 B |
+| Reserved control replies | 65,536 | 64 x 1,024 B |
+| Gate/lifecycle/gap/status mailboxes | 65,536 | 32 x 2,048 B, separate producer ownership |
+| Local worker release queue | 32,768 | 512 x 64 B tokens, one outstanding publication per record plus bounded control |
+| Subscription/calendar metadata | 131,072 | 8,192 x 16 B; overflow defer |
+| Context scratch | 262,144 | bounded decode/readback/chunk staging; no heap fallback |
+| Metrics/fault/index alignment reserve | 163,840 | bounded fixed counters, alignment and future validated layout |
+| Total | 1,048,576 | exact 1 MiB |
+
+Check arithmetic: 131072+131072+65536+65536+65536+32768+131072+262144+163840=1,048,576. Two context reserve unchanged. Header and payload limits from revision 4 still apply. Control messages beyond slot size use explicit bounded typed chunk or reject before mutation. No truncation of held scope or security fields. Actual ABI/alignment and source structures must fit; if not, revise budget explicitly before code acceptance. Do not double-count these partitions as additional arena memory.
+
+Local sequence window is contiguous [RetiredThrough+1, NextExpectedSequence-1], maximum length 256. Map seq to slot (seq-1) mod 256; store and compare exact sequence and generation. New admission requires window length <256, target slot FREE, receipt reservation and no invariant fault. After owner reclaims contiguous head, advance watermark one step; no holes. Ready bitmap marks queued/validated slots only; remove on terminal or invocation. Live RequestKey duplicate detection uses bounded index, not unbounded history; cross-retirement uniqueness is durable authority invariant. No unbounded scan in callback: map lookup fixed arithmetic, cleanup/reclaim at most one entry per service step, scope checks bounded by N02B explicit max; use GLOBAL hold when scope cannot fit. Poll terminal ACK may advance one contiguous step per service visit, subsequent steps continue while eligible. Do not run a 256-record retirement loop in single tick.
+
+Release queue producer is worker, consumer context owner; if full, worker retains exact token and does not acquire more publication slots until release accepted. Publication generation cannot change until release consumed. Reserved gate latches must not require this queue to be empty. Other control queues cannot free publication memory. No blocking on a full queue, no use of reclaimed slot by worker.
+
+## 35. Watchdogs, clocks and bounded progress
+
+TYPE HeldReason = (kind, first_monotonic_us, last_progress_us, affected_scope, last_evidence, next_action)
+TYPE WorkProgress = ACTIVE | DEFERRED | HELD | TERMINAL
+
+Proposed diagnostic deadlines, not physical-effect timeouts:
+- No adapter callback heartbeat for 5 real s while mission expected advancing -> CALLBACK_STALE; close new mutations for affected context; authority/guard independently observe. Paused model distinguished using valid pause/session telemetry; if unknown, fail closed. Missing callback alone does not prove loss.
+- QUEUED or VALIDATED with no progress for 10 real s -> report held reason and age; never silently cancel or refund. If authority explicitly cancels before invocation, terminal NOT_APPLIED.
+- VERIFYING uses operation model deadline plus bounded readback attempts. On model deadline -> UNCERTAIN if proof absent. If no model progress or valid context for 30 real s -> report stalled verification; do not fabricate model-time expiration. If session closes, reconcile as UNCERTAIN as appropriate.
+- Terminal unacked for 10 real s -> request reconciliation/retransmission using bounded backoff; no eviction. Pinned release for 5 real s -> report worker stalled, stop new admissions in affected arena; no forced release.
+- Authority reconnect backoff initial 0.25 s doubling to max 5 s, one attempt outstanding; local timer only. No busy spin. Persistent loss holds mutations; external supervisor decides controlled stop if host safety requires.
+- Closure requested -> supervisor uses host safety revision 3 absolute stop deadlines, not simulation time; native cleanup bounded but cannot block external closure. If no authorised termination path, state MANUAL_STOP_REQUIRED stays explicit; do not report stopped until process handle confirms exit.
+
+FUNCTION watchdog_tick(now):
+    for bounded rotating monitored record/stream group:
+        compute elapsed using local monotonic clock
+        if deadline reached AND no current reason:
+            latch diagnostic hold or request recovery
+        if existing hold: preserve first timestamp; update evidence only
+    publish host-only status independent of worker
+    never issue native call from watchdog thread
+
+Watchdog observations cannot move an invoked request to NOT_APPLIED. Uncertainty is durable authority hold separate from immutable terminal local receipt. Clearing holds requires exact evidence/revision per section 28. Safety and shutdown are stricter than liveness; no timeout grants permission automatically. Candidate values subject to benchmarking. Use latest valid model timestamp to establish group-mutation tick: advancing model time produces one scheduler epoch in owned mission callback; repeated timestamp or wall tick alone produces none. The guard applies to attempted add/remove, even on error. First eligible advancing epoch may permit one attempt; no catch-up quota after pause.
+
+## 36. Reference fixtures and traces (not executed)
+
+| ID | Scenario | Expected |
+|---|---|---|
+| F91 | 256 records and ordinary ingress full, terminal ACK arrives | reserved control path accepts ACK; reclaim progresses |
+| F92 | control ingress full while guard revokes | independent restrictive latch observed before next grant |
+| F93 | owner closure while queued records remain | cleanup lease permits bounded NOT_APPLIED dispositions; no new invocation |
+| F94 | closure and native context invalidated | no native cleanup calls; external unresolved hold |
+| F95 | authority withdraws next assigned but unsent sequence | exact digest/key tombstone consumes sequence, no native call |
+| F96 | cancellation races already granted invocation | TOO_LATE, no fabricated non-effect |
+| F97 | withdrawal arrives ahead of expected sequence | sequence gap; no skip |
+| F98 | record slot reused for seq257 after seq1 retired | exact sequence/generation check; seq1 cannot execute |
+| F99 | 64 control entries and release queue full | bounded backpressure; no publication reuse |
+| F100 | terminal ACK head of 256 acked records | one bounded reclaim per step; no unbounded loop |
+| F101 | normal caller labels spawn ESSENTIAL | class taken from registry; denied on battery |
+| F102 | restoration required before READY under valid AC | only restore allowlist can execute; no normal campaign grants |
+| F103 | restoration while DC/unknown power | no load-increasing restore grant |
+| F104 | repeated model timestamp with group mutation pending | no second group attempt from repeated time |
+| F105 | queued request stalled 10 s | visible held reason, no automatic refund |
+| F106 | model clock paused 30 s during verification | stalled status; no model-time expiration fabricated |
+| F107 | pinned release 5 s | admissions held; storage not force-freed |
+| F108 | malicious/invalid scope projection over limit | GLOBAL hold; never truncated scope permission |
+| F109 | valid control ACK flood, only one step fits | nonurgent alternation with rotating lane; safety first |
+| F110 | no callback for 5 s and unknown pause state | stale, affected mutations closed; no native call from watchdog |
+| F111 | shutdown requested twice | first timestamp retained; deadline never extended |
+| F112 | close requested with old arena pinned and archive full | refuse new mutable session; exact blocker visible |
+| F113 | per-context reserve allocation arithmetic | exactly 1,048,576 B, total arena unchanged |
+| F114 | authority reconnect loses assigned sequence mapping | fence, no guessed sequence reset |
+| F115 | old safety lease arriving after newer restrictive revision | reject; no normal grant |
+| F116 | critical safety stop while callback blocked | external supervisor requests owned-process close; no callback dependency |
+
+T15: queue saturated, seq1 terminal, control ACK arrives independently. One reclaim frees head, watermark advances; next valid sequence admitted into released slot. No deadlock caused solely by command capacity.
+T16: authority assigned seq8 then cancels before dispatch, expected8. Exact withdrawal admitted as NOT_APPLIED, expected9; normal seq9 eligible. If seq8 already invoked, cancellation returns TOO_LATE and reservation retained.
+T17: session closing, current invocation outstanding. Normal grant revoked, cleanup lease remains valid for old context only. When result returns, old receipt recorded; if context lost, durable unresolved hold. No new-generation memory reuse before leases released.
+T18: power changes during launch/restore. Guard revokes generation; final grant sees closed power gate, no restore mutation. Supervisor follows absolute stop deadline independent of DCS heartbeat.
+
+## 37. Revision 5 conclusion and next gate
+
+F01–F116, T01–T18 specified, not executed. Audit addresses 14 listed consistency/liveness gaps at design level; it does not establish absence of all race conditions. Actual DCS callback ownership and lifecycle support, C++ layout, native loader, safe closure, wire auth/transport, authority persistence and per-operation schemas remain explicit dependencies. No implementation or playable build. Next pass is consolidation and implementation-readiness review: eliminate superseded duplicate pseudocode paths, cross-reference N02B/N03/N05 interface obligations and classify each capability by test gate. If any unresolved design contradiction remains, revise before moving to N02B. No code transfer until owner approves. Host safety revision 3 provides unified stop machine and battery/lease refinements.
