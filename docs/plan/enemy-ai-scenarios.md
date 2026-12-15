@@ -661,9 +661,110 @@ signals, recovery capacity and inventory ownership reconciliation must
 be validated. Symmetric airbase ownership remains an integration
 dependency.
 
+## S08 — After-action evaluation and repeated failures (D146)
+
+Owner direction: judge each game operation by verified achievement and
+resource cost rather than aircraft survival alone. A completed objective
+with losses can be a costly success. Investigate verified reasons for
+failure and reconsider the plan rather than repeatedly committing resources
+to an unchanged failed assignment. No machine learning or autonomous
+rewriting of rules.
+
+### Proposed operation outcome and accounting
+
+Freeze the objective definition and authorised budget when an operation
+is accepted. Use verified, deduplicated native outcome receipts, not
+issued tasks or presumed outcomes. Keep completion, cost and evidence
+quality separate. All costs in the following formula are monetary game
+ledger values; do not add unit counts to currency.
+
+```text
+ON operation_closed:
+    IF cancelled_before_execution:
+        outcome = ABORTED
+    ELSE IF required_outcome_evidence_missing:
+        outcome = UNCONFIRMED
+    ELSE:
+        completion = verified_completed_objective_weight /
+                     positive_total_planned_objective_weight
+        IF completion == 1:
+            outcome = COSTLY_SUCCESS if verified_aircraft_losses else SUCCESS
+        ELSE IF completion > 0:
+            outcome = PARTIAL_SUCCESS
+        ELSE:
+            outcome = FAILURE
+
+    cost = verified_replacement_value_of_lost_assets
+           + consumed_store_value
+           + incurred_service_cost
+    variance = cost - authorised_budget
+    record_outcome_and_cost_once()
+    update_review_history()
+```
+
+Replacement value is an evaluation metric, not an additional cash debit.
+Count actual transactions exactly once. Budget variance, lost asset count,
+verified objective progress and evidence quality are separate fields.
+Do not count unknown outcomes as confirmed failures or successes.
+An empty objective definition is invalid.
+
+### Proposed failure review
+
+Use verified simulator event evidence when available. Distinguish native
+execution failure, resource/preparation failure, recorded game losses
+and unknown cause. Keep causal evidence separate from hypotheses. A
+player or native ground unit being the recorded cause of a loss is a
+historical fact only if the event supports it; do not infer the cause
+from absence or proximity. Store broad cause categories for diagnostics.
+
+```text
+ON after_action_review:
+    IF evidence_incomplete:
+        mark_review_pending_information()
+    ELSE IF native_execution_invalid:
+        block_invalid_assignment_until_validation_changes()
+    ELSE IF resource_requirements_unmet:
+        return_to_resource_review()
+    ELSE:
+        review_objective_value_and_actual_cost()
+        record_verified_failure_category()
+
+    IF unchanged_failed_proposal AND no_new_relevant_evidence:
+        defer_and_record_reason()
+
+    IF revised_proposal_exists:
+        send_to_common_prerequisite_and_budget_review()
+
+    preserve_objective_if_still_relevant()
+```
+
+Loss attribution informs the review record rather than automatically
+authorising another attempt or a new combat method. A costly success
+does not automatically justify repeating the expense. Reassess against
+remaining campaign resources and objective relevance. Retry limits,
+cooldown, outcome weighting and acceptable game budget variance are
+provisional; no detailed combat adaptation policy specified.
+
+### Acceptance fixtures (not yet automated)
+
+1. Fully verified objective with aircraft loss: costly success; cost
+   recorded separately from achievement.
+2. All aircraft return but verified objective incomplete: partial
+   success or failure, not automatic success.
+3. Missing outcome or loss attribution: unconfirmed or unknown; no
+   fabricated cause.
+4. Native task failure: invalid assignment held pending revalidation.
+5. Unchanged failed proposal without new evidence: defer, not an
+   endless retry loop.
+6. Duplicate event or restart: no duplicate outcome, loss or debit.
+7. Revised proposal: normal resource and native validation still apply.
+8. Cancellation before execution: aborted, not combat failure.
+
+Design-only. Existing native events and authoritative receipt/ledger
+support must be verified before implementation.
+
 ## Further scenarios for discussion (not approved in detail)
 
-- S08: Repeated operation failure.
 - S09: Treasury near reserve floor.
 - S10: Server restart with outstanding assignments.
 - S11: Native unit capacity reached.

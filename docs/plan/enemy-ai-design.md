@@ -3,7 +3,7 @@
 15 December 2026 · DCS-Stasi Syria · **Design, not implementation or live test evidence**
 
 This is the living specification for the enemy commander discussion. See
-[D131–D145](decisions.md) for owner requirements. The architecture and tuning
+[D131–D146](decisions.md) for owner requirements. The architecture and tuning
 suggestions below are provisional unless explicitly approved. All behaviour
 concerns the fictional DCS campaign and native simulator tasks.
 
@@ -89,6 +89,11 @@ engagement remain independent. See [scenario S06](enemy-ai-scenarios.md)
 for the proposed record/freshness logic and acceptance fixtures.
 
 ## 3. Strategic objectives and operations queue
+
+D146: after-action review separates verified objective progress, resource
+cost and evidence of failure. Costly success is distinct from failure;
+unchanged failed proposals are deferred pending review. See
+[scenario S08](enemy-ai-scenarios.md) for proposed outcome and receipt logic.
 
 Maintain [scenario specifications and pseudocode](enemy-ai-scenarios.md) as the owner discusses behaviours. Keep common planner interfaces consistent and mark proposed rules separately from approved behaviour.
 
