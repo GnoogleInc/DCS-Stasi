@@ -51,13 +51,16 @@ report=lambda *_:None
 subprocess=SimpleNamespace(Popen=lambda *_a,**_k:events.append('launch'))
 webbrowser=SimpleNamespace(open=lambda *_:events.append('browser'))
 args=SimpleNamespace(dcs=Path('unused.exe'),log=Path('unused.log'))
-rejects(lambda:run_server(server,args,'fixture',None))
-check(events==['thread_start','shutdown','thread_join'])
+reader=SimpleNamespace()
+rejects(lambda:run_server(server,args,'fixture',reader))
+check(events==[])
 # Allowed power takes the normal route, not a new process-control path.
 require_ac=lambda:host_power.require_ac(lambda:(1,128,255))
 subprocess.Popen=lambda *_a,**_k: (events.append('launch') or SimpleNamespace(pid=123))
 monitor=lambda *_:42
+request_close=lambda _:False
+PowerWatch=lambda *_: (events.append('watch_start') or SimpleNamespace(close=lambda:events.append('watch_close')))
 events.clear()
-check(run_server(server,args,'fixture',None)==42)
-check(events==['thread_start','launch','browser','shutdown','thread_join'])
+check(run_server(server,args,'fixture',reader)==42)
+check(events==['launch','watch_start','thread_start','browser','shutdown','thread_join','watch_close'])
 print(f'{checks} AC startup assertions passed')
