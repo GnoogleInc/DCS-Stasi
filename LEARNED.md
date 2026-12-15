@@ -266,6 +266,13 @@ source or documentation; **pending** means the proposed fix still needs a live r
   the composed release script before committing playable changes; retain
   the syntax guard rather than bypass it.
 
+- **Code/API — native labels group objects into broad categories.** A
+  client-side Labels.lua can show literal AIR/GND/NAV and range-dependent
+  symbols, but does not provide a per-model classifier for SAM/AAA/tanks.
+  Mission-embedded labels override Saved Games presets. Preserve maximum
+  ranges; no mission runtime or external export overlay is needed.
+  [Details](docs/unit-labels.md)
+
 ## How to add a lesson
 
 Add one short bullet under the relevant section when a test exposes a

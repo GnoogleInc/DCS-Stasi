@@ -20,7 +20,7 @@ class Visibility(unittest.TestCase):
         self.assertIn(b'["labels"] = 0',v.patch(raw,True))
         self.assertIn(b'["forcedOptions"]',v.patch(b'mission = {}',False))
 
-    def test_name_only_mission_labels(self):
+    def test_category_mission_labels(self):
         for raw in (b'mission = {}', b'mission = { ["forcedOptions"] = {} }',
                     b'mission = { ["forcedOptions"] = { ["labels"] = 4, ["other"] = true, }, }'):
             result=v.patch(raw,True,names_only=True)
@@ -31,9 +31,13 @@ class Visibility(unittest.TestCase):
         options=b'options = { ["difficulty"] = { ["labels"] = 0, }, }'
         self.assertEqual(v.patch(options,False,mission=False,names_only=True),options.replace(b' = 0',b' = 1'))
         source=v.LABELS_SOURCE.read_text()
-        self.assertIn('"%N"',source)
-        self.assertNotIn('%D',source)
-        self.assertNotIn('%P',source)
+        for line in ('AirFormat={[5000]=near("AIR"),[10000]=far("^")}',
+                     'GroundFormat={[2500]=near("GND"),[5000]=far("-")}',
+                     'NavyFormat={[5000]=near("NAV"),[10000]=far("~")}',
+                     'WeaponOn=false','WeaponFormat={}'):
+            self.assertIn(line,source)
+        for token in ('%N','%D','%P','%C'):
+            self.assertNotIn(token,source)
 
     def test_archive_and_invalid(self):
         raw=b'options = { ["difficulty"] = { ["optionsView"] = "optview_all", }, }'
