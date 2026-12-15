@@ -25,6 +25,12 @@ class LuaSyntax(unittest.TestCase):
         self.assertEqual(len(owners),len(territory06.SITES))
         self.assertEqual({key.decode():owner.decode() for key,owner in owners},territory06.opening())
 
+    def test_runtime_fragments_numeric_concat(self):
+        # Catch bad tokens in individual modules before MIZ composition.
+        for path in sorted((Path(__file__).resolve().parents[1]/"rebuild"/"lua").glob("*.lua")):
+            with self.subTest(module=path.name):
+                lua_syntax07.check_numeric_concat(path.read_bytes())
+
     def test_numeric_concat(self):
         with self.assertRaises(ValueError):
             lua_syntax07.check_numeric_concat(b'return cargo.amount*5.." kg"')

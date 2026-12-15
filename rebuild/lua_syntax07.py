@@ -14,4 +14,6 @@ def check_numeric_concat(raw):
     m=BAD.search(raw)
     if m:
         line=raw.count(b'\n',0,m.start())+1
-        raise ValueError(f'Generated Lua line {line}: ambiguous numeral concatenation; parenthesize or add whitespace')
+        snippet=raw[max(0,m.start()-36):min(len(raw),m.end()+36)].decode('ascii','replace').splitlines()
+        context=' '.join(snippet)
+        raise ValueError(f'Generated Lua line {line}: ambiguous numeral concatenation; parenthesize or add whitespace (near {context!r})')

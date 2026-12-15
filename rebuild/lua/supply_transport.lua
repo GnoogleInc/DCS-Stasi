@@ -106,7 +106,7 @@ function transport.massKg(u,kg)
 end
 function transport.mass(u,n) return transport.massKg(u,n*5) end
 function transport.cargoLabel(r)
-    return r.recipe and (transport.unitCargo[r.recipe].label.." ("..transport.unitCargo[r.recipe].mass.." kg)") or (r.amount.." points ("..r.amount*5.." kg)")
+    return r.recipe and (transport.unitCargo[r.recipe].label.." ("..transport.unitCargo[r.recipe].mass.." kg)") or (r.amount.." points ("..(r.amount * 5) .. " kg)")
 end
 -- Only invoked by the serialized construction queue, after re-resolving
 -- the aircraft identity and its current landing position.

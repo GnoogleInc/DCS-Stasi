@@ -260,6 +260,12 @@ source or documentation; **pending** means the proposed fix still needs a live r
   Do not unlock from a stale file or a heartbeat alone. Live verification
   pending.
 
+- **Observed — numeral concatenation blocks mission preparation.** The
+  CTLD cargo label used `r.amount*5..` and failed the generated Lua syntax
+  guard. Write `(r.amount * 5) ..` instead. Check every runtime fragment and
+  the composed release script before committing playable changes; retain
+  the syntax guard rather than bypass it.
+
 ## How to add a lesson
 
 Add one short bullet under the relevant section when a test exposes a
