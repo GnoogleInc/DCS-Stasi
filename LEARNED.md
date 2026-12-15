@@ -247,6 +247,19 @@ source or documentation; **pending** means the proposed fix still needs a live r
   periodic HQ refresh. Do not remove essential verification to speed startup.
   Live timing pending. [Startup](docs/startup-gate.md)
 
+- **Observed — native airbase names are not Lua enum keys.** The Dec 15
+  log showed 15 distinct ownership failures and no READY after three
+  minutes. Resolve against native airdrome names and unique local geometry;
+  record exact resolution and failure reasons. Unresolved hostile airfields
+  retry later and cannot host native flights or capture until verified;
+  friendly airfields still gate admission.
+- **Observed — empty bridge result does not mean the call did not execute.**
+  The restore log proved execution although the hook logged an empty reply.
+  For startup use a mission log acknowledgement relayed by Commander, bound
+  to both the campaign session and a new hook challenge per mission load.
+  Do not unlock from a stale file or a heartbeat alone. Live verification
+  pending.
+
 ## How to add a lesson
 
 Add one short bullet under the relevant section when a test exposes a

@@ -451,6 +451,14 @@ class Campaign(Management,world04.HostWorld):
             return
         if not self.session:
             return
+        if text.startswith('startup report '):
+            parts=text.split()
+            if len(parts)==5:
+                _,_,identity,stage,challenge=parts
+                if ((identity==self.session and self.loaded) or (identity==self.boot and stage=='restore')) and stage in (
+                        'restore','warehouse','warehouse_error','enemy','secondary','slots','ready') and re.fullmatch(r'[a-f0-9]{1,64}',challenge):
+                    atomic(self.b.root/'startup-report.txt',f'{identity}|{stage}|{challenge}'.encode('ascii'))
+            return
         if text.startswith('restored '+self.session+' '):
             self.packet.unlink(missing_ok=True)
             self.loaded=True

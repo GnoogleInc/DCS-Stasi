@@ -19,7 +19,13 @@ about 86 simulation seconds for 43 non-HQ bases. Before admission only,
 advance at 0.25 simulation seconds after each native ownership operation
 (roughly 10.75 seconds for 43 successful operations); retain the existing
 one-operation rule and two-second cadence when waiting or on retry backoff.
-All airfields remain required. The captured-airbase warehouse pass runs
+All airfields receive a first verification attempt. Unresolved hostile bases
+are deferred and cannot host native flights or be captured until verified.
+Captured friendly airfields and warehouses remain required. The resolver
+uses native names and unambiguous local airdrome geometry; never treats a
+failed lookup as verified. The hook can receive READY through Commander
+relaying a challenge-bound mission log report when a_do_script drops its
+scalar result. The captured-airbase warehouse pass runs
 immediately after ownership verification. Normal gameplay retains its two
 second cadence. The READY verification tick returns before cosmetic spawn
 and normal mission updates. Log progress every eight verified airfields

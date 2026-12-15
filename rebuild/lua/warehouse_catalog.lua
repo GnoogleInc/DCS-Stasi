@@ -291,7 +291,7 @@ function depot.syncSecondary(now)
             local entry=depot.secondary[id] or {}
             depot.secondary[id]=entry
             local ok,err=pcall(function()
-                local b=assert(Airbase.getByName(garrison.airbases[id]),"airbase unavailable")
+                local b=assert(territoryCapture.resolveAirbase(site),"airbase unavailable")
                 assert(b:getCoalition()==BLUE,"not friendly")
                 local w=assert(b:getWarehouse(),"warehouse unavailable")
                 if not entry.ready then depot.prepareWarehouse(w) end

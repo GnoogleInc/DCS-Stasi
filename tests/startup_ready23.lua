@@ -30,7 +30,7 @@ enemyAir.startupSecondary=nil;enemyAir.startupFast=nil
 territoryMap={sites={}}
 territoryCapture={nativeReady={},captured={},byId={}}
 for i=1,43 do
-    local site={id=i,kind="airbase",openingOwner="red"}
+    local site={id=i,kind="airbase",openingOwner="red",owner=i==43 and "blue" or "red"}
     territoryMap.sites[i]=site;territoryCapture.byId[i]=site
 end
 territoryCapture.captured[43]=true
@@ -40,8 +40,10 @@ local allow=false
 function territoryCapture.syncNative(now)
     if not allow then return false end
     for i=1,43 do
-        if not territoryCapture.nativeReady[i] then
-            territoryCapture.nativeReady[i]=true;mutations=mutations+1
+        if not territoryCapture.startupAttempts[i] then
+            territoryCapture.startupAttempts[i]=true
+            if i~=1 then territoryCapture.nativeReady[i]=true end
+            mutations=mutations+1
             return true
         end
     end

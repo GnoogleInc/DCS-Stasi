@@ -17,6 +17,14 @@ local enemyReportAt=-10
 local enemyLastResult=nil
 local startupSession="none"
 local gatePath=lfs.writedir().."StasiDebug/startup.state"
+local reportPath=lfs.writedir().."StasiDebug/startup-report.txt"
+local startupChallenge=""
+local startupGeneration=0
+local function resetChallenge()
+    startupGeneration=startupGeneration+1
+    startupChallenge=string.format("%x%x%04x%04x",os.time(),startupGeneration,math.random(0,65535),math.random(0,65535))
+end
+resetChallenge()
 local startupMessages={
     loading="Stage 1/5: Host: enter BLUE Observer and unpause to start loading. Aircraft and command slots locked.",
     restore="Stage 2/5: Restoring campaign, fleet, territory and supply ledger. Slots locked.",
@@ -61,7 +69,7 @@ end
 -- Permit only the existing non-unit Blue Observer role, not commander,
 -- JTAC, dynamic aircraft or other unit slots. No fleet identity is claimed.
 local function startupSlotAllowed(side,slot)
-    return side==0 or (side==2 and type(slot)=="string" and slot:match("^observer_blue_%d+$")~=nil)
+    return side==0 or slot=="" or (side==2 and type(slot)=="string" and slot:match("^observer_blue_%d+$")~=nil)
 end
 local forcing={}
 local function eject(id)
@@ -95,7 +103,7 @@ local function enforceSpectators()
 end
 function callbacks.onMissionLoadBegin()
     startupStage="loading";startupSession="none";startupPoll=-10
-    forcing={};writeGate()
+    forcing={};resetChallenge();writeGate()
     lastPoll=-10;lastPulse=-10;lastId=nil;retryId=nil;attempts=0
     restoreAccepted=nil;restoreReportAt=-10;restoreLastResult=nil
     enemyReportAt=-10;enemyLastResult=nil
@@ -131,15 +139,22 @@ local function pollStartup(now,clear)
             writeGate();return
         end
     end
-    local code="if StasiDebug and StasiDebug.startupReport then return StasiDebug.startupReport() end return 'none|loading'"
+    local code=string.format("if StasiDebug and StasiDebug.startupReport then return StasiDebug.startupReport(%q) end return 'none|loading'",startupChallenge)
     local dispatch="if StasiDebug then "..code.." end if a_do_script then return a_do_script("..string.format("%q",code)..") end return 'none|loading'"
     local ok,report=pcall(net.dostring_in,"mission",dispatch)
-    if ok and type(report)=="string" then
-        local session,stage=report:match("^([a-f0-9]+)|([a-z_]+)$")
-        if session and #session==32 and startupMessages[stage] then
-            if stage=="ready" and not clear then stage="slots" end
-            announce(stage,session);return
+    local session,stage
+    if ok and type(report)=="string" then session,stage=report:match("^([a-f0-9]+)|([a-z_]+)$") end
+    if not session or #session~=32 or not startupMessages[stage] then
+        local f=io.open(reportPath,"rb")
+        if f then
+            local raw=f:read(160);f:close()
+            local s,t,c=(raw or ""):match("^([a-f0-9]+)|([a-z_]+)|([a-f0-9]+)$")
+            if s and #s==32 and c==startupChallenge and startupMessages[t] then session,stage=s,t end
         end
+    end
+    if session and #session==32 and startupMessages[stage] then
+        if stage=="ready" and not clear then stage="slots" end
+        announce(stage,session);return
     end
     -- A missing or invalid report must never unlock the gate.
     writeGate()

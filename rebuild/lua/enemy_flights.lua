@@ -16,8 +16,15 @@ function StasiDebug.startupStatus()
     if not enemyAir.startupSecondary then return "secondary" end
     return "slots"
 end
-function StasiDebug.startupReport()
-    return debugSession.."|"..StasiDebug.startupStatus()
+function StasiDebug.startupReport(challenge)
+    local stage=StasiDebug.startupStatus()
+    local session=ready and debugSession or boot
+    if type(challenge)=="string" and #challenge<=64 and challenge:match("^%x+$") then
+        -- a_do_script can execute successfully yet discard its return value.
+        -- Commander relays this session/challenge-bound acknowledgement.
+        log("startup report "..session.." "..stage.." "..challenge)
+    end
+    return session.."|"..stage
 end
 function enemyAir.publishStartup()
     if enemyAir.startupPublished then return end
@@ -34,24 +41,29 @@ function enemyAir.startupTick(b,now)
     local players=roster(b)
     if next(players) or now<pauseSyncUntil then return false end
     if not enemyAir.startupAirfields then
-        local total,verified=0,0
+        territoryCapture.startupAttempts=territoryCapture.startupAttempts or {}
+        local total,verified,pending,required=0,0,0,0
         for _,s in ipairs(territoryMap.sites) do
             if s.kind=="airbase" and s.openingOwner=="red" then
                 total=total+1
-                if territoryCapture.nativeReady[s.id] then verified=verified+1 end
+                if territoryCapture.nativeReady[s.id] then verified=verified+1
+                elseif not territoryCapture.startupAttempts[s.id] then pending=pending+1
+                elseif s.owner=="blue" then required=required+1 end
             end
         end
         if verified==total or (verified%8==0 and enemyAir.startupReported~=verified) then
             enemyAir.startupReported=verified
             log("startup airfields "..debugSession.." "..verified.."/"..total)
         end
-        if verified<total then
-            -- Only one native ownership operation per poll. The shorter
-            -- startup-only interval is used when another operation ran;
-            -- if a base is in retry backoff, wait at the normal cadence.
-            enemyAir.startupFast=territoryCapture.syncNative(now)==true
+        if pending>0 or required>0 then
+            -- Give every base its first attempt before retrying failures.
+            enemyAir.startupFast=territoryCapture.syncNative(now,true)==true
             return false
         end
+        -- Unverified hostile bases cannot be used by the native flight
+        -- or capture systems; retry them during gameplay. A friendly
+        -- airfield and its warehouse must still be verified before READY.
+        log("startup airfields final "..debugSession.." "..verified.."/"..total.." verified; "..(total-verified).." hostile deferred")
         enemyAir.startupAirfields=true
     end
     -- Do not wait for the periodic HQ ammo refresh to restore a newly
@@ -195,8 +207,8 @@ function enemyAir.change(id,state)
 end
 function enemyAir.home(r)
     local site=territoryCapture.byId[r.base]
-    if not site or site.owner~="red" then return nil end
-    local b=Airbase.getByName(garrison.airbases[r.base])
+    if not site or site.owner~="red" or not territoryCapture.nativeReady[r.base] then return nil end
+    local b=territoryCapture.resolveAirbase(site)
     if b and b:getCoalition()==coalition.side.RED then return b end
 end
 -- An uncertain airframe is never respawned. Only its own role capacity is

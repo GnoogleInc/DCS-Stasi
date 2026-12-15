@@ -80,7 +80,7 @@ def manifest(session,state,territory,grants=None,seconds=None):
 
 
 def fingerprint():
-    return hashlib.sha256(SOURCE.read_bytes()+PATROL_SOURCE.read_bytes()+RECON_SOURCE.read_bytes()+UPGRADE_SOURCE.read_bytes()+DELIVERY_SOURCE.read_bytes()+COUNTER_SOURCE.read_bytes()+enemy_loadout09.source()).hexdigest()
+    return hashlib.sha256(SOURCE.read_bytes()+PATROL_SOURCE.read_bytes()+RECON_SOURCE.read_bytes()+UPGRADE_SOURCE.read_bytes()+DELIVERY_SOURCE.read_bytes()+COUNTER_SOURCE.read_bytes()+(SOURCE.parent/'airfield_resolver.lua').read_bytes()+enemy_loadout09.source()).hexdigest()
 
 
 def patch_runtime(raw):
@@ -108,6 +108,11 @@ def patch_runtime(raw):
     if source.count(marker)!=1:
         raise ValueError('Red counterattack runtime anchor changed')
     source=source.replace(marker,COUNTER_SOURCE.read_bytes())
+    native_start=raw.index(b'function territoryCapture.native(s,side)')
+    native_end=raw.index(b'function territoryCapture.ground(side)',native_start)
+    if raw.count(b'function territoryCapture.native(s,side)')!=1 or raw.count(b'function territoryCapture.ground(side)')!=1:
+        raise ValueError('Airfield resolver anchor changed')
+    raw=raw[:native_start]+(SOURCE.parent/'airfield_resolver.lua').read_bytes()+b'\n'+raw[native_end:]
     for old,new in (
         (b'function StasiDebug.restore(packet)',source+b'\nfunction StasiDebug.restore(packet)'),
         (b'..ground.snapshot().."~"..transport.snapshot()',b'..ground.snapshot().."~"..transport.snapshot()..";"..enemyAir.snapshot()'),
