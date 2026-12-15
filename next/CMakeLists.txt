@@ -233,3 +233,14 @@ if(BUILD_TESTING)
     set_tests_properties(native_fence_lua PROPERTIES TIMEOUT 45)
   endif()
 endif()
+
+if(BUILD_TESTING)
+  add_test(NAME native_workload_assembly COMMAND ${Python3_EXECUTABLE}
+    ${CMAKE_CURRENT_SOURCE_DIR}/tests/native_workload_tests.py)
+  set_tests_properties(native_workload_assembly PROPERTIES TIMEOUT 30)
+  if(STASI_LUA_EXECUTABLE)
+    add_test(NAME native_workload_lua COMMAND ${Python3_EXECUTABLE}
+      ${CMAKE_CURRENT_SOURCE_DIR}/tests/native_workload_tests.py --lua ${STASI_LUA_EXECUTABLE})
+    set_tests_properties(native_workload_lua PROPERTIES TIMEOUT 45)
+  endif()
+endif()
