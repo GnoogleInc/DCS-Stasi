@@ -861,9 +861,84 @@ remain open.
 Design-only. Existing treasury, transaction and procurement integrations
 must be audited and tested. No live economy changes.
 
+## S10 — Persistent operations and airborne restoration (D148)
+
+Owner direction: restore airborne AI aircraft in flight after a campaign
+restart, rather than automatically crediting them to a base. Preserve
+the last verified campaign state, operations, inventory, finance,
+historical intelligence, purchase plans, service progress and reservations.
+Campaign time does not advance while the mission is stopped.
+
+### Proposed checkpoint and restoration logic
+
+Each saved airborne record needs persistent airframe and operation IDs,
+verified position, altitude, heading, speed, remaining fuel and stores,
+condition, assignment, remaining native route, recovery destination and
+accumulated flight time. Record telemetry age and source session. Native
+object IDs are not persistent airframe IDs. A checkpoint is an atomic
+consistent revision of state and receipts, not a mix of unrelated samples.
+
+```text
+ON checkpoint:
+    collect_verified_native_flight_records()
+    reconcile_inventory_and_receipts()
+    persist_atomic_validated_campaign_revision()
+
+ON campaign_start:
+    load_last_verified_revision()
+    restore_campaign_clock_and_planner_state()
+    reconcile_binding_reservations_and_pending_receipts()
+
+    FOR airframe IN saved_airborne_records:
+        IF identity_duplicate OR snapshot_invalid:
+            hold_for_review()
+        ELSE IF native_restoration_supported AND saved_state_valid:
+            reserve_identity_for_new_session()
+            submit_saved_flight_to_shared_aircraft_manager()
+            await_verified_native_registration()
+            reconcile_restored_assignment()
+        ELSE:
+            hold_for_restoration_review()
+
+    reconcile_outstanding_operations()
+    resume_scheduler_when_startup_reconciliation_complete()
+```
+
+Restore from the last complete checkpoint, not an assumed shutdown
+position. A failed or unconfirmed restoration must not create an aircraft
+at base, reset fuel or refill ammunition, duplicate a spawn, or silently
+declare the flight lost. If exact damage or store restoration is not
+supported, retain the record pending an explicit conservative policy.
+A successful native registration is not proof of exact condition;
+validate supported state fields before marking the restoration complete.
+Use the existing shared identity, registration, retirement and receipt
+boundaries. No extra purchase charge for recreating an owned aircraft.
+Do not replay already-applied transactions. Native task compatibility,
+state restoration fidelity and checkpoint consistency need testing.
+
+### Acceptance fixtures (not yet automated)
+
+1. Valid saved airborne state: restore same airframe and operation, no
+   duplicate purchase or inventory credit.
+2. Spent stores or depleted fuel: no silent replenishment on restart.
+3. Unsupported damage restoration or invalid saved data: hold explicitly,
+   rather than creating a pristine aircraft.
+4. Duplicate restoration receipt or interrupted startup: at most one
+   native aircraft per persistent identity.
+5. Previously lost or retired aircraft: no resurrection.
+6. Long offline period: no income, servicing, flight time or intelligence
+   ageing outside campaign time.
+7. Saved assignment invalidated: return to review while preserving
+   aircraft identity and verified state.
+8. Interrupted checkpoint: recover the last complete validated revision;
+   do not merge incompatible ledger and native records.
+
+Design-only. Native exact fuel, remaining-store, damage and task
+restoration capability is unverified. Aircraft state must be validated
+before the feature is released.
+
 ## Further scenarios for discussion (not approved in detail)
 
-- S10: Server restart with outstanding assignments.
 - S11: Native unit capacity reached.
 
 For each scenario record inputs available to Red, desired game behaviour,
