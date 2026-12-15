@@ -83,3 +83,10 @@ if(BUILD_TESTING)
     ${CMAKE_CURRENT_SOURCE_DIR}/tests/airfield_receipt_tests.py)
   set_tests_properties(airfield_receipts PROPERTIES TIMEOUT 30)
 endif()
+if(BUILD_TESTING)
+  add_test(NAME cursor_lock COMMAND ${Python3_EXECUTABLE}
+    ${CMAKE_CURRENT_SOURCE_DIR}/tests/cursor_lock_tests.py)
+  add_test(NAME dispatch_window COMMAND ${Python3_EXECUTABLE}
+    ${CMAKE_CURRENT_SOURCE_DIR}/tests/dispatch_window_tests.py)
+  set_tests_properties(cursor_lock dispatch_window PROPERTIES TIMEOUT 60)
+endif()
