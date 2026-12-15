@@ -75,7 +75,7 @@ def validate(rows,ground):
     return [dict(r) for r in rows]
 
 
-def advance(previous,rows,ground):
+def advance(previous,rows,ground,previous_ground_count=0):
     rows=validate(rows,ground)
     if len(rows)<len(previous):
         raise ValueError('Transport history disappeared')
@@ -90,6 +90,9 @@ def advance(previous,rows,ground):
                 raise ValueError('Field receipt changed')
         elif a!=b:
             raise ValueError('Final supply transport changed')
+    for i,b in enumerate(rows):
+        if b['state']=='deployed' and (i>=len(previous) or previous[i]['state']!='deployed') and b['destination']<=previous_ground_count:
+            raise ValueError('Unit cargo must create a new ground package')
     return rows
 
 

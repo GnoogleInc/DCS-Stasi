@@ -337,7 +337,7 @@ class Campaign(Management,world04.HostWorld):
         if cargo_wire is None and self.transfers:
             raise ValueError('Supply transport snapshot missing')
         next_ground=ground06.advance(self.ground,ground06.parse(ground_wire,next_territory) if ground_wire is not None else [],next_territory)
-        next_transfers=transport07.advance(self.transfers,transport07.parse(cargo_wire,next_ground) if cargo_wire is not None else [],next_ground)
+        next_transfers=transport07.advance(self.transfers,transport07.parse(cargo_wire,next_ground) if cargo_wire is not None else [],next_ground,len(self.ground))
         next_supplies=supply06.advance(self.supplies,next_territory,orders,next_ground,next_transfers)
         data=validate(dict(version=5,opening_policy=territory06.OPENING_POLICY,territory=next_territory,inventory=stock,theatre='Syria',seconds=seconds,fleet=rows,orders=orders,
                            world=next_world,economy=next_economy,enemy=next_enemy,airbase_inventory=secondary,supply_ledger=next_supplies,ground=next_ground))

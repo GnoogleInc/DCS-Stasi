@@ -15,6 +15,8 @@ class UnitCargo(unittest.TestCase):
         rows=t.advance([r],t.parse(t.wire([done]),[unit]),[unit])
         self.assertEqual(t.debit(rows)+g.hq_spent([unit]),120)
         with self.assertRaises(ValueError):
+            t.advance([r],[done],[unit],previous_ground_count=1)
+        with self.assertRaises(ValueError):
             t.validate([done,dict(done,id=2)],[unit])
         with self.assertRaises(ValueError):
             t.validate([dict(done,recipe='humvee',amount=150)],[unit])

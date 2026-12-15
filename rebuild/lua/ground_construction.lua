@@ -633,7 +633,7 @@ function ground.planPositions(b,q,site,package,fieldCargo)
         local selected
         for _,candidate in ipairs(candidates) do
             local p={x=candidate.x,y=0,z=candidate.z}
-            local available=distance(p,q)<=(radius+1)^2
+            local available=distance(p,q)<=(radius+1)^2 and (not fieldCargo or distance(p,q)>=35^2)
             for _,other in ipairs(placed) do
                 if distance(p,other)<math.max(spacing,item.rad+other.rad+4)^2 then available=false;break end
             end
