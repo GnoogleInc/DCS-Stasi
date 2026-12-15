@@ -313,7 +313,7 @@ Control cannot depend on command capacity or the success of a native command. Se
 - Ordinary ingress: bounded typed requests.
 - Output control: fixed per-channel status/watermark/gap/health mailboxes, plus bounded control replies; latest state can supersede previous status, not terminal evidence.
 
-Authority never sends an unauthorised skip. Each sequence assigned durably is either submitted as original immutable request or as authenticated WITHDRAW_UNINVOKED for that exact request key/digest/sequence. The latter is a control disposition, not a mutation. It consumes sequence only if it is the next expected and a normal record/receipt slot is reserved; record immediately becomes NOT_APPLIED with InvocationBoundaryCrossed=false. If already admitted, cancellation allowed only QUEUED or VALIDATED with no grant; terminal returns existing receipt; INVOKING/VERIFYING returns TOO_LATE. If old sequence retired, return retired watermark, not a new cancellation claim. Out-of-order withdrawal returns expected sequence. An authority must not change a request digest to skip the sequence. Withdrawing an unsubmitted intent cannot jump an unresolved earlier slot. If capacity full, control ACKs can still reclaim slots; withdrawal retries under bounded backoff. If durable mapping missing, fence stream and reconcile, never fabricate sequence advance.
+Authority never sends an unauthorised skip. Each sequence assigned durably is either submitted as original immutable request or as authenticated WITHDRAW_UNINVOKED for that exact request key/digest/sequence. The latter is a control disposition, not a mutation. It consumes sequence only if it is the next expected and a normal record/receipt slot is reserved; record immediately becomes NOT_APPLIED with InvocationBoundaryCrossed=false. If already admitted, cancellation allowed only QUEUED or VALIDATED with no grant; terminal returns existing receipt; INVOKING/VERIFYING returns TOO_LATE. If old sequence retired, return retired watermark, not a new cancellation claim. Out-of-order withdrawal returns expected sequence. An authority must not change a request digest to skip the sequence. Withdrawing an unsubmitted intent cannot jump an unadmitted earlier sequence. Admitted but unresolved earlier records may remain pinned; retirement stays contiguous. If capacity full, control ACKs can still reclaim slots; withdrawal retries under bounded backoff. If durable mapping missing, fence stream and reconcile, never fabricate sequence advance.
 
 
 
@@ -348,6 +348,10 @@ FUNCTION admit(frame, state):
         IF record.RequestKey != frame.RequestKey OR record.digest != frame.digest:
             latch ID_CONFLICT; hold affected stream
             return ID_CONFLICT
+        IF authenticated withdrawal AND current authorised control link:
+            IF record.phase in {QUEUED, VALIDATED} AND not record.InvocationBoundaryCrossed:
+                transition NOT_APPLIED; clear ready bit; publish receipt
+            ELSE IF record.phase in {INVOKING, VERIFYING}: return TOO_LATE
         return CURRENT_RECEIPT(record)
     IF n > state.NextExpectedSequence:
         return SEQUENCE_GAP(expected=state.NextExpectedSequence)
@@ -355,6 +359,7 @@ FUNCTION admit(frame, state):
         latch ID_CONFLICT; return ID_CONFLICT
     IF link not ONLINE OR (ordinary request AND gate disallows admission):
         return DEFERRED_NOT_ACCEPTED
+    require current authorised link and exact frame type (ordinary or withdrawal)
     IF cannot reserve record + payload slot + receipt mailbox + ready bitmap entry:
         return BUSY_NOT_ACCEPTED
     atomically within single context ownership:
@@ -392,7 +397,7 @@ Withdrawal uses the same sequence/key/digest checks and reserved record capacity
 | terminal | matching durable disposition ACK | terminal acked | no |
 | terminal acked at head, publication FREE, evidence dispositioned | retired; no live record | no |
 
-All other transitions invalid. State changes increment ReceiptVersion. No terminal->queued or invoking->validated. Every verification is read-only; a retry mutation, if justified, is a separate authority request. A native API return of false/nil or Lua exception after invocation boundary is not proof of no effect. If link drops before invocation, retain queued/validated records without effect until resync (or explicit cancellation/closure); no implied expiration. If link drops after boundary, complete readback where permitted. State changes and receipt publication do not require a socket round trip.
+All other transitions invalid. Receipt content/phase changes increment ReceiptVersion; matching durable ACK and physical retirement are local bookkeeping and do not change the acknowledged terminal version. No terminal->queued or invoking->validated. Every verification is read-only; a retry mutation, if justified, is a separate authority request. A native API return of false/nil or Lua exception after invocation boundary is not proof of no effect. If link drops before invocation, retain queued/validated records without effect until resync (or explicit cancellation/closure); no implied expiration. If link drops after boundary, complete readback where permitted. State changes and receipt publication do not require a socket round trip.
 
 ## 8. Single native invocation and verification
 
@@ -700,7 +705,7 @@ T01 Duplicate before invocation:
   start expected=1, retired=0; receive seq1 R digest A twice.
   first -> admitted v1; expected=2; one ready bitmap entry; second -> same QUEUED v1.
   invoke once -> VALIDATED v2, INVOKING v3, VERIFYING v4, VERIFIED v5.
-  authority durable ACK(v5) -> retired=1, no live record.
+  authority durable ACK(v5) plus owner-observed publication release -> one reclaim step, retired=1, no live record.
   receive seq1 again -> RETIRED_SEQUENCE_NO_INVOKE. Invocation count=1.
 
 T02 Out-of-order and backpressure:
@@ -711,7 +716,7 @@ T02 Out-of-order and backpressure:
 
 T03 Out-of-order receipt ACK:
   seq1 and seq2 terminal; ACK seq2 first -> retired=0, both records pinned.
-  ACK seq1 -> retired advances to 2, both reclaimed.
+  ACK seq1 -> both eligible; separate bounded reclaim steps advance retired to 1 then 2 only after each publication is FREE and evidence dispositioned.
   Duplicate seq2 -> retired status; no execution.
 
 T04 Fault revision race:
