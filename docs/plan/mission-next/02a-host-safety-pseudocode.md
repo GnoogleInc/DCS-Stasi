@@ -140,9 +140,9 @@ On unplug, if charge >30%, known noncritical host readings and safe save path pe
 Consolidated with N02A revision 6. Corrected ambiguity in permission renewal, shutdown ownership, AC launch race, repeated triggers, sensor dwell and partial startup. No threshold relaxation. The power gate is independent from thermal state and cannot be overridden by Commander/engine/authority. No live hardware tests.
 
 TYPE GuardPermission = (GuardInstance, SessionOrLaunchId, ReceiverId, Challenge, Sequence, PowerGeneration, SafetyRevision, AllowedClasses)
-TYPE PermitCache = (ExpectedGuard, CurrentSessionOrLaunch, ReceiverId, ChallengeIssuedAt, ChallengeId, HighestSequence, MinPowerGeneration, MinSafetyRevision, Expiry, AllowedClasses)
+TYPE PermitCache = (ExpectedGuard, CurrentSessionOrLaunch, ReceiverId, OutstandingChallenges[3], HighestSequence, MinPowerGeneration, MinSafetyRevision, Expiry, AllowedClasses)
 
-Each receiver owns one outstanding challenge at a time; renew every 1 s, replacing unaccepted prior challenge. A renewal may be pending while previous permission still valid. Previous permission expires at its original deadline. Each challenge accepts at most one response, and only from authenticated current guard instance. New challenge cannot itself extend previous permit. Receiver locally rejects replies past challenge issue + 3 s, even if newly delivered. Restrictive notification for exact guard/session invalidates cached permission and raises minimum generation/revision; older delayed permissive response cannot restore work. Use receiver monotonic clock only for permit expiry, not remote timestamps. Incomplete, invalid, lost or out-of-order response fails closed for normal/optional work on expiry, not indefinitely refreshed. Guard only issues NORMAL/OPTIONAL when AC_READY, safety permits, stop not latched and launch/session token valid.
+Each receiver retains at most three outstanding challenges, issuing at most one every 1 s and removing expired/consumed entries first. A response can be accepted for an outstanding unexpired challenge only if its sequence and power/safety revision are current; accepting a newer-issued challenge invalidates older outstanding challenges. No unbounded challenge history. A renewal may be pending while previous permission still valid. Previous permission expires at its original deadline. Each challenge accepts at most one response, and only from authenticated current guard instance. New challenge cannot itself extend previous permit. Receiver locally rejects replies past challenge issue + 3 s, even if newly delivered. Restrictive notification for exact guard/session invalidates cached permission and raises minimum generation/revision; older delayed permissive response cannot restore work. Use receiver monotonic clock only for permit expiry, not remote timestamps. Incomplete, invalid, lost or out-of-order response fails closed for normal/optional work on expiry, not indefinitely refreshed. Guard only issues NORMAL/OPTIONAL when AC_READY, safety permits, stop not latched and launch/session token valid.
 
 On guard restart, supervisor fences old guard identity and all permissions before a new guard can issue permits; new process requires preflight and stable AC again. No fresh campaign launch or continued normal work automatically when old stop state is uncertain. Existing owned simulation on unknown guard status enters stop workflow. Guard and supervisor mutually heartbeat every 1 s; supervisor independent stop trigger if guard heartbeat/lease absent for 3 s. Guard has retained ownership proof/authorisation via supervisor for emergency close if supervisor unavailable; otherwise visible manual stop required. Both may request same idempotent stop, only elected stop coordinator executes close/termination; if coordinator lost, replacement may act only after proving ownership and restoring earliest deadline or using immediate close without new checkpoint. No OS shutdown or unrelated process termination.
 
@@ -182,9 +182,9 @@ FUNCTION raise_stop(cause, now):
         request_close_once(now)
         ExitDeadline = min(existing or infinity, now + 5 s)
     else if first_stop AND safe checkpoint conditions:
-        request one checkpoint
-        CheckpointDeadline = FirstTriggerMonotonic + 10 s
-        phase = CHECKPOINT_WAIT
+        set CheckpointRequested=true and CheckpointDeadline=FirstTriggerMonotonic+10 s
+        phase=CHECKPOINT_WAIT before dispatching one checkpoint request
+        request checkpoint once through verified essential path
     else if phase == LATCHED OR checkpoint conditions become unsafe:
         request_close_once(now)
     no later notification resets FirstTriggerMonotonic or checkpoint deadline
@@ -192,14 +192,17 @@ FUNCTION raise_stop(cause, now):
 FUNCTION request_close_once(now):
     if CloseRequestedAt absent:
         record now and phase=CLOSE_REQUESTED
-        send supported graceful close outside simulator callback
         ExitDeadline = now + (5 s urgent else 15 s)
+        send supported graceful close outside simulator callback
     else if urgency increased:
         ExitDeadline = min(ExitDeadline, now + 5 s)
     retry only idempotent close notification at bounded rate; never reset deadline
 
 FUNCTION stop_tick(now):
-    if no DCS process was created OR owned DCS process exit confirmed by retained handle:
+    if launch creation still unresolved:
+        keep grants closed; supervisor must resolve creation result/ownership
+        do not finalize or allow relaunch; surface MANUAL_STOP_REQUIRED if unresolved
+    else if no DCS process was created OR owned DCS process exit confirmed by retained handle:
         record EXIT_OBSERVED
         request stop of remaining owned heavy workloads
         finalize evidence and safe cleanup without blocking
