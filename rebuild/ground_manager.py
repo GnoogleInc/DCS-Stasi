@@ -4,7 +4,7 @@ from pathlib import Path
 SOURCE=Path(__file__).resolve().parent/'lua'/'ground_manager.lua'
 
 def fingerprint():
-    return hashlib.sha256(SOURCE.read_bytes()+Path(__file__).read_bytes()).hexdigest()
+    return hashlib.sha256(SOURCE.read_bytes()+SOURCE.with_name('intelligence_manager.lua').read_bytes()+Path(__file__).read_bytes()).hexdigest()
 
 def patch_runtime(raw):
     def replace(old,new):
@@ -19,7 +19,7 @@ def patch_runtime(raw):
         a=raw.index(start);b=raw.index(end,a)
         raw=raw[:a]+new+raw[b:]
     marker=b'local function create(b,r,now,list,keep,reserved)'
-    replace(marker,SOURCE.read_bytes()+b'\n'+marker)
+    replace(marker,SOURCE.read_bytes()+b'\n'+SOURCE.with_name('intelligence_manager.lua').read_bytes()+b'\n'+marker)
     block(b'function garrison.airfield(s)',b'function garrison.position(r,index,placed,rs,ps)',b'''function garrison.airfield(s)
     if s.kind~="airbase" then return {},{} end
     local b=Airbase.getByName(garrison.airbases[s.id])
@@ -71,6 +71,8 @@ function territoryCapture.claim(s) return territoryCapture.transfer(s,"blue") en
             h.last=now
             if now-h.since>=territoryCapture.holdSeconds and not chosen then chosen=s end
         else territoryCapture.hold[s.id]=nil end''',b'''        if Fleet.territory.hold(territoryCapture.hold,s.id,territoryCapture.eligible(s,blue,red),now,territoryCapture.holdSeconds) and not chosen then chosen=s end''')
+    replace(b'        if enemyAir.startupPublished then ground.publishMap(now) end',
+            b'        if enemyAir.startupPublished then ground.publishMap(now);Fleet.intel.pollBlue(now,debugSession,campaignOffset+math.floor(now-started)) end')
     if b'pcall(coalition.addGroup,' in raw:
         raise ValueError('Direct native group creation bypasses manager')
     return raw

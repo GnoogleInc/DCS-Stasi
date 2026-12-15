@@ -30,10 +30,10 @@ function enemyAir.reconScan(now)
         local ok,err=pcall(function()
             local u=enemyAir.unit(r)
             if not u or not u:inAir() or (enemyAir.states[id]~="p" and enemyAir.states[id]~="r" and enemyAir.states[id]~="q") then return end
-            local g=u:getGroup()
-            local c=g and g:getController()
-            if not c or not Controller.Detection or not Controller.Detection.VISUAL then return end
-            local detected=c:getDetectedTargets(Controller.Detection.VISUAL,Controller.Detection.OPTIC)
+            local detected=Fleet.intel.detect(u,coalition.side.BLUE)
+            if not detected then return end
+            for _,entry in ipairs(detected) do pcall(Fleet.intel.note,coalition.side.RED,entry,now) end
+            Fleet.intel.summary(coalition.side.RED,now)
             local seen={}
             for _,entry in pairs(detected or {}) do
                 -- DCS supplies positive detections; require visible and range

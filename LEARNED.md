@@ -323,6 +323,16 @@ source or documentation; **pending** means the proposed fix still needs a live r
   income and treasury arithmetic. Legacy references: campaign/streaming.lua,
   opposition.lua and treasury.lua. Live verification pending.
 
+- **Code/API — use unit controllers for native sensor detections.** DCS
+  documents getDetectedTargets on unit controllers, with all sensor modes
+  when called without filters. The old Red group-controller optical-only
+  scan could miss detections. Both sides now use a common sensor adapter.
+  Blue receives bounded, live contact counts and targeted-launch/hit
+  event counts; the latter never grant an attacker location. Red saved
+  site reports retain their existing position/visibility gate. No
+  guarantee of individual human cockpit RWR export, persistent Blue
+  history, or native F10 fog behavior. Live verification pending.
+
 ## How to add a lesson
 
 Add one short bullet under the relevant section when a test exposes a

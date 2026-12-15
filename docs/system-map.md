@@ -52,6 +52,7 @@ DCS is the authority for anything physical. Python never touches a running missi
 2. **`Parking`**, pure. Capacity-aware stand choice: `separated, fits, choose, reserve`.
 3. **DCS adapters.** `base, rows, clear, spec, reserve` read the world; they never write.
 4. **Shared aircraft manager** (`rebuild/lua/aircraft_manager.lua`, injected by `aircraft_manager.py`). Native creation, identity, delayed registration, departure planning and home-airfield geometry. All seven aircraft creation paths use it; route and ownership policy remain with their callers.
+4b. **Shared ground and intelligence primitives** (`ground_manager.lua`, `intelligence_manager.lua`). Common ground-group creation, placement checks, capture timers and sensor adapter. Ownership and contact ledgers remain separate by faction; native census is not intelligence.
 4a. **Ramp displays.** `create, retire, updateDisplays` own the inert parked aircraft.
 5. **Players.** `roster` observes; `reconcile` binds a player unit to a serial (claim, release, loss).
 6. **`publish`.** Writes available aircraft counts into the Rayak warehouse.

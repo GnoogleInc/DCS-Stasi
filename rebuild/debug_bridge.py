@@ -381,6 +381,20 @@ class DebugBridge:
                 return dict(seconds=seconds,pending=pending,verified=verified,airborne=airborne,missing=missing)
         return None
 
+    def blue_intelligence(self,session,elapsed,lines):
+        if not session or not isinstance(elapsed,(int,float)):
+            return None
+        pattern=re.compile(re.escape(release.prefix())+rb'blue intel ([a-f0-9]{32}) (\d+) (\d+) (\d+) (\d+) (\d+) (\d+) (\d+) (\d+)\r?$')
+        for line in reversed(lines):
+            m=pattern.search(line)
+            if m and m[1].decode()==session:
+                at,checked,available,total,located,identified,shots,hits=map(int,m.groups()[1:])
+                if not -15<=elapsed-at<=30 or not 0<=available<=checked<=32 or not 0<=located<=total<=512 or not 0<=identified<=total or max(shots,hits)>1000000:
+                    return None
+                return dict(seconds=at,checked=checked,available=available,contacts=total,
+                            located=located,identified=identified,shots=shots,hits=hits)
+        return None
+
     def enemy_hold_reasons(self,session,lines):
         """Current-session native launch failure detail, never a save outcome."""
         if not session:

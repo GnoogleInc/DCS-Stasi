@@ -96,7 +96,8 @@ class Scene(unittest.TestCase):
     def test_native_mock(self):
         with tempfile.TemporaryDirectory() as tmp:
             file=Path(tmp)/'scene.lua'
-            file.write_text(MOCK+site_scenery.SOURCE.read_text()+CHECK)
+            manager=(ROOT/'rebuild/lua/ground_manager.lua').read_text()
+            file.write_text(MOCK+'\nlocal Fleet={}\n'+manager+'\n'+site_scenery.SOURCE.read_text()+CHECK)
             run=subprocess.run(['texlua',str(file)],capture_output=True)
             self.assertEqual(run.returncode,0,run.stdout+run.stderr)
 
