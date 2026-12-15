@@ -66,3 +66,8 @@ if(BUILD_TESTING)
     ${CMAKE_CURRENT_SOURCE_DIR}/tests/outbox_tests.py)
   set_tests_properties(durable_outbox PROPERTIES TIMEOUT 60)
 endif()
+if(BUILD_TESTING)
+  add_test(NAME recovery_host COMMAND ${Python3_EXECUTABLE}
+    ${CMAKE_CURRENT_SOURCE_DIR}/tests/recovery_host_tests.py $<TARGET_FILE:StasiWorker>)
+  set_tests_properties(recovery_host PROPERTIES TIMEOUT 30)
+endif()
