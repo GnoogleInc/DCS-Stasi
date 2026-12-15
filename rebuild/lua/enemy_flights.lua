@@ -296,6 +296,10 @@ function enemyAir.observeSpawn(now,mutate)
                 r.unitId=u:getID();r.airborne=u:inAir()
                 enemyAir.pendingSpawn[id]=nil
                 enemyAir.flights[id]=r
+                if r.strikeSite then
+                    enemyAir.lastGroundRole=enemyAir.lastGroundRole or {}
+                    enemyAir.lastGroundRole[enemyAir.modelRole(r.model)]=now
+                end
                 if r.qrf then
                     enemyAir.qrfServed[r.qrf]=r.qrfAt
                     enemyAir.qrfCooldown[r.qrf]=now+600
@@ -491,7 +495,14 @@ function enemyAir.poll(players,now,mutate)
         end
         table.sort(ids,function(a,b)
             local x,y=priority(a),priority(b)
-            return x==y and tonumber(a)<tonumber(b) or x<y
+            if x~=y then return x<y end
+            if x==1 then
+                local last=enemyAir.lastGroundRole or {}
+                local ra,rb=enemyAir.modelRole(enemyAir.manifest[a].model),enemyAir.modelRole(enemyAir.manifest[b].model)
+                local la,lb=last[ra] or -1,last[rb] or -1
+                if la~=lb then return la<lb end
+            end
+            return tonumber(a)<tonumber(b)
         end)
         for _,id in ipairs(ids) do
             local r=enemyAir.manifest[id]

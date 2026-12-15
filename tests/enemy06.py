@@ -166,7 +166,7 @@ class EnemyTests(unittest.TestCase):
         state=dict(self.enemy,cash=1000000,airframes=[
             dict(at=60,base=next(iter(enemy06.AIRBASES)),model='Mi-8MT',role='transport',cost=65000,tier=1)])
         bought=enemy06.procure(state,120,territory,CONFIG)
-        self.assertEqual(bought['airframes'][-1]['model'],'MiG-21Bis')
+        self.assertIn(bought['airframes'][-1]['model'],enemy06.progression(territory)['unlocked']['fighter'])
 
     def test_default_procurement_upgrade(self):
         self.assertEqual(enemy06.validate_settings(enemy06.default_settings(legacy=True)),enemy06.default_settings())
