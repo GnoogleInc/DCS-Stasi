@@ -1,6 +1,6 @@
-# N02A — Level 4 native foundation: pseudocode foundation (revision 3)
+# N02A — Level 4 native foundation: pseudocode foundation (revision 4)
 
-15 December 2026. Owner selected Level 4 native plugins as maximum access for now; accept simulator API limitations. Design all subsystems in pseudocode, progressively refine before production code. N02A revision 3 refines the initial draft; not completed N02 or permission to begin implementation. Sections 11–20 and 21–25 are normative refinements of sections 2–6, particularly for admission, sequence ownership, callback ordering, memory and recovery.
+15 December 2026. Owner selected Level 4 native plugins as maximum access for now; accept simulator API limitations. Design all subsystems in pseudocode, progressively refine before production code. N02A revision 4 refines the initial draft; not completed N02 or permission to begin implementation. Sections 11–20, 21–25 and 26–30 are normative refinements of sections 2–6, particularly for admission, sequence ownership, callback ordering, memory and recovery.
 
 ## 0. Scope and evidence
 
@@ -721,3 +721,106 @@ T11: thermal protect asserted during active operation. Guard stops new work; in-
 ## 25. Review status and next pass
 
 Revision 3 corrects identified closure, connection, publication and safety interleavings. F01–F72 and T01–T11 are design fixtures, not executed. Host protection has its own linked 28 fixtures. Remaining refinement: precise bounded publication arena layout and record ownership, cross-context ordering proof, fault scope lifecycle, scheduler starvation analysis, safety profile review and implementation-readiness audit. N03/N05 must define exact durable authority and effect-hold reconciliation; no implementation may depend on unspecified guarantees. Native callback/lifecycle/ABI and temperature sensor support need local validation. No production code or playable release changed.
+
+
+---
+
+## 26. Revision 4 — bounded ownership and publication
+
+Baseline e74405c0, linked host safety revision 2. No production implementation. Resolve previously abstract publication layout without expanding the proposed 32 MiB arena budget. Every mutable record has exactly one context owner. Transport worker receives immutable published copies only; it cannot access mutable local record data.
+
+For each context, 256 admitted record slots of 16,384 bytes each include local metadata, input descriptor, bounded latest receipt and inline verifier evidence. Proposed internal split: 1,024 bytes header/index fields, 11,264 bytes payload, 2,048 bytes latest receipt, 2,048 bytes inline evidence = 16,384 bytes. The existing 256 x 2,048 byte publication mailbox arena holds one immutable receipt copy per record. If receipt plus reference metadata exceeds its local or publication limit, no invocation until operation has an explicit bounded encoding or read-only chunk contract. Large critical evidence reserved separately before invocation and referenced by identity; verifier evidence cannot be overwritten until durable disposition. No hidden allocation. Actual struct layout and encoded bounds require N02B/N03 review. A complete slot includes generation/version and lengths; malformed lengths fault before copy.
+
+TYPE LocalSlot = (OwnerContext, SlotGeneration, ExecutionKey, Metadata, Payload, LatestReceipt, InlineEvidence, Dirty)
+TYPE PublishSlot = (SlotGeneration, PublicationVersion, Length, ImmutableBytes, AtomicState)
+TYPE AtomicState = FREE | WRITING | PUBLISHED | READING | RELEASED
+
+FUNCTION publish_receipt(local, publication):
+    require owner context and matching slot generation
+    IF !local.Dirty: return
+    IF publication state != FREE: return DEFERRED
+    transition FREE -> WRITING exclusively by owner
+    copy bounded latest receipt and references
+    release_publish(PUBLISHED)
+    local.Dirty = false
+    retain local terminal receipt until durable disposition
+
+FUNCTION transport_consume(publication):
+    acquire published state
+    claim exact generation/version PUBLISHED -> READING
+    copy into bounded transport buffer
+    release publication with matching generation/version
+    do not interpret release as network or durable ACK
+
+ON owner_observes_release(token):
+    validate exact arena/slot generation/version
+    return publication slot to FREE
+    IF local.Dirty: publish latest on a future bounded step
+    IF terminal acked AND reclaimable: reclaim local record
+
+Only producer can reset slot state and reuse storage. Transport retries use bounded transport copy; if connection fails after release, owner can republish latest local receipt on explicit resync. Terminal outcome is immutable once verified/rejected/not applied/uncertain. If event evidence is referenced, durable authority disposition requires evidence committed or explicitly unresolved; no use-after-free. Reclaiming a terminal record never implicitly reclaims critical event ring entries. Never reclaim while publication WRITING/PUBLISHED/READING, even with a terminal ACK. SlotGeneration increments on reuse; overflow faults rather than reuse.
+
+Initial ownership assumptions: one producer per context publication queue, one worker consumer. Control/safety and lifecycle notices use reserved separately owned channels. If observed native callback threading violates assumption, disable relevant mutation path until a proven safe handoff exists; no unbounded lock, no shared Lua object. One active native mutation owner (mission) by default; GameGUI server controls may only operate in their verified context and cannot independently mutate the same entity or ledger. Cross-context effect coordination is authority-owned and unresolved conflicts fail closed.
+
+## 27. Scheduling refinement
+
+Work lanes remain rotating ingress/control, verification, ready requests, observations. Reserve bounded priority for safety and closure; no normal or optional operation may run before current power/safety/fault/closure gate is evaluated. No recurring high-priority work can monopolize a callback: process at most one bounded control notice per lane visit plus constant-time gate snapshot; apply stop latch immediately, process cleanup incrementally.
+
+Ready lane maintains fixed 256-slot occupancy bitmap, rotating scan cursor and bounded per-record dependency/scope metadata. A visit checks at most 8 occupied or empty slots (not 8 complete unbounded traversals); advances cursor for every checked slot even if none eligible. Scan exhaustion is PROGRESS_NO_CALL, not EMPTY, because later records may be eligible. Count it as a step. Empty bitmap is EMPTY. With 256 slots and persistent lane eligibility, any fixed slot gets examined within 32 ready-lane visits, absent rehost/closure. This is a visit bound not a wall-clock/native execution guarantee. If dependency changes during scan, reevaluate on next visit; before actual invocation recheck all guards. Older overlapping unresolved effects remain fences; use bounded scope indexes or conservative global hold, no O(N^2) scan inside callback. Exact index layout belongs to N02B operation schemas; until defined, global serialization is permitted conservative fallback, not a gameplay quota.
+
+FUNCTION ready_lane_step():
+    IF ready_bitmap empty: return EMPTY
+    FOR at most 8 slot checks:
+        slot = next_cursor_slot()
+        IF not occupied OR not queued_or_validated: continue
+        IF not current permission OR dependency unresolved: continue
+        IF effect_scope not known free: continue
+        IF operation-specific preconditions not yet validated: validate bounded step; return PROGRESS
+        try grant_invocation using current gates
+        return PROGRESS
+    return PROGRESS_NO_CALL
+
+Verification due-time ordered with stable tie-break; one outstanding job per record. After each readback advance due time, do not requeue same model timestamp indefinitely. Bounded essential verification remains allowed under restricted safety lease only if context valid and host policy permits. No normal workload allowed under battery/unknown AC. Observation lane distinguishes required diagnostic evidence from optional samples; skip disabled subscriptions rather than accumulate missed intervals. Critical event capture stays independent.
+
+If a single native call exceeds budget, log actual elapsed time and defer. If native context stops invoking callbacks, guard continues using real clock, authority flags stale observations, no optimistic grants. Do not promise preemption. Measure actual callback cadence before selecting wall-clock latency SLO; 1 ms/8 steps remain provisional.
+
+## 28. Fault-scope ownership and battery permission
+
+TYPE FaultKey = (SessionKey, Source, FaultGeneration, Scope)
+TYPE HeldScope = (Scope, Cause, AuthorityRevision, EvidenceDisposition)
+TYPE Permit = (SessionKey, GuardInstance, PowerGeneration, Challenge, LeaseSequence, AllowedClasses, LocalExpiry)
+
+Effective grant = lifecycle gate AND link generation AND authority scope permission AND native capability AND current independent HostGuard permission. Scope may be individual stable entity, airfield, warehouse, bounded set or GLOBAL. Unknown scope => GLOBAL. Authority holds unresolved effect scopes even after local receipt retirement; local native gate retains bounded projection. If projection omitted, stale, incompatible or too large to represent, close mutable admission for affected context rather than drop holds. Clearing a fault requires matching generation/revision, verified reconciliation or durable unresolved disposition AND updated held-scope projection. A durable unresolved hold can clear an event-loss latch only if its mutation scope remains denied. Older receipt/event/ACK never clears newer fault. If two contexts share a scope, authority serializes and grants only after prior durable disposition; native mission owner retains local identity check. No native lock held across calls.
+
+Battery restriction is independent of thermal state. HostGuard sends power-generation and safety-class permission in session-bound short leases. DC hint or unknown power revokes normal/optional permits immediately at guard; delivery latency and 3-second receiver expiry are measured separately, not claimed instantaneous across processes. Already granted native call may finish; no later grant after receiver observes revocation/expiry. Engine/authority restart does not mint a valid independent permission; guard restart requires fresh challenge, preflight and current power proof. Stop latch persists in guard/supervisor and durable state where possible; after process loss require explicit owner restart and stable AC rather than assume previous session safe. Battery drain stop admits only bounded essential reconciliation/checkpoint/close, never new planning/spawns or optional telemetry. Native model progression stops on actual mission stop, not on permission revocation; do not claim paused/closed until observed. No policy-driven destruction of live units. See host safety revision 2 sections 7–9 for timings.
+
+## 29. Additional fixtures and traces (not executed)
+
+| ID | Input | Expected |
+|---|---|---|
+| F73 | publication PUBLISHED, owner has newer receipt | immutable published bytes unchanged; latest local dirty |
+| F74 | worker release then link fails before durable ACK | terminal local retained; republish on resync |
+| F75 | ACK while publication still PUBLISHED | no slot reuse/retirement |
+| F76 | receipt and referenced event have separate ACKs | reclaim only independently eligible storage |
+| F77 | input exceeds 11,264-byte payload partition | explicit rejection/defer; no hidden heap fallback |
+| F78 | 8 checked slots blocked, slot 9 eligible | scan progresses; later visit finds slot 9 |
+| F79 | 256 slots, only last eligible | examined within 32 ready visits |
+| F80 | newer overlapping write behind blocked predecessor | hold until predecessor resolved |
+| F81 | fault reconciled as unresolved durable hold | scope remains denied after latch cleared |
+| F82 | held-scope projection too large | fail closed, not truncated permission |
+| F83 | cross-context shared scope requested twice | authority grants one; no independent second mutation |
+| F84 | DC permission revocation received while ready request queued | no new normal native grant |
+| F85 | guard link silent, last lease expires | normal/optional denied, bounded essential only |
+| F86 | new engine claims AC permission while guard says DC | reject; no change to independent gate |
+| F87 | stop requested, native call in flight | finish if returns; preserve receipt, no subsequent grants |
+| F88 | recurring optional samples missed during battery stop | no catch-up backlog |
+| F89 | old power generation/lease replay | rejected |
+| F90 | process restart loses stop latch | require manual restart and stable AC preflight, never auto-launch |
+
+T12: slot R publication v4 held by worker; local v5 terminal becomes dirty. ACK cannot reclaim while v4 held. Worker releases v4; owner publishes v5; authority commits matching v5 and required evidence; release + ACK enable reclaim, contiguous watermark advances.
+T13: ready slots 1..248 blocked, 249 eligible, scan starts at 1. Each visit checks 8; after 31 visits cursor at 249, visit 32 examines eligible record. No guaranteed native grant if safety/identity changed; blocked overlapping scope never bypassed.
+T14: unplug at 80%, positive DC notification; guard revokes lease, receiver gates normal work on delivery/expiry, active R may complete. Authority requests one bounded checkpoint if safe; close DCS on confirmed save or 10 s deadline. Replug before close does not clear stop. Explicit restart after stable AC >=30 s and preflight.
+
+## 30. Review and remaining gates
+
+Revision 4 refines bounded publication, scheduling/fairness, scope ownership, and strict AC-only live workload. F01–F90, T01–T14 and linked G01–G52 are unexecuted fixtures. Proposed local arena partition is internally arithmetically consistent but actual encoded receipt/evidence and C++ alignment require verification. Next pass: audit every state transition and control channel for progress/termination, precise bounded index/control mailbox layout, native context ownership and simulator lifecycle assumptions; implementation-readiness review only after contradictions resolved. N02B catalogue and N03/N05 durable protocol still open. No production code or DCS release; no native runtime or actual battery/thermal sensor measured here.
