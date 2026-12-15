@@ -1,4 +1,4 @@
-# N06 · Map-independent packages, Syria cache and general navigation
+# N06 · Syria map cache and general navigation
 
 15 December 2026 · Local design · Baseline 322a748f
 
@@ -144,12 +144,17 @@ The test index uses origin (0,0). Reject out-of-domain coordinates instead
 of clamping. No silent centre-to-vertex conversion.
 
 
-## 6. Mandatory map independence (owner-approved direction)
+## 6. Deferred map portability (future direction)
 
-Syria is the first supported map, not a dependency of the core engine.
-A new terrain must be supportable by a data package and prepared mission
-template without recompiling the engine or changing its gameplay logic.
-This is an implementation requirement, not a claim that other maps work.
+Owner scope clarification: get the new campaign working on Syria first.
+Use the existing Syria catalogue, mission template and map data paths for the
+initial implementation. Do not introduce a universal package loader, terrain
+selection, new map generator/editor, second-map fixtures or cross-map schema
+migration as prerequisites for Syria. Keep existing map data separate from
+core logic where convenient, without adding speculative abstraction or
+rewriting working functions solely for portability. Preserve Syria identity,
+coordinate validity, save integrity and native validation. The following
+package proposal is retained for a later phase, not an initial release gate.
 Keep Level 4 access and existing native validation restrictions.
 
 ### Package boundary
@@ -203,7 +208,7 @@ Commander must use the selected package's bounds and transforms, and expose
 missing layers rather than displaying Syria defaults. A graphical map editor
 is optional later work, not a dependency for the first port.
 
-### Acceptance additions
+### Deferred portability acceptance additions
 
 | ID | Exercise | Expected |
 |---|---|---|
@@ -215,6 +220,7 @@ is optional later work, not a dependency for the first port.
 | MP24 | Change only package data and run core fixtures | no Syria-specific constants or code changes required |
 | MP25 | Second real DCS terrain | bulk verify actual bindings, geometry, startup and representative workflows before claiming support |
 
-Use synthetic package fixtures during development. A real second-map port and
-native export reliability remain unverified; Syria alone is supported at
-initial release. Keep existing 06a30 release unchanged until N10 gates pass.
+MP19, MP20 and MP23–25 belong to the later portability phase. Enforce
+Syria-specific identity and capability checks corresponding to MP21–22 now,
+without requiring a universal package format. Native export reliability
+remains unverified. Keep existing 06a30 release unchanged until N10 gates pass.
