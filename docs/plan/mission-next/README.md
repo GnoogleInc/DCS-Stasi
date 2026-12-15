@@ -22,7 +22,7 @@ working native features.
 | N07 | [Physical lifecycle, warehouse and streaming interfaces](07-physical-lifecycle-and-streaming.md) | Physical transitions specified. |
 | N08 | [Player controls, logistics and Commander workflows](08-commander-and-player-workflows.md) | Player and host workflows specified. |
 | N09 | [Campaign economy, objective reviews and generic assignment scheduler](09-economy-and-scheduler.md) | Economy and scheduler checked offline. |
-| N10 | [Migration plan, offline/native tests and release acceptance](10-migration-and-release-acceptance.md) | Release plan recorded. Raw template mismatch open. |
+| N10 | [Migration plan, offline/native tests and release acceptance](10-migration-and-release-acceptance.md) | Release plan recorded; raw template mismatch reconciled; full checker pending. |
 
 N09 references the existing [AI module contracts](../ai-implementation/README.md).
 Native simulator combat remains native; detailed tactical optimization
@@ -53,7 +53,7 @@ N01B records public airfield-control research and pending native tests. Do not c
 
 Owner direction: Level 4 compiled native plugin is the maximum integration depth for now. Accept native simulator API limitations; no private engine access or binary modification. Keep actual native pilot and physics.
 
-Pseudocode-first: each subsystem passes structure, behaviour, exact contracts, adverse fixtures and implementation-readiness refinement. Do not translate to production code until the owner approves the reviewed pseudocode. Revisit dependent designs when a contract changes.
+Pseudocode-first: each subsystem passes structure, behaviour, exact contracts, adverse fixtures and implementation-readiness refinement. Owner has approved proceeding to implementation; apply remaining proof gates before playable cutover. Revisit dependent designs when a contract changes.
 
 N02A local design gate complete at paper level: revision 6 consolidated native contract and host safety revision 4. F01–F125, T01–T20 and G01–G76 are unexecuted specifications. No production implementation approval or native runtime proof implied. Downstream obligations N02B/N03/N04/N05/N10 remain explicit; reopen N02A if a later contract exposes a contradiction.
 
@@ -84,13 +84,7 @@ pending. The 448,574-byte pre-host intermediate assembled identically twice.
 Lua 5.4 compile only. Final MIZ, target runtime, performance and native
 behaviour unverified.
 
-N03–N10 now have design coverage. Next is owner review before implementation.
-The 06a30 archive passes its recorded checksum but differs from the source
-mirror at lines 724–728. Both produce identical patched Lua. See the
-[N10 release checks](10-migration-and-release-acceptance.md) before any playable cutover.
-Preserve Level 4, AC-only simulation
-and the pseudocode-first rule. Owner approval and applicable proof gates
-are required before production implementation.
+N03–N10 have design coverage. Owner approved implementation on main, with Syria only, reuse of working DCS functions, offline checks and bulk live testing. Refine pseudocode when implementation exposes an unresolved contract. The 06a30 source mirror was restored from the checksum-verified archive (0a7c50b0); full release checks still pending. See [N10 release checks](10-migration-and-release-acceptance.md). The isolated [C++ foundation](../../../next/README.md) is under implementation; the existing playable launcher remains unchanged. Keep Level 4 and AC-only simulation; required hardware and genuinely new native capability verification precede heavy live workloads. Commander is for the owner only, authenticated over the private LAN; no friend/viewer access or public forwarding. No current web listener has been changed.
 
 ### Foundation references
 
