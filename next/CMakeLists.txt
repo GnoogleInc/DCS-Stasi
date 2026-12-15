@@ -203,3 +203,10 @@ if(BUILD_TESTING)
   target_link_libraries(sensor_acquisition_tests PRIVATE stasi_guard_policy)
   add_test(NAME sensor_acquisition COMMAND sensor_acquisition_tests)
 endif()
+if(BUILD_TESTING)
+  add_test(NAME host_power COMMAND ${Python3_EXECUTABLE}
+    ${CMAKE_CURRENT_SOURCE_DIR}/tests/host_power_tests.py)
+  add_test(NAME guard_qualification COMMAND ${Python3_EXECUTABLE}
+    ${CMAKE_CURRENT_SOURCE_DIR}/tests/guard_qualification_tests.py)
+  set_tests_properties(host_power guard_qualification PROPERTIES TIMEOUT 30)
+endif()
