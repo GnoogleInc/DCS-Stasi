@@ -14,6 +14,7 @@ This is a design increment, not working gameplay. Owner decisions D131–D152 ta
 | [04 Resources and economy](04-resources-economy.md) | Owned stock, prices, requests, financial history | Reservation decisions, forecast, purchase dates | One authoritative transaction manager |
 | [05 Lifecycle and bridge](05-lifecycle-bridge.md) | Native receipts, shared manager validation | Aircraft states, typed requests, service records | Native physical mutations only in Lua |
 | [06 Map, persistence and performance](06-map-persistence.md) | Native terrain export, verified revisions | Cache, checkpoints, diagnostics | Atomic files, no competing world authority |
+| [08 After-action accounting](08-after-action.md) | Verified operation outcomes and receipts | Completion and cost review | Outcome records only |
 | [07 Reference fixtures](07-fixtures.md) | Synthetic inputs | Exact expected outputs | None |
 
 [Provisional configuration](config.example.json) is an illustrative test configuration, not loaded by the game. Validate it before use; never silently use missing defaults for native capabilities.

@@ -35,6 +35,12 @@ All examples are synthetic, not native DCS results. Expected outputs below are s
 | F29 | latest revision checksum invalid, previous valid | recover previous complete revision, no partial merge |
 | F30 | 257 runnable one-step reviews, budget256 | 256 processed, 1 retained for next cycle; no task deletion |
 
+| F31 | weights2+3 both complete, loss65000 stores12000 service3000 budget100000 | COSTLY_SUCCESS; 5/5; cost80000 variance-20000; no cash mutation |
+| F32 | only weight2 complete of5, evidence complete | PARTIAL_SUCCESS; 2/5 |
+| F33 | no verified completion, incomplete outcome evidence | UNCONFIRMED, not FAILURE |
+| F34 | duplicate same completion or cost receipt | unchanged completion and cost; conflicting duplicate rejected |
+| F35 | missing required monetary value | cost and variance UNKNOWN, known subtotal separately labelled |
+
 ## Test harness layout proposal
 
 Reference adapter loads synthetic fixtures, validates input schema, calls pure module functions, serializes canonical outputs, compares expected values and reason codes. Test exact duplicate receipt, stale dependency revision, insufficient resource, malformed schema and overflow. For each accepted fixture, mutate one field and confirm failure/no mutation. Use separate integration suite for native DCS task and receipt validation; offline output cannot prove actual native behavior.
@@ -43,4 +49,4 @@ Suggested benchmark sets: 201 sites with 100 aircraft; synthetic larger inventor
 
 ## Traceability
 
-S01 F05 F15 F16; S02 F06 F07; S03 F09; S04 F10 F16 F17; S05 F22 F23 F24; S06 F08 F09; S07 F24 plus native relocation test; S08 requires explicit outcome fixture additions (completion evidence, cost, unknown, duplicate); S09 F19 F20 F21; S10 F25 F26 F29; S11 F27 F28 F30; S12 F15 F17 F18; S13 F11–F15. Native lifecycle, operational templates and detailed scenario integration remain outstanding. No claim of complete automated coverage.
+S01 F05 F15 F16; S02 F06 F07; S03 F09; S04 F10 F16 F17; S05 F22 F23 F24; S06 F08 F09; S07 F24 plus native relocation test; S08 F31–F35; S09 F19 F20 F21; S10 F25 F26 F29; S11 F27 F28 F30; S12 F15 F17 F18; S13 F11–F15. Native lifecycle, operational templates and detailed scenario integration remain outstanding. No claim of complete automated coverage.
