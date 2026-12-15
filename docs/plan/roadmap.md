@@ -6,6 +6,13 @@ This is an implementation order, not a calendar. Suffixes and phases after 02 ar
 
 Owner gameplay decisions [D08–D67](decisions.md) supersede generated-job proposals. Reuse suitable existing modules, including the legacy territory-income accumulator, but preserve the stable live controls.
 
+## External engine proposal — pre-integration work
+
+See [consolidated technical proposal](external-campaign-engine.md). Begin
+with read-only validated checkpoint fixtures, then benchmark a standalone
+C++ candidate and terrain cache separately. No migration of live authority
+before native validation; the existing release gates remain mandatory.
+
 ## Track A · earn a reliable multiplayer baseline
 
 | Candidate | Change and files likely to move | Proof needed before relying on it | If it fails |

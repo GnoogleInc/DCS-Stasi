@@ -2,6 +2,10 @@
 
 Current release: see `rebuild/release.py` (`CURRENT`). This page describes the code as it stands. [Rebuild decision](architecture.md) records why it is shaped this way, and [roadmap](plan/roadmap.md) says what comes next.
 
+For the proposed future host/C++ architecture and terrain cache, see
+[external campaign engine](plan/external-campaign-engine.md). This system
+map describes the current live Python/Lua implementation, not that proposal.
+
 ## One-minute picture
 
 ```

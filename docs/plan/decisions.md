@@ -351,3 +351,10 @@ These requirements supersede conflicting earlier patrol and reactive-only propos
 - D151: Mission-first equipment selection: derive aircraft and store requirements from the proposed DCS assignment, verified information and supported native task profiles rather than predetermined fleet purchases. Use shared compatibility, readiness, stock and financial validation; exact profile support requires testing. See S12.
 
 - D152: Plan multi-stage DCS game operations using explicit dependent assignments, verified information, resource requirements and native mission validity. Reconsider affected tasks when assumptions or outcomes change. Use bounded deterministic planning and verified completion gates; exact operation templates and native support remain open. See S13.
+
+## External engine discussion (15 December 2026)
+
+Owner requested evaluation of external C++ computation, coarse DCS map
+representation and streaming. See [external engine proposal](external-campaign-engine.md).
+Language, IPC, map resolution and implementation details are proposals,
+not an approved rewrite or verified performance improvement.

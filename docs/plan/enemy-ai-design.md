@@ -35,6 +35,11 @@ concerns the fictional DCS campaign and native simulator tasks.
 
 ## 2. Architecture proposal
 
+See [external campaign engine](external-campaign-engine.md) for the consolidated
+host/native authority boundary, coarse terrain cache and proposed C++
+prototype/migration. The existing Python/Lua architecture remains live;
+C++ adoption is pending profiling and validation.
+
 | Layer | Responsibility |
 |---|---|
 | Strategic commander (Python) | Objectives, budget forecasts, fleet and stock procurement, regional priorities |
@@ -51,7 +56,7 @@ ledgers separate. The host census is never an intelligence source.
 
 Owner requirement (D138): no LLM, neural network, machine-learning model,
 training loop, inference service or cloud AI dependency. Use ordinary
-Python and Lua algorithms, with native DCS execution. Historical game
+host Python/C++ and native Lua algorithms, with native DCS execution. Historical game
 statistics may inform explicitly defined arithmetic rules; do not train
 a model or modify the decision rules autonomously.
 
@@ -192,7 +197,7 @@ Purchases of aircraft and ammunition credit local owned inventory
 immediately after validated payment; no simulated supplier delivery
 delay. Native readiness and flight preparation remain separate.
 No fixed first aircraft, mandatory opening purchase sequence or free
-fleet. Retain reserve floors, finite stock and native verification.
+fleet. Retain finite stock and native verification; reserves are revisable under D147.
 See [scenario S01](enemy-ai-scenarios.md) for acceptance conditions.
 Existing purchase cadence and role ordering remain unchanged until
 implementation; exact decision timing is still open.
@@ -259,9 +264,9 @@ fuel remains finite. Forecast future flight demand and service gaps.
 Expand the existing validated DCS loadout catalogue to support more
 compatible combinations, fuel tanks, countermeasures and gun ammunition
 where native support and accounting are established. Preserve paid
-ammunition issues, local base stock, receipts, reserve floors, and
-verification. Use progression commitment settings in selection rather
-than always choosing the cheapest eligible profile. Unsupported profiles
+ammunition issues, local base stock, receipts and
+verification. Use mission-dependent compatibility and resource review
+under D151, with revisable reserves under D147, not fixed tier purchases. Unsupported profiles
 stay unavailable. Do not silently treat a requested payload as verified.
 
 ## 5. Continuous air operations and reassignment
@@ -341,7 +346,7 @@ short-range native equipment. Integrate appropriate native simulator
 battery components, preserve finite equipment and destruction, and
 verify native behaviour. The ordinary local garrison stream budget must
 not silently prevent long-range game air-defence sites from functioning.
-A separate bounded allocation for long-range installations is proposed.
+Measure native streaming costs without arbitrary strategic quotas (D150).
 Exact numbers, sites, prices, availability timing and support rules
 remain open. Retain the existing capture and ownership rules unless
 the owner changes them.
@@ -377,8 +382,8 @@ verified campaign checkpoints or native readiness; no executable plans.
 5. Extend the faction-private intelligence and observation coverage
    system; validate missing/obstructed observations, stale contacts,
    isolation between factions, and native AWACS role support.
-6. Integrate native long-range game installations and separate streaming
-   budgets; verify capture, loss, persistence and performance.
+6. Integrate native long-range game installations; verify streaming,
+   capture, loss, persistence and performance under D150.
 7. Extend validated mission profiles one at a time, then compare sustained
    multiplayer campaign performance and balance.
 

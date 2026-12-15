@@ -65,7 +65,7 @@ Expected behaviour:
   immediately after a successful paid transaction. There is no artificial
   physical supplier delivery time for these purchases. Native readiness,
   aircraft spawning, registration and mission validation are separate.
-- Preserve finite resources, reserve floor, compatible stores and
+- Preserve finite resources, revisable reserves (D147), compatible stores and
   duplicate-transaction safeguards. No hidden Blue inventory access.
 
 ### S01 pseudocode (proposed)
@@ -137,7 +137,7 @@ faction-private snapshot:
   normalized against a configurable saturation point. A low value is
   low *reported* activity, not a clearance certificate.
 - funds: 100 times uncommitted spendable cash divided by a configurable
-  reference operating budget, capped at 100. Subtract the reserve floor
+  reference operating budget, capped at 100. Subtract the planned reserve
   and all existing reservations first.
 - intel: mean freshness of relevant observation records, with missing
   records contributing zero. This is observation coverage, not a
@@ -154,7 +154,7 @@ clamp100(x) = min(100, max(0, x))
 
 FUNCTION review_priorities(snapshot):
     activity = clamp100(100 * decayed_incidents / incident_reference)
-    spendable = max(0, cash - reserve_floor - existing_reservations)
+    spendable = max(0, cash - planned_reserve - existing_reservations)
     funds = clamp100(100 * spendable / operating_budget_reference)
 
     FOR each relevant observation area:
@@ -1135,6 +1135,9 @@ and testing. Exact operation profiles and tactical decisions remain
 outside this specification.
 
 ## Further design work
+
+See [external campaign engine proposal](external-campaign-engine.md) for
+consolidated decision precedence and the proposed host/native migration.
 
 - Define common task schemas, validation interfaces and test fixtures.
 
