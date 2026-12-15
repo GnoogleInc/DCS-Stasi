@@ -178,7 +178,8 @@ function depot.serviceAll(now)
         end)
     end
 end
-function depot.read(w)
+function depot.read(w,fallback)
+    if fallback==nil then fallback=depot.stock or depot.desired end
     local stock={}
     for i,item in ipairs(depot.items) do
         if depot.support[i] then
@@ -186,10 +187,19 @@ function depot.read(w)
             assert(type(n)=="number" and n>=0 and n<=1000000 and n==math.floor(n),"invalid warehouse count "..item)
             stock[i]=n
         else
-            stock[i]=(depot.stock or depot.desired)[i]
+            stock[i]=fallback and fallback[i] or 0
         end
     end
     return stock
+end
+function depot.restoreCounts(w,desired,current)
+    if not desired then return end
+    for i,n in ipairs(desired) do
+        if depot.support[i] and (not current or current[i]~=n) then
+            w:setItem(depot.items[i],n)
+            assert(w:getItemCount(depot.items[i])==n,"restore read-back mismatch "..depot.items[i])
+        end
+    end
 end
 function depot.sync(b,now,force)
     if not depot.desired or depot.blocked or (not force and now-depot.last<10) then return end
@@ -200,12 +210,7 @@ function depot.sync(b,now,force)
         local current=depot.read(w)
         if not depot.ready then
             depot.prepareWarehouse(w)
-            for i,n in ipairs(depot.desired) do
-                if depot.support[i] and current[i]~=n then
-                    w:setItem(depot.items[i],n)
-                    assert(w:getItemCount(depot.items[i])==n,"restore read-back mismatch "..depot.items[i])
-                end
-            end
+            depot.restoreCounts(w,depot.desired,current)
             current=depot.read(w)
             depot.ready=true
         end
@@ -295,22 +300,8 @@ function depot.syncSecondary(now)
                 assert(b:getCoalition()==BLUE,"not friendly")
                 local w=assert(b:getWarehouse(),"warehouse unavailable")
                 if not entry.ready then depot.prepareWarehouse(w) end
-                if not entry.ready and entry.stock then
-                    for i,n in ipairs(entry.stock) do
-                        if depot.support[i] then
-                            w:setItem(depot.items[i],n)
-                            assert(w:getItemCount(depot.items[i])==n,"secondary restore mismatch")
-                        end
-                    end
-                end
-                local stock={}
-                for i,item in ipairs(depot.items) do
-                    if depot.support[i] then
-                        local n=w:getItemCount(item)
-                        assert(type(n)=="number" and n>=0 and n<=1000000 and n==math.floor(n),"invalid secondary count")
-                        stock[i]=n
-                    else stock[i]=entry.stock and entry.stock[i] or 0 end
-                end
+                if not entry.ready then depot.restoreCounts(w,entry.stock) end
+                local stock=depot.read(w,entry.stock or {})
                 entry.stock=stock
                 entry.ready=true
                 if now>=(entry.nextService or 0) then

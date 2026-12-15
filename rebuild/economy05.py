@@ -29,8 +29,19 @@ def charged(order):
         order['action'] == 'supplier' and state == 'restart')
 
 
+def treasury(config, earned, adjustment, spent):
+    return config['starting_cash'] + earned + adjustment - spent
+
+
+def income(previous, old_seconds, seconds, rate):
+    if type(seconds) is not int or seconds < old_seconds:
+        raise ValueError('Invalid campaign clock')
+    periods, carry = divmod(previous['carry'] + seconds-old_seconds, PERIOD)
+    return previous['earned'] + periods*rate, carry
+
+
 def balance(orders, earned, config, adjustment=0):
-    return config['starting_cash'] + earned + adjustment - sum(o['cost'] for o in orders if charged(o))
+    return treasury(config, earned, adjustment, sum(o['cost'] for o in orders if charged(o)))
 
 
 def validate(economy, orders, config):
@@ -62,10 +73,7 @@ def initial(data, config):
 
 
 def advance(previous, old_seconds, seconds, orders, config, territory=None):
-    if type(seconds) is not int or seconds < old_seconds:
-        raise ValueError('Invalid campaign clock')
-    periods, carry = divmod(previous['carry'] + seconds-old_seconds, PERIOD)
-    earned = previous['earned'] + periods*policy(config,territory)['rate']
+    earned, carry = income(previous, old_seconds, seconds, policy(config,territory)['rate'])
     adjustment=previous.get('adjustment',0)
     cash = balance(orders, earned, config, adjustment)
     state=dict(earned=earned, carry=carry, cash=cash, defeated=False)

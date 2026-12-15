@@ -30,6 +30,14 @@ Every new playable increment is a normal mission release. Commit its built `.miz
 
 Before implementing or changing a feature, inspect the equivalent implementation in the latest pre-rebuild Stasi version and relevant earlier versions. Compare behaviour, native DCS integration, stability, performance and complexity against the current approach. Reuse or adapt proven code where it is better; improve it when a concrete deficiency is found. Do not rewrite blindly or reintroduce known crash paths. Record the reference files, chosen approach and reason in the change notes; validate the result before release.
 
+## Shared mechanics (owner requirement)
+
+- Before adding a system, inspect existing managers and extend shared
+  native creation, placement, verification, capture, inventory and accounting
+  interfaces instead of creating parallel implementations.
+- Keep faction policy, visibility/knowledge, receipts and persistence
+  separate from shared mechanics. Do not bypass native verification.
+
 ## Mission filesystem access
 
 The owner permits selective MissionScripting.lua changes across the project when they materially simplify a feature. See [the host access decision](docs/plan/decisions.md#host-file-access--13-december-2026). Keep os restricted, preserve the original file and restore it after DCS exits. Compare against the unchanged host path before making direct access the default.

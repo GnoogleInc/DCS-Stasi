@@ -1,0 +1,99 @@
+-- Shared game ground, terrain and ownership mechanics.
+Fleet.ground={}
+function Fleet.ground.spawn(nation,name,units,p)
+    local ok,g=pcall(function()
+        assert(type(name)=="string" and #name>0 and #units>0 and point(p) and finite(p.y),"invalid ground group")
+        assert(not Group.getByName(name),"ground group name exists")
+        local seen={}
+        for _,u in ipairs(units) do
+            assert(type(u.name)=="string" and not seen[u.name] and not Unit.getByName(u.name),"ground unit name exists")
+            seen[u.name]=true
+            local d=Unit.getDescByName(u.type)
+            assert(d and d.category==Unit.Category.GROUND_UNIT and finite(u.x) and finite(u.y),"invalid ground unit")
+        end
+        return coalition.addGroup(nation,Group.Category.GROUND,{
+            name=name,task="Ground Nothing",visible=true,hidden=false,units=units,
+            route={points={{x=p.x,y=p.z,alt=p.y,alt_type="BARO",speed=0,type="Turning Point",action="Off Road",
+                task={id="ComboTask",params={tasks={}}}}}}})
+    end)
+    return ok,g
+end
+function Fleet.ground.verify(name,expected,side)
+    local ok,g,why=pcall(function()
+        local group=Group.getByName(name)
+        if not group or not group:isExist() then return nil,"group absent" end
+        local seen={}
+        for _,u in pairs(group:getUnits() or {}) do
+            if u:isExist() then
+                local n=u:getName()
+                if not expected[n] or seen[n] or u:getTypeName()~=expected[n] or u:getCoalition()~=side then return nil,"identity mismatch" end
+                seen[n]=true
+            end
+        end
+        for n in pairs(expected) do if not seen[n] then return nil,"unit absent" end end
+        return group
+    end)
+    if ok then return g,why end
+    return nil,tostring(g)
+end
+Fleet.placement={}
+function Fleet.placement.field(b)
+    local ok,rs,ps=pcall(function()return b:getRunways(),b:getParking(false)end)
+    if not ok or type(rs)~="table" or not next(rs) or type(ps)~="table" or not next(ps) then return nil end
+    for _,r in pairs(rs) do
+        if not point(r.position) or not finite(r.course) or not finite(r.length) or not finite(r.width) or r.length<=0 or r.width<=0 then return nil end
+    end
+    return rs,ps
+end
+function Fleet.placement.fields(p,radius)
+    local fields={}
+    local ok,bases=pcall(world.getAirbases)
+    if not ok or type(bases)~="table" then return nil end
+    for _,b in pairs(bases) do
+        if b:isExist() and distance(p,b:getPoint())<radius^2 and b:getDesc().category==Airbase.Category.AIRDROME then
+            local rs,ps=Fleet.placement.field(b)
+            if not rs then return nil end
+            fields[#fields+1]={rs=rs,ps=ps}
+        end
+    end
+    return fields
+end
+function Fleet.placement.clearField(p,rs,ps)
+    for _,r in pairs(rs) do
+        local dx,dz=p.x-r.position.x,p.z-r.position.z
+        local c,s=math.cos(-r.course),math.sin(-r.course)
+        if math.abs(dx*c+dz*s)<r.length/2+150 and math.abs(dz*c-dx*s)<r.width/2+150 then return false end
+    end
+    for _,r in pairs(ps) do
+        if r.vTerminalPos and distance(p,r.vTerminalPos)<100^2 then return false end
+    end
+    return true
+end
+function Fleet.placement.terrain(p,slope,restore,fields)
+    if not point(p) or math.abs(p.x)>1000000 or math.abs(p.z)>1000000 or not fields then return false end
+    local surface=land.getSurfaceType({x=p.x,y=p.z})
+    if surface~=1 and not (restore and surface==4) then return false end
+    for _,f in ipairs(fields) do if not Fleet.placement.clearField(p,f.rs,f.ps) then return false end end
+    p.y=land.getHeight({x=p.x,y=p.z})
+    if not finite(p.y) then return false end
+    for _,o in ipairs({{12,0},{-12,0},{0,12},{0,-12}}) do
+        local y=land.getHeight({x=p.x+o[1],y=p.z+o[2]})
+        if not finite(y) or math.abs(y-p.y)>slope then return false end
+    end
+    return true
+end
+Fleet.territory={}
+function Fleet.territory.uncontested(site,friendly,hostile,inside)
+    local present=false
+    for _,p in ipairs(friendly) do if inside(site,p) then present=true;break end end
+    if not present then return false end
+    for _,p in ipairs(hostile) do if inside(site,p) then return false end end
+    return true
+end
+function Fleet.territory.hold(holds,id,eligible,now,seconds)
+    if not eligible then holds[id]=nil;return false end
+    local h=holds[id]
+    if not h or now-h.last>7 then h={since=now};holds[id]=h end
+    h.last=now
+    return now-h.since>=seconds
+end

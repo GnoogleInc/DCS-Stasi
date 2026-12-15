@@ -38,20 +38,7 @@ garrison.scenery.layouts={
     },
 }
 function garrison.sceneAirfields(site)
-    local fields={}
-    for _,a in pairs(world.getAirbases() or {}) do
-        if a:isExist() and distance(site,a:getPoint())<(site.radius+4500)^2 and
-            a:getDesc().category==Airbase.Category.AIRDROME then
-            local rs,ps=a:getRunways(),a:getParking(false)
-            if type(rs)~="table" or not next(rs) or type(ps)~="table" or not next(ps) then return nil end
-            for _,r in pairs(rs) do
-                if not r.position or not finite(r.course) or not finite(r.length) or not finite(r.width)
-                    or r.length<=0 or r.width<=0 then return nil end
-            end
-            fields[#fields+1]={rs=rs,ps=ps}
-        end
-    end
-    return fields
+    return Fleet.placement.fields(site,site.radius+4500)
 end
 function garrison.sceneClear(site,p,rad,fields)
     p.y=land.getHeight({x=p.x,y=p.z})

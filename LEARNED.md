@@ -313,6 +313,16 @@ source or documentation; **pending** means the proposed fix still needs a live r
   callsigns); delayed readback retained from the rebuild. Live pending.
   [Architecture](docs/aircraft-manager.md)
 
+- **Code/API — consolidate mechanics, not faction policy.** All ground
+  creation paths use Fleet.ground.spawn; terrain/field geometry, capture
+  timing and ownership transfer use shared helpers. Preserve distinct
+  paid receipt and streaming rules. Red counterattack verification now
+  waits for registration; Blue construction still uses its synchronous
+  receipt contract and needs a separate transactional migration.
+  HQ and secondary warehouses share item read/restore; factions share
+  income and treasury arithmetic. Legacy references: campaign/streaming.lua,
+  opposition.lua and treasury.lua. Live verification pending.
+
 ## How to add a lesson
 
 Add one short bullet under the relevant section when a test exposes a

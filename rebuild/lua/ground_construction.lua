@@ -91,21 +91,9 @@ function StasiDebug.groundBudget(session,credit)
 end
 function ground.name(id) return "Stasi Blue Ground "..id end
 function ground.position(b,p,desc,restore)
-    if not point(p) or math.abs(p.x)>1000000 or math.abs(p.z)>1000000 then return false end
-    if not restore and distance(p,b:getPoint())>ground.radius^2 then return false end
-    local rs,ps=b:getRunways(),b:getParking(false)
-    if type(rs)~="table" or not next(rs) or type(ps)~="table" or not next(ps) then return false end
-    for _,r in pairs(rs) do
-        if not r.position or not finite(r.course) or not finite(r.length) or not finite(r.width) then return false end
-    end
-    local surface=land.getSurfaceType({x=p.x,y=p.z})
-    if (surface~=1 and not (restore and surface==4)) or not garrison.clearField(p,rs,ps) then return false end
-    p.y=land.getHeight({x=p.x,y=p.z})
-    if not finite(p.y) then return false end
-    for _,o in ipairs({{12,0},{-12,0},{0,12},{0,-12}}) do
-        if math.abs(land.getHeight({x=p.x+o[1],y=p.z+o[2]})-p.y)>3 then return false end
-    end
-    return clear(p,footprint(desc,10))
+    if not point(p) or not restore and distance(p,b:getPoint())>ground.radius^2 then return false end
+    local rs,ps=Fleet.placement.field(b)
+    return rs~=nil and Fleet.placement.terrain(p,3,restore,{{rs=rs,ps=ps}}) and clear(p,footprint(desc,10))
 end
 -- A native four-pad FARP foundation. It is not a fleet destination until
 -- CTLD, per-location stock and the native slot lifecycle are integrated.
@@ -113,25 +101,8 @@ function ground.farpName(id) return "Stasi FARP "..id end
 -- Generic simulator terrain checks for field infrastructure, independent
 -- of the HQ radius. Do not create game objects on paved surfaces.
 function ground.remoteFarpPosition(b,p,rad,restore)
-    if not point(p) or math.abs(p.x)>1000000 or math.abs(p.z)>1000000 then return false end
-    local surface=land.getSurfaceType({x=p.x,y=p.z})
-    if surface~=1 and not (restore and surface==4) then return false end
-    for _,a in pairs(world.getAirbases() or {}) do
-        if a:isExist() and distance(p,a:getPoint())<4000^2 and a:getDesc().category==Airbase.Category.AIRDROME then
-            local rs,ps=a:getRunways(),a:getParking(false)
-            if type(rs)~="table" or not next(rs) or type(ps)~="table" or not next(ps) then return false end
-            for _,r in pairs(rs) do
-                if not r.position or not finite(r.course) or not finite(r.length) or not finite(r.width) then return false end
-            end
-            if not garrison.clearField(p,rs,ps) then return false end
-        end
-    end
-    p.y=land.getHeight({x=p.x,y=p.z})
-    if not finite(p.y) then return false end
-    for _,o in ipairs({{12,0},{-12,0},{0,12},{0,-12}}) do
-        if math.abs(land.getHeight({x=p.x+o[1],y=p.z+o[2]})-p.y)>2 then return false end
-    end
-    return clear(p,rad)
+    if not point(p) then return false end
+    return Fleet.placement.terrain(p,2,restore,Fleet.placement.fields(p,4000)) and clear(p,rad)
 end
 function ground.liveFarp(id)
     local r=ground.records[id]
@@ -253,18 +224,9 @@ function ground.spawn(b,records,restore,fieldCargo)
     end
     if #units==0 then return true end
     local p=placed[1]
-    local ok,g=pcall(coalition.addGroup,country.id.CJTF_BLUE,Group.Category.GROUND,{
-        name=name,task="Ground Nothing",visible=true,hidden=false,units=units,
-        route={points={{x=p.x,y=p.z,alt=p.y,alt_type="BARO",speed=0,type="Turning Point",action="Off Road",
-            task={id="ComboTask",params={tasks={}}}}}}})
-    local check,valid=pcall(function()
-        if not ok or not g or not g:isExist() then return false end
-        for unit,kind in pairs(expected) do
-            local u=Unit.getByName(unit)
-            if not u or not u:isExist() or u:getCoalition()~=BLUE or u:getTypeName()~=kind then return false end
-        end
-        return true
-    end)
+    local ok,g=Fleet.ground.spawn(country.id.CJTF_BLUE,name,units,p)
+    local valid=ok and g and Fleet.ground.verify(name,expected,BLUE)
+    local check=true
     if not check or not valid then
         ground.blocked=true
         pcall(function()

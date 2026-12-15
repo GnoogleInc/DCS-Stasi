@@ -2,6 +2,7 @@
 enemyAir.counterRequests={}
 enemyAir.counterSpent={}
 enemyAir.counterGroups={}
+enemyAir.counterHolds={}
 function enemyAir.counterWire()
     local parts={}
     for id in pairs(enemyAir.counterSpent) do parts[#parts+1]=id end
@@ -38,15 +39,12 @@ function enemyAir.counterLand(f,now)
     end
     -- Spend the purchased team once, including ambiguous native outcomes.
     enemyAir.counterSpent[id]=true;f.delivered=true;checkpointRequested=true
-    enemyAir.counterGroups[id]={site=req.site,name=name,uncertain=true}
-    local pos=placed[2]
-    local ok,g=pcall(coalition.addGroup,country.id.CJTF_RED,Group.Category.GROUND,{
-        name=name,task="Ground Nothing",visible=true,hidden=false,units=units,
-        route={points={{x=pos.x,y=pos.z,alt=pos.y,alt_type="BARO",speed=0,type="Turning Point",action="Off Road",task={id="ComboTask",params={tasks={}}}}}}})
-    if ok and g and g:isExist() and g:getName()==name then
-        enemyAir.counterGroups[id].uncertain=false
-        log("red counterattack team deployed "..id.." site "..req.site)
-    else warn("red counterattack team unverified "..id) end
+    local expected={}
+    for _,u in ipairs(units) do expected[u.name]=u.type end
+    local record={site=req.site,name=name,uncertain=true,expected=expected,started=now}
+    enemyAir.counterGroups[id]=record
+    local ok,g=Fleet.ground.spawn(country.id.CJTF_RED,name,units,placed[2])
+    if not ok or not g then record.failed=true;warn("red counterattack team unverified "..id) end
     return true
 end
 function enemyAir.counterCapturePoll(players,now,mutate)
@@ -58,25 +56,24 @@ function enemyAir.counterCapturePoll(players,now,mutate)
     if not ok then return false end
     for id,r in pairs(enemyAir.counterGroups) do
         local site=territoryCapture.byId[r.site]
+        if r.uncertain and not r.failed and now-r.started>=10 then
+            local verified=Fleet.ground.verify(r.name,r.expected,coalition.side.RED)
+            if verified then
+                r.uncertain=false
+                log("red counterattack team deployed "..id.." site "..r.site)
+            elseif now-r.started>=40 then r.failed=true;warn("red counterattack team unverified "..id) end
+        end
         local g=Group.getByName(r.name)
-        local present=false
+        local points={}
         if site and site.owner=="blue" and site.openingOwner=="red" and site.kind~="airbase" and g and g:isExist() and not r.uncertain then
             for _,u in pairs(g:getUnits() or {}) do
-                if u:isExist() and u:getLife()>0 and u:getCoalition()==coalition.side.RED and not u:inAir() and garrison.inside(site,u:getPoint()) then present=true;break end
+                if u:isExist() and u:getLife()>0 and u:getCoalition()==coalition.side.RED and not u:inAir() then points[#points+1]=u:getPoint() end
             end
-            for _,p in ipairs(blue) do if garrison.inside(site,p) then present=false;break end end
         end
-        if present then
-            r.hold=r.hold or now
-            if mutate and now-r.hold>=territoryCapture.holdSeconds then
-                site.owner="red";territoryCapture.captured[site.id]=nil
-                territoryCapture.hold[site.id]=nil;r.hold=nil;checkpointRequested=true
-                if site.marked then pcall(territoryMap.mark,site) end
-                log("territory recaptured "..debugSession.." "..site.id.." "..site.name)
-                pcall(trigger.action.outTextForCoalition,BLUE,"Site recaptured by Red: "..site.name,15)
-                return true
-            end
-        else r.hold=nil end
+        local present=site and Fleet.territory.uncontested(site,points,blue,garrison.inside)
+        if Fleet.territory.hold(enemyAir.counterHolds,id,present,now,territoryCapture.holdSeconds) and mutate then
+            if territoryCapture.transfer(site,"red") then enemyAir.counterHolds[id]=nil;return true end
+        end
     end
     return false
 end

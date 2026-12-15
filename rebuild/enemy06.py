@@ -252,7 +252,7 @@ def validate(state, config, seconds, losses):
     enemy_intel13.validate(state.get('intel',{}),state.get('airframes',[]),seconds)
     if (any(type(n) is not int for n in (earned, carry, cash))
             or not 0 <= carry < PERIOD or not 0 <= earned < 10**12
-            or not 0 <= cash < 10**12 or cash != config['starting_cash'] + earned + adjustment - spent):
+            or not 0 <= cash < 10**12 or cash != economy05.treasury(config, earned, adjustment, spent)):
         raise ValueError('Invalid Red balance')
     observations = state['observations']
     if not isinstance(observations, dict):
@@ -289,8 +289,7 @@ def advance(previous, old_seconds, seconds, territory, old_losses, new_losses, c
     old, new = set(old_losses), set(territory06.validate_losses(new_losses))
     if not old.issubset(new):
         raise ValueError('Red losses cannot regenerate')
-    periods, carry = divmod(previous['carry'] + seconds - old_seconds, PERIOD)
-    earned = previous['earned'] + periods * policy(config, territory)['rate']
+    earned, carry = economy05.income(previous, old_seconds, seconds, policy(config, territory)['rate'])
     observations = {k: v.copy() for k, v in previous['observations'].items()}
     for key in sorted({token.split(':')[0] for token in new - old}):
         observations[key] = dict(seconds=seconds,
@@ -301,7 +300,7 @@ def advance(previous, old_seconds, seconds, territory, old_losses, new_losses, c
     spent += enemy_upgrade16.validate(previous.get('upgrades',{}),old_seconds)
     spent += enemy_counter18.validate(previous.get('counterattacks',{}),old_seconds)
     adjustment=previous.get('adjustment',0)
-    state=dict(earned=earned, carry=carry, cash=config['starting_cash'] + earned + adjustment - spent,
+    state=dict(earned=earned, carry=carry, cash=economy05.treasury(config, earned, adjustment, spent),
                observations=observations, airframes=rows)
     if adjustment:
         state['adjustment']=adjustment
