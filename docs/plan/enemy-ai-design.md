@@ -3,7 +3,7 @@
 15 December 2026 · DCS-Stasi Syria · **Design, not implementation or live test evidence**
 
 This is the living specification for the enemy commander discussion. See
-[D131–D136](decisions.md) for owner requirements. The architecture and tuning
+[D131–D137](decisions.md) for owner requirements. The architecture and tuning
 suggestions below are provisional unless explicitly approved. All behaviour
 concerns the fictional DCS campaign and native simulator tasks.
 
@@ -60,6 +60,68 @@ expiry/reassessment and cancellation reason. Use deterministic rules
 with bounded variation, rather than a fixed purchase or sortie sequence.
 Prepare replacement flights before current patrols end. Reconsider
 objectives when evidence or availability changes.
+
+## 3a. Feasibility-led strategic posture (owner direction, 15 December)
+
+Red should pursue eventual campaign victory, but should not assume its
+opening force can capture a competently defended Blue headquarters.
+Use an evidence-led, conditional objective planner rather than immediate
+dispatch or a scripted opening assault. Rayak is the owner's illustrative
+game scenario: Blue may deploy a Hawk at startup, and the valley terrain
+may make native flight assignments invalid. Neither the installation nor
+other hidden Blue assets are automatically known to Red.
+
+Represent a campaign objective as a set of abstract game prerequisites:
+sufficient intelligence, acceptable native mission feasibility, available
+and compatible equipment, sufficient funds and reserves, and verified
+territory-control eligibility. An unmet prerequisite remains pending.
+Mission outcomes and native reports, not merely an issued task, update
+the objective's state. Evaluate terrain clearance through the shared
+simulator route validator; unsupported or invalid routes are rejected.
+
+Proposed strategic states, independently applicable to a game region:
+
+| State | Meaning |
+|---|---|
+| Assess | Collect and refresh evidence; distinguish unknown from confirmed |
+| Prepare | Retain an objective while resolving unmet game prerequisites |
+| Commit | Authorize a validated, affordable operation only when readiness gates pass |
+| Hold | Protect existing territory, maintain regional CAP and observation, conserve resources |
+| Reassess | Review actual outcomes, changed resources and new reports; reconsider the objective |
+
+Forecast equipment and funds needed to satisfy unmet prerequisites.
+If affordable and supported by the native game catalogue, consider
+procurement through the existing shared economic and inventory managers.
+Otherwise defer the operation and maintain a regional defensive posture.
+CAP coverage around contested regions is a desired game behavior, not
+a guarantee of physical aircraft presence or complete coverage. Do not
+send repeated unsupported sorties simply because an objective remains
+open. Retain a deferred objective with an explicit reason and review it
+when relevant evidence, stock or budget changes.
+
+Success estimation should initially be a transparent qualitative game
+readiness assessment (unknown, blocked, preparing, eligible), not an
+unvalidated numerical probability of success. Exact scoring, reserve
+thresholds, assessment intervals and balance are provisional.
+
+The Commander operations view must expose objective status, evidence
+age, missing prerequisites, affordability, and why Red is preparing,
+holding, or committing. This is host diagnostic information, not a
+source of Red intelligence.
+
+Red capturing a Blue-held airbase is a requested eventual gameplay
+capability. The current Red recapture implementation excludes airbases.
+Treat symmetric airbase ownership, stock reconciliation, HQ relocation
+and last-airbase defeat as a separate implementation dependency; do not
+bypass native ownership validation or grant capture from an overflight.
+
+Acceptance fixtures: unknown Blue installation stays unknown until
+positive native evidence; a blocked simulator route does not authorize
+a mission; an unaffordable objective changes to Hold without spending
+or spawning; a newly affordable missing prerequisite can be prepared;
+an issued mission does not count as success; confirmed changed game
+conditions trigger reassessment; capture follows verified ownership
+rules. Native DCS verification remains pending.
 
 ## 4. Aircraft lifecycle and loadout planning
 
