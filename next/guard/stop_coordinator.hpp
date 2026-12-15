@@ -97,7 +97,7 @@ class Watchdog {
     std::uint64_t sequence_ = 0;
 public:
     bool observe(Time now, std::uint64_t sequence) {
-        if (!sequence || sequence <= sequence_ || (last_ && now < *last_)) return false;
+        if (!sequence || sequence <= sequence_ || (last_ && expired(now))) return false;
         last_ = now; sequence_ = sequence; return true;
     }
     bool expired(Time now) const { return !last_ || now < *last_ || now - *last_ >= 3s; }
