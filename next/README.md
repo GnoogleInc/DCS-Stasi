@@ -230,13 +230,45 @@ Four new/changed repository paths match local fingerprints.
 Windows CI, native DCS behaviour and physical power-loss durability remain
 unverified.
 
-Next: add bounded unresolved-command recovery and native dispatch ownership
-fencing; connect read-only bridge observations under the existing authority,
-then implement role-specific receipt verification. Test the default save
-reader against a full legacy host and actual checkpoint. Continue independent
-OS-level guard, verified sensor acquisition, authenticated permission IPC
-and DCS close/save dispatch. No laptop protection or playable cutover is
-enabled. Run full release checks.
+## Recovery and host review increment
+
+The outbox now exposes revision-pinned recovery pages of at most 64
+unresolved records and exact request lookup (including terminal evidence).
+Both require the current database authority token; stale pages restart
+from the first page. Reading never claims, resends, changes the revision
+or releases a hold. Reopening can locate an original uncertain envelope
+without creating a second command. A durable global conflict hold remains
+visible and blocks new dispatch.
+
+host_review.py reads the existing DebugBridge economy_view and territory_view
+under its existing lock, checking both session identities and the bridge
+session. It uses the saved seconds in economy_view rather than the
+Campaign.saved_seconds field, which is updated outside the bridge lock.
+It releases that lock before the worker exchange and compares the paired
+source cut again before returning a diagnostic review. The default uses
+territory06.owned_kinds and the existing CONFIG; no _status() or dispatch
+call is made. This is an optional adapter matching inspected existing
+host fields, not wired into the active launcher. A content digest cannot
+detect every ABA change and is not an authoritative revision or live
+readiness proof. A caller-supplied comparison time is not credited play.
+
+Targeted Linux tests: 23 new recovery/host review assertions passed and
+62 existing durable outbox assertions passed. The new fixture exercised
+70 queued records, stale cursor rejection, authority replacement, exact
+terminal lookup, durable hold, a real C++ worker and a changed host cut.
+The host projection and ownership helper were fixture substitutes, not
+a running DebugBridge or full legacy validation. Four new/changed paths
+matched the tested local FNV-1a fingerprints. The full CTest attempt
+exceeded the execution window; the existing outbox also passed separately
+under CTest. Do not claim a complete new regression run or Windows proof.
+
+Next: implement a fenced native dispatcher with exact request identity
+and role-specific receipt verification. Test the adapter with the full
+legacy host and an actual checkpoint. Then reuse existing native lifecycle
+managers behind the validated bridge rather than rewriting them. Continue
+independent OS-level guard, verified sensor acquisition, authenticated
+permission IPC and DCS close/save dispatch. No laptop protection or playable
+cutover is enabled. Run full release checks.
 Keep proven Lua and Python functions behind the integration boundary; no
 second authoritative ledger. Commander is private authenticated LAN-only;
 friends have no access. Bulk native tests follow offline validation.
