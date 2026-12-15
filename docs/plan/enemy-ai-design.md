@@ -3,7 +3,7 @@
 15 December 2026 · DCS-Stasi Syria · **Design, not implementation or live test evidence**
 
 This is the living specification for the enemy commander discussion. See
-[D131–D139](decisions.md) for owner requirements. The architecture and tuning
+[D131–D140](decisions.md) for owner requirements. The architecture and tuning
 suggestions below are provisional unless explicitly approved. All behaviour
 concerns the fictional DCS campaign and native simulator tasks.
 
@@ -87,7 +87,7 @@ Maintain [scenario specifications and pseudocode](enemy-ai-scenarios.md) as the 
 Proposed objectives: protect existing sites and income; maintain air
 presence; investigate reports; recover lost campaign territory; contest
 neutral sites; replace losses; retain reserves; improve infrastructure.
-The neutral expansion mechanics remain to be agreed and tested.
+Red may consider neutral expansion when reported opposition is low (D140); exact capture mechanics remain to be implemented and tested. The [scenario register](enemy-ai-scenarios.md) contains the proposed explicit utility calculations and validation gates.
 
 An operation should have an identity, objective, priority, evidence,
 assigned airframes, required stores, estimated cost, dependencies, status,

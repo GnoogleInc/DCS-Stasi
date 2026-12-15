@@ -121,9 +121,122 @@ Replacing that fixed sequence with planned requirements is future work;
 the owner has not specified an exact transaction throughput or update
 interval. This is a design-only update.
 
+## S02 — Quiet campaign and voluntary expansion (D140)
+
+Owner direction: Red may actively claim other campaign locations when
+reported opposition is low. Player inactivity itself is not an AI input.
+Red considers expansion alongside consolidation, information gathering
+and reserve recovery. No absence of reports proves an area is clear.
+
+### Proposed decision calculation
+
+Use bounded 0–100 game-policy inputs, calculated from the validated
+faction-private snapshot:
+
+- activity: decaying aggregate of verified own-site incident reports,
+  normalized against a configurable saturation point. A low value is
+  low *reported* activity, not a clearance certificate.
+- funds: 100 times uncommitted spendable cash divided by a configurable
+  reference operating budget, capped at 100. Subtract the reserve floor
+  and all existing reservations first.
+- intel: mean freshness of relevant observation records, with missing
+  records contributing zero. This is observation coverage, not a
+  probability of safety or a claim about current ownership.
+- opportunities: normalized aggregate game value of eligible, known
+  expansion opportunities. Opening neutral sites of unknown current
+  ownership are investigation candidates only. No hidden ownership lookup.
+
+The initial arithmetic is a proposal for tuning, not a validated
+probability of mission success.
+
+```text
+clamp100(x) = min(100, max(0, x))
+
+FUNCTION review_priorities(snapshot):
+    activity = clamp100(100 * decayed_incidents / incident_reference)
+    spendable = max(0, cash - reserve_floor - existing_reservations)
+    funds = clamp100(100 * spendable / operating_budget_reference)
+
+    FOR each relevant observation area:
+        freshness = 0 if no verified report exists
+        ELSE clamp100(100 * (1 - report_age / report_TTL))
+    intel = mean(freshness_values) if any areas else 0
+
+    opportunities = clamp100(100 * eligible_game_value / value_reference)
+
+    score["expansion_review"] =
+        0.30 * (100 - activity) + 0.25 * funds
+        + 0.20 * intel + 0.25 * opportunities
+
+    score["consolidation"] =
+        30 + 0.40 * activity + 0.30 * (100 - funds)
+
+    score["information_gathering"] = 25 + 0.60 * (100 - intel)
+
+    score["reserve_recovery"] =
+        15 + 0.45 * (100 - funds) + 0.25 * activity
+
+    RETURN stable_sort_by_descending_score(clamp_all(score))
+```
+
+Reference budgets, incident saturation, observation expiry and opportunity
+value normalization must be positive configurable game values. Weights
+are deliberately simple, provisional and explainable. Reuse existing
+verified report expiry and treasury conventions rather than independent
+authoritative ledgers.
+
+### Proposed allocation and verification
+
+```text
+FOR priority IN review_priorities(snapshot):
+    FOR proposal IN bounded_game_proposals(priority):
+        IF proposal is unsupported by current game implementation:
+            record_blocked(proposal, "unsupported")
+        ELSE IF required information is missing:
+            record_pending_information(proposal)
+        ELSE IF required resources exceed uncommitted availability:
+            record_deferred(proposal, "insufficient resources")
+        ELSE IF existing reservations conflict:
+            record_deferred(proposal, "resource already allocated")
+        ELSE:
+            reserve_and_submit_for_validation(proposal)
+
+ON verified game ownership change:
+    reconcile territory and income through authoritative managers
+    mark affected objectives dirty
+```
+
+For expansion review, consider the abstract economic value of a campaign
+site, its verified eligibility and the opportunity cost of its required
+resources. Keep unknown sites in information review, not an executable
+capture list. No score overrides native capture rules, ownership
+verification, finite inventory or required information. Other eligible
+objectives may proceed concurrently when resources do not conflict.
+
+Illustrative quiet-state inputs (activity=10, funds=70, intel=65,
+opportunities=80): expansion review 77.5, consolidation 43, information
+gathering 46, reserve recovery 31. The first score ranks review, not
+permission to launch an operation.
+
+### Acceptance fixtures (not yet automated)
+
+1. Low reported activity, available funds and verified opportunities:
+   expansion review can outrank routine consolidation.
+2. No reports at all: knowledge remains unknown, no fabricated clearance
+   or current site ownership; information review is available.
+3. High recent losses or depleted funds: recompute priorities; no
+   unaffordable proposal is accepted, even if its utility score is high.
+4. Concurrent proposals require the same resource: one reservation only.
+5. A site changes ownership: only a verified game capture changes
+   treasury income or territory.
+6. Identical snapshots produce identical rankings and reasons; stale
+   reports lose influence without changing historical evidence.
+
+Current neutral expansion/ownership execution is not established as a
+working feature. This scenario is a specification only.
+
 ## Further scenarios for discussion (not approved in detail)
 
-- S02: Players remain inactive.
 - S03: A Red site reports losses.
 - S04: Multiple competing incidents.
 - S05: Aircraft low fuel or depleted stores.
