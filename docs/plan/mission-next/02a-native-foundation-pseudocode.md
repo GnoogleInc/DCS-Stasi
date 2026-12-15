@@ -99,7 +99,7 @@ ON mission_stop():
     report final evidence without blocking simulator
     detach Lua state bindings before their lifetime ends
     keep unresolved receipts; do not invent a shutdown save
-    phase = UNBOUND
+    phase = UNBOUND only after supported detachment; pinned memory stays reserved
 
 ON plugin_shutdown():
     prohibit new requests and callbacks
@@ -159,26 +159,16 @@ ON permitted_context_tick(context, now_model, now_monotonic):
     publish immutable snapshots/events/metrics nonblocking
     leave context token
 
-No hard real-time guarantee: one synchronous native call may exceed the soft budget. Record overrun and defer additional work; never interrupt a native call or issue calls concurrently to compensate. Paused model time does not advance native verification deadlines; wall-clock link health continues separately. Budget tuning in N03 after measurement; no per-frame full census. Critical verification cannot starve normal observations forever: separate queues and bounded rotating service; exact fairness policy refined N03.
+No hard real-time guarantee: one synchronous native call may exceed the soft budget. Sections 31–37 govern reserved control and bounded cleanup in addition to the scheduler in sections 16/27. Record overrun and defer additional work; never interrupt a native call or issue calls concurrently to compensate. Paused model time does not advance native verification deadlines; wall-clock link health continues separately. Budget tuning in N03 after measurement; no per-frame full census. Critical verification cannot starve normal observations forever: separate queues and bounded rotating service; exact fairness policy refined N03.
 
 FUNCTION execute_request(req, context):
-    require current context token
-    IF wrong session/generation: reject STALE_SESSION, no mutation
-    require an existing QUEUED record reserved by the ingress admission contract in section 13
-    IF record not QUEUED: return its current receipt; do not invoke again
-    IF !accept_operation(req.op, req.mode): reject UNSUPPORTED
-    validate parameters (types, finite ranges, identity and role)
-    IF failed: reject INVALID_REQUEST
-    IF insufficient receipt capacity OR authority not ready: defer without mutation
-    resolve native identities immediately before call
-    IF missing/mismatch: reject with exact reason
-    transition VALIDATED and use grant_invocation (sections 23, 28, 33)
-    IF no grant: defer or terminalize proven pre-invocation failure
-    ELSE result = call existing shared native manager exactly once through grant_invocation
-    IF Lua error OR ambiguous native result: transition UNCERTAIN
-    ELSE IF observation sufficient for operation contract: transition VERIFIED
-    ELSE: transition VERIFYING; schedule bounded readback
-    publish phase/evidence, never infer completion from transport ack
+    require current context token and existing admitted QUEUED record
+    IF session/generation mismatched: do not invoke
+    IF capability/parameters/role invalid: terminal REJECTED
+    ELSE transition VALIDATED
+    delegate actual invocation and classification exclusively to
+        grant_invocation / try_invoke (sections 14, 23, 28, 33)
+    do not call native manager independently here
 
 FUNCTION poll_verification(record):
     require current session, identity and operation verifier
@@ -531,7 +521,7 @@ Queued ingress frames from old link incarnation must be discarded or revalidated
 
 T01 Duplicate before invocation:
   start expected=1, retired=0; receive seq1 R digest A twice.
-  first -> admitted v1; expected=2; one FIFO entry; second -> same QUEUED v1.
+  first -> admitted v1; expected=2; one ready bitmap entry; second -> same QUEUED v1.
   invoke once -> VALIDATED v2, INVOKING v3, VERIFYING v4, VERIFIED v5.
   authority durable ACK(v5) -> retired=1, no live record.
   receive seq1 again -> RETIRED_SEQUENCE_NO_INVOKE. Invocation count=1.
@@ -574,7 +564,7 @@ T07 Link loss and pause:
 
 | ID | Input | Expected |
 |---|---|---|
-| F26 | duplicate seq1 before admission/execution | one record, one FIFO entry, <=1 invocation |
+| F26 | duplicate seq1 before admission/execution | one record, one ready bitmap entry, <=1 invocation |
 | F27 | same live sequence, different digest | ID_CONFLICT; stream held |
 | F28 | duplicate sequence <= RetiredThrough | RETIRED_SEQUENCE_NO_INVOKE |
 | F29 | seq6 arrives when expected=5 | SEQUENCE_GAP(5); no advance |
@@ -625,7 +615,7 @@ A lifecycle notice may arrive while a callback is active. An external thread may
 
 FUNCTION request_close(session):
     atomically mark CloseRequested for exact session
-    revoke new mutable grants and invalidate future callback admission
+    revoke new mutable grants and ordinary-work admission; preserve valid cleanup lease
     notify context owner through bounded control channel
     RETURN without waiting on any active native call
 
