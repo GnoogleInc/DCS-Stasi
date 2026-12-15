@@ -7,6 +7,8 @@ source or documentation; **pending** means the proposed fix still needs a live r
 
 ## Stasi next foundation
 
+- **Offline supervisor tests — deadlines and ownership.** Repeated stop signals must not extend checkpoint or close deadlines; a critical escalation may shorten them. An expired watchdog epoch cannot be revived by a delayed heartbeat. A permit expires from challenge issue, not reply arrival. Keep retained process handles; no PID/name-based termination and no forced close without explicit authorisation. Linux policy and supervisor fixtures passed; actual Windows ownership, authenticated IPC and DCS shutdown remain unverified.
+
 - **Offline archive check — 06a30 source mirror.** Verify the preserved MIZ SHA-256 before extracting its Lua. Stored Lua CRC matched; only lines 724–728 differed. Restored mirror, re-fetched and compared exactly (0a7c50b0). Full release checker and prepared runtime regression pending. Do not change archive digest or weaken equality check.
 - **Implementation — guard probe is not protection.** Windows power/memory/commit/disk acquisition has no verified CPU sensor or process shutdown yet. Treat missing readings as unknown, fail closed; a successful diagnostic command is not permission to start DCS. Never count rapid repeated readings as spaced preflight evidence.
 
