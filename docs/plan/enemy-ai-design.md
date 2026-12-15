@@ -3,7 +3,7 @@
 15 December 2026 · DCS-Stasi Syria · **Design, not implementation or live test evidence**
 
 This is the living specification for the enemy commander discussion. See
-[D131–D148](decisions.md) for owner requirements. The architecture and tuning
+[D131–D150](decisions.md) for owner requirements. The architecture and tuning
 suggestions below are provisional unless explicitly approved. All behaviour
 concerns the fictional DCS campaign and native simulator tasks.
 
@@ -211,10 +211,12 @@ development note. Scoring is review-only and normalization remains open.
 ## 4. Aircraft lifecycle and loadout planning
 
 D148: restore airborne aircraft in flight from a verified campaign
-checkpoint on restart, retaining persistent identity, remaining resources,
-condition and assignment to the extent native DCS supports them. Hold
-unverified restoration instead of silently replenishing or duplicating
-assets. No offline campaign-time advancement. See [S10](enemy-ai-scenarios.md).
+checkpoint on restart, retaining persistent identity, remaining resources
+and assignment. D149 permits omission of physical damage restoration for
+surviving airborne aircraft. Preserve losses and ground service records.
+Reuse shared loadout representation with remaining stores, without another
+paid issue. Hold unrepresentable essential state instead of silently
+replenishing or duplicating assets. No offline campaign-time advancement. See [S10](enemy-ai-scenarios.md).
 
 D145: a verified airbase incident triggers an emergency review of resident
 aircraft, including native defensive assignment or relocation eligibility.
@@ -272,8 +274,10 @@ Proposed starting targets (not owner-approved balance and not native caps):
 | 4 | 6 | 2 | 3 |
 | 5 | 8 | 3 | 4 |
 
-Actual simultaneous native limits must be established with performance
-tests; pending and uncertain native groups count against relevant caps.
+D150: no arbitrary strategic sortie cap as a performance handicap.
+Optimise scheduling, caching and native boundaries; measure actual native
+availability and overhead. Native capacity and registration still apply;
+pending groups retain identity reservations. See [S11](enemy-ai-scenarios.md).
 
 ## 6. Intelligence, reconnaissance and AWACS
 

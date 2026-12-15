@@ -36,7 +36,7 @@ Before related work, read [Enemy AI and shared flight planning](docs/plan/enemy-
 
 ## AI execution constraint (owner requirement)
 
-- Do not introduce LLMs, machine learning, model inference/training, or remote AI services for campaign decisions. Prefer bounded deterministic rules and measurable latency. Do not block native simulation ticks on host planning.
+- Do not introduce LLMs, machine learning, model inference/training, or remote AI services for campaign decisions. Prefer bounded deterministic rules and measurable latency. Do not block native simulation ticks on host planning. Optimise redundant work and scheduling; do not impose arbitrary strategic sortie quotas for performance (D150). Preserve actual native capacity and verification gates.
 
 ## Shared mechanics (owner requirement)
 

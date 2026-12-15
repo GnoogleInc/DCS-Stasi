@@ -861,7 +861,7 @@ remain open.
 Design-only. Existing treasury, transaction and procurement integrations
 must be audited and tested. No live economy changes.
 
-## S10 — Persistent operations and airborne restoration (D148)
+## S10 — Persistent operations and airborne restoration (D148, amended by D149)
 
 Owner direction: restore airborne AI aircraft in flight after a campaign
 restart, rather than automatically crediting them to a base. Preserve
@@ -907,10 +907,13 @@ ON campaign_start:
 Restore from the last complete checkpoint, not an assumed shutdown
 position. A failed or unconfirmed restoration must not create an aircraft
 at base, reset fuel or refill ammunition, duplicate a spawn, or silently
-declare the flight lost. If exact damage or store restoration is not
-supported, retain the record pending an explicit conservative policy.
-A successful native registration is not proof of exact condition;
-validate supported state fields before marking the restoration complete.
+declare the flight lost. Reuse the shared loadout mechanism with saved remaining stores, without
+another paid issue. If native loadout granularity cannot represent the
+remaining stores, hold for review rather than restoring spent weapons.
+Physical damage restoration is deliberately omitted under D149; surviving
+airborne aircraft may restart undamaged. Preserve permanent losses and
+existing ground service records. Damage is not a restoration blocker.
+Validate other supported state fields before marking restoration complete.
 Use the existing shared identity, registration, retirement and receipt
 boundaries. No extra purchase charge for recreating an owned aircraft.
 Do not replay already-applied transactions. Native task compatibility,
@@ -921,8 +924,8 @@ state restoration fidelity and checkpoint consistency need testing.
 1. Valid saved airborne state: restore same airframe and operation, no
    duplicate purchase or inventory credit.
 2. Spent stores or depleted fuel: no silent replenishment on restart.
-3. Unsupported damage restoration or invalid saved data: hold explicitly,
-   rather than creating a pristine aircraft.
+3. Physical damage may be omitted on surviving airborne aircraft;
+   invalid essential state or unrepresentable stores remain held.
 4. Duplicate restoration receipt or interrupted startup: at most one
    native aircraft per persistent identity.
 5. Previously lost or retired aircraft: no resurrection.
@@ -933,13 +936,64 @@ state restoration fidelity and checkpoint consistency need testing.
 8. Interrupted checkpoint: recover the last complete validated revision;
    do not merge incompatible ledger and native records.
 
-Design-only. Native exact fuel, remaining-store, damage and task
-restoration capability is unverified. Aircraft state must be validated
+Design-only. Native exact fuel, remaining-store and task restoration
+capability is unverified. Physical damage restoration is not required. Aircraft state must be validated
 before the feature is released.
+
+## S11 — Performance without artificial strategic handicaps (D150)
+
+Owner direction: optimise AI computation and simulator integration, not
+deliberately restrict Red's capability or activity for performance.
+Retain finite resources, physical active aircraft, dynamic ground streaming
+and native validation. Old fixed sortie counts are not desired policy.
+
+```text
+ON verified_state_change:
+    update_indexed_snapshot()
+    mark_affected_reviews_dirty()
+
+ON scheduler_cycle:
+    process_dirty_reviews_within_work_budget()
+    retain_unfinished_work_for_next_cycle()
+    reuse_valid_cached_results()
+    publish_consistent_snapshot()
+
+ON native_request:
+    validate_identity_and_native_availability()
+    serialize_through_shared_manager()
+    queue_if_temporarily_unavailable()
+    reconcile_verified_result_once()
+
+ON performance_review:
+    measure_host_latency_and_native_overhead()
+    measure_queue_age_and_throughput()
+    identify_redundant_work()
+    optimise_and_regression_test()
+```
+
+Work budgets limit computation per update, not eligible objectives or
+owned aircraft. Keep pending work and fair progress. Actual native
+capacity, registration and availability remain hard prerequisites.
+No removal of active airborne aircraft solely for performance.
+Cache validity must be established and invalidated on changes.
+Measure native overhead separately from host rule evaluation.
+
+Acceptance fixtures (not yet automated):
+1. Unchanged snapshot avoids redundant reviews; decisions unchanged.
+2. Changed region invalidates affected records only.
+3. Exhausted work budget retains pending work, without lost objectives.
+4. No rejection solely because old fixed strategic sortie count reached.
+5. Native capacity unavailable: queue safely and preserve unique identity.
+6. Active aircraft remains physical regardless of player distance.
+7. Large synthetic fixtures report median, p95, max latency, queue age,
+   throughput and equivalent output against reference evaluator.
+8. Live DCS overhead and stability measured separately.
+
+Design-only. Native capacity and fixed-cap removal require testing.
 
 ## Further scenarios for discussion (not approved in detail)
 
-- S11: Native unit capacity reached.
+- Detailed aircraft/equipment selection and generic operational planning.
 
 For each scenario record inputs available to Red, desired game behaviour,
 forbidden state changes, and acceptance checks before implementation.

@@ -343,3 +343,7 @@ These requirements supersede conflicting earlier patrol and reactive-only propos
 - D147: Forecast recurring expenditure and verified expected income to plan future purchases; revise uncommitted plans as conditions change. Contingency reserves are spendable in justified exceptional circumstances. Actual available cash and binding commitments remain hard limits; no spending forecast income before receipt. See S09; forecasting weights, exception rules and live integration remain provisional.
 
 - D148: Restore airborne AI aircraft in flight after campaign restart from the last verified checkpoint, preserving identity, remaining resources, condition and assignment. Persist planner and ledger state; no offline campaign time. Exact native restoration capability and unsupported-state handling require validation. See S10.
+
+- D149: Amend D148: restore airborne aircraft with remaining stores using the existing loadout mechanism without another paid issue. Physical damage restoration may be omitted for surviving airborne aircraft; permanent losses and ground servicing persist. Exact store representation, fuel and native tasks require testing. See S10.
+
+- D150: Optimise AI and simulator integration rather than artificially restricting strategic activity for performance. Work budgets limit computation, not arbitrary sortie counts. Retain finite resources, physical active flights, dynamic ground streaming and native validation. See S11.
