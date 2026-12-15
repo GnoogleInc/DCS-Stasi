@@ -3,6 +3,48 @@
 15 December 2026. These are intended DCS game behaviours, not implemented
 features or passed tests. See [AI design](enemy-ai-design.md).
 
+## Scenario format
+
+For each discussed scenario, record the owner's accepted behaviour,
+available inputs, readable pseudocode, expected outcomes and rejection
+cases. Mark proposed logic separately from agreed requirements. Use the
+same names for common planner interfaces across scenarios. Pseudocode is
+a specification, not evidence of implementation.
+
+## Shared decision loop (proposed pseudocode)
+
+```text
+WHEN campaign_ready:
+    load_verified_snapshot()
+    initialise_objectives()
+    mark_objectives_dirty()
+
+WHILE campaign_running:
+    ingest_verified_events()
+    update_read_only_world_state()
+    expire_stale_reports()
+    review_existing_operations()
+    mark_affected_objectives_dirty()
+
+    IF decision_event OR periodic_review_due:
+        proposals = evaluate_dirty_objectives_within_budget()
+        rank_proposals_by_utility(proposals)
+
+        FOR proposal IN ranked_proposals:
+            IF prerequisites_valid AND resources_available:
+                reserve_and_submit_for_validation(proposal)
+            ELSE:
+                record_unmet_requirements_and_defer(proposal)
+
+        record_decisions_and_reasons()
+```
+
+Only the authoritative execution and accounting managers may commit
+orders. Reservations must not overlap; a proposal or reservation does
+not mean a native mission has started. Failed validation returns to
+review, without duplicate spending or spawning. Bounded work per cycle
+and deterministic ordering remain mandatory.
+
 ## S01 — Opening campaign (owner-approved direction D139)
 
 Initial conditions: Red owns its scenario territory, treasury and opening
@@ -25,6 +67,40 @@ Expected behaviour:
   aircraft spawning, registration and mission validation are separate.
 - Preserve finite resources, reserve floor, compatible stores and
   duplicate-transaction safeguards. No hidden Blue inventory access.
+
+### S01 pseudocode (proposed)
+
+```text
+ON first_ready_checkpoint:
+    inventory = read_own_inventory()
+    funds = read_own_treasury()
+    knowledge = read_verified_intelligence()
+    objectives = generate_initial_objectives(inventory, knowledge)
+
+    IF information_insufficient:
+        include_information_review_objectives()
+
+    FOR objective IN objectives:
+        requirements = evaluate_game_prerequisites(objective)
+        IF requirements_unknown:
+            defer_with_reason(objective)
+        ELSE IF resources_available:
+            propose_for_validation(objective)
+        ELSE IF missing_resources_affordable:
+            propose_purchase_for_review(objective)
+        ELSE:
+            defer_with_reason(objective)
+
+    rank_competing_proposals()
+    reserve_resources_without_double_allocation()
+    submit_selected_proposals_for_validation()
+```
+
+No mandatory initial aircraft model or purchase order. Unknown readiness
+and unsupported native capabilities remain blocked. A validated paid
+purchase credits inventory immediately, not native mission completion.
+The existing transaction manager remains responsible for payment,
+idempotency and stock changes.
 
 Acceptance fixtures (not yet automated):
 1. Empty fleet, enough funds: produce explainable capability review;

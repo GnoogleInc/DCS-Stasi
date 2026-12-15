@@ -82,6 +82,8 @@ intervals and implementation details remain provisional.
 
 ## 3. Strategic objectives and operations queue
 
+Maintain [scenario specifications and pseudocode](enemy-ai-scenarios.md) as the owner discusses behaviours. Keep common planner interfaces consistent and mark proposed rules separately from approved behaviour.
+
 Proposed objectives: protect existing sites and income; maintain air
 presence; investigate reports; recover lost campaign territory; contest
 neutral sites; replace losses; retain reserves; improve infrastructure.
