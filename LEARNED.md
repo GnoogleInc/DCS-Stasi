@@ -14,6 +14,15 @@ source or documentation; **pending** means the proposed fix still needs a live r
   expanded geometry before reporting clear. [Arithmetic and pending native
   checks](docs/plan/mission-next/02b5-terrain-world-pseudocode.md).
 
+## Player checkout and recovery
+
+- **Code/API — reconnect can clear pending recovery.** The recovery26.py
+  patch clears the recovery record on a matching roster return. Preserve
+  any issued effect until verified. player_recovery.lua can also release
+  a missing grounded unit from a near-base sample. Require verified parking
+  or an independent survivor handoff. [Design and pending multiplayer
+  checks](docs/plan/mission-next/02b6-player-pseudocode.md).
+
 ## Aircraft and native spawning
 
 - **Code/API — addGroup is asynchronous.** Do not read controllers/ammo or
