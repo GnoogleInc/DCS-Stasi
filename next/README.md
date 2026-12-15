@@ -59,9 +59,35 @@ No public web listener or network access has been added.
   Windows-only process tests were not compiled or executed locally. Prior CI
   failure still unresolved; no claim of passing Windows CI or DCS tests.
 
-Next: select and validate a real CPU temperature provider, wire an independent
-supervisor loop and authenticated permission channel, then connect the existing
-checkpoint/close paths and launcher. Run full release checks.
+## Integrated guard core increment
+
+- SensorGate binds a locally approved CPU/sensor profile to a provider epoch;
+  one pending request, one-use finite Celsius values, 2 s freshness and
+  authenticated response prerequisite. Timed-out transport work must be
+  reaped before starting another actual provider query.
+- SupervisorCore combines the policy, watchdog, sensor gate and stop
+  coordinator on a monotonic tick. It denies workload on stale ticks,
+  ownership loss or peer timeout, revokes before dispatching stop decisions,
+  prevents restart, rejects raw host CPU values and escalates late critical
+  heat during checkpoint wait. Unplugged charge <=30% skips checkpoint;
+  critical charge <=10% blocks launch. The host adapter must still provide
+  authenticated inputs and dispatch actions.
+- Windows candidate discovery: run next/guard/Discover-CpuSensors.ps1 with
+  an already-running, owner-installed LibreHardwareMonitor WMI provider.
+  It returns CPU model and sensor identifiers with diagnostic-only values.
+  The WMI interface cannot prove a new hardware acquisition per query, so
+  it does not qualify as a trusted guard sensor stream. No auto driver
+  installation, elevation, network listener or provider adoption.
+  Reference: https://github.com/LibreHardwareMonitor/LibreHardwareMonitor
+- Linux Release CTest 3/3 passed, 1,188 assertions (472 policy, 46 supervisor,
+  670 integrated); all 12 compiled/test source paths matched main by FNV-1a,
+  including the Windows-only files which were not compiled. PowerShell and
+  actual Windows sensor/provider behavior remain untested.
+
+Next: implement the actual independent OS-level supervisor loop, approved
+fresh-reading sensor acquisition, authenticated IPC and DCS checkpoint/close
+dispatch. The portable core does not yet control a running simulator.
+Run full release checks.
 Keep proven Lua and Python functions behind the integration boundary; no
 second authoritative ledger. Commander is private authenticated LAN-only;
 friends have no access. Bulk native tests follow offline validation.
