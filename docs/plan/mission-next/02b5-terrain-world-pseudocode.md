@@ -1,6 +1,6 @@
 # N02B.5 · Terrain and world observations
 
-15 December 2026 · Revision 2 · Pseudocode only. Source baseline 485771e8.
+15 December 2026 · Revision 3 · Pseudocode only. Source baseline 485771e8.
 Level 4 ceiling. This extends Fleet.placement and the N02B.2 field registry.
 The reader has no create, retire, stock, admission or accounting rights.
 A successful observation describes a particular request at a particular time.
@@ -34,7 +34,7 @@ Callers cannot weaken a profile by dropping a category or passing a smaller radi
 |---|---|---|
 | TERRAIN.POINTS | ordered finite horizontal points, required channels | per-index height in metres and/or surface code with validity bits |
 | TERRAIN.PROFILE | footprint, role, fresh/restore authority, heading | sample verdict, extremes, failing index and rule |
-| FIELD.INTERSECTIONS | bounded shape, purpose, registry revision | intersecting GeometryKey and ValidityRevision pairs, layer mask and coverage proof including empty sets |
+| FIELD.INTERSECTIONS | bounded shape, purpose, registry revision | intersecting full CoverageKey values, layer mask and coverage proof including empty sets |
 | WORLD.OVERLAP | bounded volume, object classes, exclusion proof | blocking witness or complete negative observation |
 | PLACEMENT.CHECK | immutable layout plus owner and reservation revision | composite evidence for the requesting manager |
 | TERRAIN.CORRIDOR | endpoints, half-width, spacing and range | indexed heights, actual spacing and sampled peak |
@@ -93,7 +93,7 @@ model overhang as well. Unknown model bounds preclude a clear verdict.
         include source minimum neighbourhood and all intersecting expanded bounds
         require applicable field classes, aliases and layer inventories resolved
         for each candidate in stable field key order:
-            pin GeometryKey and ValidityRevision
+            pin the full CoverageKey from section 10.2
             transform horizontal displacement into validated strip axes
             test shape against each protected rectangle and stand disc
             record invalid rows as gaps, retain independently valid blockers
@@ -140,11 +140,8 @@ bounds. If unbounded, disable negative results for that profile.
 Never assume a callback can interrupt the native engine.
 
     reduce(evidence):
-        if request invalidated or evidence belongs to another scope: STALE
-        if independent current blocker exists: BLOCKED with gaps retained
-        if any required gap, error, unsupported layer or early exit: UNKNOWN
-        if all required predicates passed and coverage complete: CLEAR
-        otherwise: UNKNOWN
+        return interpret(evidence.query, evidence) from section 10.2
+        // Preserve coverage and reasons even with a positive witness.
 
 A name match cannot exclude a replacement object. Ignore one's own reservation
 only with the exact claim token. Never hide the physical object behind that token.
@@ -157,9 +154,9 @@ and geometry. Otherwise keep the failure only. BLOCKED grants no removal right.
         obtain fresh dynamic coverage for entire proposed effect
         under existing ordered manager turn:
             compare claim, reservation and occupancy revisions again
-            compare registry epoch and every geometry validity revision
+            compare registry epoch and every full CoverageKey
             reject expired evidence on either clock or interrupted coverage
-            require CLEAR and unchanged authority immediately before grant
+            require complete coverage, placement CLEAR and unchanged authority immediately before grant
             pass evidence into existing manager grant path once
 
 A reservation serialises Stasi writers only. External movement can still occur.
@@ -500,5 +497,143 @@ next index collided with the oldest exactly at full capacity. This tests
 index arithmetic only. It does not establish scheduler liveness.
 
 Revision 2 closes the local scheduling and interruption review on paper.
-Next consolidate operation availability and proof obligations against N02A,
-N02B.2 and N02B.3 before marking the whole family locally complete.
+
+## 10. Revision 3 · Cross-system contract
+
+Reviewed against N02A revision 6, N02B.1 revision 5, N02B.2 revision 4
+and N02B.3 on main at df503a11. This section governs the earlier sketches.
+The reader produces observations. The manager owns candidate selection,
+reservations and final invocation. A reported blocker and a usable planning
+result are separate facts.
+
+### 10.1 Capability register
+
+All seven operations start UNAVAILABLE. Follow N02A discovery for each
+exact build, context and profile. An explicitly approved isolated lab can
+use READ_ONLY_TEST for supported reads with the normal host gates. Lab
+evidence cannot satisfy campaign dependencies. Only locally verified
+profiles may become ENABLED. Recheck the effective capability at use,
+including each required dependency. A build change invalidates prior proof.
+No row authorises a native mutation.
+
+| Operation | Proof needed before operational use | If absent |
+|---|---|---|
+| TERRAIN.POINTS | coordinate projection, map domain, channel units, invalid returns and stable revision | affected channel unknown |
+| TERRAIN.PROFILE | enabled point reads, exact role samples, model extent and tolerance tests | no acceptable sampled profile |
+| FIELD.INTERSECTIONS | complete registry bounds, binding aliases, layer coverage, axis convention and refresh order | no outside conclusion |
+| WORLD.OVERLAP | required classes, bounded visitor, identity, volume selection, completion and coherent observation window | no negative conclusion |
+| PLACEMENT.CHECK | all role-required profiles, exact dimensions, shared reservation projection and bounded final turn | no placement permission |
+| TERRAIN.CORRIDOR | indexed point reads, validated range assembly, precision and spacing metadata | no completed sampled peak |
+| WORLD.ROAD_POINT | network identifier, frame, displacement, no-result semantics and bounded cost | optional hint absent |
+
+Corridor previews and road hints are independent of ordinary stand checks.
+A verified narrow profile may remain usable when an unrelated optional
+profile fails. If a purpose requires a missing layer, the caller cannot
+drop it or substitute an easier profile.
+
+### 10.2 One observation, separate decisions
+
+Use N02B.2 CoverageKey in full for each field. Compare FieldBindingKey
+(including binding generation), GeometryRevision, ValidityRevision,
+CoverageRevision and QueryContractId. Compare the index epoch even with
+zero hits. Pin the complete vector or a verified immutable reference.
+An unchanged rectangle does not imply unchanged search coverage. A new
+refresh attempt alone does not revoke a still-valid published revision.
+Order observations with FactOrder. A newer failed required read removes
+permission from an older clear result. A late superseded reply cannot
+overwrite a newer success.
+
+    interpret(query, observation):
+        if superseded: discard reply without changing current facts
+        if scope changed or stale: return STALE, no current permission
+        if invalid source or contradictory same-predicate proofs:
+            quarantine affected evidence, return UNKNOWN with reason
+        exact = independently validated current physical intersection
+        excluded = proven conservative exclusion under this purpose
+        complete = all required layers COMPLETE and gap mask empty
+        negative = explicit supported negative proof for this predicate
+
+        occupancy = UNKNOWN
+        if exact: occupancy = OCCUPIED_OBSERVED
+        else if complete and negative: occupancy = CLEAR_OBSERVED
+
+        placement = UNKNOWN
+        if exact or excluded or proven role failure: placement = BLOCKED
+        else if complete and negative and every role predicate passed:
+            placement = CLEAR
+        return occupancy, placement, coverage, proof references and reasons
+
+Use this logic separately for each requested predicate. A setback or
+reservation can exclude placement while physical occupancy remains clear.
+For field membership use INSIDE_OBSERVED on exact current inclusion,
+OUTSIDE_OBSERVED only on complete verified exclusion, otherwise UNKNOWN.
+A ground margin cannot supply either aircraft membership result.
+Two proofs conflict only for the same predicate, identity, volume and
+observation interval. A new observation of movement supersedes the old
+one under the normal ordering rule. Neither a conservative envelope hit
+nor a missing availability flag identifies a physical object.
+
+    ground_candidate(plan, result):
+        if plan inputs changed or result stale: discard speculative plan, return STALE
+        if required coverage incomplete or invalid: keep point, yield NEED_EVIDENCE
+        if result.placement == BLOCKED: advance candidate exactly once
+        else if result.placement == CLEAR: store provisional pose by original slot
+        else: keep point, yield NEED_EVIDENCE
+
+A cheap, fully determined domain or within-plan conflict still follows
+N02B.3 before requesting the world search. For an early physical hit,
+report the witness immediately. Where the ground plan needs complete
+coverage, schedule a bounded completion pass without early positive exit.
+If completion cannot be proven, hold the affected request with a reason
+at the original deadline. Never loop on the same early exit, skip the
+candidate as exhausted or return NO_FIT from missing evidence.
+
+    manager_use(intent, result):
+        require enabled profile and exact evidence for every affected slot
+        require current complete placement checks and original role rules
+        for a stand require native availability, compatible terminal,
+            physical clearance and the correct reservation independently
+        compare all field keys, empty-area epoch, live occupancy and claims
+        check current power, clocks, owner and remaining turn allowance
+        on any failed check: withhold grant, retain manager disposition
+        otherwise continue the single N02B.1 invocation path
+
+For a package, validate all affected footprints including children and
+the spaces between samples inside required envelopes. No partial grant
+from a clear subset. A newly observed static does not establish usable
+field services or warehouse readiness. After invocation, a failed read
+is evidence for verification or review. It cannot cause a second creation,
+a refund or removal. Battery or unknown AC closes ordinary workload even
+with a complete result. Restricted verification requires the separate
+N02A safety lease.
+
+### 10.3 Acceptance additions
+
+| IDs | Injected cases | Expected result |
+|---|---|---|
+| TW73–75 | changed coverage only, changed query contract only, rebound field with identical geometry | reject old permission in each case |
+| TW76–78 | exact hit with partial coverage, envelope-only hit, contradictory same-scope proofs | report occupied and retain ground point, exclude without asserting occupancy, quarantine conflict |
+| TW79–81 | valid refresh still staging, late failed superseded reply, newer required failure | preserve valid epoch, ignore old reply, withdraw older permission |
+| TW82–84 | lab evidence in normal session, unavailable optional road hint, missing required stand layer | refuse promotion, preserve unrelated checks, no stand grant |
+| TW85–87 | one unknown child, early hit without bounded completion, expired evidence after grant | withhold package, hold without NO_FIT, preserve effect |
+| TW88–90 | physically clear space reserved by another owner, physical clearance with native availability unknown, power revoked before invocation | respect other claim, defer stand, stop normal work |
+
+### 10.4 Offline review and handoff
+
+A reduced truth table combined four coverage statuses with ten Boolean
+inputs for current scope, exact hit, conservative exclusion, negative proof,
+enabled profile, terrain pass, valid reservation, native availability,
+normal power and coherent turn. The fixture assumes an unchanged plan,
+all other guards satisfied and missing terrain proof when terrain pass is
+false. It models one shared candidate with the stand gates applied as
+an extra filter. Of 4,096 combinations, 2,560 reset stale scope, 1,248
+waited, 256 advanced and 32 accepted a provisional pose. Only one also
+passed every stand gate. This is a logic check, not a probability or
+execution of the native fixtures.
+
+Local terrain and world query design review complete. TW01–90 and four
+walkthroughs remain specifications. N03 owns encoding and transfer proof,
+N04 capability discovery and admission, N05 evidence retention, N06 map
+coherence, N07 manager integration and N10 native coverage, interruption
+and cost measurements. Reopen this review if a required proof fails or
+a downstream contract changes. No production profile enabled.
