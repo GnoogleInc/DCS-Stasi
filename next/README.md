@@ -668,3 +668,46 @@ qualification were not run. Automatic extra saves on unplug remain
 disabled because the temperature and resource safety predicates have
 not been qualified. No power-stop deadline was extended, no native
 mission changed, and no existing campaign save was rewritten.
+
+
+## Candidate native stop fence
+
+native_fence_candidate.py assembles a matched mission and hook pair in
+memory. A stop-only marker is published exclusively in the caller's
+owned profile by the candidate helper; no production launcher calls
+that helper. The candidate hook latches on observed marker presence
+or a thrown attribute-query error and ceases ordinary forwarding.
+Deleting the marker does not clear the latch. When a known mission
+session is available, the hook requests an exact session-bound
+mission fence. The mission latches once, refuses new submit, reload
+and map recovery requests, and skips the original main mission tick
+before native mutations or checkpoint work. Pending commands are
+not erased or reported as successful or rejected. The ordinary
+checkpoint mechanism before a stop remains unchanged; the fenced
+main tick does not attempt an additional save.
+
+This is a stop-only signal, not an authenticated grant, heartbeat or
+real-time lease. A missing marker or an attribute lookup returning
+nil does not demonstrate permission to work. Delivery to mission Lua
+may be unavailable while paused or on bridge failure. No verification
+of complete native stop, slot gate, event callbacks, in-game menus,
+separate schedulers, or ongoing native AI is claimed. Already
+executed actions cannot be undone. No automatic marker reset is
+provided, and no live host is configured to use the candidate pair.
+
+The nondeploying inspection command is
+python next/engine/candidate_runtime.py --native-fence
+with optional --luac pointing to a trusted local Lua compiler.
+It reports both source hashes without writing a mission or installing
+a hook. The exact base anchors were found once in the release source,
+ground construction module and existing hook; the complete generated
+runtime still needs qualification.
+
+Local direct tests: 23 Python assembly assertions, 19 Lua 5.4
+fixture assertions, nine prior assembly, 40 parking state and 27
+checkpoint receipt assertions passed. The three modified/new source
+files match their tested versions. CMake registers the Python,
+optional Lua and complete-checkout source checks. No full candidate
+compile, Windows or DCS run was performed. The playable release,
+production hook, launcher and saved campaign data are unchanged by
+this candidate increment.
