@@ -1,6 +1,6 @@
-# N02B.2 — Aircraft and airfield native management (revision 2)
+# N02B.2 — Aircraft and airfield native management (revision 3)
 
-15 December 2026. Design only, baseline main 01843457. P1 structure/P2 behaviour and P3 logical contract draft. Sections 13–21 refine and take precedence over earlier draft contracts. [N02A](02a-native-foundation-pseudocode.md), [host protection](02a-host-safety-pseudocode.md), [N02B.1](02b1-native-entity-lifecycle-pseudocode.md) and [N01B native feasibility](01b-airfield-native-feasibility.md) apply. Level 4 only. DCS retains actual aircraft flight, movement, ATC, collisions and physical outcomes. Scope here is simulator lifecycle, observation, parking, noncombat airfield traffic administration and diagnostics; tactical mission decisions are outside this section. No production code, MIZ or live validation.
+15 December 2026. Design only, baseline main 01843457. P1 structure/P2 behaviour, P3 logical contract draft and P4 paper fault audit. Sections 13–21 refine earlier draft contracts; sections 22–30 are normative fault-audit corrections. [N02A](02a-native-foundation-pseudocode.md), [host protection](02a-host-safety-pseudocode.md), [N02B.1](02b1-native-entity-lifecycle-pseudocode.md) and [N01B native feasibility](01b-airfield-native-feasibility.md) apply. Level 4 only. DCS retains actual aircraft flight, movement, ATC, collisions and physical outcomes. Scope here is simulator lifecycle, observation, parking, noncombat airfield traffic administration and diagnostics; tactical mission decisions are outside this section. No production code, MIZ or live validation.
 
 ## 1. Source review and migration
 
@@ -278,7 +278,7 @@ TYPE SourceKind = NATIVE_GETTER | NATIVE_EVENT | DERIVED | REQUESTED | AUTHORITY
 
 A native airbase ID is scoped to native object namespace and session, never a campaign primary key. Source name, category and spatial binding verified consistently whether direct or fallback lookup. On conflict, do not alias another field. Native geometry chunks have exact manifest, unique index and bounded lengths. Publish new complete geometry atomically only after all expected chunks and digest match. Partial snapshots diagnostic only; keep previous complete geometry labelled stale, not current permission. Identity binding or revision mismatch invalidates operational use. Reciprocal labels/end identities independent of physical strip identity; do not count duplicate source records as extra strip capacity. If canonicalization ambiguous, hold related eligibility, not arbitrary merge.
 
-Field binding refresh with identical verified content retains geometry revision. Changed or unverified geometry increments/invalidate revision through owner; existing reservations move HELD for revalidation, never silently free or relocate aircraft. Stable FieldBindingKey retained only when original native identity proven. Rehost creates fresh binding. Requested end label never authoritative observed end. No generalization of Rayak-specific runwayLabel. Native coordinate transformation and height reference proof required in N06. No real-world taxi or flight planning contract.
+Field binding refresh with identical verified content retains geometry revision. A complete changed snapshot increments revision; invalid or partial geometry closes operational validity without fabricating a new complete revision; existing reservations move HELD for revalidation, never silently free or relocate aircraft. Stable FieldBindingKey retained only when original native identity proven. Rehost creates fresh binding. Requested end label never authoritative observed end. No generalization of Rayak-specific runwayLabel. Native coordinate transformation and height reference proof required in N06. No real-world taxi or flight planning contract.
 
 ## 15. Exact logical observation masks and state separation
 
@@ -298,7 +298,8 @@ These are independent axes; do not flatten them into a single state whose update
 
 FUNCTION update_view(fact, previous):
     require exact session, identity generation and accepted observation ordering
-    if stale or conflicting: mark affected fields unavailable/conflict; retain historical facts
+    if older or duplicate: retain history only; never overwrite newer facts
+    if current invalid or conflicting: mark affected fields unavailable/conflict
     else apply only independently valid fields
     update motion from complete current physical observation
     update landing evidence from exact native event or approved corroboration
@@ -352,7 +353,7 @@ One authority-owned index for all roles; distinguish a general arrival capacity 
 | HELD | exact reconciliation proves release safe | RELEASE_PENDING |
 | RELEASE_PENDING | authority commits release, no conflicting unresolved scope | RELEASED |
 
-No other transition by time alone. Expiry is diagnostic/review trigger, never a release of physically occupied or uncertain reservation. Native arrival assignment differs from reservation: report observed stand independently; hold original reservation until safe settlement and record occupancy of actual stand even if unrelated reservation conflict. No automatic reassignment, deletion, or removal of another object's claim. Verified physical departure from stand does not release aircraft ownership; stand resource and airframe claim independent. Rehost invalidates old physical geometry proof and reconciles via N04/N05; engine swap preserves reservation state. A pending native grant freezes reservation against incompatible reuse. N02A permission, fresh identity and native evidence checked before any creation/retirement grant. A role without compatible arrival stand can record NO_RESERVED_STAND without inventing a reservation or cargo failure; no guarantee DCS will land or park.
+No other transition by time alone; section 25 adds terminal no-effect, release-race and cross-revision rules. Expiry is diagnostic/review trigger, never a release of physically occupied or uncertain reservation. Native arrival assignment differs from reservation: report observed stand independently; hold original reservation until safe settlement and record occupancy of actual stand even if unrelated reservation conflict. No automatic reassignment, deletion, or removal of another object's claim. Verified physical departure from stand does not release aircraft ownership; stand resource and airframe claim independent. Rehost invalidates old physical geometry proof and reconciles via N04/N05; engine swap preserves reservation state. A pending native grant freezes reservation against incompatible reuse. N02A permission, fresh identity and native evidence checked before any creation/retirement grant. A role without compatible arrival stand can record NO_RESERVED_STAND without inventing a reservation or cargo failure; no guarantee DCS will land or park.
 
 ## 18. Readiness, handoff and native capability receipt matrix
 
@@ -440,3 +441,262 @@ External scheduling interface consumes immutable projection and produces typed l
 ## 21. Revision 2 status
 
 P3 logical schemas, observation axes, geometry binding/revisions, reservation state machine, role evidence, receipt matrix and sampling profile drafted. AF01–AF74 are design fixtures, not executed tests. Source parking implementation located; comment/code runway handoff mismatch identified. Exact native template/variant layout, model and field proof, spatial coverage, cache budget, actual assembled-runtime call inventory and role exception decisions remain open. Next P4: review reservation/grant races, geometry invalidation, role evidence and terminal outcome conflicts, authority restart, incomplete scans and battery shutdown, then P5 consolidation. No production code, runtime build, playable change or native validation. Provisional memory split, cadence and state names chosen for refinement; no owner gameplay rule changed.
+
+
+---
+
+## 22. Revision 3 — fault audit and source boundaries
+
+Baseline main a33f87e6. Re-read AGENTS.md, LEARNED.md, N02A revision 6 and N02B.1 revision 4. Reviewed current aircraft_manager.lua and airfield_resolver.lua alongside the source ranges already recorded in section 13. The current Fleet.aircraft.onField returns false after unsuccessful/invalid runway and parking queries; false is not sufficient proof of being outside all field geometry. Current resolver direct-name lookup returns without fallback's category/geometry checks. The source's native searches, geometric margins and stationarity checks are candidates only; no guarantee of complete native coverage, collision clearance or native ATC reasoning. The prepared runtime was not built and no live DCS test was performed.
+
+| Finding | Failure mode | Corrected design |
+|---|---|---|
+| C-AF01 | late observation invalidates newer fact | reject older/duplicate per-stream facts; current invalid sample explicitly invalidates |
+| C-AF02 | native IDs reused or field alias changes | stable session binding, generation fence, explicit conflict |
+| C-AF03 | chunks from different geometry captures combined | one capture identity and complete immutable source manifest |
+| C-AF04 | partial geometry refresh changes revision and appears valid | separate operational validity revision; no fabricated complete geometry |
+| C-AF05 | old reservation disappears from index on new geometry | retain physical footprint claims across revisions; conservative field hold if unmappable |
+| C-AF06 | overlap check only compares same terminal ID | authority transaction covers physical resource scope, geometry generation and claim version |
+| C-AF07 | two fields/aliases claim same physical area | canonical binding and conservative cross-field overlap scope where geometry intersects |
+| C-AF08 | geometry changes or occupancy arrives after precheck | exact current fence plus fresh native read before grant; after grant preserve uncertainty |
+| C-AF09 | reserve canceled after dispatch, or failed before invocation | exact durable no-effect disposition; release only operation-owned resources |
+| C-AF10 | release pending races a new request or changed occupancy | compare-and-commit reservation release and occupancy projection; no eligibility inferred |
+| C-AF11 | incomplete search reports clear | positive observation survives partial coverage; negative result requires full proven coverage |
+| C-AF12 | unknown field intersection treated as outside runway | tri-state geometry classification; unknown denies ordinary parking proof |
+| C-AF13 | repeated stationary sample/old landing evidence authorizes handoff | distinct fresh sampled dwell, movement/event invalidation and role proof |
+| C-AF14 | native option request accepted but effect not verified | separate call receipt, actual setting proof and physical observation |
+| C-AF15 | older option/traffic intent superseded while invocation unresolved | freeze affected scope; no repeated native writes |
+| C-AF16 | late casualty contradicts verified handoff or cargo receipt | immutable receipt, authority reconciliation; no automatic stock reversal |
+| C-AF17 | engine/authority replacement loses reservation or scans | worker rebuilds projection only; authority reconciles durable scopes before resume |
+| C-AF18 | host stop arrives mid-flight operation | revoke new grants; no battery-specific physical removal |
+| C-AF19 | missing identity/occupancy coverage on civilian or recovery cleanup | explicit role proof gate; no generic non-ground exception |
+| C-AF20 | scan/cache backlog grows or one field blocks all observation | bounded per-job storage, conditional fair service, explicit gaps/holds |
+
+## 23. Geometry publication and invalidation fence
+
+TYPE FieldGeometryStatus = VALID | STALE | INVALID | AMBIGUOUS
+TYPE GeometryCaptureKey = (FieldBindingKey, CaptureId, SourceRevision, SourceContext)
+TYPE GeometryValidity = (FieldBindingKey, LastCompleteGeometryRevision?, ValidityRevision, Status, Reason)
+TYPE GeometryCapture = (GeometryCaptureKey, ExpectedCount, ManifestDigest, StagedChunks, SourceCoherenceProof)
+
+FieldBindingKey identifies a native airfield binding in one session. GeometryRevision identifies a complete validated content version, not individual refresh attempts. ValidityRevision increases on invalidation or reinstatement even if complete content is unchanged. A manifest must identify one coherent source capture; individual chunks carry exact CaptureKey/index/digest. Geometry cannot be stitched from independent reads taken across changing source contexts. If the native API cannot provide coherent capture within supported bounded staging, publish incomplete diagnostics only. No claim of an atomic simulator snapshot beyond proven native semantics.
+
+FUNCTION publish_geometry_capture(capture):
+    require current field binding, source context and capture identity
+    require all expected unique bounded chunks, valid record counts and matching digest
+    require supported coherent source evidence and valid geometry mapping
+    if any proof absent:
+        invalidate operational geometry; retain prior complete geometry as historical
+        return INCOMPLETE
+    transaction in authority:
+        compare current field binding and validity revision
+        if stale capture: retain history; no current publication
+        if complete content changed:
+            increment complete geometry revision
+            fence affected traffic intents and reservation scopes
+        update validity revision and current immutable snapshot
+    publish new geometry and corresponding reservation-hold projection together
+
+ON geometry_or_binding_invalidated(field):
+    close affected new grants before any new reservation use
+    invalidate cached parking evidence, field associations and occupancy coverage
+    retain old reservation footprints and immutable evidence
+    if old geometry cannot map into current physical space:
+        hold affected field resource scope conservatively
+    require verified reconciliation before resume
+
+A native field disappearing or changing name cannot be rebound merely from a nearby field. Direct exact-name and fallback candidates must satisfy identical uniqueness/category/position proof. If a moving field's geometry cannot be represented coherently (ship or unsupported mobile site), its relevant operations unavailable; do not assume fixed-world geometry. No new road-base or mobile-airfield support claimed. Reciprocal runway records may reference one physical strip; preserve ambiguity rather than create extra independent capacity. No exact native runway or taxi assignment asserted.
+
+## 24. Observation ordering, coverage and parking evidence
+
+TYPE FactOrder = (SessionKey, ProducerStream, ProducerGeneration, ObservationSequence)
+TYPE CoverageKey = (FieldBindingKey, GeometryRevision, ValidityRevision, CoverageRevision, QueryContractId)
+TYPE CoverageStatus = COMPLETE | PARTIAL | INVALID | STALE
+TYPE FieldIntersection = INSIDE_OBSERVED | OUTSIDE_OBSERVED | UNKNOWN
+TYPE OccupancyResult = (CoverageKey, CoverageStatus, PositiveEvidenceRefs, NegativeEvidenceRef?, ModelUs, FactOrder)
+TYPE ParkingWatch = (AircraftKey, MembershipRevision, FieldBindingKey, GeometryRevision,
+    ValidityRevision, RoleRevision, FirstSampleModelUs?, LastSampleModelUs?, EvidenceRefs, Status)
+
+FUNCTION accept_fact(new, current):
+    require exact session, binding generation and producer identity
+    if duplicate exact sequence/content: no state change
+    if sequence conflict: fault and hold affected scope
+    if older sequence: store history if needed, never invalidate newer valid current fact
+    if incomparable streams: preserve separate facts; require explicit corroboration for derived state
+    if latest current required read invalid: mark that fact unknown
+    if current conflict: hold exact scope
+    else update valid fields and explicit quality
+    never combine stale independent fields into a fresh grant snapshot
+
+Native timestamps are model time, not cross-context causal order. A repeated timestamp does not provide a second dwell sample. Event and observation sequences remain separate. An older invalid sample cannot erase a newer current value; a new failed required query cannot retain an older value as current permission. Clock reset or producer generation mismatch invalidates evidence according to N02A. Routine display may retain last known value with age/quality, never treat it as current eligibility.
+
+FUNCTION interpret_occupancy(result):
+    if exact current positive intersection evidence exists:
+        report OCCUPIED_OBSERVED with explicit coverage status
+    else if full current supported query coverage AND verified negative evidence:
+        report CLEAR_OBSERVED
+    else:
+        report UNKNOWN
+    never report native ATC clearance or native blocker identity
+
+An early-terminated search after finding a positively identified obstacle can establish that obstacle, not complete field coverage. Search budget exhaustion, invalid object reads, unsupported categories, callback error or geometry mismatch cannot establish clear. Old positive observations remain historical after freshness expires; absence of a fresh positive is not a clear result. A strip or parking area observed clear is not a guarantee against movement between observation and invocation. If field intersection cannot be classified using complete valid geometry, return UNKNOWN rather than OUTSIDE_OBSERVED. Ordinary parking/handoff cannot depend on an unknown runway/stand association. This corrects the Boolean false ambiguity in existing Fleet.aircraft.onField.
+
+FUNCTION update_parking_watch(watch, observation):
+    require exact aircraft, role, membership and geometry/validity revisions
+    require current supported role ground/stationary/stand evidence and player exclusion
+    if conflicting identity, movement, relevant event gap, new geometry or incomplete required fact:
+        reset/invalidate watch; no parking proof
+    else if duplicate model timestamp: do not advance
+    else if first sample or gap exceeds approved role maximum:
+        begin new sample run
+    else append bounded distinct sample evidence
+    verify only if role dwell and all required fresh facts are satisfied
+    retain prior landing/touchdown evidence separately; never infer engine shutdown
+
+Role-specific dwell thresholds and maximum sample gap require actual native proof. The existing player recovery 10 model-second parked dwell is a source candidate, not a universal threshold. N02B.1 retirement absence proof remains a separate post-invocation verifier (three complete distinct samples spanning at least four model seconds, maximum adjacent gap three seconds, no unresolved relevant event gap). Parking dwell cannot substitute for that absence proof. A later departure or takeoff invalidates parking eligibility, not historical landing evidence. Final native pre-grant check cannot use watch alone.
+
+## 25. Reservation transaction, cross-revision conflicts and release
+
+TYPE ReservationFence = (ReservationId, ReservationRevision, ClaimRefOrRoleRef,
+    FieldBindingKey, GeometryRevision, ValidityRevision, ScopeRevision, IntentKey?)
+TYPE ReservationFootprint = (ReservationId, OriginalGeometryKey, ValidatedPhysicalSpaceRef, MappingQuality)
+TYPE ResourceDisposition = UNUSED_VERIFIED | OCCUPANCY_RELEASE_VERIFIED | HELD_UNCERTAIN
+
+Reservation index is authority-owned and contains all nonreleased reservations, including HELD and RELEASE_PENDING, across old geometry versions. Geometry revision is not a resource namespace that can evade existing physical conflicts. Physical space association requires proven mapping; unknown mapping holds the conservative affected field/overlap scope. Do not invent cross-field disjointness from different names or terminal indices. Different fields may be independent only when bindings and physical spaces proven distinct. Native adapter checks exact bounded authority scope projection before grant; projection overflow closes scope instead of truncating claims (N02A).
+
+FUNCTION commit_reservation(proposal):
+    transaction in sole authority:
+        require current asset/role claim and field binding
+        compare expected geometry, validity, reservation and scope revisions
+        require complete fresh eligibility for this proposal
+        require no overlapping unresolved physical reservation under any relevant revision
+        require current operational permission and no conflicting request fence
+        insert durable reservation and immutable footprint evidence
+        commit new reservation/scope revision
+    return reservation identity; not native parking assignment
+
+FUNCTION fence_for_dispatch(reservation, intent):
+    transaction in sole authority:
+        compare exact reservation/claim/geometry/validity/scope revisions
+        require RESERVED and no incompatible intent
+        bind immutable intent and original reservation
+        enter DISPATCH_FENCED
+    N02A pre-grant checks exact current projection and fresh native identity/eligibility
+    restriction before grant denies; after grant at most already-granted call may finish
+    no lock held across native call; no claim of distributed atomicity
+
+FUNCTION request_release(reservation, evidence):
+    if request assigned but potentially dispatched:
+        use N02A exact withdrawal/disposition; retain original fence until resolved
+    if terminal no-effect proven for intent:
+        mark only operation-created unused reservation RELEASE_PENDING
+    else if role occupancy release verified with exact original evidence:
+        mark eligible reservation RELEASE_PENDING
+    else:
+        HELD, retain scope
+    existing occupied or unrelated reservation never released by this cancellation
+
+FUNCTION commit_release(reservation, expected_revision):
+    transaction in sole authority:
+        compare exact reservation version and current scope/evidence disposition
+        if already RELEASED for same immutable release decision: return previous outcome
+        if conflicting new evidence or unresolved intent: HELD; no release
+        if UNUSED_VERIFIED or OCCUPANCY_RELEASE_VERIFIED:
+            mark RELEASED; retain historical footprint and transaction evidence
+            publish new reservation revision atomically with relevant claim disposition
+        else HELD
+    released reservation does not itself certify physical space clear
+
+Refine transition table: DISPATCH_FENCED -> RELEASE_PENDING permitted only on verified no-effect/unused reservation disposition, or separately proven role occupancy release. RELEASE_PENDING -> HELD if new evidence invalidates release preconditions. Any unresolved state retains exclusion until durable release; PROPOSED is not an allocated resource. RELEASED immutable history; late contradictory evidence opens separate reconciliation and a current affected-scope hold (not resurrection of a historical reservation). Claim of an occupied aircraft is retained on canceled retirement. Verified departure from a stand may release stand allocation without retiring airframe. Native unrelated occupancy remains observed separately, even after release of our unused reservation; a new allocation always reassesses fresh coverage. Different actual stand: hold original reservation as appropriate, record observed occupancy and resolve conflicts without evicting another aircraft. No automatic reassignment or replacement.
+
+If field invalidation occurs after a grant, the original request may have applied. Preserve its original reservation/geometry revision, accept evidence in original identity, then reconcile to new geometry. Never reinterpret old coordinates as current stand proof without validated mapping. Authority may close a field scope without globally stopping unrelated verified fields; if identity/cross-field overlap unknown, conservative larger hold allowed. No gameplay capacity quota introduced.
+
+## 26. Intent, native receipt and role settlement interleavings
+
+TYPE TrafficOperationKey = (RequestKey, ExecutionKey?, RepresentationKey?, FieldBindingKey?, OperationId)
+TYPE EffectRecord = (TrafficOperationKey, DesiredRevision, InvocationBoundaryCrossed,
+    NativeReceiptVersion, SettingEvidence?, MovementEvidence?, ScopeDisposition)
+TYPE RoleHandoffCase = (OriginalExecutionKey, RepresentationKey, RoleContractRevision,
+    FrozenMembershipRevision, ClaimRefsDigest, ReservationRefs, EntitlementRef?, EvidenceRefs)
+
+Request acceptance, supported setting readback and actual native movement are separate. A successful API return with no effect proof does not terminalize as VERIFIED; follow N02A VERIFYING or UNCERTAIN. If an option-setting verifier proves a supported setting, terminal VERIFIED is limited to that setting, not aircraft behaviour. If no readback or approved effect verifier exists, capability remains test-only/unavailable for production. Desired value equality with old cached setting is not a new native observation. No setter reissue just because native movement delayed. A later incompatible desired operation requires a new authority intent only after original effect scope resolved; no in-flight mutation by replacing its payload. Native state may change independently; report observed drift, do not silently overwrite or repeat setting.
+
+FUNCTION accept_aircraft_evidence(case, evidence):
+    require original immutable identity, exact request/member/role and source revision
+    if duplicate: return previous evidence disposition
+    if late evidence contradicts terminal receipt or role accounting:
+        append separate reconciliation case; hold affected current scopes
+    if required role proof incomplete:
+        preserve original claims, reservation and entitlement; no stock credit
+    else request existing N02B.1/N05 atomic disposition
+    never apply cargo or aircraft accounting directly in aircraft/airfield manager
+
+A physical registration receipt does not settle delivery. A touchdown or landing event alone does not settle cargo or airframe. A subsequent disappearance alone does not prove verified handoff. Formation eligibility must use frozen original membership and current accepted survivor/loss partition, with every surviving member independently verified. No partial settlement assumed for a group; any role requiring per-member cargo/asset outcomes must explicitly define N05 contract. A late casualty after a completed settlement may affect successor claims; do not silently reverse accounting, delete successor or repeat delivery. Use immutable evidence and separate authority correction. Distinct supplier runway-stop, outbound supplier and civilian non-ground cleanup role exceptions stay disabled pending separate proof and owner-compatible contracts; no replacement behaviour introduced. Existing player recovery needs N08 adoption proof; last known snapshot is not proof original native aircraft gone or unoccupied.
+
+## 27. Recovery, capacity and host shutdown
+
+Worker replacement reloads a read-only projection of durable reservations, geometry validity, traffic intents and unresolved claims. It cannot clear HELD, reset native observations, create duplicate aircraft or resend uncertain requests. Authority incarnation replacement closes mutation grants, reconciles exact current link, claim/reservation revisions, outstanding receipts, event gaps and geometry validity, then publishes bounded affected-scope projection before reopening (N02A/N05). If durable index missing or geometry/identity unmappable, retain hold; do not construct new free capacity by examining visible aircraft alone. Rehost creates new physical binding generations; old native IDs and physical proof are historical only. N04/N05 restore authority controls rebind and verified settlement.
+
+Native observation jobs own bounded cursor and capture identity, do not hold DCS handles across callbacks. Large incomplete geometry/occupancy jobs explicitly return PARTIAL/UNKNOWN; no multi-tick snapshot coherence claim unless supported. External worker may index copied geometry; no native API from background thread. Native scheduler uses existing N02A rotating lanes and 1 ms/8-step soft budget; one native call can overrun. Keep one bounded due job per subscription, no catch-up backlog. Failed query or full evidence cache records reason and defers with bounded retry policy; no unbounded repeated scan. Fairness conditional on callbacks returning and budget availability. No new memory arena allocation: exact geometry staging, subscription/cache and evidence limits require N03 layout and actual native source proof. If unrelated field requests can proceed with known nonoverlapping scope, do so; no global blockage merely because one stand is uncertain. Unknown scope may conservatively block larger area.
+
+Battery/thermal stop revokes NORMAL and OPTIONAL grants independent of engine, including normal aircraft retirement, new occupancy reads and geometry exports. Bounded essential existing verification/evidence/close only when host policy and context permit. Stop coordinator does not wait indefinitely for field reconciliation or parking availability. Do not try to finish all flights, remove occupied aircraft or clear runways to reduce workload. Original claims and pending receipts preserved through verified checkpoint when possible; uncertainty if interrupted. Guard/supervisor absolute deadlines remain authoritative; native callback hang does not block process stop request. Replug does not cancel latched stop. No automatic mission restart.
+
+## 28. Worked paper traces (not executed)
+
+AFT01: reserve stand A at geometry revision 7; revision 8 changes its index. Old reservation stays HELD with original footprint; new proposal overlapping that space blocked until verified mapping/disposition.
+AFT02: two proposals pass cached eligibility; authority compares common resource revision and commits one reservation. Other proposal recomputes; native occupancy may still change, requiring final fresh check.
+AFT03: native spawn grant crosses before cancel; reservation remains DISPATCH_FENCED. Exact cancellation TOO_LATE; observed different stand recorded; unresolved original reservation retained until authority settlement.
+AFT04: query finds exact obstruction before scan completes. OCCUPIED_OBSERVED with PARTIAL coverage. Next scan times out with no positive evidence; UNKNOWN, not clear or native clearance.
+AFT05: aircraft stationary, landing event recorded; then geometry invalidates or aircraft moves. Parking watch resets; no generic retirement grant. Existing landing history preserved.
+AFT06: setting request returns success but no supported readback; no VERIFIED setting. Delayed movement is not a retry signal. Hold original scope pending evidence/disposition.
+AFT07: native handoff verified, authority crashes before accounting. Original claims and reservations survive; recovered exact receipt settles once. If evidence unavailable, hold.
+AFT08: unplug during active verifier. Normal/optional work denied on revocation/expiry; bounded essential evidence allowed only when host policy permits. Supervisor stops process without waiting for parking or traffic completion.
+AFT09: geometry capture chunks from different source revisions arrive under same field. Manifest/capture validation fails; prior complete data historical, operational validity held.
+AFT10: old observation arrives after newer valid motion fact. It remains historical; no parking state regression. Current invalid query instead marks required field unknown.
+
+## 29. Additional reference fixtures (not executed)
+
+| ID | Input | Expected |
+|---|---|---|
+| AF75 | older invalid fact arrives after newer valid fact | no current regression |
+| AF76 | same fact sequence with different content | conflict; affected scope held |
+| AF77 | facts from incomparable producers | preserve separately; no invented causal ordering |
+| AF78 | latest required query fails after older valid fact | current field unknown, older value historical |
+| AF79 | chunks from different source captures | no complete geometry publication |
+| AF80 | partial refresh after prior complete revision | invalidate operational validity, no fabricated geometry revision |
+| AF81 | identical complete content after invalidation | same geometry revision, new validity revision |
+| AF82 | native field ID reused with different binding generation | conflict; no old reservation grant |
+| AF83 | old geometry reservation overlaps new revision stand | retain exclusion across revisions |
+| AF84 | old footprint cannot map into new geometry | affected field scope held |
+| AF85 | two aliases overlap physical resource | canonical conflict; no independent reservations |
+| AF86 | competing reservations share expected scope revision | one commit; other reassesses |
+| AF87 | geometry changes before dispatch grant | defer; exact old fence invalid |
+| AF88 | geometry changes after grant | original effect may finish; preserve evidence and reconcile |
+| AF89 | fenced request proven no effect | unused operation-owned reservation eligible for release |
+| AF90 | cancellation while aircraft already occupies stand | preserve physical claim and occupancy |
+| AF91 | new conflict during RELEASE_PENDING | HELD, no release |
+| AF92 | duplicate immutable release decision | same result; no double release |
+| AF93 | unused reservation released while unrelated aircraft occupies space | reservation released, physical occupancy remains; no free claim |
+| AF94 | late evidence contradicts released reservation | historical record immutable; new affected-scope hold |
+| AF95 | positive intersection found during incomplete scan | observed occupied with partial coverage |
+| AF96 | search times out without positive evidence | UNKNOWN, not clear |
+| AF97 | runway lookup and parking lookup both fail | field intersection UNKNOWN, not outside |
+| AF98 | same model timestamp repeated during parking dwell | no additional dwell evidence |
+| AF99 | new movement or event gap during dwell | invalidate parking watch |
+| AF100 | parking watch verified but post-removal absence not verified | no physical handoff settlement |
+| AF101 | native setting verified but actual movement differs | setting receipt remains scoped; observed effect separate |
+| AF102 | desired option changes while prior invocation uncertain | hold overlapping intent; no repeat setter |
+| AF103 | group registration verified, delivery entitlement unresolved | no delivery credit |
+| AF104 | late loss contradicts completed role accounting | separate reconciliation, preserve original receipt/history |
+| AF105 | worker restarts while reservations held | projection rebuilt; claims and fences unchanged |
+| AF106 | authority restarts with missing durable reservation map | hold affected scope; no inferred free capacity |
+| AF107 | one field scan exceeds budget | incomplete coverage, other independent eligible jobs can proceed |
+| AF108 | geometry cache full of pinned records | backpressure; no eviction of required evidence |
+| AF109 | battery stop during pending field export | suspend optional export, no catch-up |
+| AF110 | DCS callback hangs during handoff | external stop deadline remains; unresolved intent held |
+| AF111 | unsupported civilian airborne cleanup request | unavailable pending role proof |
+| AF112 | old-session field receipt matches new terminal number | historical only; no new reservation mutation |
+
+## 30. Revision 3 status and next gate
+
+P4 paper fault/interleaving audit drafted with 20 findings, AF01–AF112 and AFT01–AFT10. Specifications only, not executed tests. Revision fixes the old-generation reservation exclusion defect, distinguishes current invalid facts from older stale facts, resolves positive versus negative search evidence, and adds durable no-effect/release races and host-stop handling. Provisional changes: validity revision, conservative cross-geometry field scope, sampled parking evidence model and typed receipt/fence rules; no owner gameplay policy changed. N02A 32 MiB/1 ms/8-step targets unchanged; actual caches and native bounded coverage still unmeasured. P5 next: consolidate sections into one normative aircraft/airfield contract, preserve fixtures, align role and scope interfaces with N02B.1/N03/N05, document outstanding native proof and role exceptions. No complete assembled-runtime audit, native DCS verification, production code or playable release. Native ATC overrides remain unavailable.
