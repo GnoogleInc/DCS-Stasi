@@ -370,13 +370,48 @@ its separate run is the evidence. The six new/changed paths plus three
 existing dependency files match local source fingerprints. Windows,
 complete host and DCS tests remain unverified.
 
-Next: wire the lock into the actual host lifecycle before any spool
-cleanup, qualify native consumption fencing, and finish the independent
-guard permission channel. In parallel migrate read-only physical manager
-projections using existing Syria catalogues, fleet/airfield and ground
-observations. Test actual host and checkpoint fixtures and full release
-checks before enabling dispatch or settlement. No playable cutover or
-operational laptop protection is enabled.
+## Syria catalogue and launcher ownership increment
+
+The existing Start Stasi.cmd entrypoint invokes rebuild/launch03.py.
+That launcher now loads the shared profile lock module by its fixed local
+path (without importing the Python 3.10+ diagnostic engine modules).
+It resolves the selected log path and acquires the profile lock before
+the DCS process check, Reader, HTTP server, DebugBridge construction,
+hook installation or autosave. The lock encloses normal and exceptional
+teardown of those context managers. The profile directory must already
+exist; failure to acquire ownership stops startup. No release archive,
+mission script, hook wire format, new dispatch activation or save schema
+was changed. Older checkouts or unrelated writers can bypass this
+cooperative lock; it is not a native-consumption fence. Windows locking,
+real DCS startup and outstanding request-thread teardown require testing.
+
+syria_map.py reuses territory06.SITES and frontline21.EDGES rather than
+creating a second catalogue. It provides immutable site/airbase indexes,
+neighbour lists, nearest-site queries and ownership boundary projections.
+Legacy ownership validation deliberately retains the current original-owner
+or Blue-capture policy; future enemy recapture is not implemented here.
+The 566 frontier segments are map abstractions, not navigable routes or
+unit locations. No DCS command, new map format, terrain elevation cache
+or authoritative state write is added.
+
+Evidence: direct Linux tests passed 12 synthetic map assertions and 8
+launcher assertions. Launcher fixtures execute the exact main and
+profile_authority method bodies with mock host components and a real
+file lock; contention stops startup before any of those components,
+and normal/exceptional cleanup retains the lock until context exit.
+The fetched production JSON independently checked out as 201 sites,
+44 airbases, 566 distinct valid edge pairs in one connected graph,
+and Rayak site 131. The full Python catalogue integration fixture is
+registered but not executed locally because the complete legacy
+catalogue/modules are not present in the local mirror. No complete
+CTest run, Windows launcher run or DCS session is claimed.
+
+Next: connect read-only fleet, parking/airfield and ground census
+projections, then expand the existing lifecycle manager interfaces.
+Complete native consumption fencing and the independent authenticated
+guard channel before any active dispatcher cutover. Test real checkpoint,
+complete host, Windows and release checks. Laptop protection remains
+non-operational.
 Keep proven Lua and Python functions behind the integration boundary; no
 second authoritative ledger. Commander is private authenticated LAN-only;
 friends have no access. Bulk native tests follow offline validation.
