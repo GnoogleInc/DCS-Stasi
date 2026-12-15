@@ -125,3 +125,12 @@ if(BUILD_TESTING)
       WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} TIMEOUT 30)
   endif()
 endif()
+if(BUILD_TESTING)
+  add_test(NAME lifecycle_review COMMAND ${Python3_EXECUTABLE}
+    ${CMAKE_CURRENT_SOURCE_DIR}/tests/lifecycle_review_tests.py)
+  add_test(NAME candidate_runtime COMMAND ${Python3_EXECUTABLE}
+    ${CMAKE_CURRENT_SOURCE_DIR}/tests/candidate_runtime_tests.py)
+  add_test(NAME candidate_full_source COMMAND ${Python3_EXECUTABLE}
+    ${CMAKE_CURRENT_SOURCE_DIR}/engine/candidate_runtime.py)
+  set_tests_properties(lifecycle_review candidate_runtime candidate_full_source PROPERTIES TIMEOUT 60)
+endif()
