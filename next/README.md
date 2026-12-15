@@ -406,12 +406,48 @@ registered but not executed locally because the complete legacy
 catalogue/modules are not present in the local mirror. No complete
 CTest run, Windows launcher run or DCS session is claimed.
 
-Next: connect read-only fleet, parking/airfield and ground census
-projections, then expand the existing lifecycle manager interfaces.
-Complete native consumption fencing and the independent authenticated
-guard channel before any active dispatcher cutover. Test real checkpoint,
-complete host, Windows and release checks. Laptop protection remains
-non-operational.
+## Physical manager observation increment
+
+physical_review.py adds immutable, read-only projections of the existing
+fleet heartbeat, saved inventory and multipart native object census.
+The fleet view validates the recent Rayak heartbeat for the expected
+release and preserves available, occupied, held, lost and visible parked
+counts. Parked is a subset of available, not additional stock. Available
+but not displayed is not proof of free parking. The heartbeat does not
+itself carry a session ID or report the total usable stand count, so this
+does not authorise aircraft allocation or estimate actual parking capacity.
+
+The saved inventory reader captures the existing campaign.inventory_view,
+economy_view and territory_view under the bridge lock with matching
+session and checkpoint seconds. It copies fleet counts, HQ and friendly
+secondary ammunition counts, and persistent ground identity/condition.
+The saved fleet projection is not a live availability or multi-base
+aircraft inventory. No separate inventory ledger is introduced.
+
+The census reader invokes existing unitmap07.latest for the multipart
+checksum, session and mission-time validity checks, then validates bounded
+object rows and preserves the limited and fog-of-war flags. Ground matches
+use explicit Blue persistent ground record IDs only; duplicate matches,
+contradictions and absent observations remain distinct states. Absence
+never implies destruction, including in a nonlimited census. Neither
+census nor checkpoint authorises a repair, refund, spawn or capture.
+No new telemetry producer, physical object creation or lifecycle mutation
+is enabled.
+
+Local direct Python results: 29 physical projection assertions and 11
+legacy wire assertions passed. The latter exercised the actual complete
+unitmap07.py source (fingerprint matched main) with a minimal release
+prefix stub and synthetic multipart frames, including stale, incomplete,
+corrupt and duplicate records. The host snapshot fixtures were simulated.
+All three new files and the reused parser matched local fingerprints.
+Both suites registered in CMake; no combined regression, complete
+legacy host, Windows or live DCS run is claimed for this increment.
+
+Next: expose native parking stand and airfield capacity observations,
+connect typed aircraft and ground lifecycle interfaces, and test a full
+legacy checkpoint/host. Complete native consumption fencing and the
+independent authenticated guard channel before active dispatcher cutover.
+No changes to playable mission, campaign saves or operational safety.
 Keep proven Lua and Python functions behind the integration boundary; no
 second authoritative ledger. Commander is private authenticated LAN-only;
 friends have no access. Bulk native tests follow offline validation.
