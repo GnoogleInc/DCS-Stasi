@@ -13,8 +13,8 @@ import time
 source = Path(__file__).resolve().parents[2]/'rebuild'/'debug_bridge.py'
 tree = ast.parse(source.read_text(encoding='utf8'))
 cls = next(n for n in tree.body if isinstance(n,ast.ClassDef) and n.name=='DebugBridge')
-cls.body = [n for n in cls.body if isinstance(n,ast.FunctionDef) and n.name in ('_send','submit_owned_airfield')]
-assert len(cls.body)==2
+cls.body = [n for n in cls.body if isinstance(n,ast.FunctionDef) and n.name in ('_send','submit_owned_airfield','claim_owned_dispatch')]
+assert len(cls.body)==3
 exec(compile(ast.Module(body=[cls],type_ignores=[]),str(source),'exec'))
 S,R = 'b'*32,'c'*32
 checks = 0
@@ -30,24 +30,31 @@ def rejects(kind, fn):
     else: check(False)
 
 with tempfile.TemporaryDirectory() as tmp:
-    for mode in ('normal','revoked','busy','staged','wrong_session','duplicate','invalid','legacy'):
+    for mode in ('normal','revoked','busy','staged','wrong_session','duplicate','invalid','legacy','ownership'):
         root=Path(tmp)/mode;root.mkdir()
         b=DebugBridge();b.lock=threading.Lock();b.path=root/'request.txt'
         b.session=S;b.pending=None;b.last=None;b.clock=time.monotonic
         b._status=lambda:dict(session=S,control_enabled=True,enabled=True,message='ready')
         stage=b.path.with_suffix('.tmp')
-        invoke=lambda: b.submit_owned_airfield('Normal',S,R,lambda:True)
+        owner=b.claim_owned_dispatch(S) if mode!='legacy' else None
+        invoke=lambda: b.submit_owned_airfield('Normal',S,R,lambda:True,owner=owner)
         if mode=='normal':
             check(invoke()['id']==R)
             check(b.path.read_bytes()==f'{S}|{R}|airfield|Normal|1\n'.encode())
             check(b.pending['id']==R and not stage.exists())
+        elif mode=='ownership':
+            rejects(RuntimeError,lambda:b.claim_owned_dispatch(S))
+            rejects(RuntimeError,lambda:b._send(S,'airfield','Normal',1))
+            rejects(RuntimeError,lambda:b.submit_owned_airfield('Normal',S,R,lambda:True,owner=object()))
+            check(not b.path.exists())
+            check(invoke()['id']==R)
         elif mode=='legacy':
             result=b._send(S,'airfield','Normal',1)
             check(re.fullmatch(r'[0-9a-f]{32}',result['id']) is not None)
             check(b.path.read_bytes()==f"{S}|{result['id']}|airfield|Normal|1\n".encode())
         elif mode=='revoked':
             readings=iter((True,False))
-            rejects(RuntimeError,lambda:b.submit_owned_airfield('Normal',S,R,lambda:next(readings)))
+            rejects(RuntimeError,lambda:b.submit_owned_airfield('Normal',S,R,lambda:next(readings),owner=owner))
             check(not b.path.exists() and not stage.exists() and b.pending is None)
         elif mode=='busy':
             b.path.write_bytes(b'previous request')
@@ -66,7 +73,7 @@ with tempfile.TemporaryDirectory() as tmp:
             rejects(RuntimeError,invoke)
             check(not b.path.exists())
         else:
-            rejects(ValueError,lambda:b.submit_owned_airfield('other',S,R,lambda:True))
-            rejects(ValueError,lambda:b.submit_owned_airfield('Normal',S,'bad',lambda:True))
+            rejects(ValueError,lambda:b.submit_owned_airfield('other',S,R,lambda:True,owner=owner))
+            rejects(ValueError,lambda:b.submit_owned_airfield('Normal',S,'bad',lambda:True,owner=owner))
             check(not b.path.exists())
 print(f'{checks} exact-ID bridge assertions passed')
