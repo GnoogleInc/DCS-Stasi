@@ -238,6 +238,15 @@ source or documentation; **pending** means the proposed fix still needs a live r
   than spawning directly from a radio callback. Live test pending.
   [Unit cargo](docs/unit-cargo.md)
 
+- **Observed / code — startup work must not inherit the gameplay tick
+  unnecessarily.** Waiting for 43 non-HQ airfields at one per 2-second
+  gameplay poll adds about 86 simulation seconds. During pre-admission
+  ownership work use a 0.25-second tick after a native operation, retain
+  one operation per tick, and back off normally when no progress is possible.
+  Restore captured warehouses immediately after ownership, not at the next
+  periodic HQ refresh. Do not remove essential verification to speed startup.
+  Live timing pending. [Startup](docs/startup-gate.md)
+
 ## How to add a lesson
 
 Add one short bullet under the relevant section when a test exposes a

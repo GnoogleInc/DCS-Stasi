@@ -113,7 +113,9 @@ def patch_runtime(raw):
         (b'..ground.snapshot().."~"..transport.snapshot()',b'..ground.snapshot().."~"..transport.snapshot()..";"..enemyAir.snapshot()'),
         (b'        if garrison.poll(players,now,safe and not busy and now>=pauseSyncUntil and next(players)~=nil) then busy=true end',
          b'        if enemyAir.synced then\n            enemyAir.upgradePoll(players)\n            if garrison.poll(players,now,safe and not busy and now>=pauseSyncUntil and next(players)~=nil) then busy=true end\n        end'),
-        (b'        depot.sync(b,now,false)',b'        depot.sync(b,now,false)\n        if not enemyAir.startupPublished then\n            if not enemyAir.startupTick(b,now) then return end\n        end'),
+        (b'        depot.sync(b,now,false)',b'        depot.sync(b,now,false)\n        if not enemyAir.startupPublished then\n            enemyAir.startupTick(b,now)\n            return\n        end'),
+        (b'    if not ok then warn("poll error: "..tostring(err)) end\n    return now+2',
+         b'    if not ok then warn("poll error: "..tostring(err)) end\n    if ok and not enemyAir.startupPublished and enemyAir.startupFast then return now+0.25 end\n    return now+2'),
         (b'        publish(b,stock,safe and now>=pauseSyncUntil)',b'        publish(b,stock,safe and now>=pauseSyncUntil)\n        if enemyAir.startupPublished and not enemyAir.openingDecision and now-started>=1 then enemyAir.openingDecision=true;checkpointRequested=true end'),
         (b'        if territoryCapture.poll(players,now,safe and not busy and now>=pauseSyncUntil) then busy=true end',b'        if territoryCapture.poll(players,now,safe and not busy and now>=pauseSyncUntil) then busy=true end\n        if enemyAir.counterCapturePoll(players,now,safe and not busy and now>=pauseSyncUntil) then busy=true end'),
         # Distant airfield ownership is lower priority than friendly restoration

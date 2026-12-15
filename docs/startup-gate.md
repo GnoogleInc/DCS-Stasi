@@ -14,6 +14,17 @@ warehouse publication uses existing readback. Decorative ramp displays and
 near-player garrisons continue streaming after admission. A failing required
 airfield or warehouse leaves admission closed and logs the reason.
 
+Startup ownership pacing: the old one-airfield-per-two-second tick required
+about 86 simulation seconds for 43 non-HQ bases. Before admission only,
+advance at 0.25 simulation seconds after each native ownership operation
+(roughly 10.75 seconds for 43 successful operations); retain the existing
+one-operation rule and two-second cadence when waiting or on retry backoff.
+All airfields remain required. The captured-airbase warehouse pass runs
+immediately after ownership verification. Normal gameplay retains its two
+second cadence. The READY verification tick returns before cosmetic spawn
+and normal mission updates. Log progress every eight verified airfields
+and at completion. Actual DCS load times depend on native API and host work.
+
 Permit spectators and the existing Blue Observer role (observer_blue_N).
 The host must enter Blue Observer and unpause on listen servers that do not
 start the model clock at role selection. Do not call mission Lua until the

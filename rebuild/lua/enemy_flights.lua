@@ -29,25 +29,48 @@ end
 -- Run startup before normal fleet reconciliation, deliveries or enemy sorties.
 -- Never claim an early player aircraft in the ownership ledger.
 function enemyAir.startupTick(b,now)
+    enemyAir.startupFast=false
     if depot.blocked or not depot.ready or not enemyAir.synced then return false end
     local players=roster(b)
     if next(players) or now<pauseSyncUntil then return false end
     if not enemyAir.startupAirfields then
+        local total,verified=0,0
         for _,s in ipairs(territoryMap.sites) do
-            if s.kind=="airbase" and s.openingOwner=="red" and not territoryCapture.nativeReady[s.id] then
-                territoryCapture.syncNative(now)
-                return false
+            if s.kind=="airbase" and s.openingOwner=="red" then
+                total=total+1
+                if territoryCapture.nativeReady[s.id] then verified=verified+1 end
             end
+        end
+        if verified==total or (verified%8==0 and enemyAir.startupReported~=verified) then
+            enemyAir.startupReported=verified
+            log("startup airfields "..debugSession.." "..verified.."/"..total)
+        end
+        if verified<total then
+            -- Only one native ownership operation per poll. The shorter
+            -- startup-only interval is used when another operation ran;
+            -- if a base is in retry backoff, wait at the normal cadence.
+            enemyAir.startupFast=territoryCapture.syncNative(now)==true
+            return false
         end
         enemyAir.startupAirfields=true
     end
-    -- Captured airbases are restored only after native ownership is ready.
-    for id in pairs(territoryCapture.captured) do
-        local site=territoryCapture.byId[id]
-        if site and site.kind=="airbase" then
-            local entry=depot.secondary[id]
-            if not entry or not entry.ready or entry.warned then return false end
+    -- Do not wait for the periodic HQ ammo refresh to restore a newly
+    -- verified captured airfield. Retry at the normal startup cadence.
+    local function secondaryPending()
+        for id in pairs(territoryCapture.captured) do
+            local site=territoryCapture.byId[id]
+            if site and site.kind=="airbase" then
+                local entry=depot.secondary[id]
+                if not entry or not entry.ready or entry.warned then return true end
+            end
         end
+        return false
+    end
+    if secondaryPending() then
+        if now<(enemyAir.startupSecondaryRetry or 0) then return false end
+        enemyAir.startupSecondaryRetry=now+2
+        depot.syncSecondary(now)
+        if secondaryPending() then return false end
     end
     enemyAir.startupSecondary=true
     -- publish performs exact native readback; an exception prevents readiness.

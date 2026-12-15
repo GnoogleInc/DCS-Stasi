@@ -120,10 +120,9 @@ end
 function callbacks.onPlayerChangeSlot(id)
     if DCS.isServer() and startupStage~="ready" then eject(id) end
 end
-local function pollStartup(now)
+local function pollStartup(now,clear)
     if startupStage=="ready" or (now-startupPoll<2 and now>=startupPoll) then return end
     startupPoll=now
-    local clear=enforceSpectators()
     -- Do not invoke mission Lua before DCS has started its model clock.
     -- Keep the observer exemption and hook pulse active during this period.
     if DCS.getModelTime then
@@ -150,8 +149,10 @@ function callbacks.onSimulationFrame()
     local now=DCS.getRealTime()
     if now-lastPoll<0.5 and now>=lastPoll then return end
     lastPoll=now
-    pollStartup(now)
-    if startupStage~="ready" then enforceSpectators() end
+    if startupStage~="ready" then
+        local clear=enforceSpectators()
+        pollStartup(now,clear)
+    end
     if now-lastPulse>=5 or now<lastPulse then
         lastPulse=now
         local pulse=io.open(lfs.writedir().."StasiDebug/hook.pulse","wb")

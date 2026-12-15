@@ -221,7 +221,9 @@ function depot.sync(b,now,force)
         end
         log("depot "..debugSession.." "..table.concat(current,":").."|"..depot.mask)
     end)
-    if ok then depot.syncSecondary(now) end
+    -- During startup, secondary restoration is scheduled by startupTick
+    -- after ownership checks. Avoid needless reads of still-hostile bases.
+    if ok and depot.startupPublished then depot.syncSecondary(now) end
     if not ok then
         depot.blocked=true
         log("depot "..debugSession.." blocked")
