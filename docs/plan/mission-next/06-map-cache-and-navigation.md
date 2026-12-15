@@ -1,4 +1,4 @@
-# N06 · Syria map cache and general navigation
+# N06 · Map-independent packages, Syria cache and general navigation
 
 15 December 2026 · Local design · Baseline 322a748f
 
@@ -142,3 +142,79 @@ byte count alone. Record origin, units, sample convention, byte order,
 validity layout and level. Apply floor to coordinates relative to origin.
 The test index uses origin (0,0). Reject out-of-domain coordinates instead
 of clamping. No silent centre-to-vertex conversion.
+
+
+## 6. Mandatory map independence (owner-approved direction)
+
+Syria is the first supported map, not a dependency of the core engine.
+A new terrain must be supportable by a data package and prepared mission
+template without recompiling the engine or changing its gameplay logic.
+This is an implementation requirement, not a claim that other maps work.
+Keep Level 4 access and existing native validation restrictions.
+
+### Package boundary
+
+Proposed logical layout (filenames and wire encoding subject to implementation review):
+
+    Maps/<theatre-id>/
+        map.json             # manifest, schema, native theatre, bounds, transforms
+        locations.json       # campaign sites, types, geometry and stable local IDs
+        airfields.json       # native bindings, runway and parking export
+        campaign.json        # HQ, opening ownership and configurable entry points
+        terrain.cache        # optional versioned static tiles
+        navigation.cache     # optional versioned derived graph
+        template.miz         # terrain-specific base mission
+
+The manifest records package version, supported schema versions, native terrain
+identity/build evidence, catalogue and template digests, required and optional
+capabilities, cache provenance, coordinate units and transform validity.
+Distinguish native airfield identities from campaign locations. Namespace IDs
+by theatre and package identity; save headers and protocol sessions bind to the
+selected package and compatible revision. Incompatible saves fail closed;
+never silently relocate entities or start a fresh campaign.
+
+Core code consumes typed map queries, not theatre names, location names,
+hardcoded coordinates, runway headings, map sizes or assumed airbase density.
+Syria's Rayak HQ, site geometry and display edges belong to its package.
+The engine, authority, guard, aircraft/ground managers, economy, logistics,
+Commander and player workflows share the same interface. Map-specific native
+quirks use explicitly validated adapter capabilities or data overrides, not
+unconditional branches in campaign logic.
+
+### Package generation and review
+
+    prepare_map(native_theatre, author_choices):
+        verify installed terrain and matching mission template
+        export supported airfield, runway and stand observations
+        validate coordinate reference points and boundaries
+        sample available terrain and surface data within host credits
+        generate optional navigation and candidate campaign site data
+        require author review of site types, HQ, initial ownership and entry points
+        validate all references, geometry, reachability and required capabilities
+        write manifest and immutable revision; publish only validated package
+
+Extract roads only where supported; otherwise mark coverage unknown. Factories,
+oil sites and other authored locations may need manual placement. Generate
+candidate locations separately from authoritative selections. Supplier entry
+points must not assume a coastline; use configured, validated entry regions
+and a supported fallback or explicitly disable the affected delivery path.
+Do not infer placement safety or native ATC clearance from static exports.
+Commander must use the selected package's bounds and transforms, and expose
+missing layers rather than displaying Syria defaults. A graphical map editor
+is optional later work, not a dependency for the first port.
+
+### Acceptance additions
+
+| ID | Exercise | Expected |
+|---|---|---|
+| MP19 | Load a synthetic second package with different origin, field IDs, heading and bounds | same core binary; correct map-specific references |
+| MP20 | No coast or no known road coverage | explicit supported entry policy; no invented road |
+| MP21 | Mismatched terrain, template or saved package | fail startup before mutations |
+| MP22 | Missing optional layer or unknown capability | degraded map function; no false positive |
+| MP23 | Same local site ID in different theatres | no cross-package save, cache or observation collision |
+| MP24 | Change only package data and run core fixtures | no Syria-specific constants or code changes required |
+| MP25 | Second real DCS terrain | bulk verify actual bindings, geometry, startup and representative workflows before claiming support |
+
+Use synthetic package fixtures during development. A real second-map port and
+native export reliability remain unverified; Syria alone is supported at
+initial release. Keep existing 06a30 release unchanged until N10 gates pass.
