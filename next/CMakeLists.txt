@@ -210,3 +210,8 @@ if(BUILD_TESTING)
     ${CMAKE_CURRENT_SOURCE_DIR}/tests/guard_qualification_tests.py)
   set_tests_properties(host_power guard_qualification PROPERTIES TIMEOUT 30)
 endif()
+if(BUILD_TESTING)
+  add_test(NAME power_watch COMMAND ${Python3_EXECUTABLE}
+    ${CMAKE_CURRENT_SOURCE_DIR}/tests/power_watch_tests.py)
+  set_tests_properties(power_watch PROPERTIES TIMEOUT 30)
+endif()
