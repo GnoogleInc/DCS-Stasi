@@ -3,9 +3,10 @@ import hashlib
 from pathlib import Path
 
 SOURCE=Path(__file__).resolve().parent/'lua'/'aircraft_manager.lua'
+HELICOPTER_SOURCE=SOURCE.with_name('helicopter_delivery.lua')
 
 def fingerprint():
-    return hashlib.sha256(SOURCE.read_bytes()+Path(__file__).read_bytes()).hexdigest()
+    return hashlib.sha256(SOURCE.read_bytes()+HELICOPTER_SOURCE.read_bytes()+Path(__file__).read_bytes()).hexdigest()
 
 def optimize_parking(raw):
     # The neighbour's small-aircraft footprint depends only on the current
@@ -144,8 +145,33 @@ def optimize_inbound(raw):
     return raw.replace(header,replacement).replace(call,b'landingTests.approaching(view,u:getPoint(),u:getVelocity())')
 
 
+def helicopter_delivery(raw):
+    patches=(
+        (b'local function startSupplier(b,q,now)\n',HELICOPTER_SOURCE.read_bytes()+b'\nlocal function startSupplier(b,q,now)\n'),
+        (b'if not info or info.mode=="helicopter" then debugAck(id,"rejected","fixed-wing delivery model unavailable");return "limit" end',
+         b'if not info then debugAck(id,"rejected","aircraft delivery model unavailable");return "limit" end'),
+        (b'if not info or info.mode=="helicopter" then return false,"fixed-wing model unavailable" end',
+         b'if not info then return false,"aircraft model unavailable" end\n    if info.mode=="helicopter" then\n        if not delivery then return false,"helicopter freight unavailable" end\n        return supplierOptions.startHelicopter(b,q,now,info)\n    end'),
+        (b'if not info then return false,"arrival model unavailable" end',
+         b'if not info then return false,"arrival model unavailable" end\n    if info.mode=="helicopter" then return true end'),
+        (b'if (t.Term_Type==104 or t.Term_Type==72) and t.Term_Index and t.vTerminalPos then',
+         b'if (t.Term_Type==104 or t.Term_Type==72 or (f.helicopter and t.Term_Type==40)) and t.Term_Index and t.vTerminalPos then'),
+        (b'if not f.finished and f.state=="inbound" and not f.landed and f.unitId and now-f.started>=60 then',
+         b'if not f.helicopter and not f.finished and f.state=="inbound" and not f.landed and f.unitId and now-f.started>=60 then'),
+        (b'if not f.runwayObserved and (f.wasAirborne or f.touchAtBase) then',
+         b'if not f.helicopter and not f.runwayObserved and (f.wasAirborne or f.touchAtBase) then'),
+        (b'                if not f.runwayObserved then\n',
+         b'                if not f.helicopter and not f.runwayObserved then\n'),
+    )
+    for old,new in patches:
+        if raw.count(old)!=1:
+            raise ValueError('Helicopter delivery anchor changed: '+str(old[:90]))
+        raw=raw.replace(old,new)
+    return raw
+
+
 def patch_runtime(raw):
-    raw=optimize_inbound(optimize_observation(optimize_parking(raw)))
+    raw=helicopter_delivery(optimize_inbound(optimize_observation(optimize_parking(raw))))
     def replace(old,new):
         nonlocal raw
         if raw.count(old)!=1:

@@ -158,3 +158,9 @@ if(BUILD_TESTING)
     ${CMAKE_CURRENT_SOURCE_DIR}/tests/restore_startup_tests.py)
   set_tests_properties(restore_startup PROPERTIES TIMEOUT 30)
 endif()
+
+if(BUILD_TESTING AND STASI_LUA_EXECUTABLE)
+  add_test(NAME helicopter_delivery COMMAND ${Python3_EXECUTABLE}
+    ${CMAKE_CURRENT_SOURCE_DIR}/tests/helicopter_delivery_tests.py ${STASI_LUA_EXECUTABLE})
+  set_tests_properties(helicopter_delivery PROPERTIES TIMEOUT 45)
+endif()

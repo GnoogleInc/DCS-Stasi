@@ -121,8 +121,8 @@ def prepare(bridge,config,q,key,free=False):
     else:
         action='aircraft'
         cost=config['aircraft_prices'].get(kind)
-        if not cost or config['aircraft_parking'].get(kind) not in ('plane','large'):
-            raise ValueError('Physical delivery currently supports fixed-wing catalogue models only')
+        if not cost or config['aircraft_parking'].get(kind) not in ('plane','large','helicopter'):
+            raise ValueError('Physical delivery model unavailable')
         cost=economy05.discounted_price(cost,discount)
     # Free mode is selected exclusively by the authenticated host debug route,
     # never by a price or flag in the submitted Market manifest.

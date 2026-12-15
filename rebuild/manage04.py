@@ -59,7 +59,7 @@ def verify_orders(data):
             allowed=('restart','complete','lost','rejected','review') if o['action']=='aircraft' else ('collected','rejected','review')
             if o['basket'] or o['status'] not in allowed:
                 raise ValueError('Invalid collection')
-            if o['action']=='aircraft' and CONFIG['aircraft_parking'].get(o['kind']) not in ('plane','large'):
+            if o['action']=='aircraft' and CONFIG['aircraft_parking'].get(o['kind']) not in ('plane','large','helicopter'):
                 raise ValueError('Unsupported delivery model')
             mass,cost=0,economy05.discounted_price(CONFIG['aircraft_prices'][o['kind']],discount)
         # The authenticated debug market can issue valid catalogued deliveries
