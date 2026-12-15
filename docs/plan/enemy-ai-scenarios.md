@@ -325,9 +325,89 @@ is authorized by this classification.
 This is a design-only update. Regional history parameters, response
 policy, persistent report schema and native task support remain open.
 
+## S04 — Competing regional requirements and consequences (D142)
+
+Owner direction: Red chooses which game locations to defend according to
+importance, current defensive capability, feasibility of additional
+commitments and consequences of an unsupported or lost location. No
+guaranteed equal regional resource distribution. The same finite resource
+cannot be assigned to competing objectives. Review the effect on other
+campaign systems, rather than only the directly affected site's income.
+
+Use abstract campaign dependencies (income, factory discounts, stock
+access, headquarters continuity and other explicitly defined game
+relationships). No hidden opponent telemetry. Dependency links are
+scenario metadata, not inferred real-world tactical routes.
+
+### Proposed decision calculations
+
+All component scores are normalized game values in [0,100]. Inputs and
+weights are provisional; unknown values remain explicitly unresolved.
+
+```text
+location_value =
+    0.25 * economic_value
+    + 0.25 * infrastructure_value
+    + 0.30 * dependency_value
+    + 0.20 * existing_asset_value
+
+review_priority =
+    0.45 * location_value
+    + 0.30 * reported_activity
+    + 0.25 * readiness_gap
+
+FUNCTION evaluate_competing_requests(snapshot):
+    FOR request IN outstanding_requests:
+        record_review_priority(request)
+        record_game_dependencies(request)
+        record_missing_requirements(request)
+
+    FOR request IN stable_descending_priority_order:
+        IF required_data_unknown OR native_support_unverified:
+            defer_with_reason(request)
+        ELSE IF resources_available AND reservations_do_not_conflict:
+            reserve_and_submit_for_validation(request)
+        ELSE:
+            defer_with_reason(request)
+
+    retain_unfulfilled_objectives()
+    mark_affected_requests_dirty_on_verified_change()
+```
+
+Review is not execution authority. Existing commitments must be
+reconciled through authoritative managers before resources are released.
+A proposed reassignment never makes resources available twice.
+Record the game-system consequences of any deferred request and expose
+them in host diagnostics. The dependency representation and exact
+normalization rules require further design. Do not claim quantitative
+combat success or actual coverage from these review scores.
+
+### Acceptance fixtures (not yet automated)
+
+1. Two requests share one finite resource: at most one reservation.
+2. High-value location with incomplete native readiness: review may be
+   high priority but execution remains blocked.
+3. Loss of a game dependency: dependent administrative records are
+   marked dirty and recalculated from confirmed ownership.
+4. A location with little direct income but substantial configured game
+   dependencies can rank above a higher-income location.
+5. Deferred request retains its reason, and is reconsidered when verified
+   availability changes.
+6. Same snapshot yields stable priority order; no automatic financial
+   grant or native group creation from scoring.
+
+## Deferred feature — Adaptive regional development
+
+Owner discussion: retain aggregate native-detected game air activity and
+allow future mobile defensive groups, helicopter transport and ammunition
+support within the existing finite campaign mechanics. This is a deferred
+game feature, not an implemented system. Requires persistent observation,
+shared ground movement, transport and inventory managers first. No host
+flight-path tracking of undetected players. Detailed allocation and
+placement behavior is not specified here.
+
 ## Further scenarios for discussion (not approved in detail)
 
-- S04: Multiple competing incidents.
 - S05: Aircraft low fuel or depleted stores.
 - S06: Obstructed observation or loss of surveillance.
 - S07: Home airfield unavailable.

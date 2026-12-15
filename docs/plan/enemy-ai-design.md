@@ -3,7 +3,7 @@
 15 December 2026 · DCS-Stasi Syria · **Design, not implementation or live test evidence**
 
 This is the living specification for the enemy commander discussion. See
-[D131–D141](decisions.md) for owner requirements. The architecture and tuning
+[D131–D142](decisions.md) for owner requirements. The architecture and tuning
 suggestions below are provisional unless explicitly approved. All behaviour
 concerns the fictional DCS campaign and native simulator tasks.
 
@@ -180,6 +180,14 @@ and review regional development and response queues accordingly. See
 [scenario S03](enemy-ai-scenarios.md) for proposed classification logic.
 Do not treat absent reports as clear airspace or infer hidden aircraft
 positions and routes. Existing resource and native validation gates apply.
+
+## 3d. Consequence-aware regional allocation (D142)
+
+Evaluate competing requests against location importance, verified readiness,
+finite resources and dependencies between game systems. Preserve deferred
+objectives and explain trade-offs; no equal regional quota is required.
+See [scenario S04](enemy-ai-scenarios.md) and the deferred adaptive regional
+development note. Scoring is review-only and normalization remains open.
 
 ## 4. Aircraft lifecycle and loadout planning
 
