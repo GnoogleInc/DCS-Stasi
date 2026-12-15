@@ -36,7 +36,7 @@ class Policy {
         }
         void reset() { since.reset(); }
     };
-    std::optional<Time> last_, ac_since_, protect_since_, last_valid_;
+    std::optional<Time> last_, ac_since_, protect_since_, last_valid_, last_preflight_sample_;
     Dwell hot_, very_hot_, low_ram_, very_low_ram_, low_commit_, very_low_commit_, unknown_power_, recover_;
     State state_ = State::startup_hold;
     Reason reason_ = Reason::preflight;
@@ -61,8 +61,8 @@ public:
     explicit Policy(double verified_limit = 100.0)
         : limit_(std::isfinite(verified_limit) && verified_limit >= 40 && verified_limit <= 100
                      ? verified_limit : 40.0) {}
-    bool begin_live() {
-        if (latched_ || live_ || !result().normal_work) return false;
+    bool begin_live(Time now) {
+        if (latched_ || live_ || !last_ || now < *last_ || now - *last_ > 1s || !result().normal_work) return false;
         live_ = true;
         return true;
     }
@@ -70,14 +70,14 @@ public:
         if (latched_) return result();
         const bool gap = last_ && (now <= *last_ || now - *last_ > 2s);
         if (gap) {
-            ac_since_.reset(); samples_ = 0; reset_dwell();
+            ac_since_.reset(); samples_ = 0; last_preflight_sample_.reset(); reset_dwell();
             if (live_) { stop(Reason::clock_gap); return result(); }
         }
         last_ = now;
         const bool sensors = valid_cpu(s) && s.ram && s.commit && s.disk;
         if (sensors) last_valid_ = now;
         if (s.power != Power::ac) {
-            ac_since_.reset(); samples_ = 0;
+            ac_since_.reset(); samples_ = 0; last_preflight_sample_.reset();
             if (live_ && s.power == Power::battery) { stop(Reason::power); return result(); }
         } else if (!ac_since_) ac_since_ = now;
         if (live_ && unknown_power_.reached(s.power == Power::unknown, now, 3s)) {
@@ -92,7 +92,7 @@ public:
         else if (s.disk && *s.disk < 2 * GiB) critical = Reason::disk;
         if (critical != Reason::healthy) {
             if (live_) stop(critical);
-            else { state_ = State::startup_hold; reason_ = critical; samples_ = 0; }
+            else { state_ = State::startup_hold; reason_ = critical; samples_ = 0; last_preflight_sample_.reset(); }
             return result();
         }
         const bool thermal_limit = hot_.reached(valid_cpu(s) && *s.cpu_c >= limit_ - 15, now, 10s);
@@ -124,7 +124,12 @@ public:
             const bool preflight = sensors && s.power == Power::ac &&
                 *s.cpu_c < limit_ - 10 && *s.ram >= 2 * GiB &&
                 *s.commit >= 2 * GiB && *s.disk >= 5 * GiB;
-            if (preflight) { if (samples_ < 10) ++samples_; } else samples_ = 0;
+            if (preflight) {
+                if (!last_preflight_sample_ || now - *last_preflight_sample_ >= 1s) {
+                    if (samples_ < 10) ++samples_;
+                    last_preflight_sample_ = now;
+                }
+            } else { samples_ = 0; last_preflight_sample_.reset(); }
             if (!preflight || !ac_since_ || now - *ac_since_ < 30s || samples_ < 10 || desired == State::protect) {
                 state_ = State::startup_hold;
                 reason_ = !sensors ? Reason::sensor : s.power != Power::ac ? Reason::power : Reason::preflight;
