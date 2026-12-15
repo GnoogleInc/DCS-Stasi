@@ -97,3 +97,10 @@ if(BUILD_TESTING)
     ${CMAKE_CURRENT_SOURCE_DIR}/tests/launcher_lock_tests.py)
   set_tests_properties(syria_map launcher_lock PROPERTIES TIMEOUT 30)
 endif()
+if(BUILD_TESTING)
+  add_test(NAME physical_review COMMAND ${Python3_EXECUTABLE}
+    ${CMAKE_CURRENT_SOURCE_DIR}/tests/physical_review_tests.py)
+  add_test(NAME physical_wire COMMAND ${Python3_EXECUTABLE}
+    ${CMAKE_CURRENT_SOURCE_DIR}/tests/physical_wire_tests.py)
+  set_tests_properties(physical_review physical_wire PROPERTIES TIMEOUT 30)
+endif()
