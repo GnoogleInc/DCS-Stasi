@@ -1,6 +1,6 @@
-# N02A-H — Built-in Stasi host protection (pseudocode revision 2)
+# N02A-H — Built-in Stasi host protection (pseudocode revision 3)
 
-15 December 2026. Owner intends laptop testing and wants system telemetry built into Stasi. One installation, one Start Stasi launcher, one Commander interface. No separate user-facing monitor required. The supervisor runs as an independent bundled process so a DCS/engine crash cannot kill its monitoring. This document is design only. Revision 2 makes verified AC power mandatory for normal campaign operation; section 7 is normative for battery policy.
+15 December 2026. Owner intends laptop testing and wants system telemetry built into Stasi. One installation, one Start Stasi launcher, one Commander interface. No separate user-facing monitor required. The supervisor runs as an independent bundled process so a DCS/engine crash cannot kill its monitoring. This document is design only. Revision 2 makes verified AC power mandatory for normal campaign operation; sections 7–9 refine battery policy; sections 10–13 supersede earlier stop and lease pseudocode wherever they differ.
 
 ## 1. Integration and authority
 
@@ -85,14 +85,14 @@ Recovery: CPU <80 C or lower model-specific recovery limit; RAM and commit >=5 G
 
 ## 4. Safety control and graceful stopping
 
-Guard sends every 1 s. Receiver initiates a unique challenge, starts its own local monotonic 3 s expiry window, accepts only fresh matching response and strictly increasing sequence; no replay or cross-clock timestamp comparison. Challenge/lease session/guard instance bound. New guard instance requires revalidation and new challenge; on expiry receivers fail closed for NORMAL/OPTIONAL. Native final invocation gate checks fresh lease before each new operation; authority cannot override it. In-flight native calls may return later; never abort native thread. Essential readback remains allowed within bounded resources. If guard dies, supervisor independently watches child and begins graceful stop after lease expiry plus 12 s without recovery; no engine-only restart clears a thermal stop.
+Receiver issues a new challenge every 1 s, using its own monotonic clock. A response is valid for at most 3 s from challenge issue, not receipt; see section 10. No replay or cross-clock timestamp comparison. Challenge/lease session/guard instance bound. New guard instance requires revalidation and new challenge; on expiry receivers fail closed for NORMAL/OPTIONAL. Native final invocation gate checks fresh lease before each new operation; authority cannot override it. In-flight native calls may return later; never abort native thread. Essential readback remains allowed within bounded resources. If guard dies, supervisor independently watches child and begins graceful stop after lease expiry plus 12 s without recovery; no engine-only restart clears a thermal stop.
 
 NORMAL: verified stable AC, normal workload, optional only within measured headroom. Battery mode never permits NORMAL or OPTIONAL campaign workload.
 LIMITED: pause bulk/export/benchmarks, reduce nonessential polling, reduce external planner worker concurrency (proposed laptop max normal 2 planning threads, limited 1; benchmark before final).
 PROTECT: stop normal/optional admissions; allow essential receipts; request supported DCS pause or graceful stop if severe persists 10 s; if no confirmed reduction, escalate to stop.
 STOP_LATCHED: revoke new work immediately, alert owner, request controlled stop of owned mission and engine; checkpoint only if safe, bounded and confirmed; never wait indefinitely for save while hot.
 
-FUNCTION stop_owned_session(reason):
+OVERVIEW stop_owned_session(reason) — normative state machine in section 11:
     latch stop reason durably when possible; disable relaunch
     notify supervisor, authority, adapter, Commander
     cancel optional jobs immediately
@@ -197,7 +197,7 @@ FUNCTION update_power(now, sample):
 
 Normal startup requires stable AC for 30 s (including at least ten valid one-second preflight samples). Read-only idle mode may start on battery; it must not launch DCS, start campaign worker, advance campaign clocks, generate plans, mutate saved state, run exports, build caches, or host a live campaign. Close dormant engine rather than spin on a paused queue. Existing native DCS independently started by user cannot be killed; show explicit manual stop warning and refuse attachment/workload. No bypass via Commander, engine replacement, stale permit or old config. User can close Stasi entirely at any time.
 
-FUNCTION begin_battery_stop(now):
+OVERVIEW begin_battery_stop(now) — normative state machine in section 11:
     latch stop before any checkpoint request
     suspend all new simulation/planning and optional work
     stop external engine proposals; cancel background jobs
@@ -258,3 +258,118 @@ Read-only battery metrics if reliably available: charge %, charging/discharging,
 | G52 | EcoQoS unsupported | idle still disables work, report unsupported, no system-wide power changes |
 
 Sources for OS contracts: https://learn.microsoft.com/en-us/windows/win32/api/winbase/ns-winbase-system_power_status ; https://learn.microsoft.com/en-us/windows/win32/power/power-setting-guids ; https://learn.microsoft.com/en-us/windows/win32/procthread/quality-of-service ; https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-setprocessinformation . Reviewed 15 December 2026. G01–G52 are specifications only. Native graceful close, AC notification latency, sensor sign/units and idle resource use require validation. Never test by deliberately draining or overheating laptop.
+
+
+## 10. Revision 3 — permissions and independent power consistency
+
+Paper audit against N02A revision 5. Corrected ambiguity in permission renewal, shutdown ownership, AC launch race, repeated triggers, sensor dwell and partial startup. No threshold relaxation. The power gate is independent from thermal state and cannot be overridden by Commander/engine/authority. No live hardware tests.
+
+TYPE GuardPermission = (GuardInstance, SessionOrLaunchId, ReceiverId, Challenge, Sequence, PowerGeneration, SafetyRevision, AllowedClasses)
+TYPE PermitCache = (ExpectedGuard, CurrentSessionOrLaunch, ReceiverId, ChallengeIssuedAt, ChallengeId, HighestSequence, MinPowerGeneration, MinSafetyRevision, Expiry, AllowedClasses)
+
+Each receiver owns one challenge at a time; renew every 1 s. A renewal may be pending while previous permission still valid. Previous permission expires at its original deadline. Each challenge accepts at most one response, and only from authenticated current guard instance. New challenge cannot itself extend previous permit. Receiver locally rejects replies past challenge issue + 3 s, even if newly delivered. Restrictive notification for exact guard/session invalidates cached permission and raises minimum generation/revision; older delayed permissive response cannot restore work. Use receiver monotonic clock only for permit expiry, not remote timestamps. Incomplete, invalid, lost or out-of-order response fails closed for normal/optional work on expiry, not indefinitely refreshed. Guard only issues NORMAL/OPTIONAL when AC_READY, safety permits, stop not latched and launch/session token valid.
+
+On guard restart, supervisor fences old guard identity and all permissions before a new guard can issue permits; new process requires preflight and stable AC again. No fresh campaign launch or continued normal work automatically when old stop state is uncertain. Existing owned simulation on unknown guard status enters stop workflow. Guard and supervisor mutually heartbeat every 1 s; supervisor independent stop trigger if guard heartbeat/lease absent for 3 s (earlier conservative value, supersedes previous expiry + 12 s grace). Guard has retained ownership proof/authorisation via supervisor for emergency close if supervisor unavailable; otherwise visible manual stop required. Both may request same idempotent stop, only elected stop coordinator executes close/termination; if coordinator lost, replacement may act only after proving ownership and restoring earliest deadline or using immediate close without new checkpoint. No OS shutdown or unrelated process termination.
+
+Launch sequence:
+    verify no existing stop or launch in progress
+    require stable AC >=30 s, preflight ten fresh samples, sufficient resources
+    allocate unique LaunchId and permission receivers
+    obtain current guard launch permission
+    supervisor rechecks current permission immediately before process creation
+    retain process handle, creation identity and session ownership before attach
+    if revocation arrives during creation, close newly created owned process
+    bootstrap adapter with exact session identity, new guard challenge
+    allow restore-only capability after fresh session permit
+    normal campaign after existing startup gate verifies READY
+
+No atomicity promise between power change and OS process creation. Launch cannot be made safe by stale preflight alone. No auto retry after failed launch/power interruption. Power notification received with DC/contradiction invalidates prior AC interval; only fresh consistent observations can restart 30-second stability timer. If readings gap >2 s, reset consecutive AC interval and thermal dwell; critical freshness rules still apply. Unknown power for 3 continuous seconds triggers stop even when CPU and RAM are healthy. Confirmed unplug while live immediately latches stop. If replug before confirmation but actual source unknown, hold new work until stable AC; if stop latched, no cancellation.
+
+## 11. One stop state machine with absolute deadlines
+
+TYPE StopPhase = NONE | LATCHED | CHECKPOINT_WAIT | CLOSE_REQUESTED | EXIT_OBSERVED | MANUAL_STOP_REQUIRED | FINALIZED
+TYPE StopRecord = (StopId, SessionOrLaunchId, FirstTriggerMonotonic, Causes, MaxSeverity, CheckpointRequested, CheckpointDeadline?, CloseRequestedAt?, ExitDeadline?, OwnedProcessIdentity, LastVerifiedCheckpoint, SaveOutcome)
+TYPE SaveOutcome = VERIFIED_NEW | LAST_VERIFIED_ONLY | UNKNOWN
+
+Every stop cause uses same record per session/launch. Record latches before sending any side effect. Monotonic time local to coordinator. Later causes union into record; may shorten but never extend deadlines. Lost clock/coordinator state means no new checkpoint delay, request close immediately; urgent case uses urgent exit bound. Critical thermal/hardware, OS critical charge or charge <=10% are urgent. Battery unplug, missing/unknown power, persistent resource pressure and lost guard are controlled unless urgency rises. Unknown charge, <=30% on unplug, unsafe disk/memory, invalid sensors or no proven checkpoint capability => no checkpoint wait. Emergency termination only with prior explicit owner opt-in and verified retained process handle; no fake success if not authorised or denied.
+
+FUNCTION raise_stop(cause, now):
+    if no StopRecord:
+        create record with FirstTriggerMonotonic=now, phase=LATCHED
+    record cause and maximum severity
+    revoke normal/optional permits; stop proposals and optional jobs
+    if urgent:
+        cancel checkpoint wait
+        request_close_once(now)
+        ExitDeadline = min(existing or infinity, now + 5 s)
+    else if first stop AND safe checkpoint conditions:
+        request one checkpoint
+        CheckpointDeadline = FirstTriggerMonotonic + 10 s
+        phase = CHECKPOINT_WAIT
+    else if phase == LATCHED OR checkpoint conditions become unsafe:
+        request_close_once(now)
+    no later notification resets FirstTriggerMonotonic or checkpoint deadline
+
+FUNCTION request_close_once(now):
+    if CloseRequestedAt absent:
+        record now and phase=CLOSE_REQUESTED
+        send supported graceful close outside simulator callback
+        ExitDeadline = now + (5 s urgent else 15 s)
+    else if urgency increased:
+        ExitDeadline = min(ExitDeadline, now + 5 s)
+    retry only idempotent close notification at bounded rate; never reset deadline
+
+FUNCTION stop_tick(now):
+    if owned process exit confirmed by retained handle:
+        record EXIT_OBSERVED; finalize evidence and safe cleanup
+        phase=FINALIZED only when owned heavy workloads exited
+        retain stop latch and last verified checkpoint, no auto restart
+    else if CHECKPOINT_WAIT:
+        if valid verified receipt for this checkpoint OR deadline reached OR unsafe:
+            request_close_once(now)
+    else if CLOSE_REQUESTED AND now >= ExitDeadline:
+        if pre-authorised AND process identity still valid AND termination permitted:
+            attempt once on retained owned process handle
+            mark SaveOutcome=UNKNOWN unless new verified checkpoint already committed
+            wait only through nonblocking exit observation; if no exit within 5 s:
+                phase=MANUAL_STOP_REQUIRED; alert owner
+        else:
+            phase=MANUAL_STOP_REQUIRED; alert owner
+    else if MANUAL_STOP_REQUIRED:
+        retain stop latch, monitor process exit and critical readings
+        persistent warning; no repeated kill attempts or automatic relaunch
+
+For safe unplug maximum planned checkpoint wait 10 s + graceful exit window 15 s = 25 s from trigger to escalation; urgency may shorten. This is a deadline for requesting/escalating, not a guarantee process exits. Actual OS/hardware can be unresponsive. No new checkpoint after deadline even if replugged. If checkpoint receipt missing, retain last verified save and mark pending operations for reconciliation. No claim of complete progress preservation. While waiting for save do not pause model if save requires it; only bounded essential work allowed. Do not suspend DCS threads. Stasi cannot force DCS GPU/CPU to idle while active; actual close/pause effectiveness measured locally.
+
+## 12. Sensor and idle policy refinements
+
+Threshold rules operate on fresh samples of known metric identity and correct units. Dwell counts actual uninterrupted elapsed monotonic time, not number of repeated cached values; a provider may not refresh timestamp without a fresh observation. A stale mandatory metric holds active normal/optional permissions, escalates according to existing 3/15 s freshness policy, never considered recovered by a cached response. If required power status unknown, follow stricter 3 s stop rule. No mixed use of unsigned battery sentinel values as real charge. Battery idle only when owned heavy processes have confirmed exit; if DCS remains, show MANUAL_STOP_REQUIRED rather than a false idle indicator. At low battery (<=20%) cached UI closes only after heavy process exit or remains minimal warning path if manual intervention needed. At critical battery idle exits minimal components; if an owned heavy process still running, keep supervisor monitoring until exit or owner explicitly closes it; no claim that closing monitoring protects hardware. No repeated polling of optional sensors during battery idle.
+
+Safety status may be logged asynchronously, but stop decisions do not wait for log or save. Persist stop latch when possible; if disk full or process crash loses latch, any subsequent launch requires manual request and fresh preflight, not restart-on-failure. Owner restart acknowledgement does not override active fault. On AC recovery >=30 s and all required checks valid, clear stop only following explicit owner request after old workloads confirmed stopped. If unable to confirm process exit or ownership, refuse launch to avoid duplicate workload. Existing thermal/resource recovery dwell 60 s applies independently; both must pass. No normal mode on battery at any charge.
+
+## 13. Additional fixtures (not executed)
+
+| ID | Input | Expected |
+|---|---|---|
+| G53 | response received 2.9 s after challenge | at most 0.1 s remaining permission; no new 3 s window |
+| G54 | response after challenge expiry | reject |
+| G55 | old AC permit after newer DC revision | reject; normal/optional closed |
+| G56 | repeated identical response | does not renew lease |
+| G57 | guard dies while supervisor healthy | independent stop after 3 s absence, no wait for engine |
+| G58 | guard restarts during active stop | old guard fenced; no automatic reset/normal work |
+| G59 | unplug between preflight and process creation | final gate denies or newly owned process stopped |
+| G60 | duplicate close request after 8 s checkpoint wait | original 10 s deadline unchanged |
+| G61 | unplug checkpoint wait then 95 C critical reading | skip remaining wait, immediate close, urgent deadline |
+| G62 | already closing, critical event arrives | deadline shortened, never extended |
+| G63 | stop coordinator crashes with lost clock | no fresh save wait; immediate close under proven ownership |
+| G64 | termination denied/unavailable | MANUAL_STOP_REQUIRED, no false stopped state |
+| G65 | process remains 5 s after termination attempt | manual intervention warning, no infinite kill loop |
+| G66 | replug at shutdown, AC stable while old DCS alive | no launch; complete old stop first |
+| G67 | DCS exit confirmed but engine still running | not battery idle/finalized; stop remaining owned workload |
+| G68 | one cached 90 C sample returned ten times | no manufactured dwell or freshness |
+| G69 | AC sample gap >2 s during preflight | stability interval reset |
+| G70 | critical battery while DCS unresponsive and kill not authorised | retain visible manual close warning; not false idle |
+| G71 | log disk full during stop | stop still proceeds; no auto-restart |
+| G72 | power gate normal but temperature sensor stale | independent thermal gate denies work |
+
+Review status: G01–G72 are specifications only. Host safety now has one normative stop flow and explicit permission expiry. Actual Windows notification delivery, guard/provider lifetime, emergency termination authorisation, sensor support and DCS close behaviour remain local validation gates. All timing/threshold choices are provisional conservative design decisions; no production implementation. Never induce real overheating, battery exhaustion or unsafe hardware conditions to test.
