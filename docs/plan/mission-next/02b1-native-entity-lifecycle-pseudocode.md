@@ -234,8 +234,8 @@ Authority stores original definitions permanently for representation. Registrati
 
 FUNCTION accept_membership_decision(decision):
     require exact original representation and registered IDs where available
-    require expected prior revision and evidence coverage
-    if same decision already applied: return prior outcome
+    if same immutable decision already applied: return prior outcome
+    require evidence coverage; compare expected prior revision
     if conflicting revision: store historical evidence; reconcile before mutation
     if active incompatible intent fence (including handoff):
         preserve evidence; hold contradictory scope; do not rewrite frozen survivor set
@@ -269,7 +269,6 @@ FUNCTION registration_readback(record, now_model):
     observe current complete membership
     if conflict or player occupancy: UNCERTAIN; hold
     if complete identity proof: retain observed IDs and identity milestone
-    if mandatory role readiness proof incomplete: remain VERIFYING until deadline
     if complete identity AND required role proof: VERIFIED
     else: continue bounded readback per section 8
 
@@ -292,9 +291,10 @@ FUNCTION prepare_retire(record):
     reserve bounded verifier evidence
     return prepared operation for final native grant
 
+Final fresh identity, eligibility and occupancy checks are part of N02A pre-grant validation, in the same permitted callback as the native call. A failed check must not cross the invocation boundary.
+
 FUNCTION retire_native_effect(record):
-    require final fresh supported checks immediately before N02A grant in same callback
-    called only after N02A invocation grant
+    called only after N02A invocation grant following those checks
     mark RETIRE_PENDING and original handoff intent before call
     call approved whole-group retirement boundary once
     copy native result; do not assert physical absence
@@ -312,8 +312,9 @@ Final native check and mutation not assumed atomically exclusive with native sim
 
 FUNCTION apply_disposition(intent, evidence):
     transaction in sole authority (N05):
-        verify exact RequestKey, ExecutionKey when assigned, digest, representation, claim epochs/versions
-        if already applied: return same disposition (before checking mutable current claim versions)
+        verify exact immutable RequestKey, ExecutionKey when assigned, digest and representation
+        if already applied: return same disposition after matching immutable evidence identity
+        verify current claim epochs/versions for first settlement
         if conflicting claims/evidence: durable hold; no speculative stock change
         else if proven uninvoked or proven operation-specific no-effect:
             release only operation-created reservations
@@ -368,6 +369,7 @@ FUNCTION update_absence_run(watch, observation):
     if identity/revision differs OR evidence gap affecting scope OR observation not COMPLETE ABSENT:
         clear run
         return incomplete
+    if sample.ModelUs < last accepted sample time: reject stale observation
     if no run OR gap from last sample >3 model s:
         start new run with this sample; count=1
     else if sample.ModelUs > last sample: increment count
