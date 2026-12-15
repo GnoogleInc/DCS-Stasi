@@ -7,6 +7,8 @@ source or documentation; **pending** means the proposed fix still needs a live r
 
 ## Stasi next foundation
 
+- **Guard integration — sensor freshness and escalation.** A queried value is not necessarily newly acquired hardware telemetry. Match approved CPU and sensor identity, epoch and one-use challenge; do not accept ordinary host temperatures as trusted. WMI discovery is diagnostic only until freshness is proven. Re-evaluate urgent conditions even after a shutdown has latched: late critical heat must bypass a pending checkpoint. Low/unknown unplugged charge cannot justify a checkpoint wait. Portable integrated fixtures pass; Windows provider, authenticated IPC and real shutdown remain open.
+
 - **Offline supervisor tests — deadlines and ownership.** Repeated stop signals must not extend checkpoint or close deadlines; a critical escalation may shorten them. An expired watchdog epoch cannot be revived by a delayed heartbeat. A permit expires from challenge issue, not reply arrival. Keep retained process handles; no PID/name-based termination and no forced close without explicit authorisation. Linux policy and supervisor fixtures passed; actual Windows ownership, authenticated IPC and DCS shutdown remain unverified.
 
 - **Offline archive check — 06a30 source mirror.** Verify the preserved MIZ SHA-256 before extracting its Lua. Stored Lua CRC matched; only lines 724–728 differed. Restored mirror, re-fetched and compared exactly (0a7c50b0). Full release checker and prepared runtime regression pending. Do not change archive digest or weaken equality check.
