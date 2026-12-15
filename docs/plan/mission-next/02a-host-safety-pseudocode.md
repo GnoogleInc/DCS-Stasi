@@ -320,24 +320,27 @@ FUNCTION request_close_once(now):
     retry only idempotent close notification at bounded rate; never reset deadline
 
 FUNCTION stop_tick(now):
-    if owned process exit confirmed by retained handle:
-        record EXIT_OBSERVED; finalize evidence and safe cleanup
-        phase=FINALIZED only when owned heavy workloads exited
-        retain stop latch and last verified checkpoint, no auto restart
-    else if CHECKPOINT_WAIT:
+    if owned DCS process exit confirmed by retained handle:
+        record EXIT_OBSERVED
+        request stop of remaining owned heavy workloads
+        finalize evidence and safe cleanup without blocking
+        phase=FINALIZED only when all owned heavy workloads exited
+        retain stop latch and last verified checkpoint; no auto restart
+    else if phase == CHECKPOINT_WAIT:
         if valid verified receipt for this checkpoint OR deadline reached OR unsafe:
             request_close_once(now)
-    else if CLOSE_REQUESTED AND now >= ExitDeadline:
+    else if phase == CLOSE_REQUESTED AND now >= ExitDeadline:
         if pre-authorised AND process identity still valid AND termination permitted:
             record TerminationAttemptedAt=now and phase=TERMINATION_REQUESTED before attempt
             attempt once on retained owned process handle
             mark SaveOutcome=UNKNOWN unless new verified checkpoint already committed
-            if attempt denied or failed: phase=MANUAL_STOP_REQUIRED; alert owner
-    else if TERMINATION_REQUESTED AND now >= TerminationAttemptedAt + 5 s:
-        phase=MANUAL_STOP_REQUIRED; alert owner
+            if attempt denied or failed:
+                phase=MANUAL_STOP_REQUIRED; alert owner
         else:
             phase=MANUAL_STOP_REQUIRED; alert owner
-    else if MANUAL_STOP_REQUIRED:
+    else if phase == TERMINATION_REQUESTED AND now >= TerminationAttemptedAt + 5 s:
+        phase=MANUAL_STOP_REQUIRED; alert owner
+    else if phase == MANUAL_STOP_REQUIRED:
         retain stop latch, monitor process exit and critical readings
         persistent warning; no repeated kill attempts or automatic relaunch
 
