@@ -603,3 +603,37 @@ command and actual Win32 query remain untested. GitHub Actions run
 49624709177 failed on both runners; the API exposed no steps and the
 job logs returned 404, so the cause is unknown. Continuous operational
 supervision and DCS shutdown integration remain disabled.
+
+
+## Continuous AC supervision in the legacy launcher
+
+The legacy launcher now starts an independent AC read thread and a
+decision thread after launching DCS and before serving Commander. AC
+verification is sampled at a one-second interval; a failed reading
+or a reading older than three seconds permanently latches a host
+power stop. New Commander mutation requests are refused, and bridge
+publication checks power again immediately before sending. Already
+accepted requests and native in-game actions are not cancelled by
+this mechanism. The existing autosave remains available during the
+bounded close wait; no new checkpoint is requested or claimed.
+
+The best-effort Windows close adapter only accepts the launcher's
+retained Popen child, checks that the child is still running, selects
+one visible unowned top-level window with the matching process ID,
+and rechecks its identity before posting WM_CLOSE. It never force
+terminates a process. The normal close wait is 15 seconds. Ambiguous
+windows, a rejected close or an unverified exit require manual DCS
+closure. No process-name attachment or automatic restart occurs.
+Window identity checks are not atomic with message posting. The
+adapter and actual DCS close behaviour require Windows qualification.
+
+Local direct tests passed 61 continuous AC, window-selection and HTTP
+assertions, 24 startup checks, eight launcher ownership checks,
+29 bridge checks and 18 qualification orchestration checks. The
+modified launcher, handler and bridge methods were tested with mock
+host adapters, not live DCS. Actual threads were used to simulate a
+blocked power read. The qualification command includes the new
+watchdog and bridge tests. The native Win32 functions, complete
+Windows qualification, temperature provider, independent production
+guard and native command-consumption fencing are still unverified
+or incomplete. Do not claim operational full laptop protection.
