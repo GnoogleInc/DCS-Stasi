@@ -14,6 +14,22 @@ source or documentation; **pending** means the proposed fix still needs a live r
   expanded geometry before reporting clear. [Arithmetic and pending native
   checks](docs/plan/mission-next/02b5-terrain-world-pseudocode.md).
 
+## Prepared mission checks
+
+- **Offline source test — A/B and pending clocks.** A stubbed accept_world
+  accepted a matching stamp for B when A was prepared and consumed a newer
+  pending clock value. Check both archive slot and settings revision. A
+  nested labels key was also patched as if it were direct. Use exact paths.
+  [Settings fixtures](docs/plan/mission-next/02b8-mission-settings-pseudocode.md).
+- **Offline assembly — removal paths.** Two of 13 explicit removal sites
+  pass a method reference. Scanning only colon calls misses them. The
+  pre-host intermediate compiled under Lua 5.4. Final MIZ and DCS pending.
+  [Audit](docs/plan/mission-next/02-native-adapter-catalogue.md).
+- **Code/API — deposit merge.** supply_transport.lua checks an offset then
+  may change its coordinates to merge into a prior deposit. Recheck the
+  actual destination and reserve incoming capacity before a mass change.
+  [Cargo](docs/plan/mission-next/02b7-cargo-pseudocode.md).
+
 ## Player checkout and recovery
 
 - **Code/API — reconnect can clear pending recovery.** The recovery26.py
