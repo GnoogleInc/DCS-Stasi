@@ -570,3 +570,36 @@ approved, and no new Windows process-control adapter is enabled.
 Nine direct Linux C++ suites passed, including 145 new strict acquisition
 assertions and 2903 prior guard assertions. The new suite is registered
 in CMake; no complete CTest or Windows run is claimed.
+
+
+## Windows AC startup admission and offline qualification
+
+The existing Windows launcher now calls rebuild/host_power.py before
+opening the campaign profile and immediately before starting DCS. It
+requires confirmed AC, rejects unknown battery state and critical
+battery flags or charge at or below 10 percent. A confirmed AC-powered
+desktop explicitly reporting no system battery is permitted. A failed
+second check unwinds the existing host context, rather than suggesting
+manual launch. This is a startup restriction only, not continuous
+battery protection. It cannot stop a running DCS instance on unplug.
+No mission archive, saved campaign format or native gameplay changed.
+
+Run python next/tools/qualify_guard.py from a complete checkout with
+Python, CMake, CTest and an appropriate C++ compiler already installed.
+It configures a fresh temporary build, builds the specific guard and
+permission fixtures, requires their registered test names, runs the
+selected CTest suites and verifies the diagnostic probe fails closed.
+Windows also includes the harmless owned-process fixture. The command
+outputs JSON and does not start DCS or approve a CPU provider. The
+non-Windows C++ permission fixtures require OpenSSL development files.
+This is offline test evidence, not operational certification.
+
+Local results: 24 power admission assertions, eight launcher ownership
+assertions and 18 qualification orchestration assertions passed. The
+launcher tests executed the actual modified entrypoint functions with
+simulated Windows power and host adapters. The qualification
+orchestrator used simulated tools. The complete Windows qualification
+command and actual Win32 query remain untested. GitHub Actions run
+49624709177 failed on both runners; the API exposed no steps and the
+job logs returned 404, so the cause is unknown. Continuous operational
+supervision and DCS shutdown integration remain disabled.
