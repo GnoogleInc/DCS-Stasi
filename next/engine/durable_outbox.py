@@ -196,7 +196,7 @@ class Outbox:
             self.db.execute('UPDATE state SET revision=?,held=?,next_seq=? WHERE id=1',(rev+1,held+amount,seq+1))
             return Envelope(seq,request,digest,amount,payload,self.session)
 
-    def claim(self, lease):
+    def claim(self, lease, *, expected=None):
         """Commit uncertainty BEFORE handing out an envelope. Never resend it."""
         with self.tx():
             rev,_,_,_,_,_,blocked,_ = self._authorise(lease)
@@ -205,6 +205,8 @@ class Outbox:
             row = self.db.execute("SELECT seq,request,digest,amount,payload FROM command WHERE phase='queued' ORDER BY seq LIMIT 1").fetchone()
             if row is None:
                 return None
+            if expected is not None and expected != Envelope(*row,self.session):
+                raise Conflict('next command changed before claim')
             if rev >= MAX:
                 raise Conflict('revision exhausted')
             self.db.execute("UPDATE command SET phase='uncertain',claimed_revision=? WHERE seq=?",(rev+1,row[0]))
