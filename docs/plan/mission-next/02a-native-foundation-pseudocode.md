@@ -1,6 +1,6 @@
-# N02A — Level 4 native foundation: pseudocode foundation (revision 2)
+# N02A — Level 4 native foundation: pseudocode foundation (revision 3)
 
-15 December 2026. Owner selected Level 4 native plugins as maximum access for now; accept simulator API limitations. Design all subsystems in pseudocode, progressively refine before production code. N02A revision 2 refines the initial draft; not completed N02 or permission to begin implementation. Sections 11–20 are normative refinements of sections 2–6, particularly for admission, sequence ownership, callback ordering, memory and recovery.
+15 December 2026. Owner selected Level 4 native plugins as maximum access for now; accept simulator API limitations. Design all subsystems in pseudocode, progressively refine before production code. N02A revision 3 refines the initial draft; not completed N02 or permission to begin implementation. Sections 11–20 and 21–25 are normative refinements of sections 2–6, particularly for admission, sequence ownership, callback ordering, memory and recovery.
 
 ## 0. Scope and evidence
 
@@ -269,7 +269,7 @@ Record per operation: accepted/rejected/invoked/verified/uncertain counts; queue
 
 ## 10. Open questions and refinement targets
 
-Revision 2 extends the P1/P2 baseline with P3 local request/receipt states, bounded queue rules, callback scheduling and fault traces (sections 11–20). P4 systematic adverse review and P5 implementation-readiness remain pending. N03 owns exact wire protocol; do not implement it here. Native loader ABI, separate Lua contexts, actual callable set, timing limits, DLL lifetime/reload, unchanged-client multiplayer all require local experiments. N02B later inventories all actual callers and formalizes entity/airfield contracts. No gameplay code or playable release changes.
+Revision 2 extends the P1/P2 baseline with P3 local request/receipt states, bounded queue rules, callback scheduling and fault traces (sections 11–20). P4 fault/interleaving review has begun in sections 21–25; P5 implementation-readiness remains pending. N03 owns exact wire protocol; do not implement it here. Native loader ABI, separate Lua contexts, actual callable set, timing limits, DLL lifetime/reload, unchanged-client multiplayer all require local experiments. N02B later inventories all actual callers and formalizes entity/airfield contracts. No gameplay code or playable release changes.
 
 
 ---
@@ -609,3 +609,115 @@ T07 Link loss and pause:
 ## 20. Revision 2 review and next pass
 
 P3 local contracts now specify execution identity, admission, retirement, transitions, two clock domains, bounded storage, scheduling, publication and reconnection semantics. Design arithmetic: lane 10.5 MiB * 2 + 4 + 4 + 3 = 32 MiB. Fixtures F01–F55 and T01–T07 are specified, not executed. No production code. P4/P5 remain open: perform systematic state-machine and fault/interleaving review, especially authority-incarnation changes, closing while invocation is active, receipt/evidence lifetime and archive bounds; refine any contradiction in this file rather than adding a second competing contract. N03 must align transport encoding, durable mapping, auth, publication acknowledgements and gap recovery; N02B must specify exact operation schemas, evidence sizes and native context proof. Native loader, ABI, callback threads, timing and multiplayer remain unverified. Initial budget, capacities and sequencing choices are engineering proposals selected without separate owner tuning; revise after measurement.
+
+
+---
+
+## 21. Revision 3 — fault/interleaving review
+
+Baseline e3b6ff70. This pass identifies the following gaps in revision 2: in-flight callback versus mission closure; old authority connection versus new authority; publication lease lifetime versus retirement; a blocked queue head preventing unrelated eligible work; safety lease expiry versus native invocation. Sections below refine earlier contracts. Full verification of actual native threading, loader and shutdown boundaries remains open.
+
+TYPE LifecycleGate = (SessionKey, BindingGeneration, CloseRequested, ActiveCallbacks, ActiveInvocation?)
+TYPE DispatchGate = (SessionKey, AuthorityIncarnation, LinkGeneration, ResumeRevision, SafetyPermission, FaultScope)
+TYPE PublicationToken = (ArenaGeneration, SlotIndex, SlotGeneration, Version)
+TYPE EffectScope = operation-specific set of native/persistent identities or GLOBAL when unknown
+
+A lifecycle notice may arrive while a callback is active. An external thread may request closure and prohibit new grants, but it cannot free context memory or unbind Lua. The simulator context owns actual teardown. No context storage is freed while any active callback or consumer holds a lease.
+
+FUNCTION request_close(session):
+    atomically mark CloseRequested for exact session
+    revoke new mutable grants and invalidate future callback admission
+    notify context owner through bounded control channel
+    RETURN without waiting on any active native call
+
+ON context_safe_boundary:
+    IF close requested:
+        refuse new native invocations
+        FOR bounded batch of queued/validated records:
+            mark NOT_APPLIED with session closing reason
+        FOR bounded batch of verifying records:
+            readback only if context remains valid and permitted
+            ELSE mark UNCERTAIN
+        do not re-enter or interrupt any in-flight invocation
+        detach callbacks only at supported lifecycle point
+        retain receipt/event data until durable disposition or gap reported
+
+If native call returns after CloseRequested: publish its result into its original generation, never new session storage. If simulator destroys environment before result, authority holds unresolved intent; absence of final receipt is not evidence of non-effect. When the lifecycle hook cannot promise a safe teardown point, pin bounded storage until process exit or proven quiescence; refuse further mutable sessions if archive cannot safely accommodate them. A read-only status path remains where possible. New session cannot reuse old callback/arena identity.
+
+## 22. Authority replacement and publication ownership
+
+A new engine epoch is not a new authority. Authority incarnation changes only when integration authority actually restarts/rebinds. Only one authenticated link has mutable grant at a time.
+
+ON authority_attach(candidate):
+    close new dispatch gate
+    increment link generation, invalidate old ingress/resume permissions
+    require durable authority identity, request mappings and current session
+    reconcile local records, retired watermark, critical event gaps
+    require candidate prove sole authority ownership
+    wait for context owner to observe closure fence
+    grant current link generation and resume revision only after reconciliation
+    reject old connection control messages even if their session matches
+
+A terminal receipt or event may arrive from an older invocation, but is published by current runtime through current authenticated transport with its original execution identity. Do not treat valid old evidence as new authority permission. ACK requires current authorised link plus exact original channel, execution key, receipt version and disposition. Old link cannot retire a record after reconnect. If two authority processes race, no second grant until incumbent fenced and journal ownership proven. N03/N05 define durable lock and handshake; unavailable proof means stay closed.
+
+Publication memory states: FREE -> WRITING -> PUBLISHED -> READING -> RELEASED -> FREE. Producer may only write FREE/WRITING slots; consumer may only read immutable PUBLISHED/READING slots it holds. Consumer release identifies exact arena/slot generation and version; delayed release cannot free newer contents. Consumer release is not authority durable ACK.
+
+FUNCTION reclaim_record(record):
+    require terminal durable disposition ack
+    require record sequence at contiguous retirement head
+    IF referenced publication buffer still leased:
+        keep physical storage pinned
+        mark logical retirement eligible
+        defer slot reuse
+    ELSE retire and release record and evidence under owner
+
+Logical retired watermark advances only after record has been reclaimed in this initial conservative contract; duplicate remains served from pinned record before then. Record payload/evidence and publication storage count against existing bounded arenas. No unbudgeted copy of a pinned arena. When publication slots are unavailable, coalesce only replaceable state; retain terminal receipt locally and defer sending. ACK does not release an unrelated event ring entry unless event ACK/disposition contract is also satisfied. On generation closure, move only unleased immutable evidence or retain original pinned arena, accounted against archive budget. If insufficient capacity, do not start mutable new generation until released/reconciled; cannot promise continuous new rehosts during a prolonged transport failure.
+
+## 23. Effect conflicts, fairness and invocation grant
+
+Queue order is FIFO admission, not a requirement to execute an unrelated operation behind an indefinitely blocked request. Initial ready scheduler scans at most 8 records per visit, using rotating cursor; does not reorder operations sharing an effect scope or bypass an explicitly declared dependency. A blocked record remains owned, with reason and next eligibility time. Unknown scope is GLOBAL, conservative. Authority owns durable resources/dependencies; native owner additionally checks current identity and conflicting unresolved effects immediately before invocation. Independent eligible request can proceed if no older unresolved overlapping mutation, no dependencies missing, and all gates permit it. Scope conflict holds until verified terminal disposition or authority explicitly resolves uncertainty. Local terminal UNCERTAIN still holds its scope until durable authority reconciliation; after local record retirement, authority supplies held-scope projection in resume/gate messages. Unknown projection => hold all affected writes.
+
+FUNCTION grant_invocation(record):
+    require current lease and context owner
+    require record VALIDATED and dependencies satisfied
+    require current session and no closure requested
+    require link generation and resume revision current
+    require current independent HostGuard permission for work class
+    require identity, capability and scope still valid
+    require native mutation and evidence budgets available
+    atomically commit one invocation grant relative to local gate checks
+    mark InvocationBoundaryCrossed and INVOKING
+    call permitted native manager once
+
+No distributed atomicity between a thermal/link event and native call. If revoked after grant, existing invocation may finish; no later grant until safe. If concurrency/atomic gate mechanism not proven for actual callbacks, disable that mutable route. Do not hold a blocking lock across simulator calls. Guard remains independent of engine and plugin, reads host telemetry, renews short leases. See [built-in host safety](02a-host-safety-pseudocode.md). Safety can temporarily deny load even when strategic resources available; not an arbitrary sortie quota. Preserve native outcomes and ledger; stop new requests rather than deleting units or inventing effects.
+
+## 24. Fault fixtures and worked cases (not executed)
+
+| ID | Scenario | Expected |
+|---|---|---|
+| F56 | mission closes while native call active | no new grant; original generation pinned; result attributed only to original |
+| F57 | close before invocation grant | NOT_APPLIED when proven not invoked |
+| F58 | environment lost before active return | authority holds UNCERTAIN, no replay |
+| F59 | new authority attaches while old connection alive | no simultaneous grants; fenced before resume |
+| F60 | old authority sends terminal ACK after fencing | reject; record remains pinned |
+| F61 | old invocation evidence after reconnect | forward under original identity, dedup once |
+| F62 | consumer still reading while terminal ACK arrives | no physical reuse or retired-watermark advance past pinned head |
+| F63 | delayed release for old slot generation | no effect on current slot |
+| F64 | archive full while active old consumer holds arena | no new mutable session; no overwrite |
+| F65 | blocked A, unrelated eligible B in scan window | B may proceed if all gates pass |
+| F66 | blocked A and B shares effect scope | B held |
+| F67 | retired UNCERTAIN scope still unresolved | later overlapping write held by authority/native gate |
+| F68 | expired HostGuard lease | no new normal/optional grant, essential reconciliation allowed |
+| F69 | guard revokes immediately after grant | already-granted call may finish, no new grants |
+| F70 | same request after old-generation teardown | no invocation in new generation |
+| F71 | close while consumer reading old terminal receipt | retain evidence; no cross-generation use |
+| F72 | unknown ownership or conflict scope | conservative hold, not optimistic admission |
+
+T08: R1 in INVOKING, close arrives. Gate closes; R2 queued is NOT_APPLIED once closure processed. R1 returns verified evidence to old session, or becomes UNCERTAIN if native context lost. No R1/R2 effect applied to new session solely on matching persistent ID.
+T09: receipt v5 published and leased by consumer; durable ACK arrives. Record remains pinned. Consumer releases matching token; owner reclaims, watermark advances. Duplicate before reclaim returns original receipt, duplicate after reclaim returns RETIRED_SEQUENCE_NO_INVOKE.
+T10: authority A loses link; B attaches with correct durable state. Gate closed while B reconciles; late A resume/ACK rejected. B proves ownership, receives current generation permission; accepted pending records continue without duplicate invocation.
+T11: thermal protect asserted during active operation. Guard stops new work; in-flight operation can finish, evidence remains valid; essential reconciliation bounded. No new normal work until recovery and valid lease.
+
+## 25. Review status and next pass
+
+Revision 3 corrects identified closure, connection, publication and safety interleavings. F01–F72 and T01–T11 are design fixtures, not executed. Host protection has its own linked 28 fixtures. Remaining refinement: precise bounded publication arena layout and record ownership, cross-context ordering proof, fault scope lifecycle, scheduler starvation analysis, safety profile review and implementation-readiness audit. N03/N05 must define exact durable authority and effect-hold reconciliation; no implementation may depend on unspecified guarantees. Native callback/lifecycle/ABI and temperature sensor support need local validation. No production code or playable release changed.
