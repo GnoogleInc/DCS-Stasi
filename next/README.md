@@ -294,11 +294,46 @@ passed. No actual DCS process, full legacy host, Windows or full CTest
 regression was exercised in this increment. Existing known CI failure
 and laptop protection enforcement remain open.
 
-Next: add role-specific receipt acquisition, exclusive bridge activation
-and native-consumption fencing before expanding to other existing lifecycle
-managers. Test the full legacy host and real checkpoint. Continue independent
-OS-level guard, verified sensor acquisition, authenticated permission IPC
-and DCS close/save dispatch. No playable cutover or laptop protection is
+## Bridge ownership and airfield evidence increment
+
+DebugBridge.claim_owned_dispatch explicitly claims one bridge instance
+for its current mission session when the pending request and spool are
+clear. The claim is one-way for that instance; an opaque object token
+must match at the existing _send boundary. Once claimed, ordinary legacy
+submission and purchase through _send are refused. A second claim,
+missing token or incorrect token is denied. The old launcher never
+activates this mode. The native_dispatch candidate requires the owner token
+and passes it to the bridge, while retaining its authority and guard checks.
+This is in-process ownership only: no cross-process exclusive lease,
+hook-side consumption fence, guard authentication or live enablement.
+It does not control separate save/restore paths or other writers.
+
+airfield_receipts.py reviews bounded contiguous post-publication log
+windows of the existing 06a30 format. A matching queued acknowledgement,
+preceding same-session state report and applied acknowledgement can
+corroborate Normal/Silent, RapidOn/Off and runway preference changes.
+The current Lua applyControl calls airfieldReport before ack. Alignment
+is not present in airfieldReport and therefore cannot be corroborated by
+this reader. Missing, contradictory or incomplete records remain review
+states. Even corroborated candidates do not establish native effect proof:
+the state report does not carry the request ID, and a trustworthy log
+cursor, continuity and exclusive writer are not yet established. Runway
+preference is not actual landing direction. No receipt auto-settlement.
+
+Local direct Python tests: 66 airfield evidence assertions, 56 dispatcher,
+23 bridge publication and 62 existing outbox assertions passed (207 total
+in this increment). The bridge fixture executes the three exact changed
+methods from a partial source mirror; the other tests use synthetic log
+records and isolated SQLite databases. Full and targeted combined CTest
+attempts exceeded the tool execution window; direct runs are the evidence.
+Windows and live DCS remain unverified. The existing MIZ and saves have
+not changed.
+
+Next: add a real log cursor, exclusive OS process ownership and native
+consumption fencing with independently authenticated guard permissions.
+Use actual host and checkpoint fixtures before enabling dispatch or
+automatic settlement. Continue OS-level protection, sensor acquisition
+and close/save dispatch. No playable cutover or laptop protection is
 enabled. Run full release checks.
 Keep proven Lua and Python functions behind the integration boundary; no
 second authoritative ledger. Commander is private authenticated LAN-only;
