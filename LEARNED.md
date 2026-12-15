@@ -5,6 +5,15 @@ small: problem, what worked or did not, rule for future changes, and evidence.
 **Observed** means reported in DCS or an audit; **code/API** means verified in
 source or documentation; **pending** means the proposed fix still needs a live run.
 
+## Placement coverage
+
+- **Code/API — a search radius can miss overlapping footprints.** The
+  sphere in foundation.lua:425 can exclude centres inside the horizontal
+  and vertical overlap limits. ground_manager.lua:51–60 filters by base
+  origin even if a strip extends into the area. Require coverage of the
+  expanded geometry before reporting clear. [Arithmetic and pending native
+  checks](docs/plan/mission-next/02b5-terrain-world-pseudocode.md).
+
 ## Aircraft and native spawning
 
 - **Code/API — addGroup is asynchronous.** Do not read controllers/ammo or
