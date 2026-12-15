@@ -42,6 +42,14 @@ Complete and record each design gate before moving to the next. Distinguish
 completed specifications from implemented or native-verified features.
 Keep existing owner decisions and release rules unless explicitly changed.
 
+Owner direction (15 December 2026): cap native integration at Level 4
+(compiled plugin using available DCS interfaces). No private engine access,
+binary modification or AI pilot replacement. Use pseudocode-first staged
+refinement (structure, behaviour, exact contracts, adverse fixtures,
+implementation readiness); no production implementation until the owner
+approves the reviewed design. Record unknown native capabilities explicitly
+and keep unverified mutations disabled. See [N02A](docs/plan/mission-next/02a-native-foundation-pseudocode.md).
+
 ## Living enemy AI design
 
 Before related work, read [Enemy AI and shared flight planning](docs/plan/enemy-ai-design.md), the [unified pseudocode](docs/plan/enemy-ai-pseudocode.md) the [module implementation specification](docs/plan/ai-implementation/README.md) and the latest owner decisions. Update that document when the owner agrees new AI behaviour. Keep provisional tuning and unverified native capabilities distinct from confirmed features; record actual findings in LEARNED.md. For each AI scenario discussed, maintain readable pseudocode, explicit decision calculations and their inputs, expected outcomes and acceptance checks in [the scenario register](docs/plan/enemy-ai-scenarios.md).
