@@ -53,9 +53,9 @@ function enemyAir.reconScan(now)
                             if not row.seen[oid] then
                                 row.seen[oid]=true
                                 if desc.category==Unit.Category.AIRPLANE or desc.category==Unit.Category.HELICOPTER then
-                                    row.air=math.min(100,row.air+1)
+                                    row.air=math.min(100,row.air+1);r.observedContact=true
                                 elseif desc.category==Unit.Category.GROUND_UNIT then
-                                    row.ground=math.min(100,row.ground+1)
+                                    row.ground=math.min(100,row.ground+1);r.observedContact=true
                                     -- Retain a positively observed virtual group identity only
                                     -- in this mission. Never persist a native group ID.
                                     local group=o:getGroup()
