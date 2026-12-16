@@ -95,6 +95,24 @@ function enemyAir.supports(model)
     for _,p in pairs(enemyAir.profiles) do if p.model==model then return true end end
     return false
 end
+enemyAir.sortieResults={}
+function enemyAir.recordOutcome(r,state)
+    if not r or r.outcomeRecorded then return end
+    r.outcomeRecorded=true
+    local job=r.delivery and "delivery" or r.recon and "recon" or r.strikeSite and "strike" or r.qrf and "qrf" or "cap"
+    local k=r.id..":"..job
+    local v=enemyAir.sortieResults[k] or {0,0,0,0,0}
+    local i=state=="l" and 2 or state=="h" and 3 or (r.retryDeparture or r.earlyReturn) and 4 or 1
+    v[i]=v[i]+1
+    if r.observedContact then v[5]=v[5]+1 end
+    enemyAir.sortieResults[k]=v;checkpointRequested=true
+end
+function enemyAir.outcomeWire()
+    local parts={}
+    for k,v in pairs(enemyAir.sortieResults) do parts[#parts+1]=k..":"..table.concat(v,":") end
+    table.sort(parts)
+    return #parts>0 and table.concat(parts,"|") or "none"
+end
 function enemyAir.snapshot()
     if not enemyAir.synced then return "pending" end
     local parts={}
@@ -109,7 +127,7 @@ function enemyAir.snapshot()
     local requests={}
     for id,nonce in pairs(enemyAir.requests) do requests[#requests+1]=id..":"..nonce end
     table.sort(requests)
-    return (#parts>0 and table.concat(parts,"|") or "none").."~"..(#requests>0 and table.concat(requests,"|") or "none").."~"..enemyAir.reconWire().."~"..enemyAir.upgradeWire().."~"..enemyAir.counterWire()
+    return (#parts>0 and table.concat(parts,"|") or "none").."~"..(#requests>0 and table.concat(requests,"|") or "none").."~"..enemyAir.reconWire().."~"..enemyAir.upgradeWire().."~"..enemyAir.counterWire().."~"..enemyAir.outcomeWire()
 end
 function StasiDebug.enemyAircraft(session,wire)
     if not ready or terminal or session~=debugSession or type(wire)~="string" or #wire>=131072 then return "unavailable" end
@@ -249,6 +267,7 @@ function enemyAir.quarantineCount()
 end
 function enemyAir.finish(id,state,now)
     local record=enemyAir.flights[id]
+    enemyAir.recordOutcome(record,state)
     enemyAir.flights[id]=nil;enemyAir.cooldown[id]=now+300
     if state=="h" then enemyAir.hold(id,record,"flight outcome unverified")
     else enemyAir.change(id,state) end
@@ -402,7 +421,7 @@ function enemyAir.observe(now,mutate)
                                 r.stopped=now
                                 local age=math.floor(now-(r.airborneSince or now))
                                 log("Red stationary after return "..id.." airborne interval "..age.."s")
-                                if age<120 and not r.delivery then warn("Red early return "..id.." "..r.model.." after "..age.."s") end
+                                if age<120 and not r.delivery then r.earlyReturn=true;warn("Red early return "..id.." "..r.model.." after "..age.."s") end
                             end
                             local delay=r.landedAtHome and 15 or 30
                             if mutate and now-r.stopped>=delay and enemyAir.retireGround(r,u,now) then return true end
@@ -479,6 +498,7 @@ function enemyAir.observeSpawn(now,mutate)
             r.checkAt=now+2
             if r.dead then
                 enemyAir.pendingSpawn[id]=nil
+                enemyAir.recordOutcome(r,"l")
                 enemyAir.change(id,"l")
                 return true
             end
@@ -548,6 +568,7 @@ function enemyAir.observeSpawn(now,mutate)
                 if not clean then warn("Red launch cleanup "..id.." "..tostring(err)) end
                 enemyAir.pendingSpawn[id]=nil
                 enemyAir.modelRetry[r.model]=now+600
+                enemyAir.recordOutcome(r,"h")
                 enemyAir.hold(id,r,r.addError and (r.addError.."; "..r.lastError) or r.lastError)
                 return true
             end
