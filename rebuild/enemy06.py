@@ -138,9 +138,9 @@ def validate_airframes(rows, config, seconds):
     total, previous = 0, -MIN_INTERVAL
     for row in rows:
         if (not isinstance(row, dict)
-                or set(row) != {'at', 'base', 'model', 'role', 'cost', 'tier'}
+                or set(row) not in ({'at', 'base', 'model', 'role', 'cost', 'tier'}, {'at', 'base', 'model', 'role', 'cost', 'tier', 'home'})
                 or type(row['at']) is not int or not 0 <= row['at'] <= seconds
-                or row['at'] - previous < MIN_INTERVAL or row['base'] not in AIRBASES
+                or row['at'] - previous < MIN_INTERVAL or row['base'] not in AIRBASES or row.get('home',row['base']) not in AIRBASES
                 or type(row['tier']) is not int or not 1 <= row['tier'] <= len(TIERS)):
             raise ValueError('Invalid Red airframe record')
         # Historical purchases are checked against the stable role catalogue,
@@ -157,7 +157,7 @@ def validate_airframes(rows, config, seconds):
 def reserves(state, territory):
     # Captured airbases cannot supply operational aircraft. The existing
     # one-way capture protocol cannot return such a base to Red yet.
-    return [r for r in state.get('airframes', []) if territory[r['base']] == 'red'
+    return [dict(r,base=r.get('home',r['base'])) for r in state.get('airframes', []) if territory[r.get('home',r['base'])] == 'red'
             and state.get('operations',{}).get(str(r['at'])) not in ('l','h')]
 
 
@@ -229,7 +229,16 @@ def procure(state, seconds, territory, config, settings=None):
             if not counts[role]:
                 preferred=[k for k in affordable if k not in ADVANCED_FIGHTERS] or preferred
             affordable=preferred or affordable
-        model=min(affordable,key=lambda k:(sum(a['model']==k for a in active),models.index(k)))
+        # Use verified simulator outcomes when selecting replacement models.
+        # A small sample does not permanently rule out a type.
+        operations=state.get('operations',{})
+        def model_rank(model):
+            history=[a for a in rows if a['model']==model]
+            losses=sum(operations.get(str(a['at']))=='l' for a in history)
+            holds=sum(operations.get(str(a['at']))=='h' for a in history)
+            penalty=(2*losses+3*holds)/(len(history)+3)
+            return (sum(a['model']==model for a in active)+penalty,models.index(model))
+        model=min(affordable,key=model_rank)
         price=config['aircraft_prices'][model]
         choice=(role,model,price)
         break
@@ -397,9 +406,9 @@ def summary(state, seconds, territory, losses, config, settings=None):
     stage = progression(territory, settings)
     ops=state.get('operations',{})
     labels={'a':'Reserve','f':'Flying / committed','p':'Active CAP','q':'Active QRF','t':'Upgrade transport','r':'Active reconnaissance','l':'Lost','h':'Held — unverified'}
-    airframes = [dict(row, baseName=SITES[row['base']]['name'],
-                      available=territory[row['base']]=='red' and str(row['at']) not in ops,
-                      status=('Active '+row['role'] if ops.get(str(row['at']))=='f' and row['role'] in ('strike','bomber') else labels[ops.get(str(row['at']),'a')]) if str(row['at']) in ops or territory[row['base']]=='red' else 'Unavailable — base captured',
+    airframes = [dict(row, baseName=SITES[row.get('home',row['base'])]['name'],
+                      available=territory[row.get('home',row['base'])]=='red' and str(row['at']) not in ops,
+                      status=('Active '+row['role'] if ops.get(str(row['at']))=='f' and row['role'] in ('strike','bomber') else labels[ops.get(str(row['at']),'a')]) if str(row['at']) in ops or territory[row.get('home',row['base'])]=='red' else 'Unavailable — base captured',
                       commitment=commitment_preview(row, stage)) for row in rows]
     return dict(cash=state['cash'], earned=state['earned'], rate=policy(config, territory)['rate'],
                 spent=sum(row['cost'] for row in rows), progression=stage,
