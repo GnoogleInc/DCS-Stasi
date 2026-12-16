@@ -1,5 +1,5 @@
 -- Native DCS flights; prepaid and verified aircraft can conduct local CAP.
-local enemyAir={manifest={},states={},flights={},cooldown={},next=0,serial=0,synced=false,quarantine={},pendingSpawn={},modelRetry={},
+local enemyAir={manifest={},states={},relocated={},flights={},cooldown={},next=0,serial=0,synced=false,quarantine={},pendingSpawn={},modelRetry={},
     requests={},grants={},requestStarted={},requestSerial=0,profiles=__RED_LOADOUT_PROFILES__,reconTargets={},reconCursor=0,qrfQueue={},qrfServed={},qrfCooldown={},strikeServed={},strikeCooldown={},
     drones={['RQ-1A Predator']=true,['MQ-9 Reaper']=true,['WingLoong-I']=true}}
 -- __RED_PATROL_TASKS__
@@ -98,7 +98,13 @@ end
 function enemyAir.snapshot()
     if not enemyAir.synced then return "pending" end
     local parts={}
-    for id,state in pairs(enemyAir.states) do parts[#parts+1]=id..":"..state end
+    for id,state in pairs(enemyAir.states) do
+        local base=enemyAir.relocated[id]
+        parts[#parts+1]=id..":"..state..(base and ":"..base or "")
+    end
+    for id,base in pairs(enemyAir.relocated) do
+        if not enemyAir.states[id] then parts[#parts+1]=id..":a:"..base end
+    end
     table.sort(parts)
     local requests={}
     for id,nonce in pairs(enemyAir.requests) do requests[#requests+1]=id..":"..nonce end
@@ -170,7 +176,7 @@ function StasiDebug.enemyAircraft(session,wire)
             local site=baseId and territoryCapture.byId[tonumber(baseId)]
             if not id or incoming[id] or #id>12 or #model>80 or not site or site.kind~="airbase" or site.openingOwner~="red" then return "invalid" end
             local prior=enemyAir.manifest[id]
-            if prior and (prior.base~=tonumber(baseId) or prior.model~=model) then return "invalid" end
+            if prior and (prior.model~=model or (prior.base~=tonumber(baseId) and enemyAir.relocated[id]~=tonumber(baseId))) then return "invalid" end
             incoming[id]={id=id,base=tonumber(baseId),model=model,status=state}
         end
     end
@@ -191,7 +197,7 @@ function StasiDebug.enemyAircraft(session,wire)
     end
     -- Wake the bounded dispatcher when new stock or a new paid grant arrives.
     for id,row in pairs(incoming) do
-        if not enemyAir.manifest[id] then enemyAir.next=math.min(enemyAir.next,timer.getTime());break end
+        if not enemyAir.manifest[id] or enemyAir.manifest[id].base~=row.base then enemyAir.next=math.min(enemyAir.next,timer.getTime());break end
     end
     for id,grant in pairs(grants) do
         local old=enemyAir.grants[id]
@@ -206,8 +212,9 @@ function enemyAir.change(id,state)
     log("red airframe "..id.." "..(state or "available"))
 end
 function enemyAir.home(r)
-    local site=territoryCapture.byId[r.base]
-    if not site or site.owner~="red" or not territoryCapture.nativeReady[r.base] then return nil end
+    local base=r.returnBase or r.base
+    local site=territoryCapture.byId[base]
+    if not site or site.owner~="red" or not territoryCapture.nativeReady[base] then return nil end
     local b=territoryCapture.resolveAirbase(site)
     if b and b:getCoalition()==coalition.side.RED then return b end
 end
@@ -268,12 +275,90 @@ function enemyAir.retireGround(r,u,now,nextMode)
     if not ok then r.retiring=nil;enemyAir.finish(r.id,"h",now);warn("Red retirement failed "..tostring(err)) end
     return true
 end
+-- Return through DCS's native flight task. The purchased identity and fleet
+-- accounting stay unchanged until a stationary landing is actually recovered.
+function enemyAir.returnField(r,p,preferNearest)
+    if not preferNearest then
+        local home=enemyAir.home(r)
+        if home then return home,r.returnBase or r.base end
+    end
+    local best,bestId,bestDistance
+    for id,site in pairs(territoryCapture.byId) do
+        if site.kind=="airbase" and site.owner=="red" and territoryCapture.nativeReady[id] then
+            local b=territoryCapture.resolveAirbase(site)
+            if b and b:getCoalition()==coalition.side.RED then
+                local d=distance(p,b:getPoint())
+                if not bestDistance or d<bestDistance or (d==bestDistance and id<bestId) then
+                    best,bestId,bestDistance=b,id,d
+                end
+            end
+        end
+    end
+    return best,bestId
+end
+function enemyAir.checkReturn(r,u,now,mutate)
+    if not mutate or now<(r.nextReturnCheck or 0) then return false end
+    r.nextReturnCheck=now+15
+    local home=enemyAir.home(r)
+    if r.returning and home then return false end
+    local ok,fuel=pcall(u.getFuel,u)
+    local low=ok and finite(fuel) and fuel<=0.20
+    local empty=false
+    if not r.delivery and not r.recon and (r.expectedMissiles or r.expectedBombs) and now-(r.airborneSince or now)>=30 then
+        local ammo=u:getAmmo()
+        if type(ammo)=="table" then
+            empty=true
+            for _,entry in pairs(ammo) do
+                if entry.desc and (entry.desc.category==Weapon.Category.MISSILE or entry.desc.category==Weapon.Category.BOMB)
+                    and (entry.count or 0)>0 then empty=false;break end
+            end
+        end
+    end
+    if home and not low and not empty then return false end
+    local p=u:getPoint()
+    if not p then return false end
+    local b,id=enemyAir.returnField(r,p,low or not home)
+    if not b then return false end
+    local g=u:getGroup()
+    local controller=g and g:getController()
+    if not controller then return false end
+    local speed=r.delivery or r.recon
+    speed=speed and 55 or 130
+    local landingSpeed=r.delivery and 30 or r.recon and 35 or 90
+    local h=b:getPoint()
+    local roe={number=1,enabled=true,auto=false,id="WrappedAction",params={action={id="Option",params={name=AI.Option.Air.id.ROE,value=AI.Option.Air.val.ROE.WEAPON_HOLD}}}}
+    local hold={id="ComboTask",params={tasks={roe}}}
+    local altitude=math.max(p.y,h.y+500)
+    for i=0,20 do
+        local t=i/20
+        altitude=math.max(altitude,land.getHeight({x=p.x+(h.x-p.x)*t,y=p.z+(h.z-p.z)*t})+500)
+    end
+    local route={
+        {type="Turning Point",action="Turning Point",x=p.x,y=p.z,alt=p.y,alt_type="BARO",speed=speed,task=hold},
+        {type="Turning Point",action="Turning Point",x=(p.x+h.x)/2,y=(p.z+h.z)/2,alt=altitude,alt_type="BARO",speed=speed,task=hold},
+        {type="Land",action="Landing",airdromeId=b:getID(),x=h.x,y=h.z,alt=h.y,alt_type="BARO",speed=landingSpeed,task=hold}}
+    if controller:setTask({id="Mission",params={route={points=route}}})==false then return false end
+    r.returning=true;r.returnBase=id;r.returnAt=now
+    r.touchAtHome=nil;r.landedAtHome=nil
+    log("Red return assigned "..r.id.." base "..id.." reason "..(not home and "home unavailable" or low and "low fuel" or "stores exhausted"))
+    return true
+end
 function enemyAir.observe(now,mutate)
     for id,r in pairs(enemyAir.flights) do
         if r.dead then enemyAir.finish(id,"l",now)
         elseif r.retiring then
             local outcome=Fleet.aircraft.retirement(r,r.group,r.name,now)
             if outcome=="gone" then
+                if r.returnBase and r.returnBase~=r.base and not r.retryDeparture then
+                    local site=territoryCapture.byId[r.returnBase]
+                    if not site or site.owner~="red" then
+                        enemyAir.finish(id,"h",now)
+                        return false
+                    end
+                    enemyAir.relocated[id]=r.returnBase
+                    checkpointRequested=true
+                    log("Red diverted aircraft recovered "..id.." base "..r.returnBase)
+                end
                 enemyAir.finish(id,nil,now)
                 if r.retryDeparture then
                     enemyAir.departureFloor[id]=r.retryDeparture
@@ -299,6 +384,7 @@ function enemyAir.observe(now,mutate)
                         log("Red airborne "..id.." "..r.model)
                     end
                     r.airborne=true;r.stopped=nil;r.departureStopped=nil;r.touchAtHome=nil;r.landedAtHome=nil
+                    if enemyAir.checkReturn(r,u,now,mutate) then return true end
                 else
                     local b=enemyAir.home(r)
                     local p=u:getPoint()
@@ -308,7 +394,7 @@ function enemyAir.observe(now,mutate)
                         -- Native taxiing is preferred. After a home touchdown,
                         -- recover an aircraft that cannot get to a parking stand,
                         -- but never remove it during a moving landing roll.
-                        if home and slow and (not r.delivery or distance(p,r.dest)>250^2) then
+                        if home and slow and (not r.delivery or r.returning or distance(p,r.dest)>250^2) then
                             if not r.stopped then
                                 r.stopped=now
                                 local age=math.floor(now-(r.airborneSince or now))
@@ -326,7 +412,7 @@ function enemyAir.observe(now,mutate)
                         end
                     else r.departureStopped=nil end
                 end
-                if now-r.started>=((r.recon or r.delivery) and 10800 or (r.qrf or r.strikeSite) and 3600 or 1800) then enemyAir.finish(id,"h",now) end
+                if now-(r.returnAt or r.started)>=(r.returning and 3600 or (r.recon or r.delivery) and 10800 or (r.qrf or r.strikeSite) and 3600 or 1800) then enemyAir.finish(id,"h",now) end
             end
         end
     end
@@ -559,7 +645,7 @@ function enemyAir.retaskQrf(now)
     local site=territoryCapture.byId[request.site]
     local count,best,bestDistance=0,nil,nil
     for id,r in pairs(enemyAir.flights) do
-        if enemyAir.states[id]=="p" and not r.retiring then
+        if enemyAir.states[id]=="p" and not r.retiring and not r.returning then
             local u=enemyAir.unit(r)
             if u and u:inAir() then count=count+1 end
             local fuel=u and u:getFuel()
@@ -619,7 +705,7 @@ function enemyAir.reportPresence(now)
         if ok and present then
             verified=verified+1
             if inAir then airborne=airborne+1 end
-            local phase=inAir and "airborne" or r.retiring and "retiring" or r.airborne and "landed" or "departing"
+            local phase=inAir and (r.returning and "returning" or "airborne") or r.retiring and "retiring" or r.airborne and "landed" or "departing"
             local fuel=-1
             local read,value=pcall(function()return enemyAir.unit(r):getFuel()end)
             if read and finite(value) then fuel=math.max(0,math.min(200,math.floor(value*100+0.5))) end
@@ -689,7 +775,7 @@ function enemyAir.poll(players,now,mutate)
         local groundActive,capActive=false,false
         local function countRole(flight)
             if flight.strikeSite then groundActive=true end
-            if not flight.recon and not flight.delivery and not flight.strikeSite and not flight.qrf then capActive=true end
+            if not flight.recon and not flight.delivery and not flight.strikeSite and not flight.qrf and not flight.returning then capActive=true end
         end
         for _,flight in pairs(enemyAir.flights) do countRole(flight) end
         for _,flight in pairs(enemyAir.pendingSpawn) do countRole(flight) end
@@ -725,7 +811,7 @@ function enemyAir.poll(players,now,mutate)
         end
         for _,id in ipairs(ids) do
             local r=enemyAir.manifest[id]
-            if (r.status=="a" or r.status=="f" or r.status=="p" or r.status=="r" or r.status=="q") and not enemyAir.states[id] and not enemyAir.pendingSpawn[id] and now>=(enemyAir.cooldown[id] or 0) and now>=(enemyAir.modelRetry[r.model] or 0) then
+            if (r.status=="a" or r.status=="f" or r.status=="p" or r.status=="r" or r.status=="q") and (not enemyAir.relocated[id] or enemyAir.relocated[id]==r.base) and not enemyAir.states[id] and not enemyAir.pendingSpawn[id] and now>=(enemyAir.cooldown[id] or 0) and now>=(enemyAir.modelRetry[r.model] or 0) then
                 if enemyAir.drones[r.model] and drones<2 and #enemyAir.reconTargets>0 then
                     -- Avoid duplicate game reconnaissance assignments.
                     local assigned={}
