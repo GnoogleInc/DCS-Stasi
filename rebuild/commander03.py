@@ -8,6 +8,7 @@ import territory06
 import frontline21
 import unitmap07
 import supply06
+import ground06
 import opening_stock
 from manage04 import MAX
 import release
@@ -16,8 +17,6 @@ import argparse, json, re, time, threading, os, hmac, base64, ipaddress
 ROOT=Path(__file__).resolve().parents[1]
 CONFIG=json.loads((ROOT/'src/Commander/CampaignDefaults.json').read_text(encoding='utf-8'))
 # Adapted from the legacy Commander's profile selection and bounded frame reader.
-FRAME=re.compile(rb'\[STASI-02\] elapsed=(\d+(?:\.\d+)?) (ready|heartbeat|checkout AS-004 unit=\d+|return AS-004 unit=\d+) HQ Rayak \| \$(\d+) \| fleet (\d+)/(\d+) available \| revision (\d+)\s*$')
-NATIVE=re.compile(rb'\[STASI-('+release.alt(release.NATIVE).encode()+rb')\] elapsed=(\d+(?:\.\d+)?) (heartbeat|status) Rayak \| A-10A=(\d+) AH-64D_BLK_II=(\d+) C-130J-30=(\d+)(?: MiG-21Bis=(\d+))? Su-25T=(\d+) \| occupied=(\d+)\s*$')
 FLEET=re.compile(rb'\[STASI-('+release.alt(release.DISPLAY).encode()+rb')\] elapsed=(\d+(?:\.\d+)?) (heartbeat|status) Rayak \| stock=([A-Za-z0-9_ /.,:\-]+) \| occupied=(\d+) \| parked=(\d+) \| held=(\d+) \| lost=(\d+)\s*$')
 LIMIT=256*1024
 STALE=35
@@ -47,24 +46,8 @@ def parse_tail(raw):
             occupied,parked,held,lost=map(int,(occupied,parked,held,lost))
             if not 0<=elapsed<1e9 or any(n>10000 for n in (*stock.values(),occupied,parked,held,lost)) or parked>sum(stock.values()): continue
             return start,dict(release=tag.decode(),elapsed=elapsed,event=event.decode(),hq='Rayak',native=True,stock=stock,available=sum(stock.values()),occupied=occupied,parked=parked,held=held,lost=lost)
-        native=NATIVE.search(line)
-        if native:
-            version,elapsed,event,a,apache,c,mig,su,occupied=native.groups()
-            if (version==release.NATIVE[1].encode()) != (mig is not None): continue
-            elapsed=float(elapsed)
-            stock={'A-10A':int(a),'AH-64D_BLK_II':int(apache),'C-130J-30':int(c),'Su-25T':int(su)}
-            if mig is not None: stock['MiG-21Bis']=int(mig)
-            occupied=int(occupied)
-            if not 0<=elapsed<1e9 or any(n>10000 for n in (*stock.values(),occupied)): continue
-            return start,dict(elapsed=elapsed,event=event.decode(),hq='Rayak',native=True,stock=stock,available=sum(stock.values()),occupied=occupied)
-        match=FRAME.search(line)
-        if not match: continue
-        elapsed,event,cash,free,total,revision=match.groups()
-        cash,free,total,revision=map(int,(cash,free,total,revision))
-        elapsed=float(elapsed)
-        if total!=sum(CONFIG['starting_aircraft'].values()) or not 0<=free<=total or not 0<=cash<2**53 or not 0<=revision<2**53 or not 0<=elapsed<1e9: continue
-        return start,dict(elapsed=elapsed,event=event.split()[0].decode(),hq='Rayak',cash=cash,available=free,total=total,revision=revision)
     return None
+
 
 class Reader:
     def __init__(self,path,clock=time.monotonic):
@@ -141,7 +124,7 @@ def reference_catalog():
         for aircraft in row['aircraft']:
             ids=mapped['aircraft'].setdefault(aircraft,[])
             if k not in ids: ids.append(k)
-    return {'goods':CONFIG['catalog'],'construction':supply06.reference(),'mapped':mapped,'budget':CONFIG['starting_cash']-CONFIG['cash_reserve'],'weapons':sorted(weapons.values(),key=lambda w:w['label'].casefold()),
+    return {'goods':CONFIG['catalog'],'construction':supply06.reference(),'manualGround':list(ground06.MANUAL.values()),'mapped':mapped,'budget':CONFIG['starting_cash']-CONFIG['cash_reserve'],'weapons':sorted(weapons.values(),key=lambda w:w['label'].casefold()),
             'equipment':sorted(equipment,key=lambda w:w['label'].casefold()),
             'compatibility':source['aircraft'],'source':source.get('source','Legacy simulator reference')}
 
@@ -199,9 +182,11 @@ def connection(reader, debug, include_debug=False):
             data['captures']=debug.capture_status(status['session'],lines)
             data['civilianTraffic']=debug.civilian_status(status['session'],lines)
             data['unitMap']=unitmap07.latest(lines,status['session'],data.get('elapsed'),data.get('fogOfWar',True)) if data.get('status')=='recent' and data.get('hook')=='active' and data.get('release')==release.CURRENT else None
+            data['groundControl']=dict(session=status['session'],enabled=bool(status['enabled'] and data['hook']=='active'),last=last if last and last.get('action') in ('place','move') else None)
             data['recoveryControl']=dict(session=status['session'],enabled=bool(data['unitMap'] and status['enabled'] and data['hook']=='active'),last=last if last and last.get('action') in ('recover','repair') else None)
             territory_view=getattr(debug,'territory_view',(None,None))
             data['airbaseBounds']=debug.airbase_bounds(status['session'],lines) if status['admitted'] else {}
+            data['airbaseLayouts']=debug.airbase_layouts(status['session'],lines) if status['admitted'] else {}
             data['territoryReady']=bool(status['admitted'] and status['session'] and territory_view[0]==status['session'])
             if data['territoryReady']:
                 data['territory']=territory_view[1].copy()
@@ -284,7 +269,7 @@ def handler(reader,debug=None,lan_address=None,lan_password=None):
             self.send_response(code);self.send_header('Content-Type','application/json');self.send_header('Content-Length',str(len(body)));self.send_header('Cache-Control','no-store');self.send_header('X-Content-Type-Options','nosniff');self.end_headers();self.wfile.write(body)
         def do_POST(self):
             if not self.authorised():return
-            if not debug or self.path not in ('/api/debug','/api/market','/api/debug-market','/api/campaign','/api/enemy-settings','/api/debug-money'):
+            if not debug or self.path not in ('/api/debug','/api/market','/api/debug-market','/api/campaign','/api/enemy-settings','/api/debug-money','/api/ground'):
                 self.send_error(405,'Read only');return
             host=self.headers.get('Host','')
             port=self.server.server_port
@@ -296,7 +281,7 @@ def handler(reader,debug=None,lan_address=None,lan_password=None):
                 self.send_error(415);return
             try:
                 n=int(self.headers.get('Content-Length','0'))
-                if not 1<=n<=(MAX+1024 if self.path=='/api/campaign' else 16384 if self.path=='/api/enemy-settings' else 8192 if self.path in ('/api/market','/api/debug-market') else 2048): raise ValueError('Invalid request length')
+                if not 1<=n<=(MAX+1024 if self.path=='/api/campaign' else 16384 if self.path=='/api/enemy-settings' else 8192 if self.path in ('/api/market','/api/debug-market','/api/ground') else 2048): raise ValueError('Invalid request length')
                 self.connection.settimeout(5)
                 q=json.loads(self.rfile.read(n))
                 session=self.headers.get('X-Stasi-Session','')
@@ -313,6 +298,11 @@ def handler(reader,debug=None,lan_address=None,lan_password=None):
                     if not hasattr(debug,'campaign'):
                         raise RuntimeError('Campaign manager unavailable')
                     self.reply_json(200,debug.campaign.set_enemy_settings(q,session))
+                elif self.path=='/api/ground':
+                    pulse=debug.root/'hook.pulse'
+                    if not pulse.exists() or not 0<=time.time()-pulse.stat().st_mtime<=15:
+                        raise RuntimeError('Wait for an active host hook.')
+                    self.reply_json(202,debug.commander_ground(q,session))
                 elif self.path in ('/api/market','/api/debug-market'):
                     pulse=debug.root/'hook.pulse'
                     if not pulse.exists() or not 0<=time.time()-pulse.stat().st_mtime<=15:

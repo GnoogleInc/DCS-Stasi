@@ -1,5 +1,5 @@
 -- Native game construction. Candidate models are checked at runtime.
-local ground={recipes=__RECIPES__,packages=__PACKAGES__,build=__BUILD__,hq=__HQ__,limit=__LIMIT__,radius=__RADIUS__,
+local ground={manual=__MANUAL__,recipes=__RECIPES__,packages=__PACKAGES__,build=__BUILD__,hq=__HQ__,limit=__LIMIT__,radius=__RADIUS__,
     records={},credit=0,seen={},queue={},blocked=false}
 function ground.cost(records)
     local total=0
@@ -37,6 +37,12 @@ function ground.parse(raw,credit)
     if raw=="none" then return records end
     if raw:sub(1,1)=="|" or raw:sub(-1)=="|" or raw:find("||",1,true) then return nil end
     for row in raw:gmatch("[^|]+") do
+        local manualGroup
+        if row:find("@",1,true) then
+            local body,group=row:match("^(.+)@(%d+)$")
+            if not body then return nil end
+            row=body;manualGroup=tonumber(group)
+        end
         local core,salvage,repair=row:match("^(.+):(%d+):(%d+)$")
         local pattern="^(%d+):(%d+):([%w_]+):([01]):(-?%d+):(-?%d+):(%d+):(%d+)$"
         local id,site,recipe,alive,x,z,heading,health=row:match(pattern)
@@ -61,11 +67,22 @@ function ground.parse(raw,credit)
         if salvage and (alive=="1" or salvage<1 or salvage>ground.recoveryValue(recipe,10000)) then return nil end
         if repair and (repair<1 or repair>1000000000) then return nil end
         if (ground.recipes[recipe].staticFarp or ground.recipes[recipe].farpSupport) and (salvage or repair) then return nil end
-        records[id]={id=id,site=site,recipe=recipe,alive=alive=="1",x=x,z=z,heading=heading,health=health,salvage=salvage,repairSpent=repair}
+        if manualGroup and (manualGroup<1 or manualGroup>id or not ground.manual[recipe]) then return nil end
+        records[id]={id=id,site=site,recipe=recipe,alive=alive=="1",x=x,z=z,heading=heading,health=health,salvage=salvage,repairSpent=repair,manualGroup=manualGroup}
     end
     local i,supportSites=1,{}
     while i<=#records do
         local recipe=ground.recipes[records[i].recipe]
+        if records[i].manualGroup then
+            if records[i].manualGroup~=i then return nil end
+            local n=1
+            while records[i+n] and records[i+n].manualGroup==i do
+                if records[i+n].site~=records[i].site or recipe.staticFarp or ground.recipes[records[i+n].recipe].staticFarp then return nil end
+                n=n+1
+            end
+            if n>24 then return nil end
+            i=i+n
+        else
         local package=ground.packages[recipe.parent]
         for j,k in ipairs(package) do if not records[i+j-1] or records[i+j-1].recipe~=k or records[i+j-1].site~=records[i].site then return nil end end
         if recipe.farpSupport then
@@ -74,6 +91,7 @@ function ground.parse(raw,credit)
             supportSites[site]=true
         end
         i=i+#package
+        end
     end
     if ground.cost(records)>credit then return nil end
     return records
@@ -222,7 +240,7 @@ function ground.spawn(b,records,restore,fieldCargo)
             p.rad=rad;placed[#placed+1]=p
             local unit=ground.name(r.id).." 1"
             if Unit.getByName(unit) then ground.blocked=true;return false,"unit identity already exists" end
-            units[#units+1]={name=unit,type=recipe.native,x=r.x,y=r.z,heading=r.heading/1000,skill="Average",playerCanDrive=true}
+            units[#units+1]={name=unit,type=recipe.native,x=r.x,y=r.z,heading=r.heading/1000,skill="Average",playerCanDrive=false}
             expected[unit]=recipe.native
         end
     end
@@ -271,7 +289,7 @@ function ground.snapshot()
     ground.observe()
     local rows={}
     for i,r in ipairs(ground.records) do
-        rows[i]=table.concat({r.id,r.site,r.recipe,r.alive and 1 or 0,r.x,r.z,r.heading,r.health},":")..(r.repairSpent and ":"..(r.salvage or 0)..":"..r.repairSpent or r.salvage and ":"..r.salvage or "")
+        rows[i]=table.concat({r.id,r.site,r.recipe,r.alive and 1 or 0,r.x,r.z,r.heading,r.health},":")..(r.repairSpent and ":"..(r.salvage or 0)..":"..r.repairSpent or r.salvage and ":"..r.salvage or "")..(r.manualGroup and "@"..r.manualGroup or "")
     end
     return #rows>0 and table.concat(rows,"|") or "none"
 end
@@ -344,12 +362,21 @@ function ground.recoveryReply(q,result,detail)
         end
     elseif q.request then debugAck(q.request,result,detail) else ground.say(detail) end
 end
+function ground.recordCount(first)
+    if first.manualGroup then
+        if first.manualGroup~=first.id then return 0 end
+        local n=1
+        while ground.records[first.id+n] and ground.records[first.id+n].manualGroup==first.id do n=n+1 end
+        return n
+    end
+    return ground.recipes[first.recipe].size
+end
 function ground.startGroupService(b,q)
     local first=ground.records[q.group]
     local entry=first and ground.recipes[first.recipe]
-    if not entry or entry.member~=1 then debugAck(q.request,"rejected","Unknown constructed group");return false end
+    if not entry or entry.member~=1 or ground.recordCount(first)==0 then debugAck(q.request,"rejected","Unknown constructed group");return false end
     local ids,total={},0
-    for i=first.id,first.id+entry.size-1 do
+    for i=first.id,first.id+ground.recordCount(first)-1 do
         local r=ground.records[i]
         if not r then debugAck(q.request,"rejected","Incomplete group");return false end
         if r.alive and (q.action~="repair" or r.health<10000) then
@@ -469,7 +496,7 @@ function ground.addFarpSupport(b,now)
     end
     return false
 end
--- Finite warehouse checks precede renewable game fuel/free items. Native
+-- Aircraft warehouse checks precede renewable game fuel/ammunition. Native
 -- ground crew availability itself remains a simulator decision.
 function ground.pollFarpService(now)
     if now<(ground.nextFarpService or 0) or not depot.ready or depot.blocked then return end
@@ -481,7 +508,8 @@ function ground.pollFarpService(now)
             local u=Unit.getByName(ground.name(r.id).." 1")
             if origin and u and u:isExist() and u:getLife()>0 and u:getCoalition()==BLUE and distance(u:getPoint(),origin)<=150^2 then
                 supports[origin.id]=supports[origin.id] or {}
-                supports[origin.id][ground.recipes[r.recipe].member]=true
+                local recipe=ground.recipes[r.recipe]
+                supports[origin.id][recipe.serviceRole>0 and recipe.serviceRole or recipe.member]=true
             end
         end
     end
@@ -494,9 +522,6 @@ function ground.pollFarpService(now)
                 assert(type(inv.aircraft)=="table" and type(inv.weapon)=="table","warehouse categories unavailable")
                 for _,n in pairs(inv.aircraft) do assert(n==0,"unexpected FARP aircraft stock") end
                 for _,model in pairs(fleet.records) do assert(w:getItemCount(model.kind)==0,"unexpected FARP airframe count") end
-                for i,item in ipairs(depot.items) do
-                    if depot.support[i] then assert(w:getItemCount(item)==0,"unexpected paid FARP ammunition") end
-                end
                 local service=supports[r.id] or {}
                 if service[2] then
                     local n=w:getLiquidAmount(0)
@@ -760,8 +785,7 @@ function ground.editDraft(id,text)
     ground.say("Plan "..id.." settings: spacing "..spacing.." m, search "..radius.." m, heading "..heading.." degrees")
 end
 function ground.poll(b,now,mutate)
-    ground.cleanMarkers(now)
-    ground.expireDrafts(now)
+    -- Construction and control are exclusively Commander requests.
     if #ground.guides>0 and now>=(ground.guideExpiry or 0) then
         if not ground.clearGuides() then ground.guideExpiry=now+10 end
     end
@@ -780,9 +804,9 @@ function ground.poll(b,now,mutate)
     local i=1
     while i<=#ground.records do
         local first=ground.records[i]
-        local package=ground.packages[ground.recipes[first.recipe].parent]
+        local count=ground.recordCount(first)
         local records,missing={},false
-        for j=1,#package do
+        for j=1,count do
             local r=ground.records[i+j-1]
             records[j]=r
             if r.alive and not r.spawned then missing=true end
@@ -795,7 +819,7 @@ function ground.poll(b,now,mutate)
             end
             return false
         end
-        i=i+#package
+        i=i+count
     end
     if ground.groupService then
         local batch=ground.groupService
@@ -803,9 +827,18 @@ function ground.poll(b,now,mutate)
         if batch.action=="repair" then return ground.repair(b,q) end
         return ground.recover(b,q,now)
     end
-    if ground.addFarpSupport(b,now) then return true end
     if #ground.queue==0 then return false end
     local q=table.remove(ground.queue,1)
+    if q.manual or q.move then
+        local ok,result=pcall(function()
+            if q.manual then return ground.manualDeploy(b,q) else return ground.manualMove(q) end
+        end)
+        if not ok then
+            debugAck(q.request,"review","Native map command outcome uncertain; inspect the map before retrying")
+            warn("Commander ground request: "..tostring(result));return true
+        end
+        return result
+    end
     if q.unitCargo then
         if ground.unloadUnitCargo then return ground.unloadUnitCargo(b,q) end
         return false
@@ -851,7 +884,6 @@ function ground.poll(b,now,mutate)
     for _,r in ipairs(records) do ground.records[#ground.records+1]=r end
     checkpointRequested=true
     ground.say("Deployed "..q.recipe.." #"..records[1].id.." | "..cost.." supplies from "..(site==ground.hq and "Rayak" or "FARP "..(site-1000)))
-    if #records==1 and ground.recipes[records[1].recipe].sharedAmmo then ground.provisionAmmo(b,records[1]) end
     return true
 end
 -- Only coalition markers or public/group markers with a verified Blue author.
@@ -959,10 +991,103 @@ function ground.marker(e)
     ground.queue[#ground.queue+1]=q
     ground.say("Queued "..(recovery and ("recovery "..recovery) or ("deployment "..recipe)).."; awaiting safe mission tick")
 end
-world.addEventHandler({onEvent=function(_,e)
-    local ok,err=pcall(ground.marker,e)
-    if not ok then warn("construction marker error: "..tostring(err)) end
-end})
+-- No marker event handler: the host UI is the only construction authority.
+function ground.manualDeploy(b,q)
+    local site=q.site==0 and ground.hq or 1000+q.site
+    local records,cost={},0
+    local services={}
+    for _,r in ipairs(ground.records) do if r.site==site and ground.recipes[r.recipe].farpSupport then services[r.recipe]=true end end
+    if q.site==0 and #q.items==1 and q.items[1].recipe=="farp" and distance(q.items[1],b:getPoint())>ground.radius^2 then
+        local item=q.items[1]
+        if ground.buildFieldFarp then return ground.buildFieldFarp(b,{x=item.x,z=item.z,heading=item.heading,recipe="farp",request=q.request}) end
+    end
+    for i,item in ipairs(q.items) do
+        local recipe=ground.recipes[item.recipe]
+        if not recipe or not ground.manual[item.recipe] or (recipe.staticFarp and (#q.items~=1 or site~=ground.hq)) then
+            debugAck(q.request,"rejected","Invalid individual item");return false
+        end
+        if recipe.farpSupport then
+            if site==ground.hq or services[item.recipe] then debugAck(q.request,"rejected","One included service item per FARP");return false end
+            services[item.recipe]=true
+        end
+        if site==ground.hq and distance(item,b:getPoint())>ground.radius^2 then
+            debugAck(q.request,"rejected","Outside Rayak construction area");return false
+        end
+        if site~=ground.hq and not ground.liveFarp(q.site) then
+            debugAck(q.request,"rejected","FARP is unavailable");return false
+        end
+        cost=cost+recipe.points
+        records[i]={id=#ground.records+i,site=site,recipe=item.recipe,alive=true,x=item.x,z=item.z,
+            heading=math.floor(item.heading*math.pi/180*1000+0.5),health=10000,manualGroup=#ground.records+1}
+    end
+    if #ground.records+#records>ground.limit or ground.siteAvailable(site)<cost then
+        debugAck(q.request,"rejected","Insufficient supplies or construction slots");return false
+    end
+    -- Spawn uses exact coordinates and validates every object. No search,
+    -- automatic displacement, generated support units or preset package.
+    local ok,reason=ground.spawn(b,records,false)
+    if not ok then debugAck(q.request,ground.blocked and "review" or "rejected",reason);return true end
+    for _,r in ipairs(records) do ground.records[r.id]=r end
+    checkpointRequested=true
+    debugAck(q.request,"applied","Placed "..#records.." selected items")
+    return true
+end
+function ground.manualMove(q)
+    local r=ground.records[q.move]
+    local group=r and Group.getByName(ground.name(q.move))
+    if not group or not group:isExist() or ground.recipes[r.recipe].staticFarp then
+        debugAck(q.request,"rejected","Group is unavailable");return false
+    end
+    local surface=land.getSurfaceType({x=q.x,y=q.z})
+    if surface~=1 and surface~=4 then debugAck(q.request,"rejected","Choose a land destination");return false end
+    local units=group:getUnits()
+    local u
+    for _,v in pairs(units or {}) do
+        if v:getCoalition()~=BLUE or (v.getPlayerName and v:getPlayerName()) then
+            debugAck(q.request,"rejected","Not an unoccupied Blue group");return false
+        end
+        if v:isExist() and v:getLife()>0 then u=u or v end
+    end
+    if not u then debugAck(q.request,"rejected","No surviving group members");return false end
+    local p=u:getPoint()
+    local points={}
+    for _,v in ipairs({{x=p.x,z=p.z},{x=q.x,z=q.z}}) do
+        points[#points+1]={x=v.x,y=v.z,speed=8,type="Turning Point",action="Off Road",task={id="ComboTask",params={tasks={}}}}
+    end
+    local controller=group:getController()
+    if not controller or controller:setTask({id="Mission",params={route={points=points}}})==false then
+        debugAck(q.request,"rejected","Native movement not accepted");return false
+    end
+    debugAck(q.request,"applied","Group destination assigned")
+    return true
+end
+function StasiDebug.commanderGround(session,id,action,cargo)
+    if not ready or terminal or session~=debugSession or type(id)~="string" or #id~=32 or not id:match("^[a-f0-9]+$") then return "invalid" end
+    if debugSeen[id] then return "duplicate" end
+    if type(cargo)~="string" or #cargo>3000 or (action~="place" and action~="move") then return "invalid" end
+    local q={request=id}
+    if action=="place" then
+        local site,body=cargo:match("^P(%d+);(.+)$")
+        q.site=tonumber(site);q.items={};q.manual=true
+        if not q.site or q.site>ground.limit then return "invalid" end
+        for row in body:gmatch("[^;]+") do
+            local recipe,x,z,heading=row:match("^([%w_]+):(-?%d+):(-?%d+):(%d+)$")
+            x,z,heading=tonumber(x),tonumber(z),tonumber(heading)
+            if not recipe or not ground.manual[recipe] or not x or not z or not heading or math.abs(x)>1000000 or math.abs(z)>1000000 or heading>=360 or #q.items>=24 then return "invalid" end
+            q.items[#q.items+1]={recipe=recipe,x=x,z=z,heading=heading}
+        end
+        if #q.items==0 then return "invalid" end
+    else
+        local group,x,z=cargo:match("^M(%d+):(-?%d+):(-?%d+)$")
+        q.move,q.x,q.z=tonumber(group),tonumber(x),tonumber(z)
+        if not q.move or q.move<1 or q.move>ground.limit or math.abs(q.x)>1000000 or math.abs(q.z)>1000000 then return "invalid" end
+    end
+    debugSeen[id]=true
+    if ground.blocked or #ground.queue>=8 then debugAck(id,"rejected","Construction unavailable");return "limit" end
+    ground.queue[#ground.queue+1]=q
+    debugAck(id,"queued","Commander request awaiting safe mission poll")
+    return "queued"
+end
 
 -- Authenticated typed host request. The actual live unit, not a browser
 -- coordinate, is authoritative for recovery eligibility.
@@ -977,7 +1102,7 @@ function StasiDebug.recoverFromMap(session,id,kind,action)
     if not n or n~=math.floor(n) or n<1 or n>ground.limit then return "invalid" end
     debugSeen[id]=true
     local r=ground.records[n]
-    if ground.blocked or #ground.queue>=8 or not r or (grouped and ground.recipes[r.recipe].member~=1) or
+    if ground.blocked or #ground.queue>=8 or not r or (grouped and (ground.recipes[r.recipe].member~=1 or ground.recordCount(r)==0)) or
         (not grouped and (not r.alive or not r.spawned)) then
         debugAck(id,"rejected","Equipment not available for recovery");return "limit"
     end
@@ -1050,3 +1175,4 @@ function ground.publishMap(now)
     end)
     if not ok then warn("unit map unavailable: "..tostring(err)) end
 end
+

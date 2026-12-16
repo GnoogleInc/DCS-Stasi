@@ -4,6 +4,7 @@ local lfs=require("lfs")
 local path=lfs.writedir().."StasiDebug/request.txt"
 local lastId=nil
 local groundBudgetApplied=nil
+local playerBudgetApplied=nil
 local enemyManifestApplied=nil
 local retryId,attempts=nil,0
 local lastPoll,lastPulse=-10,-10
@@ -28,10 +29,10 @@ resetChallenge()
 local startupMessages={
     loading="Stage 1/5: Host: enter BLUE Observer and unpause to start loading. Aircraft and command slots locked.",
     restore="Stage 2/5: Restoring campaign, fleet, territory and supply ledger. Slots locked.",
-    warehouse="Stage 3/5: Restoring and verifying native ammunition warehouses. Slots locked.",
+    warehouse="Stage 3/5: Preparing unlimited ammunition and verifying aircraft stock. Slots locked.",
     warehouse_error="Loading blocked: native warehouse verification failed. Host: inspect dcs.log and Commander. Slots locked.",
     enemy="Stage 4/5: Synchronising enemy campaign and native airfield ownership. Slots locked.",
-    secondary="Stage 4/5: Restoring captured airbase warehouses. Slots locked.",
+    secondary="Stage 4/5: Preparing captured airbases. Slots locked.",
     slots="Stage 5/5: Verifying aircraft warehouse and clearing premature aircraft slots. Blue Observer is permitted.",
     ready="Campaign READY - slots unlocked. Select an available aircraft and spawn."
 }
@@ -107,7 +108,7 @@ function callbacks.onMissionLoadBegin()
     lastPoll=-10;lastPulse=-10;lastId=nil;retryId=nil;attempts=0
     restoreAccepted=nil;restoreReportAt=-10;restoreLastResult=nil
     enemyReportAt=-10;enemyLastResult=nil
-    enemyManifestApplied=nil;groundBudgetApplied=nil
+    enemyManifestApplied=nil;groundBudgetApplied=nil;playerBudgetApplied=nil
 end
 function callbacks.onSimulationStart()
     startupPoll=-10
@@ -214,6 +215,18 @@ function callbacks.onSimulationFrame()
             if ok and result=="accepted" then groundBudgetApplied=raw end
         end
     end
+    local playerBudget=io.open(lfs.writedir().."StasiDebug/player-budget.txt","rb")
+    if playerBudget then
+        local raw=playerBudget:read(128);playerBudget:close()
+        local session,cash,debt,discount=(raw or ""):match("^([a-f0-9]+)|(%d+)|(%d+)|(%d+)$")
+        cash,debt,discount=tonumber(cash),tonumber(debt),tonumber(discount)
+        if raw~=playerBudgetApplied and session and #session==32 and cash and cash<1e12 and debt and debt<1e12 and (discount==0 or discount==10) then
+            local code=string.format("if StasiDebug and StasiDebug.playerEconomy then return StasiDebug.playerEconomy(%q,%.0f,%.0f,%d) end return 'unavailable'",session,cash,debt,discount)
+            local dispatch="if StasiDebug then "..code.." end if a_do_script then return a_do_script("..string.format("%q",code)..") end return 'unavailable'"
+            local ok,result=pcall(net.dostring_in,"mission",dispatch)
+            if ok and result=="accepted" then playerBudgetApplied=raw end
+        end
+    end
     local enemy=io.open(lfs.writedir().."StasiDebug/enemy-aircraft.txt","rb")
     if enemy then
         local raw=enemy:read(131072);enemy:close()
@@ -248,12 +261,12 @@ function callbacks.onSimulationFrame()
     if not f then return end
     local line=f:read(4096);f:close()
     if not line or #line>=4096 then return end
-    local cargo=line:match("|(%d+:[%d:]+)\n$") or line:match("|(batch)\n$") or ""
+    local cargo=line:match("|([PM][%w_:%-;]+)\n$") or line:match("|(%d+:[%d:]+)\n$") or line:match("|(batch)\n$") or ""
     if cargo~="" then line=line:sub(1,-#cargo-3).."\n" end
     local session,id,action,kind,qty=line:match("^([a-f0-9]+)|([a-f0-9]+)|([a-z_]+)|([%w _/%-%.]+)|(%d+)\n$")
     qty=tonumber(qty)
     if not session or #session~=32 or #id~=32 or #kind>80 or not qty or qty<1 or qty>10 or
-        (action~="add" and action~="remove" and action~="receipt" and action~="supplier" and action~="aircraft" and action~="airfield" and action~="reload" and action~="recover" and action~="repair") then return end
+        (action~="add" and action~="remove" and action~="receipt" and action~="supplier" and action~="aircraft" and action~="airfield" and action~="reload" and action~="recover" and action~="repair" and action~="place" and action~="move") then return end
     if (action=="supplier" or action=="aircraft") and qty~=1 then return end
     if cargo=="batch" and action~="aircraft" then return end
     if action=="landing_tests" and (not ({All=true,AllNormal=true,AllSilent=true,OccupiedNormal=true,OccupiedSilent=true,PairC130J=true,PairC130=true,PairIL76=true,PairC17=true})[kind] or qty~=1 or cargo~="") then return end
@@ -263,11 +276,14 @@ function callbacks.onSimulationFrame()
         local ident=kind:match("^g?(%d+)$")
         if qty~=1 or cargo~="" or not ident or #ident>3 or tonumber(ident)<1 or tonumber(ident)>300 then return end
     end
+    if (action=="place" or action=="move") and (kind~="Map" or qty~=1 or #cargo>3000 or cargo:sub(1,1)~=(action=="place" and "P" or "M")) then return end
     if id==lastId then return end
     if retryId~=id then retryId=id;attempts=0 end
     attempts=attempts+1
     local code
-    if action=="recover" or action=="repair" then
+    if action=="place" or action=="move" then
+        code=string.format("if StasiDebug and StasiDebug.commanderGround then return StasiDebug.commanderGround(%q,%q,%q,%q) end return 'unavailable'",session,id,action,cargo)
+    elseif action=="recover" or action=="repair" then
         code=string.format("if StasiDebug and StasiDebug.recoverFromMap then return StasiDebug.recoverFromMap(%q,%q,%q,%q) end return 'unavailable'",session,id,kind,action)
     elseif action=="reload" then
         local source=""
@@ -303,3 +319,4 @@ function callbacks.onSimulationFrame()
     if attempts>=3 or result=="wrong session" or result=="invalid" then lastId=id end
 end
 DCS.setUserCallbacks(callbacks)
+

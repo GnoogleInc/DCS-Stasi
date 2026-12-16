@@ -1,6 +1,6 @@
 -- Stasi internal supply cargo. CTLD-style radio controls using native DCS
 -- internal-cargo mass; not an imported CTLD library or physical crate.
-local transport={records={},menus={},active={},limit=512,capacity=2000,carriers=__CARRIERS__,amounts=__AMOUNTS__,unitCargo=__UNIT_CARGO__,unitCaps=__UNIT_CAPS__}
+local transport={records={},menus={},active={},limit=512,capacity=2000,carriers=__CARRIERS__,amounts=__AMOUNTS__,unitCargo={},unitCaps=__UNIT_CAPS__}
 function transport.split(raw)
     local a,b=raw:match("^([^~]+)~([^~]+)$")
     if a then return a,b end
@@ -260,16 +260,6 @@ function transport.poll(b,now)
                         for _,n in ipairs(transport.carriers[u:getTypeName()]) do
                             missionCommands.addCommandForGroup(gid,"Load "..n.." supply points",path,transport.command,{name=u:getName(),key=k,gid=gid,action="load",amount=n})
                         end
-                        local unitMenu=missionCommands.addSubMenuForGroup(gid,"Load infantry / vehicle",path)
-                        local cap=transport.unitCaps[u:getTypeName()] or 0
-                        for _,recipe in ipairs({"infantry_section","infantry_squad","humvee","m113"}) do
-                            local spec=transport.unitCargo[recipe]
-                            if spec and spec.mass<=cap then
-                                local cost=ground.recipes[ground.packages[ground.build[recipe]][1]].points
-                                missionCommands.addCommandForGroup(gid,spec.label.." - "..cost.." supplies",unitMenu,transport.command,{name=u:getName(),key=k,gid=gid,action="load_unit",recipe=recipe})
-                            end
-                        end
-                        missionCommands.addCommandForGroup(gid,"Unload infantry / vehicle",path,transport.command,{name=u:getName(),key=k,gid=gid,action="unload_unit"})
                         missionCommands.addCommandForGroup(gid,"Unload at FARP",path,transport.command,{name=u:getName(),key=k,gid=gid,action="unload"})
                         missionCommands.addCommandForGroup(gid,"Unload field supplies",path,transport.command,{name=u:getName(),key=k,gid=gid,action="field"})
                         missionCommands.addCommandForGroup(gid,"Cargo status",path,transport.command,{name=u:getName(),key=k,gid=gid,action="status"})
@@ -323,14 +313,16 @@ ground.buildFieldFarp=function(b,q)
         end
     end
     if total<250 or total>2250 or #ground.records>=ground.limit then
-        ground.say("Field FARP needs 250-2250 deposited points within 150 m and a free construction ID");ground.guideRejected(b,q);return false
+        local reason="Field FARP needs 250-2250 deposited points within 150 m and a free construction ID"
+        if q.request then debugAck(q.request,"rejected",reason) else ground.say(reason) end;return false
     end
-    local r={id=#ground.records+1,site=ground.hq,recipe="farp_field",alive=true,x=p.x,z=p.z,heading=0,health=10000}
+    local r={id=#ground.records+1,site=ground.hq,recipe="farp_field",alive=true,x=p.x,z=p.z,heading=math.floor((q.heading or 0)*math.pi/180*1000+0.5),health=10000}
     local ok,why=ground.spawnFarp(b,r,false)
-    if not ok then ground.say("Field FARP refused: "..why);ground.guideRejected(b,q);return true end
+    if not ok then if q.request then debugAck(q.request,ground.blocked and "review" or "rejected",why) else ground.say(why) end;return true end
     ground.records[#ground.records+1]=r
     for _,cargo in ipairs(selected) do cargo.state="b";cargo.destination=r.id end
     checkpointRequested=true
-    ground.say("Field FARP "..r.id.." built | "..(total-250).." local supplies remaining")
+    if q.request then debugAck(q.request,"applied","Field FARP built") else ground.say("Field FARP "..r.id.." built | "..(total-250).." local supplies remaining") end
     return true
 end
+

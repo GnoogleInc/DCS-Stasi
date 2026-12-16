@@ -56,7 +56,7 @@ ROLE_MODELS = {role: tuple(dict.fromkeys(model for _, _, choices in TIERS
                for role in ROLES}
 ROLE_MODELS['recon']=UAV_MODELS
 MIN_INTERVAL = 60
-COMMITMENT = ((10, 5, 0), (25, 15, 5), (45, 35, 15), (70, 65, 40), (90, 90, 80))
+COMMITMENT = ((10, 65, 0), (25, 75, 5), (45, 85, 15), (70, 95, 40), (90, 100, 80))
 COMMITMENT_KEYS = ('advancedFighters', 'advancedWeapons', 'bombers')
 ADVANCED_FIGHTERS = frozenset(('MiG-29A', 'MiG-29S', 'Su-27', 'J-11A'))
 

@@ -41,13 +41,24 @@ function enemyAir.routeTerrain(a,b)
     end
     return highest
 end
-function enemyAir.planWaypoints(info,role,urgency,origin,target,home,slowReturn)
+function enemyAir.planWaypoints(info,role,urgency,origin,target,home,slowReturn,legs)
     local preset=enemyAir.waypointPresets[role]
     if not preset or not info or not origin or not target or not home then return nil end
     for _,p in ipairs({origin,target,home}) do
         if not finite(p.x) or not finite(p.z) then return nil end
     end
-    local outbound,back=enemyAir.routeTerrain(origin,target),enemyAir.routeTerrain(target,home)
+    local outbound,back
+    if legs then
+        outbound=-math.huge;back=-math.huge
+        for i=2,#legs do
+            local height=enemyAir.routeTerrain(legs[i-1],legs[i])
+            if not height then return nil end
+            outbound=math.max(outbound,height)
+        end
+        back=outbound
+    else
+        outbound,back=enemyAir.routeTerrain(origin,target),enemyAir.routeTerrain(target,home)
+    end
     if not outbound or not back then return nil end
     local slow=role=="recon" or role=="delivery" or info.mode=="helicopter" or slowReturn
     local fallback=slow and 55 or 130
@@ -98,6 +109,93 @@ function enemyAir.returnRoute(p,home,baseId,plan,hold)
     end
     route[#route+1]={type="Land",action="Landing",airdromeId=baseId,x=home.x,y=home.z,alt=home.y,alt_type="BARO",speed=plan.landing,task=hold}
     return route
+end
+-- Generic bounded game-map obstacle router. All exclusions are fictional
+-- scenario geometry, not actual weapon envelopes. Nodes are abstract map
+-- corners; the same function works for any circular game obstacle.
+function enemyAir.gameSegmentClear(a,b,obstacles,allowExit)
+    local dx,dz=b.x-a.x,b.z-a.z
+    local norm=dx*dx+dz*dz
+    for _,o in ipairs(obstacles) do
+        local ax,az=a.x-o.x,a.z-o.z
+        local bx,bz=b.x-o.x,b.z-o.z
+        local radius2=o.radius*o.radius
+        if allowExit and ax*ax+az*az<radius2 then
+            if bx*bx+bz*bz<radius2 or ax*dx+az*dz<0 then return false end
+        else
+            local t=norm>0 and math.max(0,math.min(1,-(ax*dx+az*dz)/norm)) or 0
+            local x,z=ax+t*dx,az+t*dz
+            if x*x+z*z<radius2 then return false end
+        end
+    end
+    return true
+end
+function enemyAir.gameDetour(a,b,obstacles)
+    if enemyAir.gameSegmentClear(a,b,obstacles,true) then
+        for _,o in ipairs(obstacles) do if distance(a,o)<o.radius^2 then return {a,b},true end end
+        return {a,b},false
+    end
+    local nodes={a,b}
+    for _,o in ipairs(obstacles) do
+        if distance(b,o)<o.radius^2 then return nil end
+        local offset=o.radius*1.25
+        for _,dx in ipairs({-offset,offset}) do
+            for _,dz in ipairs({-offset,offset}) do nodes[#nodes+1]={x=o.x+dx,z=o.z+dz} end
+        end
+    end
+    local cost,prev,done={[1]=0},{},{}
+    for _=1,#nodes do
+        local best
+        for i=1,#nodes do if not done[i] and cost[i] and (not best or cost[i]<cost[best]) then best=i end end
+        if not best or best==2 then break end
+        done[best]=true
+        for i=2,#nodes do
+            if not done[i] and i~=best and enemyAir.gameSegmentClear(nodes[best],nodes[i],obstacles,best==1) then
+                local nextCost=cost[best]+math.sqrt(distance(nodes[best],nodes[i]))
+                if not cost[i] or nextCost<cost[i] then cost[i]=nextCost;prev[i]=best end
+            end
+        end
+    end
+    if not cost[2] then return nil end
+    local result,i={},2
+    while i do table.insert(result,1,nodes[i]);i=prev[i] end
+    return result,true
+end
+function enemyAir.gameDiversionRoute(p,target,home,baseId,info,oldPlan,tasks,obstacles,wasDiverted)
+    local outbound,changed=enemyAir.gameDetour(p,target,obstacles)
+    local inbound,backChanged=enemyAir.gameDetour(target,home,obstacles)
+    if not outbound or not inbound then return nil,"blocked" end
+    if not changed and not backChanged and not wasDiverted then return nil,"clear" end
+    local legs={}
+    for _,v in ipairs(outbound) do legs[#legs+1]=v end
+    for i=2,#inbound do legs[#legs+1]=inbound[i] end
+    local plan=enemyAir.planWaypoints(info,oldPlan.role,oldPlan.urgency,p,target,home,false,legs)
+    if not plan then return nil,"blocked" end
+    -- Clone the original work task, only update its existing orbit altitude.
+    local function copy(t)
+        if type(t)~="table" then return t end
+        local dst={}
+        for k,v in pairs(t) do dst[k]=copy(v) end
+        if dst.id=="Orbit" and dst.params then dst.params.altitude=plan.altitude;dst.params.speed=plan.station end
+        return dst
+    end
+    local route={enemyAir.routePoint(p,p.y,plan.speed,tasks.start)}
+    for i=2,#outbound-1 do route[#route+1]=enemyAir.routePoint(outbound[i],plan.altitude,plan.speed,tasks.start) end
+    local workSpeed=(plan.role=="cap" or plan.role=="qrf") and plan.speed or plan.station
+    route[#route+1]=enemyAir.routePoint(target,plan.altitude,workSpeed,copy(tasks.work))
+    for i=2,#inbound-1 do route[#route+1]=enemyAir.routePoint(inbound[i],plan.altitude,plan.returnSpeed,tasks.finish) end
+    route[#route+1]={type="Land",action="Landing",airdromeId=baseId,x=home.x,y=home.z,alt=home.y,alt_type="BARO",speed=plan.landing,task=tasks.finish}
+    return route,plan
+end
+function enemyAir.gameReturnDiversion(p,home,baseId,info,slow,hold,obstacles)
+    local path=enemyAir.gameDetour(p,home,obstacles)
+    if not path then return nil end
+    local plan=enemyAir.planWaypoints(info,"returning","routine",p,home,home,slow,path)
+    if not plan then return nil end
+    local route={enemyAir.routePoint(p,p.y,plan.speed,hold)}
+    for i=2,#path-1 do route[#route+1]=enemyAir.routePoint(path[i],plan.altitude,plan.speed,hold) end
+    route[#route+1]={type="Land",action="Landing",airdromeId=baseId,x=home.x,y=home.z,alt=home.y,alt_type="BARO",speed=plan.landing,task=hold}
+    return route,plan
 end
 function enemyAir.logWaypointPlan(id,plan)
     log("red waypoint plan "..debugSession.." "..id.." "..plan.role.." "..plan.urgency.." "..math.floor(plan.altitude).." "..math.floor(plan.speed).." "..math.floor(plan.station))

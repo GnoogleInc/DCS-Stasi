@@ -23,7 +23,7 @@ RELEASE_DIR=re.compile(r'[0-9]{2}[a-z]?[0-9]*')
 
 
 def verify_orders(data):
-    if (set(data)-({'enemy','airbase_inventory','supply_ledger','ground','opening_policy'} if data['version']==5 else set()))!=({'version','theatre','seconds','fleet','orders'} | ({'world'} if data['version']>=2 else set()) | ({'inventory'} if data['version']>=3 else set()) | ({'economy'} if data['version']>=4 else set()) | ({'territory'} if data['version']==5 else set())) or type(data['version']) is not int or not isinstance(data['orders'],list):
+    if (set(data)-({'enemy','airbase_inventory','supply_ledger','ground','opening_policy','release'} if data['version']==5 else set()))!=({'version','theatre','seconds','fleet','orders'} | ({'world'} if data['version']>=2 else set()) | ({'inventory'} if data['version']>=3 else set()) | ({'economy'} if data['version']>=4 else set()) | ({'territory'} if data['version']==5 else set())) or type(data['version']) is not int or not isinstance(data['orders'],list):
         raise ValueError('Invalid campaign structure')
     if 'opening_policy' in data and (type(data['opening_policy']) is not int or data['opening_policy']!=territory06.OPENING_POLICY):
         raise ValueError('Unknown opening territory policy')
@@ -183,11 +183,6 @@ class Management:
     def save_records(self):
         """Enumerate exact checkpoint filenames, not arbitrary user paths."""
         roots=[(release.CURRENT,self.base,False)]
-        if self.local_directory(self.archive_root):
-            roots.append(('legacy',self.archive_root,True))
-            roots.extend((p.name,p,True) for p in self.archive_root.iterdir()
-                         if p.name!=release.CURRENT and RELEASE_DIR.fullmatch(p.name)
-                         and self.local_directory(p))
         active=self.selection['active']
         pending=self.selection['next']
         for label,root,older in roots:
@@ -308,7 +303,7 @@ class Management:
                     raise RuntimeError('Save unavailable or damaged.')
                 row,path=entry
                 if row['older'] and action=='load':
-                    raise RuntimeError('Export and explicitly import an older release save.')
+                    raise RuntimeError('Old release saves are not supported.')
                 data=read(path)
                 if action=='export':
                     return dict(data=data,sha256=hashlib.sha256(encode(data)).hexdigest())
@@ -330,3 +325,4 @@ class Management:
                     raise RuntimeError('Could not verify staged save')
             self.select(self.selection['active'],dict(slot=slot,reason=reason))
             return dict(message='Selection saved. Host the prepared '+release.CURRENT+' file to apply it. Current saves remain available.')
+

@@ -148,7 +148,7 @@ function Fleet.recovery.poll(b,players,now,mutate)
                         rec.phase="creating";Fleet.recovery.dirty=true
                         local data={name=n.."-GROUP",task="Nothing",lateActivation=false,uncontrolled=false,
                             route={points=Fleet.recovery.route(b,p,snap.speed)},
-                            units={{name=n,type=r.kind,skill="High",x=p.x,y=p.z,alt=p.y,alt_type="BARO",
+                            units={{name=n,type=r.kind,skill="Excellent",x=p.x,y=p.z,alt=p.y,alt_type="BARO",
                                 heading=snap.heading,speed=snap.speed,
                                 payload={pylons={},fuel=snap.fuel,flare=0,chaff=0,gun=0}}}}
                         rec.registration=Fleet.aircraft.watch(data.name,n,r.kind,BLUE,now)
@@ -162,3 +162,4 @@ function Fleet.recovery.poll(b,players,now,mutate)
     end
     return false
 end
+

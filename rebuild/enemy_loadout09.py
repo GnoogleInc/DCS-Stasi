@@ -68,7 +68,7 @@ def split(raw):
     return states,result
 
 
-def authorize(state,requests,previous,territory,config,*,commitment=None):
+def authorize(state,requests,previous,territory,config,*,commitment=None,seconds=None):
     """Return next ledger and session-local grants; publish only after save.
 
     Retain an existing grant while the identical request is outstanding.
@@ -93,7 +93,8 @@ def authorize(state,requests,previous,territory,config,*,commitment=None):
         options=[(goods[p['sku']]['price'],key,p) for key,p in PROFILES.items()
                  if p['model']==row['model'] and role(p)==row['role'] and p['sku'] in goods
                  and p['sku'] in ammo.compatible(row['model'],config)
-                 and ammo.stock(local.get(p['sku'],{'bought':0,'issued':0}))>=count(p)]
+                 and (ammo.stock(local.get(p['sku'],{'bought':0,'issued':0}))>=count(p)
+                      if seconds is None else seconds>0 and ammo.load_cost(next_state,row,{p['sku']:count(p)},config)<=max(0,next_state['cash']-config.get('cash_reserve',0)))]
         if not options:
             continue
         old=next_state.get('ammo',ammo.empty())['issues'].get(ident)
@@ -107,7 +108,10 @@ def authorize(state,requests,previous,territory,config,*,commitment=None):
             preferred=[choice for choice in options if (choice[1]=='r60')==newer]
             options=preferred or options
         _,key,p=min(options,key=lambda choice:(choice[0],choice[1]))
-        next_state=ammo.issue(next_state,ident,serial,{p['sku']:count(p)},territory,config)
+        if seconds is None:
+            next_state=ammo.issue(next_state,ident,serial,{p['sku']:count(p)},territory,config)
+        else:
+            next_state=ammo.purchase_issue(next_state,ident,serial,{p['sku']:count(p)},territory,config,seconds)
         grants[ident]=dict(nonce=nonce,profile=key)
     return next_state,grants
 
@@ -117,3 +121,4 @@ def wire(grants):
         return 'none'
     return '|'.join(':'.join((ident,row['nonce'],row['profile']))
                     for ident,row in sorted(grants.items(),key=lambda item:int(item[0])))
+

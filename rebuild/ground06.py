@@ -39,6 +39,30 @@ for r in RULES['recipes']:
                 keys.append(key)
             PACKAGES[parent]=keys
             BUILD[r['id']]=parent
+# Public Commander items are individual units, never automatically arranged
+# packages. Components retain a proportional game supply price.
+MANUAL={}
+for entry in RULES['recipes']:
+    if entry.get('faction','blue') not in ('blue','both'):
+        continue
+    key=entry['id']
+    if 'native' in entry:
+        MANUAL[key]=dict(id=key,label=entry['label'],native=entry['native'],points=entry['points'],category=entry['category'])
+    elif entry.get('components'):
+        share,rem=divmod(entry['points'],len(entry['components']))
+        for i,native in enumerate(entry['components'],1):
+            name=key+'_item_'+str(i)
+            points=share+(i<=rem)
+            RECIPES[name]=dict(native=native,points=points,member=1,size=1,parent=name)
+            PACKAGES[name]=[name];BUILD[name]=name
+            MANUAL[name]=dict(id=name,label=entry['label']+' / '+native,native=native,points=points,category=entry['category'])
+# Deduplicate repeated models (e.g. infantry squad) at the same unit price.
+seen=set()
+for key in list(MANUAL):
+    item=MANUAL[key];identity=(item['native'],item['points'])
+    if identity in seen: del MANUAL[key]
+    else: seen.add(identity)
+
 RECIPES['farp_field']=dict(RECIPES['farp'],id='farp_field',parent='farp_field',points=0)
 PACKAGES['farp_field']=['farp_field']
 # Included native service vehicles: not public purchases or refundable assets.
@@ -47,6 +71,10 @@ for i,model in enumerate(RULES['farp']['native_service']['included_support'],1):
     key='farp_support__'+str(i)
     PACKAGES['farp_support'].append(key)
     RECIPES[key]=dict(native=model['native'],points=0,member=i,size=3,parent='farp_support',farp_support=True)
+    manual='farp_service_'+str(i)
+    RECIPES[manual]=dict(native=model['native'],points=0,member=1,size=1,parent=manual,farp_support=True,service_role=i)
+    PACKAGES[manual]=[manual];BUILD[manual]=manual
+    MANUAL[manual]=dict(id=manual,label='FARP service: '+model['role'],native=model['native'],points=0,category='FARP service')
 HQ=str(next(s['id'] for s in territory06.SITES if s['name']=='RAYAK'))
 LIMIT=RULES['deployment']['max_records']
 FARP_SITE_OFFSET=1000
@@ -77,10 +105,12 @@ def validate(records,territory):
     if not isinstance(records,list) or len(records)>LIMIT:
         raise ValueError('Invalid ground record count')
     for i,r in enumerate(records,1):
-        if not isinstance(r,dict) or set(r)-{'salvage','repair_spent'}!=set(FIELDS) or type(r['id']) is not int or r['id']!=i:
+        if not isinstance(r,dict) or set(r)-{'salvage','repair_spent','manual_group'}!=set(FIELDS) or type(r['id']) is not int or r['id']!=i:
             raise ValueError('Invalid ground identity')
         if not isinstance(r['recipe'],str) or r['recipe'] not in RECIPES or not isinstance(r['site'],str):
             raise ValueError('Invalid construction origin or recipe')
+        if 'manual_group' in r and (type(r['manual_group']) is not int or not 1<=r['manual_group']<=i or r['recipe'] not in MANUAL):
+            raise ValueError('Invalid manual group')
         if r['site']==HQ:
             if territory.get(HQ)!='blue' or RECIPES[r['recipe']].get('farp_support'): raise ValueError('Invalid HQ origin')
         else:
@@ -103,6 +133,19 @@ def validate(records,territory):
     support_sites=set()
     while i<len(records):
         entry=RECIPES[records[i]['recipe']]
+        if 'manual_group' in records[i]:
+            ident=records[i]['manual_group']
+            if ident!=i+1: raise ValueError('Invalid manual group start')
+            end=i+1
+            while end<len(records) and records[end].get('manual_group')==ident: end+=1
+            if end-i>24 or any(r['site']!=records[i]['site'] for r in records[i:end]) or (end-i>1 and any(RECIPES[r['recipe']].get('static_farp') for r in records[i:end])):
+                raise ValueError('Invalid manual group composition')
+            for r in records[i:end]:
+                if RECIPES[r["recipe"]].get("farp_support"):
+                    key=(r["site"],r["recipe"])
+                    if key in support_sites: raise ValueError("Duplicate included FARP service item")
+                    support_sites.add(key)
+            i=end;continue
         package=PACKAGES[entry['parent']]
         if [r['recipe'] for r in records[i:i+len(package)]]!=package or any(r['site']!=records[i]['site'] for r in records[i:i+len(package)]):
             raise ValueError('Incomplete or reordered construction package')
@@ -118,7 +161,7 @@ def advance(previous,records,territory):
     if len(records)<len(previous):
         raise ValueError('Ground records disappeared')
     for old,new in zip(previous,records):
-        if any(old[k]!=new[k] for k in ('id','site','recipe')) or (not old['alive'] and new['alive']):
+        if (any(old[k]!=new[k] for k in ('id','site','recipe')) or old.get('manual_group')!=new.get('manual_group')) or (not old['alive'] and new['alive']):
             raise ValueError('Ground identity, losses or damage changed illegally')
         if RECIPES[old['recipe']].get('static_farp') and any(old[k]!=new[k] for k in ('x','z','heading')):
             raise ValueError('FARP position cannot change')
@@ -152,7 +195,7 @@ def spent(records):
 
 def wire(records):
     return '|'.join(':'.join(str(int(r[k])) if k=='alive' else str(r[k]) for k in FIELDS)
-                    +(':'+str(r.get('salvage',0))+':'+str(r['repair_spent']) if 'repair_spent' in r else ':'+str(r['salvage']) if 'salvage' in r else '') for r in records) or 'none'
+                    +(':'+str(r.get('salvage',0))+':'+str(r['repair_spent']) if 'repair_spent' in r else ':'+str(r['salvage']) if 'salvage' in r else '')  + ('@'+str(r['manual_group']) if 'manual_group' in r else '') for r in records) or 'none'
 
 
 def parse(raw,territory):
@@ -163,7 +206,8 @@ def parse(raw,territory):
         raise ValueError('Too many ground records')
     records=[]
     for row in rows:
-        fields=row.split(':')
+        core,sep,group=row.partition('@')
+        fields=core.split(':')
         if len(fields) not in (len(FIELDS),len(FIELDS)+1,len(FIELDS)+2) or fields[3] not in ('0','1'):
             raise ValueError('Invalid ground wire')
         r=dict(zip(FIELDS,fields))
@@ -174,6 +218,7 @@ def parse(raw,territory):
             r['salvage']=int(fields[8])
         if len(fields)==len(FIELDS)+2:
             r['repair_spent']=int(fields[9])
+        if sep: r['manual_group']=int(group)
         records.append(r)
     records=validate(records,territory)
     if wire(records)!=raw:
@@ -187,7 +232,7 @@ def runtime():
                         ',size='+str(r['size'])+',parent='+json.dumps(r['parent'])+
                         ',sharedAmmo='+str(bool(r.get('shared_ammo'))).lower()+
                         ',staticFarp='+str(bool(r.get('static_farp'))).lower()+
-                        ',farpSupport='+str(bool(r.get('farp_support'))).lower()+'}'
+                        ',farpSupport='+str(bool(r.get('farp_support'))).lower()+',serviceRole='+str(r.get('service_role',0))+'}'
                         for k,r in sorted(RECIPES.items()))+'}'
     packages='{'+','.join('['+json.dumps(k)+']={'+','.join(json.dumps(x) for x in ids)+'}'
                          for k,ids in sorted(PACKAGES.items()))+'}'
@@ -197,7 +242,7 @@ def runtime():
     unit_cargo='{'+','.join('['+json.dumps(k)+']={mass='+str(v['mass'])+',label='+json.dumps(v['label'])+'}' for k,v in RULES['transport']['unit_cargo'].items())+'}'
     unit_caps='{'+','.join('['+json.dumps(k)+']='+str(v) for k,v in RULES['transport']['unit_capacity_kg'].items())+'}'
     return ((ROOT/'rebuild/lua/ground_construction.lua').read_text(encoding='ascii')
-            .replace('__RECIPES__',recipes).replace('__PACKAGES__',packages).replace('__BUILD__',build).replace('__HQ__',HQ)
+            .replace('__MANUAL__','{'+','.join('['+json.dumps(k)+']=true' for k in sorted(MANUAL))+'}').replace('__RECIPES__',recipes).replace('__PACKAGES__',packages).replace('__BUILD__',build).replace('__HQ__',HQ)
             .replace('__LIMIT__',str(LIMIT)).replace('__RADIUS__',str(RULES['deployment']['radius_m']))) + '\n' + (ROOT/'rebuild/lua/supply_transport.lua').read_text(encoding='ascii').replace('__CARRIERS__',carriers).replace('__AMOUNTS__',amounts).replace('__UNIT_CARGO__',unit_cargo).replace('__UNIT_CAPS__',unit_caps)
 
 
@@ -232,3 +277,28 @@ def patch_runtime(raw):
             raise ValueError('Ground runtime anchor changed')
         text=text.replace(before,after)
     return text.encode('utf8')
+
+
+def commander_order(q):
+    """Typed map command, with exact coordinates and an explicit group draft."""
+    if not isinstance(q,dict): raise ValueError('Invalid map command')
+    action=q.get('action')
+    def integer(n,lo,hi):
+        if type(n) is not int or not lo<=n<=hi: raise ValueError('Invalid map coordinate or identity')
+        return n
+    if action=='place' and set(q)=={'action','site','items'}:
+        site=integer(q['site'],0,LIMIT)
+        items=q['items']
+        if not isinstance(items,list) or not 1<=len(items)<=24: raise ValueError('Invalid group size')
+        rows=[]
+        for item in items:
+            if not isinstance(item,dict) or set(item)!={'recipe','x','z','heading'} or item['recipe'] not in MANUAL:
+                raise ValueError('Invalid individual item')
+            if RECIPES[item['recipe']].get('static_farp') and (len(items)!=1 or site!=0): raise ValueError('FARP must be placed individually')
+            x=integer(item['x'],-1000000,1000000);z=integer(item['z'],-1000000,1000000)
+            heading=integer(item['heading'],0,359)
+            rows.append(f"{item['recipe']}:{x}:{z}:{heading}")
+        return action,'P'+str(site)+';'+';'.join(rows)
+    if action=='move' and set(q)=={'action','group','x','z'}:
+        return action,'M%d:%d:%d'%(integer(q['group'],1,LIMIT),integer(q['x'],-1000000,1000000),integer(q['z'],-1000000,1000000))
+    raise ValueError('Invalid map command')

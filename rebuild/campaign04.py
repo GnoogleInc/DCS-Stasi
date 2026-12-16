@@ -3,10 +3,10 @@ import hashlib
 import world04
 import inventory05
 import economy05
+import player_economy
 from economy_worker import EconomyWorker
 import enemy06
 import enemy07
-import enemy_ammo08
 import enemy_loadout09
 import enemy_intel13
 import enemy_tracks
@@ -49,8 +49,8 @@ def atomic(path, data):
 
 
 def validate(data):
-    if type(data['version']) is not int or data['version'] not in (1,2,3,4,5):
-        raise RuntimeError('Unsupported campaign version. Existing saves preserved.')
+    if data.get('release')!=release.CURRENT or type(data.get('version')) is not int or data['version']!=5:
+        raise ValueError('Save is not from the current release. Start a new campaign.')
     if data['theatre']!='Syria' or type(data['seconds']) is not int or not 0<=data['seconds']<10**9:
         raise ValueError('Invalid campaign header')
     rows=data['fleet'].split('|')
@@ -111,7 +111,7 @@ def unpack(envelope):
     data=envelope['data']
     if hashlib.sha256(encode(data)).hexdigest()!=envelope['sha256']:
         raise ValueError('Digest mismatch')
-    return validate(territory06.migrate_opening(data))
+    return validate(data)
 
 
 def inventory_view(data):
@@ -169,6 +169,9 @@ class Campaign(Management,world04.HostWorld):
         self.enemy_manifest.unlink(missing_ok=True)
         self.ground_budget=bridge.root/'ground-budget.txt'
         self.ground_budget.unlink(missing_ok=True)
+        self.player_budget=bridge.root/'player-budget.txt'
+        self.player_budget.unlink(missing_ok=True)
+        self.weapon_total=self.weapon_committed=0
         self.fallback=False
 
     def read_enemy_settings(self):
@@ -209,6 +212,16 @@ class Campaign(Management,world04.HostWorld):
             raise RuntimeError('No valid campaign snapshot. Restore a backup before hosting.')
         return dict(seconds=0,fleet='new',orders=[])
 
+    def publish_player_budget(self,session=None):
+        session=session or self.session
+        if session:
+            discount=economy05.policy(CONFIG,self.territory)['factory_discount']
+            wire=f"{session}|{self.economy['cash']}|{self.economy.get('weapon_debt',0)}|{discount}"
+            try:
+                atomic(self.player_budget,wire.encode('ascii'))
+            except OSError:
+                logging.exception('Player treasury display sync deferred')
+
     def begin(self,boot):
         self.activate()
         data=self.load()
@@ -218,6 +231,8 @@ class Campaign(Management,world04.HostWorld):
         self.ground=ground06.validate(data.get('ground',[]),self.territory)
         self.transfers=self.supplies.get('transfers',[])
         self.economy=economy05.initial(data,CONFIG)
+        self.weapon_total=self.weapon_committed=0
+        self.publish_player_budget(session)
         self.enemy=enemy06.initial(dict(data,economy=self.economy),CONFIG)
         self.enemy_grants={}
         self.enemy_settings=self.read_enemy_settings()
@@ -338,16 +353,14 @@ class Campaign(Management,world04.HostWorld):
         if counter:
             next_enemy['counterattacks']=counter
         if seconds>self.saved_seconds:
-            # Service existing airframe ammunition shortages before buying further reserves.
-            next_enemy=enemy_ammo08.procure(next_enemy,seconds,next_territory,CONFIG,self.enemy_settings['reservePercent'])
+            # Aircraft ammunition is purchased on an actual loadout grant.
             next_enemy=enemy06.procure(next_enemy,seconds,next_territory,CONFIG,self.enemy_settings)
-            next_enemy=enemy_ammo08.procure(next_enemy,seconds,next_territory,CONFIG,self.enemy_settings['reservePercent'])
             next_enemy=enemy_counter18.procure(next_enemy,seconds,next_territory,CONFIG,self.enemy_settings['reservePercent'])
             next_enemy=enemy_upgrade16.procure(next_enemy,seconds,next_territory,next_world.get('garrisonLosses',[]),CONFIG,self.enemy_settings['reservePercent'])
         next_grants=self.enemy_grants
         if flight_states not in (None,'pending'):
             next_enemy,next_grants=enemy_loadout09.authorize(next_enemy,loadout_requests,self.enemy_grants,next_territory,CONFIG,
-                commitment=enemy06.progression(next_territory,self.enemy_settings)['commitment'])
+                commitment=enemy06.progression(next_territory,self.enemy_settings)['commitment'],seconds=seconds)
         enemy_view=enemy06.summary(next_enemy,seconds,next_territory,next_world.get('garrisonLosses',[]),CONFIG,self.enemy_settings)
         if ground_wire is None and self.ground:
             raise ValueError('Ground snapshot missing')
@@ -359,12 +372,24 @@ class Campaign(Management,world04.HostWorld):
         next_ground=ground06.advance(self.ground,ground06.parse(ground_wire,next_territory) if ground_wire is not None else [],next_territory)
         next_transfers=transport07.advance(self.transfers,transport07.parse(cargo_wire,next_ground) if cargo_wire is not None else [],next_ground,len(self.ground))
         next_supplies=supply06.advance(self.supplies,next_territory,orders,next_ground,next_transfers)
-        data=validate(dict(version=5,opening_policy=territory06.OPENING_POLICY,territory=next_territory,inventory=stock,theatre='Syria',seconds=seconds,fleet=rows,orders=orders,
-                           world=next_world,economy=next_economy,enemy=next_enemy,airbase_inventory=secondary,supply_ledger=next_supplies,ground=next_ground))
         with self.b.lock:
+            # Re-read reservations while holding the same lock as Market.
+            # Do not debit cash that has already been committed to other orders.
+            latest_book=json.loads((self.b.root/('market-'+self.session+'.json')).read_bytes())
+            if latest_book['session']!=self.session:
+                raise ValueError('Mismatched Market journal')
+            confirmed={o['id']:o for o in orders}
+            reserved=sum(o['cost'] for o in latest_book['orders']
+                         if o['status']!='rejected' and confirmed.get(o['id'],o)['status']!='rejected'
+                         and not economy05.charged(confirmed.get(o['id'],dict(o,status='submitted'))))
+            weapon_cut=self.weapon_total
+            next_economy=player_economy.settle(next_economy,weapon_cut-self.weapon_committed,reserved)
+            data=validate(dict(version=5,release=release.CURRENT,opening_policy=territory06.OPENING_POLICY,territory=next_territory,inventory=stock,theatre='Syria',seconds=seconds,fleet=rows,orders=orders,
+                           world=next_world,economy=next_economy,enemy=next_enemy,airbase_inventory=secondary,supply_ledger=next_supplies,ground=next_ground))
             self.store(data)
             self.checkpoint_data=data
             self.economy=next_economy
+            self.weapon_committed=weapon_cut
             self.supplies=next_supplies
             self.ground=next_ground
             self.transfers=next_transfers
@@ -382,6 +407,7 @@ class Campaign(Management,world04.HostWorld):
             self.b.saved_orders=(self.session,self.baseline.copy())
             self.inventory_view=inventory_view(data)
             self.secondary_inventory=self.inventory_view['airbaseAmmo']
+        self.publish_player_budget()
         try:
             credit=supply06.construction_credit(self.supplies,self.ground)
             atomic(self.ground_budget,(self.session+'|'+str(credit)).encode('ascii'))
@@ -431,6 +457,7 @@ class Campaign(Management,world04.HostWorld):
                 self.checkpoint_data=data
                 if faction=='blue':
                     self.economy=updated
+                    self.publish_player_budget()
                     self.b.economy_view=(session,updated.copy(),data['orders'],data['seconds'])
                 else:
                     self.enemy=updated
@@ -481,6 +508,11 @@ class Campaign(Management,world04.HostWorld):
                     self.begin(boot)
             return
         if not self.session:
+            return
+        if text.startswith('player weapon charges '+self.session+' '):
+            raw=text.split()[-1]
+            if raw.isdecimal() and 0<=int(raw)<10**12:
+                self.weapon_total=max(self.weapon_total,int(raw))
             return
         if text.startswith('startup report '):
             parts=text.split()
@@ -618,5 +650,6 @@ def autosave(bridge):
         campaign.request.unlink(missing_ok=True)
         campaign.defeat_file.unlink(missing_ok=True)
         campaign.ground_budget.unlink(missing_ok=True)
+        campaign.player_budget.unlink(missing_ok=True)
         campaign.enemy_manifest.unlink(missing_ok=True)
 

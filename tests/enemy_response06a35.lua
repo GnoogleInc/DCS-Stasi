@@ -7,6 +7,8 @@ territoryCapture={byId={
  [4]={id=4,x=4000,z=0,owner="red"},
  [5]={id=5,x=600000,z=0,owner="blue"}}}
 started=0;campaignOffset=0
+function finite(v)return type(v)=="number" and v==v and math.abs(v)<1e9 end
+function distance(a,b)return (a.x-b.x)^2+(a.z-b.z)^2 end
 Unit={Category={AIRPLANE=0,HELICOPTER=1,GROUND_UNIT=2}}
 local function contact(id,category,x,at,defence)
     return {position={x=x,z=0},type=true,lastTime=at,object={

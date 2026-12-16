@@ -206,6 +206,7 @@ function enemyAir.commitRecon(aggregate,now)
 end
 function enemyAir.reconGround(observations,now,hits)
     for _,entry in ipairs(observations or {}) do
+        enemyAir.noteSamContact(nil,entry,now)
         enemyAir.noteUnlocated(entry,now,entry.observerPoint)
     end
     for _,hit in ipairs(hits or {}) do
@@ -215,14 +216,146 @@ function enemyAir.reconGround(observations,now,hits)
     enemyAir.aggregateRecon(aggregate,observations,"000000000000",now)
     enemyAir.commitRecon(aggregate,now)
 end
+-- Game-only geometric exclusion around a located native observation.
+-- This is a fixed fictional campaign buffer, not a SAM's real range.
+enemyAir.samHolds={}
+-- Shared, temporary fictional game exclusion zones. No simulator weapon
+-- range is used. Route versions change only for geometry changes/expiry.
+enemyAir.gameZones={}
+enemyAir.gameZoneRevision=0
+function enemyAir.gameZoneRecord(id,p,now)
+    local zones=enemyAir.gameZones
+    local old=zones[id]
+    if old and distance(old,p)<=500^2 then old.at=now;return end
+    -- Bound the generic game routing workload even in dense scenarios.
+    if not old then
+        local count,oldest,when=0,nil,nil
+        for key,o in pairs(zones) do
+            count=count+1
+            if not when or o.at<when then oldest,when=key,o.at end
+        end
+        if count>=16 then zones[oldest]=nil end
+    end
+    zones[id]={x=p.x,z=p.z,radius=5000,at=now}
+    enemyAir.gameZoneRevision=enemyAir.gameZoneRevision+1
+end
+function enemyAir.gameZonePrune(now)
+    for id,o in pairs(enemyAir.gameZones) do
+        if now-o.at>=300 then
+            enemyAir.gameZones[id]=nil
+            enemyAir.gameZoneRevision=enemyAir.gameZoneRevision+1
+        end
+    end
+end
+function enemyAir.gameZonePermitted(r,id,o)
+    if r.gameZonePermissions and r.gameZonePermissions[id] then return true end
+    -- An explicit investigation assignment can enter its own review cell.
+    -- Routine patrol, transport and strike assignments are not exemptions.
+    return not r.returning and r.reconReview~=nil and r.dutyTarget~=nil
+        and distance(r.dutyTarget,o)<o.radius^2
+end
+function enemyAir.gameRouteConflict(r,obstacles,position)
+    local route=r.gameRoute
+    if not route or #route<2 then return true end
+    local first=2
+    if position and finite(position.x) and finite(position.z) then
+        -- Find the closest not-yet-completed leg. Progress never moves back
+        -- on an accepted route; a retask clears the progress index.
+        local best,closest
+        for i=math.max(2,r.gameRouteIndex or 2),#route do
+            local a,b=route[i-1],route[i]
+            local dx,dz=b.x-a.x,b.y-a.y
+            local norm=dx*dx+dz*dz
+            local t=norm>0 and math.max(0,math.min(1,((position.x-a.x)*dx+(position.z-a.y)*dz)/norm)) or 0
+            local d=distance(position,{x=a.x+dx*t,z=a.y+dz*t})
+            if not closest or d<closest then best,closest=i,d end
+        end
+        first=best or first
+        -- Orbit/duty paths revisit coordinates. Only advance when close to
+        -- the planned line, and never skip the objective before verification.
+        if closest and closest<1000^2 and (r.dutyVerified or r.returning) then r.gameRouteIndex=first
+        else first=math.max(2,r.gameRouteIndex or 2) end
+    end
+    for i=first,#route do
+        local a,b=route[i-1],route[i]
+        local from=i==first and position or {x=a.x,z=a.y}
+        if not enemyAir.gameSegmentClear(from,{x=b.x,z=b.y},obstacles,i==first) then return true end
+    end
+    return false
+end
+function enemyAir.refreshGameZones(r,now)
+    if r.retiring then return end
+    local revision=enemyAir.gameZoneRevision
+    if r.gameZoneRevision==revision and now<(r.nextGameZoneReview or 0) then return end
+    local changed=r.gameZoneRevision~=revision
+    r.gameZoneRevision=revision;r.nextGameZoneReview=now+30
+    local blocked,lookup={},{}
+    for id,o in pairs(enemyAir.gameZones) do
+        if now-o.at<300 and not enemyAir.gameZonePermitted(r,id,o) then
+            blocked[#blocked+1]=o;lookup[id]=o
+        end
+    end
+    r.samObstacles=lookup
+    if #blocked==0 then r.samDirty=nil;return end
+    -- Existing accepted routes are checked, not rewritten just because an
+    -- unrelated intelligence update occurred.
+    local position
+    if enemyAir.unit then
+        local ok,p=pcall(function()local u=enemyAir.unit(r);return u and u:getPoint() end)
+        if ok then position=p end
+    end
+    if enemyAir.gameRouteConflict(r,blocked,position) then
+        if changed or not r.samDirty then r.nextReturnCheck=now end
+        r.samDirty=true
+    else r.samDirty=nil end
+end
+function enemyAir.samHoldActive(site,now,review)
+    local key=review and ("review:"..review) or site
+    return key~=nil and (enemyAir.samHolds[key] or 0)>now
+end
+function enemyAir.holdSamObjective(r,now)
+    local key=r.reconReview and ("review:"..r.reconReview) or r.reconSite or r.strikeSite or r.qrf or r.delivery or r.capSite
+    if key then enemyAir.samHolds[key]=now+300 end
+end
+function enemyAir.noteSamContact(r,entry,now)
+    if (r and r.retiring) or not entry.type or not entry.object then return false end
+    if not entry.visible and (not finite(entry.lastTime) or entry.lastTime>now or now-entry.lastTime>60) then return false end
+    local ok,desc=pcall(function()return entry.object:getDesc()end)
+    if not ok or not desc or desc.category~=Unit.Category.GROUND_UNIT then return false end
+    local attrs=desc.attributes or {}
+    if not (attrs["SAM elements"] or attrs["SAM"] or (attrs["Air Defence"] and not attrs["AAA"])) then return false end
+    if r then r.samSeenAt=now end
+    local p=entry.position
+    if not p or not finite(p.x) or not finite(p.z) then return true end
+    local good,id=pcall(function()return entry.object:getID()end)
+    if not good or type(id)~="number" then return true end
+    enemyAir.gameZoneRecord(id,p,now)
+    if not r then return true end
+    if enemyAir.gameZonePermitted(r,id,enemyAir.gameZones[id]) then return true end
+    r.samObstacles=r.samObstacles or {}
+    local count=0
+    for key,o in pairs(r.samObstacles) do
+        if now-o.at>=300 then r.samObstacles[key]=nil else count=count+1 end
+    end
+    local previous=r.samObstacles[id]
+    if not previous and count>=8 then return true end
+    if not previous or distance(previous,p)>500^2 then
+        r.samObstacles[id]={x=p.x,z=p.z,radius=5000,at=now}
+        if not r.samDirty then r.nextReturnCheck=now end
+        r.samDirty=true
+    else previous.at=now end
+    return true
+end
 function enemyAir.reconScan(now)
     if now<enemyAir.nextRecon then return end
-    enemyAir.nextRecon=now+30
+    enemyAir.nextRecon=now+10
+    enemyAir.gameZonePrune(now)
+    for key,untilAt in pairs(enemyAir.samHolds) do if now>=untilAt then enemyAir.samHolds[key]=nil end end
     local aggregate={}
     for id,r in pairs(enemyAir.flights) do
         local ok,err=pcall(function()
             local u=enemyAir.unit(r)
-            if not u or not u:inAir() or (enemyAir.states[id]~="p" and enemyAir.states[id]~="r" and enemyAir.states[id]~="q" and enemyAir.states[id]~="f") or r.delivery then return end
+            if not u or not u:inAir() or (enemyAir.states[id]~="p" and enemyAir.states[id]~="r" and enemyAir.states[id]~="q" and enemyAir.states[id]~="f" and enemyAir.states[id]~="t") then return end
             local detected=Fleet.intel.detect(u,coalition.side.BLUE)
             if not detected then return end
             if r.reconSite and not r.returning then
@@ -238,6 +371,7 @@ function enemyAir.reconScan(now)
                 end
             end
             for _,entry in ipairs(detected) do
+                enemyAir.noteSamContact(r,entry,now)
                 pcall(Fleet.intel.note,coalition.side.RED,entry,now,u:getName())
                 enemyAir.noteUnlocated(entry,now,u:getPoint())
                 r.observedContact=true
@@ -249,4 +383,5 @@ function enemyAir.reconScan(now)
         end
     end
     enemyAir.commitRecon(aggregate,now)
+    for _,r in pairs(enemyAir.flights) do enemyAir.refreshGameZones(r,now) end
 end

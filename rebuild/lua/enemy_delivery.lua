@@ -9,6 +9,7 @@ function enemyAir.deliveryPoint(r,rad)
     end
 end
 function enemyAir.launchDelivery(r,site,now,counterId)
+    if enemyAir.samHoldActive and enemyAir.samHoldActive(site.site.id,now) then return false end
     local b=enemyAir.home(r)
     local info=spec(r.model)
     if not b or not info or info.mode~="helicopter" then return false end
@@ -28,13 +29,14 @@ function enemyAir.launchDelivery(r,site,now,counterId)
     end
     local stand,departure,mode=enemyAir.departure(b,info,r.id,plan.speed,dest.x,dest.z,tasks())
     if not stand then return false end
-    local route=enemyAir.sortieRoute(departure,dest,home,b:getID(),plan,tasks(),tasks(true),tasks())
-    local data={name=groupName,task="Transport",lateActivation=false,uncontrolled=false,route={points=route},
-        units={{name=name,type=r.model,skill="High",parking=stand.id and tostring(stand.id) or nil,x=stand.x,y=stand.z,alt=stand.y,alt_type="BARO",speed=departure.speed,heading=stand.heading,
+    local start,work,finish=tasks(),tasks(true),tasks()
+    local route=enemyAir.sortieRoute(departure,dest,home,b:getID(),plan,start,work,finish)
+    local data={name=groupName,x=stand.x,y=stand.z,task="Transport",lateActivation=false,uncontrolled=false,route={points=route},
+        units={{name=name,type=r.model,skill="Excellent",parking=stand.id,x=stand.x,y=stand.z,alt=stand.y,alt_type="BARO",speed=departure.speed,heading=stand.heading,
         callsign=100+enemyAir.serial%900,onboard_num=string.format("%03d",enemyAir.serial%999+1),
         payload={pylons={},fuel=info.desc.fuelMassMax or 2000,flare=0,chaff=0,gun=0}}}}
     return enemyAir.beginSpawn(r,{name=name,group=groupName,departure=mode,departurePoint=stand,waypointPlan=plan,delivery=site.site.id,dest=dest,
-        delivered=false,counterId=counterId,dutyTracked=true},data,Group.Category.HELICOPTER,now)
+        delivered=false,counterId=counterId,dutyTracked=true,missionTasks={start=start,work=work,finish=finish}},data,Group.Category.HELICOPTER,now)
 end
 function enemyAir.deliveryObserve(r,u,now,mutate)
     if not r.delivery or r.returning or r.delivered or not r.airborne or u:inAir() then r.deliveryStopped=nil;return end

@@ -47,12 +47,15 @@ def balance(orders, earned, config, adjustment=0):
 
 def validate(economy, orders, config):
     fields={'earned','carry','cash','defeated'}
-    if not isinstance(economy, dict) or set(economy) not in (fields,fields|{'adjustment'}):
+    if not isinstance(economy, dict) or not fields <= set(economy) <= fields|{'adjustment','weapon_debt','weapon_spent'}:
         raise ValueError('Invalid economy')
     earned, carry, cash = (economy[k] for k in ('earned','carry','cash'))
     if any(type(n) is not int for n in (earned,carry,cash)) or not (
             0 <= earned < 10**12 and 0 <= carry < PERIOD and 0 <= cash < 10**12):
         raise ValueError('Invalid economy amounts')
+    for key in ('weapon_debt','weapon_spent'):
+        if type(economy.get(key,0)) is not int or not 0<=economy.get(key,0)<10**12:
+            raise ValueError('Invalid player weapon ledger')
     adjustment=economy.get('adjustment',0)
     if type(adjustment) is not int or not -10**12<adjustment<10**12:
         raise ValueError('Invalid treasury adjustment')
@@ -80,6 +83,9 @@ def advance(previous, old_seconds, seconds, orders, config, territory=None, *, c
     state=dict(earned=earned, carry=carry, cash=cash, defeated=False)
     if adjustment:
         state['adjustment']=adjustment
+    for key in ('weapon_debt','weapon_spent'):
+        if key in previous:
+            state[key]=previous[key]
     return validate(state, orders, config)
 
 
@@ -94,3 +100,4 @@ def projection(economy, saved_orders, live_orders, config, seconds_since_save=0,
                 availableCash=max(0, economy['cash']-reserved-config['cash_reserve']),
                 nextIncome=max(0, PERIOD-economy['carry']-max(0,seconds_since_save)),
                 **policy(config,territory))
+

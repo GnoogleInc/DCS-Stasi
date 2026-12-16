@@ -123,21 +123,22 @@ function depot.prepareWarehouse(w)
     end
 end
 function depot.service(w)
-    -- Renewable reserve, not the native global unlimited-munitions flag.
-    for _,item in ipairs(depot.free or {}) do
-        local ok=pcall(function()
-            local n=w:getItemCount(item)
-            local target=(item:match('^weapons%.shells%.') or item:match('^weapons%.countermeasures%.')) and 100000 or 1000
-            assert(type(n)=="number" and n>=0 and n==math.floor(n),"invalid utility count")
-            if n<target then
-                w:setItem(item,target)
-                assert(w:getItemCount(item)==target,"servicing read-back mismatch")
+    -- Dynamic FARPs cannot inherit mission-editor unlimited flags. Refill
+    -- supported ammunition and utility resources only when serviced.
+    if not depot.farpItems then
+        depot.farpItems={}
+        for item in pairs(Warehouse.getResourceMap() or {}) do
+            if type(item)=="string" and item:match("^weapons%.") then
+                depot.farpItems[#depot.farpItems+1]=item
             end
-        end)
-        if not ok and not depot.freeWarned[item] then
-            depot.freeWarned[item]=true
-            warn("free servicing unavailable "..item)
         end
+    end
+    for _,item in ipairs(depot.farpItems) do
+        pcall(function()
+            local n=w:getItemCount(item)
+            local target=(item:match("^weapons%.shells%.") or item:match("^weapons%.countermeasures%.")) and 100000 or 1000
+            if type(n)=="number" and n>=0 and n<target then w:setItem(item,target) end
+        end)
     end
 end
 -- Read-only audit, batched after startup; host assembles the indexed rows.
@@ -201,69 +202,27 @@ function depot.restoreCounts(w,desired,current)
         end
     end
 end
+-- Native mission warehouses have unlimited munitions. The legacy wire
+-- is kept for checkpoints and already-promised cargo, not stock enforcement.
 function depot.sync(b,now,force)
-    if not depot.desired or depot.blocked or (not force and now-depot.last<10) then return end
+    if not depot.desired or (not force and now-depot.last<10) then return end
     depot.last=now
-    local acquired,w=pcall(function()return b:getWarehouse()end)
-    if not depot.ready and (not acquired or not w) then
-        -- Native startup can precede warehouse registration. No stock has
-        -- been touched by this attempt, so wait for the next normal poll.
-        warn("warehouse startup waiting: "..tostring(w))
-        return
+    if not depot.ready then
+        depot.stock=depot.desired
+        depot.support={}
+        local mask={}
+        for i in ipairs(depot.items) do depot.support[i]=false;mask[i]="0" end
+        depot.mask=table.concat(mask)
+        depot.ready=true
     end
-    local ok,err=pcall(function()
-        assert(acquired and w,"native warehouse unavailable")
-        if not depot.support then depot.initSupport(w) end
-        local current=depot.read(w)
-        if not depot.ready then
-            depot.prepareWarehouse(w)
-            depot.restoreCounts(w,depot.desired,current)
-            current=depot.read(w)
-            depot.ready=true
-        end
-        depot.stock=current
-        if now>=(depot.nextService or 0) then
-            depot.service(w);depot.nextService=now+60
-        end
-        -- The headquarters is serviced immediately. The theatre-wide
-        -- utility sweep must not delay verified initial slot publication.
-        if depot.startupPublished then
-            depot.serviceAll(now)
-            depot.auditStep(w)
-        end
-        log("depot "..debugSession.." "..table.concat(current,":").."|"..depot.mask)
-    end)
-    -- During startup, secondary restoration is scheduled by startupTick
-    -- after ownership checks. Avoid needless reads of still-hostile bases.
-    if ok and depot.startupPublished then depot.syncSecondary(now) end
-    if not ok then
-        depot.blocked=true
-        log("depot "..debugSession.." blocked")
-        warn("warehouse paused: "..tostring(err))
-    end
+    log("depot "..debugSession.." "..table.concat(depot.stock,":").."|"..depot.mask)
+    if depot.startupPublished then depot.syncSecondary(now) end
 end
 function depot.deliver(b,f,now)
     if not f.cargo then return true end
     if f.checked then return false end
     f.checked=true
-    if not depot.ready or depot.blocked then return false end
-    local ok,err=pcall(function()
-        local w=assert(b:getWarehouse())
-        local before=depot.read(w)
-        -- Preflight the entire manifest before any additive write.
-        for i,n in ipairs(f.cargo) do
-            assert(n==0 or (depot.support[i] and before[i]+n<=1000000),"unavailable or full warehouse item "..depot.items[i])
-        end
-        for i,n in ipairs(f.cargo) do
-            if n>0 then
-                w:addItem(depot.items[i],n)
-                assert(w:getItemCount(depot.items[i])==before[i]+n,"delivery read-back mismatch "..depot.items[i])
-            end
-        end
-    end)
-    depot.sync(b,now,true)
-    if not ok then warn("warehouse receipt under review "..f.id.." "..tostring(err)) end
-    return ok and not depot.blocked
+    return depot.ready
 end
 
 -- Captured friendly airfields retain independent native ammunition balances.
@@ -304,26 +263,12 @@ function depot.syncSecondary(now)
     for id in pairs(territoryCapture.captured) do
         local site=territoryCapture.byId[id]
         if site and site.kind=="airbase" then
-            local entry=depot.secondary[id] or {}
+            local entry=depot.secondary[id] or {stock={}}
+            for i in ipairs(depot.items) do entry.stock[i]=entry.stock[i] or 0 end
+            -- The mission warehouse flag already applies to captured bases.
+            entry.ready=true;entry.warned=nil
             depot.secondary[id]=entry
-            local ok,err=pcall(function()
-                local b=assert(territoryCapture.resolveAirbase(site),"airbase unavailable")
-                assert(b:getCoalition()==BLUE,"not friendly")
-                local w=assert(b:getWarehouse(),"warehouse unavailable")
-                if not entry.ready then depot.prepareWarehouse(w) end
-                if not entry.ready then depot.restoreCounts(w,entry.stock) end
-                local stock=depot.read(w,entry.stock or {})
-                entry.stock=stock
-                entry.ready=true
-                if now>=(entry.nextService or 0) then
-                    depot.service(w);entry.nextService=now+60
-                end
-                log("depot site "..debugSession.." "..id.." "..table.concat(stock,":").."|"..depot.mask)
-            end)
-            if not ok then
-                log("depot site "..debugSession.." "..id.." blocked")
-                if not entry.warned then warn("secondary warehouse "..id.." "..tostring(err));entry.warned=true end
-            else entry.warned=nil end
+            log("depot site "..debugSession.." "..id.." "..table.concat(entry.stock,":").."|"..depot.mask)
         end
     end
 end

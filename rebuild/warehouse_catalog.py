@@ -48,7 +48,7 @@ def runtime_block():
 
 
 def fingerprint():
-    return hashlib.sha256((runtime_block()+'|secondary-2-finite-flags').encode('ascii')).hexdigest()
+    return hashlib.sha256((runtime_block()+'|secondary-3-unlimited-flags').encode('ascii')).hexdigest()
 
 
 def patch_runtime(raw):
@@ -81,3 +81,4 @@ def parse_audit(raw):
     return {'status': 'reported', 'items': [
         dict(id=key, **STAGED[key], state=value)
         for key,value in zip(sorted(STAGED),values)]}
+

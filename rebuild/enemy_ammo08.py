@@ -216,6 +216,45 @@ def issue(state,airframe_id,serial,basket,territory,config):
     return dict(state,ammo=next_ledger)
 
 
+def load_cost(state, aircraft, basket, config):
+    """Cost of additional game ammunition needed for this single load."""
+    home=aircraft.get('home',aircraft['base'])
+    local=state.get('ammo',empty())['bases'].get(home,{})
+    goods=prices(config)
+    return sum(max(0,n-stock(local.get(sku,{'bought':0,'issued':0})))*goods[sku]['price']
+               for sku,n in basket.items())
+
+
+def purchase_issue(state,airframe_id,serial,basket,territory,config,seconds):
+    """Buy exactly the missing stores and issue once, as one saved transaction."""
+    row=next((a for a in state['airframes'] if str(a['at'])==airframe_id),None)
+    if row is None or type(seconds) is not int or seconds<1:
+        raise ValueError('Invalid game rearm request')
+    ledger=state.get('ammo',empty())
+    prior=ledger['issues'].get(airframe_id)
+    if prior and prior['serial']==serial and prior['basket']==basket:
+        return state
+    if not basket or not set(basket)<=compatible(row['model'],config) or any(
+            type(n) is not int or not 1<=n<=MAX_STOCK for n in basket.values()):
+        raise ValueError('Invalid game loadout')
+    cost=load_cost(state,row,basket,config)
+    if cost>max(0,state['cash']-config.get('cash_reserve',0)):
+        raise ValueError('Insufficient Red funds for game loadout')
+    next_ledger=deepcopy(ledger)
+    base=row.get('home',row['base'])
+    local=next_ledger['bases'].setdefault(base,{})
+    for sku,n in basket.items():
+        entry=local.setdefault(sku,dict(bought=0,issued=0))
+        missing=max(0,n-stock(entry))
+        if entry['bought']+missing>MAX_COUNT:
+            raise ValueError('Red ammunition history limit')
+        entry['bought']+=missing
+    if cost:
+        next_ledger['lastBuy']=seconds
+    prepared=dict(state,ammo=next_ledger,cash=state['cash']-cost)
+    return issue(prepared,airframe_id,serial,basket,territory,config)
+
+
 def summary(state,territory,config):
     goods=prices(config)
     ledger=state.get('ammo',empty())

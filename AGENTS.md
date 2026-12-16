@@ -132,3 +132,19 @@ Prioritise completing the actual game mode over further development of safety in
 Begin implementation immediately. Do not respond with another extensive development plan.
 
 Continue working until a substantial gameplay increment is completed or a genuine blocker is encountered.
+
+# DCS Antistasi development rules
+
+- Each new update increments the Foundation release and begins a fresh campaign.
+- Push every completed update, including its source, tests, release MIZ and checksum,
+  directly to GitHub main. Verify the remote head before reporting completion.
+  Do not create new branches or force-push.
+- Do not implement backward save migration, cross-release imports, or old
+  release telemetry compatibility. Do not delete old save files automatically.
+- Commander on the map is the authority for player ground equipment placement
+  and orders. Do not reintroduce F10 placement or unit-control marker commands.
+- Place individual game objects at the player's exact chosen coordinates.
+  Reject invalid locations; do not automatically arrange or reposition groups.
+- Maintain the native mission integration, current-release save integrity and
+  local host-only command authentication. Keep live DCS verification separate
+  from offline tests.

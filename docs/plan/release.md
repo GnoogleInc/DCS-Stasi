@@ -2,6 +2,10 @@
 
 [Plan index](README.md) · [Live cards](live.md) · [Existing evidence procedure](../../records/README.md)
 
+## Mandatory save rule
+
+Every update increments the release and starts a new campaign. Do not maintain backward save migration, old release log compatibility or cross-release import. Preserve old files on disk; only current-release saves can be restored.
+
 ## Development loop
 
 1. Read the latest decision register and the last matching run. Identify the single question the next build should answer. Name the control and what remains intentionally unchanged.
@@ -75,3 +79,4 @@ A proposed stability gate is three matched normal ten-minute runs including a fo
 ## Rollback
 
 Stop the affected mission, preserve local data and record the failed hash. Select the previous known comparison MIZ. If persistent data exists, verify the reader supports that schema, otherwise use a separate copy of the matching backup. Never downgrade a save in place. Compare restored balance, defeat status, serials, outstanding orders and site ownership before allowing new mutations. Publish the rollback reason and the narrowest remaining test.
+

@@ -166,14 +166,13 @@ const money=x=>Number.isFinite(x)?'$'+number(x):'—';
 const table=(cols,rows)=>rows.length?'<div class="tablewrap"><table><thead><tr>'+cols.map(c=>'<th>'+esc(c)+'</th>').join('')+'</tr></thead><tbody>'+rows.map(r=>'<tr>'+r.map(v=>'<td>'+esc(v)+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>':'<p>No records available.</p>';
 const metrics=items=>'<div class="metrics">'+items.map(([k,v])=>'<div class="metric"><small>'+esc(k)+'</small><strong>'+esc(v)+'</strong></div>').join('')+'</div>';
 const sections={
- 'Operations':['Overview','Map','Ground forces','Enemy','Intelligence'],
+ 'Operations':['Map','Overview','Ground forces','Enemy','Intelligence'],
  'Resources':['Inventory','Market'],
  'Management':['Campaign','Quick reference','Debug']
 };
 const tabs=Object.values(sections).flat();
 const views={
  'Inventory':[['Inventory','Stock'],['Supplies','Supplies & transport'],['Warehouse','Warehouse audit']],
- 'Ground forces':[['Ground forces','Deployed'],['Prefabs','Construction']],
  'Market':[['Market','Purchase'],['Orders','Deliveries'],['Treasury','Finances']]
 };
 const parentTab=name=>tabs.find(t=>views[t]?.some(([k])=>k===name))||name;
@@ -183,7 +182,7 @@ function openSection(name){
  tab=name;nav();header();render();
  window.scrollTo(0,0);
 }
-let tab='Overview',state=null,catalog=[],reference=null,referenceError=false,zoom=1,siteSelected=false,networkError=false,lastSignature='';
+let tab='Map',state=null,catalog=[],reference=null,referenceError=false,zoom=1,siteSelected=false,networkError=false,lastSignature='';
 function nav(){
   const rail=$('tabs'),jump=$('sections');
   if(!rail.childElementCount){
@@ -295,17 +294,8 @@ function supplyRows(){
 function inventoryRows(){
  const out=supplyRows(),a=stockContext().ammo,fleet=fleetContext();
  const orders=state?.market?.orders??state?.checkpointInventory?.orders??[];
- const keys=new Set([...entries(reference?.goods||{}).filter(([,c])=>c.kind==='weapon').map(([k])=>k),...Object.keys(a||{})]);
  const bases=stockLocations().filter(l=>l.kind==='airbase');
- for(const base of bases){if(base.name!=='Rayak')for(const k of Object.keys(secondaryAmmo(base)||{}))keys.add(k)}
- for(const k of keys){
-  const name=reference?.goods?.[k]?.label||k;
-  out.push({location:'Rayak',type:'Ammunition',key:k,name,available:stockCount(k),incoming:incoming('supplier',k),note:stockContext().source});
-  for(const base of bases)if(base.name!=='Rayak'){
-   const stock=secondaryAmmo(base);
-   out.push({location:base.name,type:'Ammunition',key:k,name,available:stock&&Object.hasOwn(stock,k)?stock[k]:null,incoming:0,note:stock?(state?.admitted&&!networkError?'Native warehouse':'Saved checkpoint'):'Stock not reported'});
-  }
- }
+ for(const base of bases)out.push({location:base.name,type:'Ammunition',key:'unlimited',name:'Aircraft ammunition',available:Infinity,incoming:0,note:'Unlimited; charged upon loading'});
  const fleetKeys=new Set([...Object.keys(fleet||{}),...orders.filter(o=>o.action==='aircraft'&&pendingStates.has(o.status)).map(o=>o.kind)]);
  for(const k of fleetKeys)out.push({location:'Rayak',type:'Aircraft',key:k,name:airName(k),available:fleet?fleet[k]??0:null,incoming:incoming('aircraft',k),note:'Available fleet · includes parked aircraft'});
  for(const [k,c] of entries(reference?.goods||{}).filter(([,c])=>c.kind==='part'))out.push({location:'Rayak',type:'Legacy CTLD',key:k,name:c.label,available:null,incoming:incoming('supplier',k),note:'Historical receipts are not usable stock'});
@@ -318,7 +308,7 @@ function groupedInventory(){
   if(!groups.has(id))groups.set(id,[]);
   groups.get(id).push(r);
  }
- const sum=(rows,key)=>{const values=rows.map(r=>r[key]).filter(Number.isFinite);return values.length?values.reduce((a,b)=>a+b,0):null};
+ const sum=(rows,key)=>{const values=rows.map(r=>r[key]).filter(n=>typeof n==='number'&&!Number.isNaN(n));return values.length?values.reduce((a,b)=>a+b,0):null};
  return [...groups.values()].map(rows=>{
   const representative=rows[0],local=rows.find(r=>r.location===inventoryLocation);
   const total=sum(rows,'available'),ordered=sum(rows,'incoming'),all=inventoryLocation==='all';
@@ -335,7 +325,7 @@ function inventoryTable(rows){
  let last='';
  const body=rows.map(r=>{
   const section=r.type!==last?'<tr class="inventory-section"><th colspan="'+headings.length+'">'+esc(last=r.type)+'</th></tr>':'';
-  const amount=n=>'<td class="num '+(n===0?'muted':'')+'">'+esc(number(n))+'</td>';
+  const amount=n=>'<td class="num '+(n===0?'muted':'')+'">'+esc(n===Infinity?'Unlimited':number(n))+'</td>';
   return section+'<tr><td>'+esc(r.name)+(r.type==='General'||r.type==='Legacy CTLD'?'<small class="inventory-note">'+esc(r.note)+'</small>':'')+'</td>'+amount(r.available)+amount(r.incoming)+amount(r.total)+'</tr>';
  }).join('');
  return '<div class="tablewrap"><table class="inventory-table"><thead><tr>'+headings.map((h,i)=>'<th'+(i?' class="num"':'')+'>'+esc(h)+'</th>').join('')+'</tr></thead><tbody>'+body+'</tbody></table></div>'+(!rows.length?'<p>No matching stocked or incoming equipment is reported.</p>':'');
@@ -343,11 +333,11 @@ function inventoryTable(rows){
 function inventoryView(){
  const ctx=stockContext(),locations=stockLocations(),airbases=locations.filter(l=>l.kind==='airbase'||l.kind==='farp');
  if(inventoryLocation!=='all'&&!airbases.some(l=>l.name===inventoryLocation))inventoryLocation='all';
- const all=inventoryLocation==='all',selected=airbases.find(l=>l.name===inventoryLocation),partial=airbases.some(l=>l.name!=='Rayak'&&!secondaryAmmo(l))||Object.values(ctx.ammo||{}).some(v=>v===null),unreported=!all&&inventoryLocation!=='Rayak'&&!secondaryAmmo(selected);
- const options=[['all','All locations — total stock'],...airbases.map(l=>[l.name,l.name+(l.name==='Rayak'?' · HQ':l.kind==='farp'?' · supplies only':secondaryAmmo(l)?' · ammo tracked':' · stock not reported')])];
+ const all=inventoryLocation==='all',selected=airbases.find(l=>l.name===inventoryLocation),partial=false,unreported=false;
+ const options=[['all','All locations — total stock'],...airbases.map(l=>[l.name,l.name+(l.name==='Rayak'?' · HQ':l.kind==='farp'?' · supplies only':' · unlimited ammo')])];
  return '<div class="inventory-layout"><aside class="inventory-sidebar"><h3>Airbases</h3><div class="inventory-locations" role="group" aria-label="Select inventory location">'+options.map(([k,v])=>'<button data-inventory-location="'+esc(k)+'" aria-pressed="'+(k===inventoryLocation)+'">'+esc(v)+'</button>').join('')+'</div><p>Friendly airbases · '+airbases.length+'</p></aside>'+
  '<div class="inventory-main"><div class="section-head"><h3>'+esc(all?'All locations — total inventory':inventoryLocation+' inventory')+'</h3><div class="stock-links">'+(selected?.kind==='airbase'?'<button id="showBase">Show on map</button>':'')+'<button data-tab="Market">Market</button><button data-tab="Orders">Deliveries</button></div></div>'+
- '<p class="stock-source">'+esc(unreported?'No inventory feed for this airbase':inventoryLocation!=='all'&&inventoryLocation!=='Rayak'?'Secondary airbase ammunition · '+ctx.source:ctx.source)+' · Ordered = pending deliveries. Total stock = current stock across all locations, excluding orders. — = unknown.</p>'+
+ '<p class="stock-source">'+esc('Aircraft ammunition unlimited at mission airbases; aircraft and supplies remain tracked')+' · Ordered = pending deliveries. Total stock = current stock across all locations, excluding orders. — = unknown.</p>'+
  (partial?'<p class="notice">Totals cover reported stock only. Some items or friendly airbase inventories are unverified.</p>':'')+
  (unreported?'<p class="notice">Stock at this base is not reported. No quantities have been assumed.</p>':'')+
  '<div class="toolbar"><label>Find equipment<input id="inventorySearch" type="search" value="'+esc(inventorySearch)+'" placeholder="Search stock"></label></div><div id="inventoryRows">'+inventoryTable(filteredInventory())+'</div>'+
@@ -484,13 +474,10 @@ function warehouseAudit(){
  return '<details><summary>Native catalogue audit · '+readable+'/'+items.length+' readable in DCS</summary><p>Items missing from the simulator resource map cannot be ordered. Readability alone is not a live delivery or rearming test.</p>'+table(['Item','Proposed price','Native read'],items.map(x=>[x.label,money(x.price),x.state]))+'</details>';
 }
 function warehouseView(){
- const ctx=stockContext(),stock=ctx.ammo;
- const warning=state?.depot==='blocked'?'<div class="notice">Warehouse checks failed. Freight dispatch paused.</div>':'';
- if(!stock)return warning+'<p>Waiting for a verified Rayak warehouse report.</p>'+warehouseAudit();
- return warning+'<h3>Rayak · Native ammunition</h3><p class="stock-source">'+esc(ctx.source)+'</p>'+
- '<p>Counts are sampled every 10 simulation seconds and after delivery. Ground crew use can reduce available stock. Delivered totals are historical.</p>'+
- table(['Supply','Available','Incoming','Delivered historically','Unit price'],entries(stock).map(([sku,n])=>[reference?.goods?.[sku]?.label||sku,number(n),number(incoming('supplier',sku)),number(partReceived(sku)),money(reference?.goods?.[sku]?.price)]))+
- '<p>The expanded native catalogue is tracked. Unsupported items are not available or orderable. New freight uses revised prices; previously placed orders retain their original cost. CTLD components are listed separately.</p>'+warehouseAudit();
+ const m=state?.market;
+ return '<h3>Unlimited aircraft ammunition</h3><p>Mission airbase weapons are always available. The Blue faction pays when players load or rearm weapons. Aircraft stock and general supplies remain finite.</p>'+
+ metrics([['Weapons paid',money(m?.weapon_spent??0)],['Unpaid weapons',money(m?.weapon_debt??0)]])+
+ table(['Weapon','Availability','Base unit price'],entries(reference?.goods||{}).filter(([,c])=>c.kind==='weapon').map(([k,c])=>[c.label,'Unlimited',money(c.price)]));
 }
 function ordersView(){
  const m=state?.market;
@@ -498,15 +485,15 @@ function ordersView(){
  return '<p>Aircraft and cargo purchases wait up to 30 simulation seconds for compatible orders. Matching transports form pairs; compatible fighters form groups of up to four. Each receipt is independent.</p>'+table(['Model','Manifest','Destination','Cost','Order','Transport','Ferry flight'],(m?.orders||[]).slice().reverse().map(o=>{const f=m?.ferryGroups?.[o.id];return [o.kind,cargo(o.basket)||(o.action==='aircraft'?'Aircraft delivery':'Aircraft collection'),'Rayak',(o.cost===0?'$0 · Debug':money(o.cost)),o.status,m.transports?.[o.id]||'—',f?'Ferry '+f.flight+' · '+f.size+' aircraft':o.action==='aircraft'&&o.status==='queued'?'Collecting orders':'—']}))+
  '<h3>Delivered to Rayak · cumulative totals</h3>'+table(['Supply','Qty'],entries(m?.stock||{}).map(([k,n])=>[reference?.goods?.[k]?.label||k,n]));
 }
-let cart={},carrier='C-130',searchTerm='',page=0,sessionKey='',procureMode='weapons',procureAir='',procureFamily='',procureVariant='';
+let cart={},carrier='C-130',searchTerm='',page=0,sessionKey='',procureMode='supply',procureAir='',procureFamily='',procureVariant='';
 const limits={'C-130':18000,'IL-76MD':40000};
 function freight(){
  const s=marketData(),box=$('freight');
  const key=s.campaign+(s.free?':free':':paid');
  if(sessionKey!==key){cart={};sessionKey=key;page=0;searchTerm='';procureAir='';procureFamily='';procureVariant=''}
- for(const k of Object.keys(cart)){if(!Object.hasOwn(s.catalog,k)||s.catalog[k].kind==='part')delete cart[k]}
- if(procureMode==='part')procureMode='supply';
- const cap=limits[carrier],items=entries(cart),goods=entries(s.catalog).filter(([k,c])=>['supply','weapon'].includes(c.kind));
+ for(const k of Object.keys(cart)){if(!Object.hasOwn(s.catalog,k)||s.catalog[k].kind!=='supply')delete cart[k]}
+ procureMode='supply';
+ const cap=limits[carrier],items=entries(cart),goods=entries(s.catalog).filter(([k,c])=>c.kind==='supply');
  const compat=s.weaponCompatibility||{aircraft:{},items:{}};
  const owned=new Map();for(const a of s.fleet||[]){if(a.status!=='lost')owned.set(a.type,(owned.get(a.type)||0)+1)}
  const airIds=[...new Set([...Object.keys(s.prices||{}),...Object.keys(compat.aircraft),...owned.keys()])].sort((a,b)=>Number(owned.has(b))-Number(owned.has(a))||String(airName(a)).localeCompare(String(airName(b))));
@@ -527,9 +514,9 @@ function freight(){
  const room=Math.max(0,(supply?.free??0)-(cart.supplies||0));
  const max=c=>Math.max(0,Math.min(c.kind==='supply'?room:Infinity,Math.floor(s.free?left/c.mass:Math.min(left/c.mass,cash/c.price))));
  const valid=!!state?.depot&&state.depot!=='blocked'&&items.length&&(cart.supplies||0)<=(supply?.free??0)&&!items.some(([k])=>unsupported(k))&&left>=0&&cash>=0&&!s.moving&&!busy&&s.connected;
- box.innerHTML='<p>Catalogue · '+goods.filter(([,c])=>c.kind==="weapon").length+' warehouse entries · '+goods.filter(([,c])=>c.kind==="supply").length+' general supply resource. HQ storage free after pending orders: '+number(supply?.free)+' points.</p><select id="carrier">'+entries(limits).map(([k,v])=>'<option value="'+k+'" '+(k===carrier?'selected':'')+'>'+k+' · '+v/1000+' t</option>').join('')+'</select> &nbsp; <b>'+mass.toLocaleString()+' / '+cap.toLocaleString()+' kg</b> · '+left.toLocaleString()+' kg free · '+money(price)+' · '+(s.free?'No charge':money(cash)+' left')+'<progress style="display:block;width:100%;margin:12px 0" max="'+cap+'" value="'+mass+'"></progress>'+
+ box.innerHTML='<p>Aircraft ammunition is unlimited and charged on loading/rearming. General supply transport only. HQ storage free after pending orders: '+number(supply?.free)+' points.</p><select id="carrier">'+entries(limits).map(([k,v])=>'<option value="'+k+'" '+(k===carrier?'selected':'')+'>'+k+' · '+v/1000+' t</option>').join('')+'</select> &nbsp; <b>'+mass.toLocaleString()+' / '+cap.toLocaleString()+' kg</b> · '+left.toLocaleString()+' kg free · '+money(price)+' · '+(s.free?'No charge':money(cash)+' left')+'<progress style="display:block;width:100%;margin:12px 0" max="'+cap+'" value="'+mass+'"></progress>'+
  (items.length?marketTable(['Manifest','Qty','Weight','Cost',''],items.map(([k,n])=>{const c=s.catalog[k];return [esc(displayName(k,c)),n,n*c.mass+' kg',money(s.free?0:n*c.price),'<button data-less="'+k+'">−1</button> <button data-drop="'+k+'">Remove</button>']})):'')+
- '<p><button id="dispatch" '+(valid?'':'disabled')+'>Dispatch one flight</button> <button id="empty">Clear</button> '+(left<0?'Over capacity':cash<0?'Over budget':left===0?'Fully loaded':'')+'</p><h3>Procurement catalogue</h3><label>Catalogue view <select id="procureMode">'+options(['weapons','aircraft','extended','missiles','bombs','nurs','torpedoes','jato_conts','supply','all'],procureMode,x=>({weapons:'All weapons',extended:'Additional warehouse items',aircraft:'By aircraft',missiles:'Missiles',bombs:'Bombs',nurs:'Rockets',torpedoes:'Torpedoes',jato_conts:'Take-off boosters',supply:'General supplies',all:'All warehouse supplies'})[x])+'</select></label>'+chooser+(procureMode==='aircraft'?'':'<p><input type="search" id="lookup" style="width:65%" placeholder="Search by name, family or DCS ID" value="'+esc(searchTerm)+'"></p>')+'<small>Aircraft lists cover known DCS mappings. Additional warehouse items lists entries without aircraft mappings. All weapons includes both lists. Unavailable items cannot be ordered on this installation. Fill uses remaining space and funds.</small><div id="matches"></div>';
+ '<p><button id="dispatch" '+(valid?'':'disabled')+'>Dispatch one flight</button> <button id="empty">Clear</button> '+(left<0?'Over capacity':cash<0?'Over budget':left===0?'Fully loaded':'')+'</p><h3>Procurement catalogue</h3><label>Catalogue view <select id="procureMode">'+options(['supply'],procureMode,x=>({weapons:'All weapons',extended:'Additional warehouse items',aircraft:'By aircraft',missiles:'Missiles',bombs:'Bombs',nurs:'Rockets',torpedoes:'Torpedoes',jato_conts:'Take-off boosters',supply:'General supplies',all:'All warehouse supplies'})[x])+'</select></label>'+chooser+(procureMode==='aircraft'?'':'<p><input type="search" id="lookup" style="width:65%" placeholder="Search by name, family or DCS ID" value="'+esc(searchTerm)+'"></p>')+'<small>Fill uses remaining cargo space, supply capacity and funds.</small><div id="matches"></div>';
  function list(){
  const normalize=value=>value.toLowerCase().replace(/[^a-z0-9]+/g,'');
  const query=normalize(searchTerm);
@@ -717,13 +704,73 @@ function sitePanel(s,hq,sites){
  return '<div class="tag" style="color:'+siteColors[s.owner]+'">'+esc(s.owner)+' · '+esc(kindNames[s.kind])+'</div><h3>'+esc(s.name)+'</h3>'+
  '<p>'+(s.id===hq?.id?'Headquarters':hq?km(mapDistance(s,hq))+' from HQ':'')+' · '+money((s.kind==='oil'?2:1)*5000)+' / 10 min if owned</p>'+
  '<div class="stock-links"><button id="zoomSite">Zoom to site</button>'+(base?'<button id="baseStock">View stock</button>':'')+'<button id="clearPick">Clear</button></div>'+
- (s.owner!=='blue'?'<p>In DCS, place a Blue F10 marker inside the boundary with <code>capture</code> (120 supplies) or <code>capture 12</code> to reuse vehicle #12. Hold the uncontested site for 20 seconds and leave a living ground unit there to retain ownership.</p>':'')+
+ (s.owner!=='blue'?'<p>Select an existing Blue ground group and use Move selected group to set a destination inside the boundary. Hold the uncontested site for 20 seconds and leave a living ground unit there to retain ownership.</p>':'')+
  '<small>Nearby sites</small>'+nearby.map(t=>'<button class="near" data-near="'+t.id+'"><span style="color:'+siteColors[t.owner]+'">'+mapIcons[t.kind]+' '+esc(t.name)+'</span> '+km(mapDistance(s,t))+'</button>').join('')+'<hr>';
 }
 function mapZoneShape(s,xy,scale,active){
  const [x,y]=xy(s.x,s.z),color=siteColors[s.owner];
  const shape=s.shape===2?'<polygon points="'+s.vertices.map(p=>xy(p[0],p[1]).join(',')).join(' ')+'"':'<circle cx="'+x+'" cy="'+y+'" r="'+s.radius*scale+'"';
  return shape+' fill="'+color+'" fill-opacity="'+(s.owner==='neutral'?'.19':'.13')+'" stroke="'+(active&&s.owner!=='neutral'?'#ffdb82':color)+'" stroke-width="'+(active?2:1)+'" vector-effect="non-scaling-stroke"/>';
+}
+let groundMode='',groundDraft=[],groundRecipe='',groundSite=0,groundHeading=0,groundDestination=null,groundRequest=null,groundMessage='',groundSubmitting=false;
+function manualItems(){return reference?.manualGround||[]}
+function mapGroundPanel(g){
+ const items=manualItems(),ctl=state?.groundControl,enabled=!!(ctl?.enabled&&!networkError&&debugToken&&!groundRequest&&!groundSubmitting);
+ if(!items.some(v=>v.id===groundRecipe))groundRecipe=items[0]?.id||'';
+ const available=items.find(v=>v.id===groundRecipe);
+ const farps=Object.keys(supplyContext()?.sites||{}).filter(k=>k.startsWith('farp:')).map(k=>Number(k.slice(5)));
+ const cost=groundDraft.reduce((sum,r)=>sum+(items.find(v=>v.id===r.recipe)?.points||0),0);
+ const group=g?.side===2&&g?.category==='ground'&&/^Stasi Blue Ground \d+$/.test(g.name)?Number(g.name.split(' ').pop()):0;
+ const sources=[[0,'Rayak (HQ)'],...farps.map(n=>[n,'FARP #'+n])];
+ return '<div class="placement"><h3>Ground commands</h3><p>Choose an item, then click its exact position on the map. Add each item separately to create a custom group.</p>'+
+ '<label>Supply source<select id="groundSite">'+sources.map(([k,v])=>option(String(k),v,String(groundSite))).join('')+'</select></label>'+
+ '<label>Item type<select id="groundRecipe">'+items.map(r=>option(r.id,r.label+' · '+r.points+' supplies',groundRecipe)).join('')+'</select></label>'+
+ '<label>Heading (degrees)<input id="groundHeading" type="number" min="0" max="359" step="1" value="'+groundHeading+'"></label>'+
+ '<div class="stock-links"><button id="groundPlaceMode" aria-pressed="'+(groundMode==='place')+'" '+(enabled&&available?'':'disabled')+'>'+ (groundMode==='place'?'Finish picking':'Place on map')+'</button><button id="groundMoveMode" '+(enabled&&group?'':'disabled')+'>Move selected group</button></div>'+
+ '<p>'+groundDraft.length+' item(s) · '+number(cost)+' supplies</p>'+
+ (groundDraft.length?'<ol>'+groundDraft.map((r,i)=>'<li>'+esc(items.find(v=>v.id===r.recipe)?.label||r.recipe)+' <small>('+r.x+', '+r.z+') · '+r.heading+'°</small> <button data-remove-draft="'+i+'" '+(groundRequest?'disabled':'')+'>Remove</button></li>').join('')+'</ol>':'')+
+ '<div class="stock-links"><button id="groundDeploy" '+(enabled&&groundDraft.length?'':'disabled')+'>Deploy group</button><button id="groundClear" '+(groundRequest?'disabled':'')+'>Clear draft</button></div>'+
+ (Number.isInteger(groundDestination?.x)?'<p>Destination: '+groundDestination.x+', '+groundDestination.z+'</p><button id="groundMoveConfirm" '+(enabled?'':'disabled')+'>Confirm move</button>':'')+
+ (groundMode==='place'?'<p>Placement mode: click empty map space; invalid positions are rejected, never shifted automatically.</p>':groundMode==='move'?'<p>Click a game-map destination, then confirm.</p>':'')+
+ '<p role="status">'+esc(groundMessage||(!enabled?'Wait for the host and empty command queue.':''))+'</p></div><hr>';
+}
+async function postGround(q){
+ const ctl=state?.groundControl;
+ if(!ctl?.enabled||groundRequest||groundSubmitting||networkError)return;
+ groundSubmitting=true;groundMessage='Sending request…';render(true);
+ try{
+    const r=await fetch('/api/ground',{method:'POST',headers:{'Content-Type':'application/json','X-Stasi-Debug':debugToken,'X-Stasi-Session':ctl.session},body:JSON.stringify(q)});
+    const data=await r.json();if(!r.ok)throw Error(data.error||'Request refused');
+    groundRequest={id:data.id,action:q.action,session:ctl.session};
+    groundMessage='Queued; waiting for game verification.';
+    groundMode='';
+ }catch(e){groundMessage=e.message||'Unknown outcome; check the map before retrying.'}
+ finally{groundSubmitting=false;render(true)}
+}
+function checkGroundResult(next){
+ if(!groundRequest)return;
+ const ctl=next?.groundControl,last=ctl?.last;
+ if(ctl?.session&&ctl.session!==groundRequest.session){groundMessage='Session changed; verify prior request before retrying.';groundRequest=null;groundDraft=[];groundDestination=null;return}
+ if(!last||last.id!==groundRequest.id||['submitted','queued'].includes(last.result))return;
+ groundMessage=last.detail||last.result;
+ if(last.result==='applied'){
+    if(groundRequest.action==='place')groundDraft=[];else groundDestination=null;
+ }
+ groundRequest=null;
+}
+function mapLayoutShapes(xy,scale){
+ if(zoom<12)return '';
+ const shapes=[];
+ for(const layout of Object.values(state?.airbaseLayouts||{})){
+    for(const r of layout.runways||[]){
+      const c=Math.cos(r.course),d=Math.sin(r.course),corners=[[-1,-1],[1,-1],[1,1],[-1,1]].map(([a,b])=>xy(r.x+a*c*r.length/2-b*d*r.width/2,r.z+a*d*r.length/2+b*c*r.width/2));
+      shapes.push('<polygon points="'+corners.map(p=>p.join(',')).join(' ')+'" fill="#617988" stroke="#bacbd5" stroke-width="'+(0.7/zoom)+'"/>');
+      const a=xy(r.x-c*r.length/2,r.z-d*r.length/2),b=xy(r.x+c*r.length/2,r.z+d*r.length/2);
+      shapes.push('<path d="M'+a.join(' ')+'L'+b.join(' ')+'" stroke="#e0e7ed" stroke-width="'+(.65/zoom)+'" stroke-dasharray="'+(3/zoom)+' '+(3/zoom)+'" fill="none"/>');
+    }
+    if(zoom>=24)for(const p of layout.parking||[]){const [x,y]=xy(p.x,p.z);shapes.push('<rect x="'+(x-Math.max(5*scale,1/zoom))+'" y="'+(y-Math.max(5*scale,1/zoom))+'" width="'+Math.max(10*scale,2/zoom)+'" height="'+Math.max(10*scale,2/zoom)+'" fill="#c5c9a1" stroke="#1d2c34" stroke-width="'+(.5/zoom)+'"/>')}
+ }
+ return shapes.join('');
 }
 function mapView(){
  if(!siteCatalogue.length)return '<p>'+esc(mapError||'Loading the Syria site catalogue…')+'</p>';
@@ -782,6 +829,7 @@ function mapView(){
  }
  for(const row of groups)if(zoom<16&&row.key!==g?.key)marker(row,row.key,'mapgroup',false,row.name+' · '+row.units.length+' units');
  for(const u of units)if(zoom>=16||groupKey(u)===g?.key)marker(u,unitKey(u),'mapunit',u===unit,u.type+' · '+u.name);
+ const draftMarks=groundDraft.map((r,i)=>{const [x,y]=xy(r.x,r.z);return '<g transform="'+transform(x,y)+'" pointer-events="none"><circle r="6" fill="#e4c585" stroke="#18242c"/><text x="9" y="4" font-size="10" fill="#fff">'+(i+1)+'</text></g>'}).join('')+(Number.isInteger(groundDestination?.x)?(()=>{const [x,y]=xy(groundDestination.x,groundDestination.z);return '<circle cx="'+x+'" cy="'+y+'" r="'+(7/zoom)+'" fill="none" stroke="#efcc68" stroke-width="'+(2/zoom)+'"/>'})():'');
  const measure=ruler.map(([x,y])=>'<circle cx="'+x+'" cy="'+y+'" r="'+4/zoom+'" fill="#ffe094"/>').join('')+(ruler.length===2?'<polyline points="'+ruler.join(' ')+'" fill="none" stroke="#ffe094" stroke-width="2" vector-effect="non-scaling-stroke"/>':'');
  const distanceText=ruler.length===2?km(Math.hypot(ruler[1][0]-ruler[0][0],ruler[1][1]-ruler[0][1])/scale):ruler.length?'Choose end point':'Choose start point';
  const legend=Object.entries(siteColors).map(([k,c])=>'<span style="color:'+c+'">'+k.toUpperCase()+' '+sites.filter(s=>s.owner===k).length+'</span>').join(' · ');
@@ -791,17 +839,17 @@ function mapView(){
  selector('mapKind','Site type',[['all','All types'],...Object.entries(kindNames)],mapKind)+
  selector('mapOwner','Owner',[['all','All owners'],['blue','Blue'],['red','Red'],['neutral','Neutral']],mapOwner)+
  '<button id="resetFilters">Clear filters</button><button id="expandMap">'+(mapWide?'Exit full map':'Full map')+'</button></div>'+
- '<div class="maplayout"><div class="stage"><svg id="theatre" class="'+(measuring?'measuring':'')+'" viewBox="'+mapBox()+'" role="group" aria-label="Syria campaign map"><g pointer-events="none">'+cells+grid+fronts+zones.join('')+'</g>'+marks.join('')+objects.join('')+'<g pointer-events="none">'+labels.join('')+measure+'</g></svg>'+
+ '<div class="maplayout"><div class="stage"><svg id="theatre" class="'+(measuring||groundMode?'measuring':'')+'" viewBox="'+mapBox()+'" role="group" aria-label="Syria campaign map"><g pointer-events="none">'+cells+grid+fronts+zones.join('')+mapLayoutShapes(xy,scale)+draftMarks+'</g>'+marks.join('')+objects.join('')+'<g pointer-events="none">'+labels.join('')+measure+'</g></svg>'+
  '<div class="maptools"><button id="zoomOut" aria-label="Zoom out">−</button><button id="zoomIn" aria-label="Zoom in">+</button><button id="zoomReset">Fit</button><button data-hq>HQ</button><button id="mapLabels" aria-pressed="'+showLabels+'">Labels</button><button id="measure" aria-pressed="'+measuring+'">Measure</button></div>'+
  '<div class="north">↑<br>N</div><div class="scale">'+(measuring?distanceText+' · Esc to clear':'Grid '+km(gridKm*1000)+' · '+zoom.toFixed(1)+'×')+'</div></div>'+
- '<aside class="inspector" id="mapInfo">'+sitePanel(selected,hq,sites)+
+ '<aside class="inspector" id="mapInfo">'+mapGroundPanel(g)+sitePanel(selected,hq,sites)+
  (g?'<div class="stock-links">'+(unit&&live?'<button id="follow" aria-pressed="'+followUnit+'">'+(followUnit?'Stop following':'Follow unit')+'</button>':'')+'<button id="clearPick">Clear selection</button></div>':'')+
  (!selected&&!g?'<h3>Map guide</h3><div class="key">'+Object.entries(kindNames).map(([k,v])=>'<span><b>'+mapIcons[k]+'</b>'+v+'</span>').join('')+'<span><b>⊟</b>Group</span></div><p>Drag to pan. Scroll to zoom. Double-click to zoom in. Select a site or group to inspect it.</p><p>Use Measure and click two points for distance. Esc clears the ruler or exits full map.</p><p>Shading shows approximate ownership. Orange lines separate Blue and Red. Dashed lines border neutral territory. Zoom in for capture boundaries.</p>':'')+
  (mapLayer!=='units'?'<label>Sites · '+visible.length+'<select size="6" id="siteList">'+[...visible].sort((a,b)=>a.name.localeCompare(b.name)).map(s=>option(String(s.id),s.name+' · '+kindNames[s.kind],String(siteSelected))).join('')+'</select></label>':'')+
  (mapLayer!=='sites'?mapDetails(groups,units):'')+
  (state?.garrisons?'<p>Garrisons · '+number(state.garrisons.active)+' active or under review · '+number(state.garrisons.cleared)+' cleared</p>':'')+
  (state?.captures?'<p>Capture · '+number(state.captures.armed)+' site(s) with your ground troops · '+number(state.captures.eligible)+' ready · '+(state.captures.hold?number(state.captures.hold)+' s held':'no hold yet')+(state.captures.blocked.length?'<br>Blocked: '+state.captures.blocked.map(b=>'site '+b.id+' '+b.reason.replace('_',' ')).join(' · '):'')+'</p>':'')+
- '<button data-tab="Quick reference">F10 marker commands</button></aside></div>'+
+ '<button data-tab="Quick reference">Commander guide</button></aside></div>'+
  '<div class="mapstrip"><span>'+legend+'</span><span>'+(networkError?'Disconnected':state?.territoryReady?'Campaign ownership':'Opening preview')+' · '+(live?units.length+' units / '+groups.length+' groups'+(live.limited?' · capped':''):'Saved units only')+(state?.fogOfWar?' · Enemy units hidden':'')+'</span></div>';
 }
 function bindMap(){
@@ -815,6 +863,15 @@ function bindMap(){
    clearPick();siteSelected=s.id;focusPoint(s,min);
  }
  const click=(id,fn)=>{if($(id))$(id).onclick=fn};
+ if($('groundSite'))$('groundSite').onchange=e=>{if(groundDraft.length){groundMessage='Clear the draft before changing supply source.';render(true);return}groundSite=Number(e.target.value)};
+ if($('groundRecipe'))$('groundRecipe').onchange=e=>{groundRecipe=e.target.value};
+ if($('groundHeading'))$('groundHeading').onchange=e=>{groundHeading=Math.min(359,Math.max(0,Math.round(Number(e.target.value)||0)));e.target.value=groundHeading};
+ click('groundPlaceMode',()=>{groundMode=groundMode==='place'?'':'place';measuring=false;followUnit=false;render(true)});
+ click('groundMoveMode',()=>{const g=mapGroups(mapUnitRows()).find(v=>v.key===mapGroup);if(g){groundDestination={group:Number(g.name.split(' ').pop())};groundMode='move';measuring=false;followUnit=false;render(true)}});
+ click('groundClear',()=>{groundDraft=[];groundDestination=null;groundMode='';groundMessage='';render(true)});
+ click('groundDeploy',()=>postGround({action:'place',site:groundSite,items:groundDraft.map(r=>({...r}))}));
+ click('groundMoveConfirm',()=>{if(Number.isInteger(groundDestination?.x))postGround({action:'move',...groundDestination})});
+ document.querySelectorAll('[data-remove-draft]').forEach(el=>el.onclick=()=>{groundDraft.splice(Number(el.dataset.removeDraft),1);render(true)});
  click('zoomIn',()=>{mapZoomAt(zoom*1.5);render()});
  click('zoomOut',()=>{mapZoomAt(zoom/1.5);render()});
  click('zoomReset',()=>{followUnit=false;zoom=1;mapCenter=null;render()});
@@ -855,7 +912,7 @@ function bindMap(){
  svg.ondblclick=e=>{if(!measuring)zoomHere(e,2)};
  let drag=null;
  svg.addEventListener('pointerdown',e=>{
-   if(e.button!==0||drag||(!measuring&&e.target.closest('.map-site')))return;
+   if(e.button!==0||drag||(!measuring&&!groundMode&&e.target.closest('.map-site')))return;
    const m=svg.getScreenCTM();if(!m)return;
    drag={id:e.pointerId,x:e.clientX,y:e.clientY,center:mapCenter||[400,260],sx:m.a,sy:m.d};
    mapDragging=true;svg.setPointerCapture(e.pointerId)
@@ -870,7 +927,15 @@ function bindMap(){
  const finish=e=>{
    if(!drag||drag.id!==e.pointerId)return;
    const moved=drag.moved;drag=null;mapDragging=false;
-   if(!moved&&measuring&&e.type==='pointerup'){
+   if(!moved&&groundMode&&e.type==='pointerup'){
+     const p=svgPoint(e),{scale,xy}=mapTransform(),zero=xy(0,0);
+     const x=Math.round((zero[1]-p.y)/scale),z=Math.round((p.x-zero[0])/scale);
+     if(groundMode==='place'){
+       if(groundDraft.length>=24)groundMessage='Group limit: 24 individually placed items.';
+       else groundDraft.push({recipe:groundRecipe,x,z,heading:groundHeading});
+     }else if(groundMode==='move'&&groundDestination){groundDestination={...groundDestination,x,z};groundMode=''}
+     render(true);
+   }else if(!moved&&measuring&&e.type==='pointerup'){
      const p=svgPoint(e);if(ruler.length===2)ruler=[];
      ruler.push([p.x,p.y]);render()
    }else if(moved)render(true)
@@ -888,7 +953,7 @@ function bindMap(){
  if($('mapUnit'))$('mapUnit').onchange=e=>selectUnit(e.target.value);
  for(const [key,fn] of [['site',centerSite],['mapgroup',selectGroup],['mapunit',selectUnit]]){
    document.querySelectorAll('[data-'+key+']').forEach(el=>{
-     el.onclick=()=>{if(!measuring)fn(el.dataset[key])};
+     el.onclick=()=>{if(!measuring&&!groundMode)fn(el.dataset[key])};
      el.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();el.onclick()}}
    })
  }
@@ -1011,7 +1076,7 @@ function drawCampaign(){
  '<p>Changes apply on rehost only. Aircraft, cash, orders, weather and campaign playtime remain unchanged.</p>'+
  '<p role="status">'+esc(campaignError||campaignNote||(state?.startup==='ready'?'Campaign READY · '+c.message:c.message))+'</p>'+
  (c.pending?'<div class="notice">Next mission · '+esc(c.pending.reason)+' '+button('cancel','Cancel selection')+'</div>':'')+
- '<p>Load, import and new campaign take effect when you host the file shown under Next host. Your current mission continues saving separately.</p>'+
+ '<p>Only this release’s saves can be loaded or imported. A new release starts a fresh campaign. Current-release selections apply when you host the file shown under Next host.</p>'+
  '<h3>Save location</h3><p>Release <strong>'+esc(c.release)+'</strong> · Active campaign '+esc(c.active)+'</p><p><code style="overflow-wrap:anywhere">'+esc(c.saveDirectory)+'</code></p><p>Previous releases are not loaded automatically. To recover one, use Import save and browse <code style="overflow-wrap:anywhere">'+esc(c.archiveDirectory)+'</code>.</p>'+
  '<h3>All saves · '+c.history.length+'</h3><p>Delete removes only the selected checkpoint. The latest active save and any selected next-host save are protected. Automatic retention remains five checkpoints per campaign.</p>'+
  '<h3>Current campaign · '+active.length+'</h3>'+(active.length?history(active):'<p>Unpause the prepared mission to generate your first save.</p>')+
@@ -1100,8 +1165,8 @@ function drawEnemy(){
   (stage?'<h3>Equipment progression · tier '+number(stage.tier)+' — '+esc(stage.label)+'</h3><p>'+number(stage.captured)+' additional Blue sites · '+(stage.nextThreshold===null?'Maximum tier':'Next tier at '+number(stage.nextThreshold)+' sites')+' · '+number(e.operationalAircraft)+' / '+number(stage.target)+' usable owned / target aircraft (includes active flights). '+number(e.availableAircraft)+' in reserve. Held, lost and captured-base reserves do not satisfy the target.</p>'+
    (stage.commitment?metrics([['Advanced fighter commitment',stage.commitment.advancedFighters+'%'],['Advanced weapon commitment',stage.commitment.advancedWeapons+'%'],['Bomber commitment',stage.commitment.bombers+'%']])+'<p>Advanced fighter percentage guides reserve purchases and sustained QRF commitment. Advanced weapon percentage guides MiG-21 loadout selection; bomber commitment remains planned.</p>':'')+
    table(['Role','Preferred aircraft','Unlocked'],Object.entries(stage.preferred).map(([role,models])=>[role,models.join(', '),stage.unlocked[role].join(', ')]))+
-   table(['Model','Role','Airbase','Paid','State','Commitment policy','Assignment','Planned route','Native phase','Native hold reason'],(e.airframes||[]).map(a=>{const live=!networkError?state?.enemyLiveFlights?.[String(a.at)]:null;return [a.model,a.role,a.baseName,money(a.cost),a.status||(a.available?'Reserve':'Unavailable'),a.commitment==null?'Standard':number(a.commitment)+'%',live?.job?({cap:'CAP',qrf:'QRF',strike:'Strike',recon:'Recon',delivery:'Delivery'}[live.job]||live.job)+' · '+(siteCatalogue.find(s=>s.id===live.site)?.name||'Site '+live.site):'—',live?.routePlan?live.routePlan.role+' · '+live.routePlan.urgency+' · '+number(live.routePlan.altitude)+' m MSL · '+number(live.routePlan.speed)+' m/s transit':'—',live?live.phase+' · '+playtime(live.airborneInterval)+(live.fuel>=0?' · fuel '+number(live.fuel)+'%':''):'—',a.status==='Held — unverified'?(state?.enemyHoldReasons?.[String(a.at)]||'No recent diagnostic; see dcs.log'):'—']})):'')+
-  '<h3>Red ammunition by airbase</h3><p>Instant paid procurement at shared catalogue prices. Supported fighter, strike and bomber payloads are debited before authorisation. Unsupported profiles remain unavailable. Inaccessible stock cannot be issued.</p>'+table(['Airbase','Weapon','Purchased','Issued','Remaining','Access'],(e.ammunition?.rows||[]).map(a=>[a.baseName,a.label,number(a.bought),number(a.issued),number(a.stock),a.available?'Red stock':'Base unavailable']))+
+   table(['Model','Role','Airbase','Paid','State','Commitment policy','Assignment','Planned route','Native phase','Native hold reason'],(e.airframes||[]).map(a=>{const live=!networkError?state?.enemyLiveFlights?.[String(a.at)]:null;return [a.model,a.role,a.baseName,money(a.cost),a.status||(a.available?'Reserve':'Unavailable'),a.commitment==null?'Standard':number(a.commitment)+'%',live?.job?({cap:'CAP',qrf:'QRF',strike:'Strike',recon:'Recon',delivery:'Delivery'}[live.job]||live.job)+' · '+(siteCatalogue.find(s=>s.id===live.site)?.name||'Site '+live.site):'—',live?.routePlan?live.routePlan.role+' · '+live.routePlan.urgency+' · '+number(live.routePlan.altitude)+' m MSL · '+number(live.routePlan.speed)+' m/s transit':'—',live?live.phase+(live.returnReason==='sam-avoidance'?' · Returning: no valid diversion':live.returnReason==='sam-detected'?' · Air defence detected; diversion pending':live.returnReason==='sam-diverted'?' · Diverted; continuing objective':live.returnReason==='sam-return-diverted'?' · Delivery complete; returning':'')+' · '+playtime(live.airborneInterval)+(live.fuel>=0?' · fuel '+number(live.fuel)+'%':''):'—',a.status==='Held — unverified'?(state?.enemyHoldReasons?.[String(a.at)]||'No recent diagnostic; see dcs.log'):'—']})):'')+
+  '<h3>Red ammunition by airbase</h3><p>Weapons are purchased on demand when an AI loadout is authorised, at the game catalogue prices. Previously paid ammunition is consumed first. Unsupported profiles remain unavailable. Inaccessible stock cannot be issued.</p>'+table(['Airbase','Weapon','Purchased','Issued','Remaining','Access'],(e.ammunition?.rows||[]).map(a=>[a.baseName,a.label,number(a.bought),number(a.issued),number(a.stock),a.available?'Red stock':'Base unavailable']))+
   '<h3>Recorded sortie outcomes</h3>'+table(['Duty','Recovered','Lost','Held','Early / aborted','Contact observed','Verified milestone / assessed'],Object.entries(e.sortieResults||{}).map(([job,x])=>[({cap:'CAP',qrf:'QRF',strike:'Strike',recon:'Recon',delivery:'Delivery'}[job]||job),number(x.returned),number(x.lost),number(x.held),number(x.aborted),number(x.contacts),x.assessedDuty?number(x.verifiedDuty)+' / '+number(x.assessedDuty):'—']))+'<p>Recoveries are not proof of objective success. Milestones measure native station arrival, a sensor scan at a survey point, or confirmed delivery, not damage or victory. Strike results and older sorties are unassessed.</p>'+
   (e.strategicPosture?'<h3>Campaign posture: '+esc(e.strategicPosture.mode)+'</h3><p>'+esc(e.strategicPosture.reason)+' · New neutral expansion '+(e.strategicPosture.expansion?'permitted':'paused')+'.</p>':'')+
   '<h3>Territorial operations</h3><p>Paid expansion and recapture teams may travel overland or use existing transport helicopters. Airbases are excluded. Total spending: '+money(e.counterSpending||0)+'</p>'+metrics([['Verified captures',number(e.counterResults?.won||0)],['Inconclusive',number(e.counterResults?.inconclusive||0)],['Cancelled',number(e.counterResults?.cancelled||0)]])+table(['Site','Operation','Cost','Status','Resolved at'],(e.counterattacks||[]).map(x=>[x.name,x.kind==='expand'?'Expansion':'Recapture',money(x.cost),operationPhase(x),x.resolvedAt==null?'—':playtime(x.resolvedAt)]))+
@@ -1196,30 +1261,10 @@ function groundView(){
  return (tracked.length?'<div class="toolbar"><label>Locate equipment<select id="locateUnit">'+tracked.map(r=>option(String(r.id),'#'+r.id+' · '+label(r),'')).join('')+'</select></label><button id="showGround">Show on map</button></div>':'')+
  '<p class="stock-source">Verified saved ground equipment · positions and observed condition update on checkpoints. Destruction is permanent.</p>'+(bases.length?'<h3>FARP service equipment (saved)</h3>'+table(['FARP','Communications','Fuel','Ground crew'],bases.map(r=>['FARP '+r.id,status(r,1),status(r,2),status(r,3)]))+'<p>Included support vehicles do not respawn after losses. Fuel and free servicing supplies are renewable; paid ammunition transfers and helicopter slots are not enabled.</p>':'')+
  table(['ID','Equipment','Construction site','Status','Condition','Saved position'],rows.map(r=>['#'+r.id,label(r),r.recipe==='farp_field'?'Field cache':Number(r.site)>1000?'FARP '+(Number(r.site)-1000):'Rayak',r.alive?(['farp','farp_field'].includes(r.recipe)?'FARP foundation · slots disabled':'Surviving'):r.salvage?'Recovered (+'+number(r.salvage)+')':'Destroyed',Math.round(r.health/100)+'%',r.x+', '+r.z]))+
- '<p>To recover equipment, stop and leave the vehicle at Rayak, then place a Blue F10 marker recover &lt;ID&gt; within 100 m. Refund is 50% of its allocated supply cost, reduced by observed damage. Native verification pending. Exact native damage restoration and ground ammunition cooldown remain pending. Integrated CTLD supply transport is available via F10; physical crates and troop transport are not implemented.</p>';
-}
-function prefabView(){
- const v=supplyContext(),r=(reference?.construction?.recipes||[]).filter(x=>x.faction==='both'||(x.faction||'blue')===prefabFaction);
- const sites=Object.entries(v?.sites||{});
- if(!sites.some(([id])=>id===prefabSite))prefabSite=v?.hq||'';
- const stock=v?.sites?.[prefabSite]?.stock;
- const name=id=>id===v?.hq?'Rayak':id.startsWith('farp:')?'FARP '+id.slice(5):siteCatalogue.find(s=>String(s.id)===id)?.name||'Site '+id;
- return '<label>Faction <select id="prefabFaction">'+option('blue','Blue — player construction',prefabFaction)+option('red','Red — enemy reference',prefabFaction)+'</select></label>'+(prefabFaction==='red'?'<p class="notice">Enemy catalogue reference only. No player deployment or enemy stock access. Red procurement integration is pending.</p>':'<p class="notice">Single-unit construction (live DCS verification pending) and whole battery prefabs: wait for Campaign READY, then use a Blue coalition F10 marker deploy &lt;recipe&gt; within 2 km of Rayak (e.g. deploy m113). A verified Blue player may also use a public/group marker. Watch the in-game queued/deployed/refused messages. Command markers are automatically removed after acceptance or rejection. Placement searches each component individually. Use plan &lt;recipe&gt; (e.g. plan hawk) to create editable settings and confirmation markers; spacing 20–200 m, search radius 0–500 m, heading 0–359 degrees. Normal deploy commands use defaults. Rejected placement shows temporary Blue-only F10 construction range circles for 90 seconds. Use a fresh marker for each command, or deploy &lt;recipe&gt; farp &lt;ID&gt; in the FARP construction area. Native model checks apply. Other recipes remain locked. FARP foundation: 250 supplies at Rayak or deposited in the field within 150 m of the marker. Intended helicopter-only capacity 2,000 supplies / four pads; included native service vehicles are added after registration; helicopter slots and paid ammunition transfers remain disabled.</p>')+'<label>Friendly location <select id="prefabSite">'+sites.map(([id])=>option(id,name(id),prefabSite)).join('')+'</select></label><p>Available supplies: <strong>'+number(stock)+'</strong></p>'+
- table(['Equipment / prefab','Category','Components','Supply cost','Affordable quantity','Placement'],r.map(x=>[x.label,x.band||x.category,x.static_farp?'4 pads (target) + 3 service vehicles':x.components?number(x.components.length+(x.ammo_trucks||0))+(x.ammo_trucks?' ('+x.ammo_trucks+' ammo trucks)':''):x.native?'1':'—',number(x.points),prefabFaction==='blue'&&Number.isFinite(stock)?number(Math.floor(stock/x.points)):'—',prefabFaction==='red'?'Enemy integration pending':(x.native||x.components)&&prefabSite===v?.hq?'deploy '+x.id+(x.static_farp?' (foundation test only)':' (native check)'):(x.native||x.components)&&!x.static_farp&&prefabSite.startsWith('farp:')?'deploy '+x.id+' farp '+prefabSite.slice(5):'Pending']))+
- '<p>Fixed recipe costs. FARP construction uses local stock and a marker 150–1,000 m from the selected FARP. No points are consumed by viewing this catalogue. Deployment is charged only after native verification; a battery is purchased as a complete package, including its ammunition trucks. Individual air defence may automatically purchase one shared M818 for 80 additional supplies if no nearby supplier exists. Destroyed trucks do not regenerate. Recover individual surviving components using their Ground forces ID.</p>';
+ '<p>To recover equipment, stop it at Rayak and select Recover on the Commander map. Refund is 50% of its allocated supply cost, reduced by observed damage. Native verification pending. Exact native damage restoration and ground ammunition cooldown remain pending. Integrated CTLD supply transport is available via F10; physical crates and troop transport are not implemented.</p>';
 }
 function quickReference(){
- const commands=rows=>'<div class="command-list">'+rows.map(([command,detail])=>'<div><code>'+esc(command)+'</code><span>'+esc(detail)+'</span></div>').join('')+'</div>';
- return '<div class="guide"><p class="notice">Wait for Campaign READY. On the DCS F10 map, place a Blue coalition marker and enter one command. Close the editor and watch the in-game reply. Command markers clear automatically, even if refused. Use a fresh marker to retry.</p>'+
- '<h3>Capture a site</h3><p>Place the marker on open ground or a road inside the target boundary. The vehicle drives to your marker. Either side must hold an uncontested site for 20 seconds. Leave a living ground unit inside to retain ownership. If the last occupying ground unit leaves or dies, the site becomes neutral. Buildings and aircraft do not hold territory. Rayak is the fixed HQ.</p>'+
- commands([['capture','Spend 120 Rayak supplies to dispatch a new M113. Each new marker orders another vehicle.'],['capture 12','Redirect your unoccupied M113 #12 at no extra cost. Find its ID in Ground forces.']])+
- '<p>Track progress on Map. If the vehicle gets stuck, choose another point inside the site and reuse its ID. After rehosting, reissue unfinished routes by ID.</p>'+
- '<h3>Build and recover</h3><p>Replace the example IDs and recipe names below. Ground forces → Construction lists costs and placement commands.</p>'+
- commands([['deploy help','Show available recipe names in DCS.'],['deploy m113','Build within 2 km of Rayak using HQ supplies.'],['deploy farp','Build a helicopter base for 250 supplies. Outside Rayak, place the marker within 150 m of a field deposit.'],['deploy m113 farp 3','Use local supplies 150–1,000 m from FARP #3.'],['recover 12','Stop and exit unit #12 at Rayak. Place the marker within 100 m of it for a partial refund.']])+
- '<h3>Adjust placement</h3><p>Plans leave two editable markers for three minutes. Edit them in place or use a new marker with the same plan ID. Confirming, cancelling or waiting for expiry removes both.</p>'+
- commands([['plan m113','Preview settings at Rayak. Use deploy farp directly for a foundation.'],['plan m113 farp 3','Plan a build at FARP #3.'],['build 2 spacing=70 radius=300 heading=0','Edit plan #2. Keep this order. Spacing 20–200 m, search radius 0–500 m, heading 0–359°.'],['build 2 action=review','Keep plan #2 open without spending supplies.'],['build 2 action=confirm','Queue the build using your settings.'],['build 2 action=cancel','Discard the plan.']])+
- '<h3>Move supplies</h3><p>In a claimed transport, open F10 Other → CTLD - Stasi supplies. Load at Rayak, then land and choose Unload at FARP or Unload field supplies. Check Cargo status and HQ supply stock in the same menu. For infantry and vehicles, choose Load infantry / vehicle at Rayak, land on clear ground and choose Unload infantry / vehicle. Unit cargo is paid at loading; deployed units appear in Ground forces. No pickup of previously deployed units or physical sling crates. For a new field base, deposit at least 250 points together and use <code>deploy farp</code>.</p>'+
- '<h3>Between flights</h3><p>Buy replacements in Market and check deliveries in Market → Deliveries. Check the latest checkpoint in Campaign before shutting down. When rehosting, use the file under Next host.</p></div>';
+ return '<h3>Commander map</h3><p>Choose a supply source and item type, click each exact position, adjust heading for each item, then submit the custom group. There is no automatic placement.</p><p>Select a constructed Blue group on the map to move it, or recover and repair eligible units. Capture is still verified by the game when friendly ground presence holds a cleared site.</p><p>Aircraft and general supplies use Market. In-game CTLD retains supply transport only.</p><button data-tab="Map">Open map</button>';
 }
 function render(preserveMap=false){
  const scroll=preserveMap===true&&tab==='Map'?['mapInfo','siteList','mapGroup','mapUnit'].map(id=>[id,$(id)?.scrollTop||0]):[];
@@ -1232,8 +1277,7 @@ function render(preserveMap=false){
  case 'Market':body=marketView();break;
  case 'Treasury':body=treasury();break;
  case 'Warehouse':body=warehouseView()+'<h3>Historical CTLD receipts</h3>'+'<p>General supply transport uses CTLD - Stasi supplies in the F10 menu; third-party CTLD crates are not enabled. See Supplies & transport for transfer history.</p>'+table(['Base','Component','Received'],entries(state?.market?.stock||{}).filter(([k])=>reference?.goods[k]?.kind==='part').map(([k,n])=>['Rayak',reference.goods[k].label,n]));break;
- case 'Supplies':{const v=supplyContext();body=suppliesView()+'<h3>Transport</h3>'+'<p>F10 Other → CTLD - Stasi supplies in a claimed transport aircraft. Load at Rayak, land and unload at a FARP or deposit supplies on suitable field terrain. Place a Blue deploy farp marker within 150 m of at least 250 field points; excess becomes local stock. Fixed-wing slots at FARPs remain disabled. Cargo and mass behaviour require live testing.</p>'+table(['Aircraft','Maximum points','Cargo weight'],[["Mi-24P",100],["UH-1H",200],["Mi-8MT",500],["CH-47Fbl1",1000],["C-130J-30",2000]].map(([k,n])=>[airName(k),number(n),number(n*5)+' kg']))+'<h3>Field caches</h3>'+table(['Position','Points'],(v?.fieldCaches||[]).map(r=>[r.x+', '+r.z,number(r.stock)]))+'<h3>Unit cargo</h3>'+table(['Aircraft','New unit cargo options'],[['Mi-24P / UH-1H / Mi-8MT','4 or 8 infantry'],['CH-47F','4 or 8 infantry; Humvee'],['C-130J','4 or 8 infantry; Humvee; M113']])+'<h3>Transfers</h3>'+table(['Transfer','Cargo','Points paid','Status','Destination'],(v?.transports||[]).map(r=>['#'+r.id,r.recipe||'Supplies',number(r.amount),r.state,r.destination?(r.state==='deployed'?'Ground group ':'FARP ')+r.destination:r.state==='field'?r.x+', '+r.z:'—']));break;}
- case 'Prefabs':body=prefabView();break;
+ case 'Supplies':{const v=supplyContext();body=suppliesView()+'<h3>Transport</h3>'+'<p>F10 Other → CTLD - Stasi supplies in a claimed transport aircraft. Load at Rayak, land and unload at a FARP or deposit supplies on suitable field terrain. FARP construction is managed on the Commander map. Fixed-wing slots at FARPs remain disabled. Cargo and mass behaviour require live testing.</p>'+table(['Aircraft','Maximum points','Cargo weight'],[["Mi-24P",100],["UH-1H",200],["Mi-8MT",500],["CH-47Fbl1",1000],["C-130J-30",2000]].map(([k,n])=>[airName(k),number(n),number(n*5)+' kg']))+'<h3>Field caches</h3>'+table(['Position','Points'],(v?.fieldCaches||[]).map(r=>[r.x+', '+r.z,number(r.stock)]))+'<h3>Transfers</h3>'+table(['Transfer','Cargo','Points paid','Status','Destination'],(v?.transports||[]).map(r=>['#'+r.id,r.recipe||'Supplies',number(r.amount),r.state,r.destination?(r.state==='deployed'?'Ground group ':'FARP ')+r.destination:r.state==='field'?r.x+', '+r.z:'—']));break;}
  case 'Orders':body=ordersView();break;
  case 'Ground forces':body=groundView();break;
  case 'Map':body=mapView();break;
@@ -1263,7 +1307,6 @@ function render(preserveMap=false){
    mapGroup=groupKey(unit);mapUnit=unitKey(unit);mapCenter=mapTransform().xy(unit.x,unit.z);
    zoom=48;openSection('Map');
  };
- if(tab==='Prefabs'){$('prefabSite').onchange=e=>{prefabSite=e.target.value;render()};$('prefabFaction').onchange=e=>{prefabFaction=e.target.value;render()}}
  if(tab==='Market'){
    bindMarket();
  }
@@ -1285,10 +1328,10 @@ async function poll(){
    const marketChanged=networkError||state?.admitted!==next.admitted||JSON.stringify(state?.depotUnavailable)!==JSON.stringify(next.depotUnavailable)||(!state?.depot||state.depot==='blocked')!==(!next.depot||next.depot==='blocked')||JSON.stringify(state?.market)!==JSON.stringify(next.market)||JSON.stringify(state?.depot)!==JSON.stringify(next.depot);
    if(next.recoveryControl?.last&&next.recoveryControl.last.result!=='submitted'&&next.recoveryControl.last.result!=='queued')mapRefundMessage='';
    if(wantDebug&&!debugBusy)debugState=next.debug||null;
-   state=next;networkError=false;
+   checkGroundResult(next);state=next;networkError=false;
    if(marketChanged&&['Market','Debug','Orders','Warehouse','Treasury','Inventory','Supplies','Prefabs'].includes(tab)&&!debugBusy&&!busy)render();
    // Ignore changing age when deciding whether to redraw a view; do not reset filters.
-   const signature=JSON.stringify([state.status,state.admitted,state.startup,state.hq,state.depot,state.depotUnavailable,state.airbaseAmmo,state.warehouseCandidates,state.checkpointInventory,state.market?.supplies,state.stock,state.available,state.parked,state.occupied,state.held,state.lost,state.cash,state.territoryReady,state.territory,state.garrisons,tab==='Map'?state.airbaseBounds:null,tab==='Map'?state.captures:null,tab==='Map'?state.unitMap:null,tab==='Map'?state.recoveryControl:null,Math.floor((state.elapsed||0)/60)]);
+   const signature=JSON.stringify([state.status,state.admitted,state.startup,state.hq,state.depot,state.depotUnavailable,state.airbaseAmmo,state.warehouseCandidates,state.checkpointInventory,state.market?.supplies,state.stock,state.available,state.parked,state.occupied,state.held,state.lost,state.cash,state.territoryReady,state.territory,state.garrisons,tab==='Map'?state.airbaseBounds:null,tab==='Map'?state.airbaseLayouts:null,tab==='Map'?state.groundControl:null,tab==='Map'?state.captures:null,tab==='Map'?state.unitMap:null,tab==='Map'?state.recoveryControl:null,Math.floor((state.elapsed||0)/60)]);
    if(signature!==lastSignature){if(!['Market','Debug','Campaign','Enemy'].includes(tab)&&!['inventorySearch','locateUnit'].includes(document.activeElement?.id)&&!(tab==='Map'&&(mapDragging||mapRefundBusy||['mapSearch','mapKind','mapOwner','mapLayer','siteList','mapGroup','mapUnit'].includes(document.activeElement?.id)))){lastSignature=signature;render(true)}}
  }catch{const wasOnline=!networkError;networkError=true;if(wasOnline&&!busy&&!debugBusy&&['Market','Inventory','Warehouse','Overview','Treasury','Orders','Supplies','Prefabs','Ground forces','Map'].includes(tab))render()}
  finally{

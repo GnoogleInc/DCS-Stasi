@@ -137,6 +137,11 @@ function enemyAir.reconObjectives(now)
                 status=assigned[id] and "assigned" or (enemyAir.reconVisits[id] and now-enemyAir.reconVisits[id]<600 and "cooldown" or nil)}
         end
     end
+    for _,row in ipairs(rows) do
+        if not row.status and enemyAir.samHoldActive and enemyAir.samHoldActive(row.site,now,row.target.review) then
+            row.status="sam-hold"
+        end
+    end
     return enemyAir.objectiveOrder(rows)
 end
 function enemyAir.chooseReconObjective(now)

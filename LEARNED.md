@@ -531,3 +531,43 @@ the owner verifies them live; do not promote assumptions to observed facts.
   or objective victory. Record both independently; legacy data is unknown,
   not a failed assessment. Start operation retry timing at the observed
   resolution checkpoint and never refresh it on duplicate receipts.
+
+- 06a47: an identified native game air-defence report can interrupt an aircraft
+  assignment without requiring an invented contact position. Keep the
+  requested return distinct from actual controller acceptance and recovered
+  aircraft. The game objective cooldown is not a SAM range or safe route.
+
+- 06a48: game avoidance needs a diversion-first decision rather than a
+  blanket withdrawal. Preserve native objective tasks and distinguish a
+  temporary map exclusion from an actual weapon envelope. A rejected native
+  task is not acceptance. Unknown locations cannot obstruct a geometric route.
+
+- 06a49: unlimited mission warehouses must not be read back as finite
+  ammunition counts or used to gate player slots. Keep airframe warehouse
+  verification independent. Bill increases in each player's observed game
+  ammo counts (not firing), persist the faction liability, and reserve
+  existing market commitments before debiting the treasury.
+
+- 06a50: game route revalidation should compare the accepted waypoint path
+  against changed abstract exclusion geometry, preserve explicit mission
+  permissions, and avoid task replacement on repeated identical reports.
+  Existing paid AI ammunition is consumed before buying a new load; the
+  request/grant handshake remains the duplicate-charge guard.
+
+- 06a51: Commander is the only player equipment placement and movement
+  interface. Keep exact individual coordinates and persistent native group
+  identity, and reject invalid or overlapping positions instead of moving
+  units. Airfield layout geometry is separate from ownership boundaries.
+- Project rule: increment the release and start a fresh save on every update.
+  Do not migrate prior releases; old files remain on disk.
+
+### Foundation 06a52 — Red native ground-start investigation
+- Template preparation zeros native aircraft warehouses. Before a Red ground
+  launch, authorize the selected campaign-owned airframe in its native Red
+  warehouse and verify the count. Earlier missing native ground aircraft
+  might be related; only a live DCS session can confirm that.
+- Keep native registration serialized at an airfield and preserve the paid
+  request until the registration result. Retry a conclusively absent parking
+  launch on the runway; do not silently replace it with an airborne unit.
+- Use numeric parking identifiers consistent with the existing Blue parking
+  format; do not assume a successful addGroup call proves a unit exists.

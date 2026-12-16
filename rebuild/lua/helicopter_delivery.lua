@@ -31,7 +31,7 @@ function supplierOptions.startHelicopter(b,q,now,info)
     local skins=supplierOptions.liveries[q.kind:lower()]
     local data={name=name,task="Transport",route={points={first,stop}},units={{name=unitName,type=q.kind,
         livery_id=skins and #skins>0 and skins[(debugFlightSerial-1)%#skins+1] or nil,
-        x=start.x,y=start.z,alt=start.y,speed=speed,heading=heading,skill="High",
+        x=start.x,y=start.z,alt=start.y,speed=speed,heading=heading,skill="Excellent",
         payload={pylons={},fuel=tonumber(info.desc.fuelMassMax) or 1000,flare=0,chaff=0,gun=0}}}}
     local f={id=q.id,kind=q.kind,aircraft=true,helicopter=true,name=name,unitName=unitName,
         started=now,deadline=now+math.ceil(length/speed*2)+2700,state="spawning",slot=slot,maxSpeed=0,goArounds=0}
@@ -45,3 +45,4 @@ function supplierOptions.startHelicopter(b,q,now,info)
     flightReport(f,"inbound")
     return true,"helicopter dispatched; verified landing handoff required"
 end
+

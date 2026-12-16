@@ -14,6 +14,7 @@ import civilian12
 import frontline21
 import recovery26
 import player_menus
+import player_economy
 import site_scenery
 import neutral07
 import aircraft_manager
@@ -114,7 +115,7 @@ def stamp(data, slot='', offset=0, liveries=None, fog_of_war=False):
     from campaign04 import encode
     payload=dict(
         release=release.CURRENT, slot=slot, data=data, fog_of_war=fog_of_war,
-        warehouse=warehouse_catalog.fingerprint(), opening=opening_stock.fleet(),
+        warehouse=warehouse_catalog.fingerprint(), player_economy=player_economy.fingerprint(), opening=opening_stock.fleet(),
         ground=ground06.fingerprint(), enemy_flights=enemy07.fingerprint(),
         sandbox_economy=sandbox_economy11.fingerprint(),
         civilian_traffic=civilian12.fingerprint(), frontline=frontline21.fingerprint(),
@@ -178,9 +179,9 @@ def scrub_aircraft_warehouses(raw):
     cleaned=re.sub(rb'(\["unlimitedAircrafts"\]\s*=\s*)(?:true|false)',rb'\g<1>false',cleaned)
     return cleaned
 
-def finite_munition_warehouses(raw):
+def unlimited_munition_warehouses(raw):
     # Explicit native flags, not a global runtime approximation.
-    raw,n=re.subn(rb'(\["unlimitedMunitions"\]\s*=\s*)(?:true|false)',rb'\g<1>false',raw)
+    raw,n=re.subn(rb'(\["unlimitedMunitions"\]\s*=\s*)(?:true|false)',rb'\g<1>true',raw)
     raw,f=re.subn(rb'(\["unlimitedFuel"\]\s*=\s*)(?:true|false)',rb'\g<1>true',raw)
     if not n or not f:
         raise ValueError('Native warehouse munitions/fuel flags missing')
@@ -193,6 +194,7 @@ def patch_runtime(raw):
                    enemy07, sandbox_economy11, frontline21, civilian12, recovery26):
         raw=module.patch_runtime(raw)
     raw=player_menus.patch_runtime(raw)
+    raw=player_economy.patch_runtime(raw)
     raw=site_scenery.patch_runtime(raw)
     raw=aircraft_manager.patch_runtime(raw)
     raw=ground_manager.patch_runtime(raw)
@@ -216,7 +218,7 @@ def prepare(dest,data,identity=None,offset=0,liveries=None,fog_of_war=False):
                 raw=visibility07.patch(raw,fog_of_war,mission=False,names_only=True)
             if info.filename=='warehouses':
                 raw=scrub_aircraft_warehouses(raw)
-                raw=finite_munition_warehouses(raw)
+                raw=unlimited_munition_warehouses(raw)
             if info.filename==SCRIPT:
                 raw=patch_runtime(raw)
                 if raw.count(b'local worldStamp="template"')!=1:
@@ -339,3 +341,4 @@ class HostWorld:
         self.running_path=self.host_folder/release.host_name(slot)
         self.world_dirty=True
         return True
+

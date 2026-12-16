@@ -79,6 +79,8 @@ def summary(bridge,config):
         totals=dict(cash=available,availableCash=available,reserved=0,defeated=False,nextIncome=None,rate=0,factory_discount=0)
     supply=getattr(bridge,'supply_view',None)
     supplies=supply06.projection(supply[1],supply[2],orders) if supply and supply[0]==bridge.session else None
+    if totals.get('weapon_debt',0):
+        totals['availableCash']=0
     return dict(orders=orders,stock=stock,revision=len(orders),supplies=supplies,**totals)
 
 
@@ -106,6 +108,8 @@ def prepare(bridge,config,q,key,free=False):
             c=config['catalog'].get(sku)
             if not c or type(n) is not int or n<1:
                 raise ValueError('Invalid cargo')
+            if c['kind']=='weapon':
+                raise ValueError('Aircraft ammunition is unlimited; weapons are charged when loaded or rearmed.')
             if c['kind']=='part' and not free:
                 raise ValueError('Legacy component purchases replaced by general supplies')
             mass+=c['mass']*n
@@ -142,3 +146,4 @@ def prepare(bridge,config,q,key,free=False):
         bridge.book['orders'].pop()
         raise
     return action,kind
+

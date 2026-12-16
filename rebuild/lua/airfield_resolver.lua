@@ -99,11 +99,26 @@ function territoryMap.airbaseBounds(site,rs,ps)
     return {x=center.x,z=center.z,radius=math.ceil(radius),vertices=vertices}
 end
 function territoryMap.prepareAirbases()
+    territoryMap.layouts={}
     for _,site in ipairs(territoryMap.sites) do
         if site.kind=="airbase" then
             local ok,bounds=pcall(function()
                 local b=territoryCapture.resolveAirbase(site)
-                if b then return territoryMap.airbaseBounds(site,b:getRunways(),b:getParking(false)) end
+                if b then
+                    local rs,ps=b:getRunways(),b:getParking(false)
+                    local rows={}
+                    for _,r in pairs(rs or {}) do
+                        if point(r.position) and finite(r.course) and finite(r.length) and finite(r.width) and r.length>0 and r.length<=10000 and r.width>0 and r.width<=1000 then
+                            rows[#rows+1]=table.concat({"r",math.floor(r.position.x+0.5),math.floor(r.position.z+0.5),math.floor(-r.course*1000+0.5),math.floor(r.length+0.5),math.floor(r.width+0.5)},":")
+                        end
+                    end
+                    for _,p in pairs(ps or {}) do
+                        if #rows>=300 then break end
+                        if point(p.vTerminalPos) then rows[#rows+1]=table.concat({"p",math.floor(p.vTerminalPos.x+0.5),math.floor(p.vTerminalPos.z+0.5)},":") end
+                    end
+                    if #rows>0 then territoryMap.layouts[site.id]=table.concat(rows,"|") end
+                    return territoryMap.airbaseBounds(site,rs,ps)
+                end
             end)
             if ok and bounds then
                 site.x,site.z,site.radius,site.vertices=bounds.x,bounds.z,bounds.radius,bounds.vertices
@@ -125,4 +140,5 @@ function territoryMap.publishBounds(now)
         end
     end
     log("airbase bounds "..debugSession.." "..(#wire>0 and table.concat(wire,"|") or "none"))
+    for id,layout in pairs(territoryMap.layouts or {}) do log("airbase layout "..debugSession.." "..id.." "..layout) end
 end

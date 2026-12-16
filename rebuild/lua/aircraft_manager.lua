@@ -97,10 +97,15 @@ function Fleet.aircraft.stationary(u,limit)
 end
 function Fleet.aircraft.departure(b,info,floor,speed,x,z,task,pending)
     floor=floor or 1
+    -- Serialize native ground registrations at each field until DCS confirms the aircraft.
+    for _,flight in pairs(pending or {}) do
+        if flight.airfieldId==b:getID() then return nil end
+    end
     if floor<=1 then
         local ok,stand=pcall(function()return Parking.choose(rows(b),{},info.mode,info.rad,clear)end)
         if ok and stand then
-            return stand,{type="TakeOffParking",action="From Parking Area",airdromeId=b:getID(),
+            stand.heading=stand.heading or math.atan2(z-stand.z,x-stand.x)
+            return stand,{type="TakeOffParkingHot",action="From Parking Area Hot",airdromeId=b:getID(),
                 x=stand.x,y=stand.z,alt=stand.y,alt_type="BARO",speed=0,task=task},"parking"
         end
     end
@@ -128,30 +133,8 @@ function Fleet.aircraft.departure(b,info,floor,speed,x,z,task,pending)
             end
         end
     end
-    local p=b:getPoint()
-    local heading=math.atan2(z-p.z,x-p.x)
-    local airSpeed=speed
-    if info.mode=="large" then airSpeed=math.max(airSpeed,160) end
-    local min=tonumber(info.desc.speedMin)
-    if min and finite(min) and min>0 then airSpeed=math.max(airSpeed,min*1.15) end
-    for i=0,3 do
-        local q={x=p.x,y=math.max(p.y,land.getHeight({x=p.x,y=p.z}))+1200+i*350,z=p.z,heading=heading}
-        local free=true
-        for _,flight in pairs(pending or {}) do
-            if flight.departure=="air" and flight.departurePoint and distance(q,flight.departurePoint)<1000^2 and math.abs(q.y-flight.departurePoint.y)<300 then free=false end
-        end
-        if free then
-            local checked=true
-            world.searchObjects(Object.Category.UNIT,{id=world.VolumeType.SPHERE,params={point=q,radius=350}},function(o)
-                if o:isExist() then checked=false;return false end
-                return true
-            end)
-            if checked then
-                return q,{type="Turning Point",action="Turning Point",x=q.x,y=q.z,alt=q.y,alt_type="BARO",
-                    speed=airSpeed,task=task},"air"
-            end
-        end
-    end
+    -- A busy field waits for a ground departure; never silently create an airborne aircraft.
+    return nil
 end
 function Fleet.aircraft.onField(b,p)
     local ok,runways=pcall(function() return b:getRunways() end)
@@ -172,3 +155,4 @@ function Fleet.aircraft.onField(b,p)
     end
     return false
 end
+

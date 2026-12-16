@@ -406,6 +406,31 @@ class DebugBridge:
             return result
         return {}
 
+    def airbase_layouts(self,session,lines):
+        if not session: return {}
+        pattern=re.compile(re.escape(release.prefix())+rb'airbase layout ([a-f0-9]{32}) (\d+) ([^\r\n]{1,16000})\r?$')
+        sites={s['id']:s for s in territory06.SITES if s['kind']=='airbase'}
+        result={}
+        for line in reversed(lines):
+            match=pattern.search(line)
+            if not match or match[1].decode()!=session: continue
+            ident=int(match[2]);site=sites.get(ident)
+            if not site or ident in result: continue
+            runways=[];parking=[]
+            try:
+                for row in match[3].decode('ascii').split('|'):
+                    kind,*parts=row.split(':')
+                    values=list(map(int,parts));x,z=values[:2]
+                    if (x-site['x'])**2+(z-site['z'])**2>15000**2: continue
+                    if kind=='r' and len(values)==5:
+                        _,_,course,length,width=values
+                        if abs(course)<=10000 and 0<length<=10000 and 0<width<=1000:
+                            runways.append(dict(x=x,z=z,course=course/1000,length=length,width=width))
+                    elif kind=='p' and len(values)==2: parking.append(dict(x=x,z=z))
+                if len(runways)+len(parking)<=300: result[ident]=dict(runways=runways,parking=parking)
+            except (ValueError,IndexError): continue
+        return result
+
     def enemy_objectives(self,session,elapsed,lines):
         if not session or not isinstance(elapsed,(int,float)):
             return []
@@ -494,7 +519,7 @@ class DebugBridge:
     def enemy_live_flights(self,session,elapsed,lines):
         if not session or not isinstance(elapsed,(int,float)):
             return {}
-        pattern=re.compile(re.escape(release.prefix())+rb'red live flight ([a-f0-9]{32}) (\d{1,12}) (airborne|returning|departing|landed|retiring|planned|registering) (\d+) (\d+) (-?\d+)(?: (cap|qrf|strike|recon|delivery) (\d+)(?: (cap|qrf|strike|bomber|recon|delivery|returning) (routine|priority) (\d+) (\d+) (\d+))?)?\r?$')
+        pattern=re.compile(re.escape(release.prefix())+rb'red live flight ([a-f0-9]{32}) (\d{1,12}) (airborne|returning|departing|landed|retiring|planned|registering) (\d+) (\d+) (-?\d+)(?: (cap|qrf|strike|recon|delivery) (\d+)(?: (cap|qrf|strike|bomber|recon|delivery|returning) (routine|priority) (\d+) (\d+) (\d+))?)?(?: (sam-avoidance|sam-detected|sam-diverted|sam-return-diverted))?\r?$')
         result={}
         for line in lines:
             m=pattern.search(line)
@@ -508,6 +533,8 @@ class DebugBridge:
                         altitude,speed,station=map(int,m.groups()[10:13])
                         if 0<=altitude<=50000 and 0<speed<=1500 and 0<station<=1500:
                             result[m[2].decode()]['routePlan']=dict(role=m[9].decode(),urgency=m[10].decode(),altitude=altitude,speed=speed,station=station)
+                    if m[14] is not None:
+                        result[m[2].decode()]['returnReason']=m[14].decode()
         return result
 
     def enemy_operation_plans(self,session,elapsed,lines):
@@ -604,6 +631,11 @@ class DebugBridge:
             raise ValueError('Aircraft is not in the reference catalogue')
         return self._send(expected_session,action,kind,qty)
 
+    def commander_ground(self,q,expected_session):
+        from ground06 import commander_order
+        action,cargo=commander_order(q)
+        return self._send(expected_session,action,'Map',1,map_cargo=cargo)
+
     def purchase(self, q, expected_session, config, free=False):
         return self._send(expected_session,None,None,1,config,q,free=free)
 
@@ -627,7 +659,7 @@ class DebugBridge:
             raise ValueError('Invalid owned airfield request')
         return self._send(expected_session,'airfield',kind,1,_owned=(request_id,permit,owner))
 
-    def _send(self,expected_session,action,kind,qty,config=None,order=None,free=False,_owned=None):
+    def _send(self,expected_session,action,kind,qty,config=None,order=None,free=False,_owned=None,map_cargo=None):
         with self.lock:
             active=getattr(self,'_dispatch_owner',None)
             if ((active is not None and _owned is None) or
@@ -677,7 +709,7 @@ class DebugBridge:
                 stage=target.with_suffix('.tmp')
                 stage.write_bytes(f'{self.session}|{request_id}\n'.encode('ascii')+payload)
                 os.replace(stage,target)
-            tail=''
+            tail='|'+map_cargo if map_cargo is not None else ''
             if config is not None and action=='supplier':
                 tail='|'+inventory05.counts(order['basket'])
             elif config is not None and action=='aircraft':
