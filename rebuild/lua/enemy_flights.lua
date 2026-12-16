@@ -1,6 +1,6 @@
 -- Native DCS flights; prepaid and verified aircraft can conduct local CAP.
 local enemyAir={manifest={},states={},relocated={},flights={},cooldown={},next=0,serial=0,synced=false,quarantine={},pendingSpawn={},modelRetry={},
-    requests={},grants={},requestStarted={},requestSerial=0,profiles=__RED_LOADOUT_PROFILES__,reconTargets={},reconCursor=0,qrfQueue={},qrfServed={},qrfCooldown={},strikeServed={},strikeCooldown={},
+    requests={},grants={},assignments={},lastSortie={},reconVisits={},requestStarted={},requestSerial=0,profiles=__RED_LOADOUT_PROFILES__,reconTargets={},reconCursor=0,qrfQueue={},qrfServed={},qrfCooldown={},strikeServed={},strikeCooldown={},
     drones={['RQ-1A Predator']=true,['MQ-9 Reaper']=true,['WingLoong-I']=true}}
 -- __RED_PATROL_TASKS__
 -- __RED_RECON_TASKS__
@@ -494,7 +494,8 @@ function enemyAir.observeSpawn(now,mutate)
                 if r.airborne then r.airborneSince=r.airborneSince or now end
                 if r.ammoUnavailable then log("Red clean sortie registered without ammo readback "..id) end
                 enemyAir.pendingSpawn[id]=nil
-                enemyAir.flights[id]=r
+                enemyAir.flights[id]=r;enemyAir.lastSortie[id]=now
+                if r.reconSite then enemyAir.reconVisits[r.reconSite]=now end
                 if r.strikeSite then
                     enemyAir.strikeServed[r.strikeSite]=r.strikeAt
                     enemyAir.strikeCooldown[r.strikeSite]=now+600
@@ -613,19 +614,20 @@ function enemyAir.launch(r,now,grant,reconTarget,qrf,strikeTarget)
         callsign=100+enemyAir.serial%900,onboard_num=string.format("%03d",enemyAir.serial%999+1),
         payload={pylons=pylons,fuel=info.desc.fuelMassMax or 2000,flare=0,chaff=0,gun=0}}}}
     local record={name=name,group=groupName,departure=mode,departurePoint=stand,recon=reconTarget~=nil,reconSite=reconTarget and reconTarget.id,
-        qrf=qrf and qrf.site,qrfAt=qrf and qrf.at,
+        qrf=qrf and qrf.site,qrfAt=qrf and qrf.at,capSite=not (reconTarget or qrf or strikeTarget) and r.base or nil,
         strikeSite=strikeTarget and strikeTarget.site.id,strikeAt=strikeTarget and strikeTarget.seconds,cleanRecon=reconTarget~=nil and grant==nil,
         expectedMissiles=profile and profile.category=="missile" and profile.count or nil,
         expectedBombs=profile and profile.category=="bomb" and profile.count or nil}
     if grant then
         enemyAir.requests[r.id]=nil
+        enemyAir.assignments[r.id]=nil
         enemyAir.requestStarted[r.id]=nil
         enemyAir.grants[r.id]=nil
         checkpointRequested=true
     end
     return enemyAir.beginSpawn(r,record,data,Group.Category.AIRPLANE,now)
 end
-function enemyAir.pickQrf(now)
+function enemyAir.pickQrf(now,skip,wanted)
     local at=campaignOffset+math.floor(now-started)
     for _,request in ipairs(enemyAir.qrfQueue) do
         local site=territoryCapture.byId[request.site]
@@ -634,7 +636,10 @@ function enemyAir.pickQrf(now)
             if flight.qrf==request.site then occupied=true;break end
         end
         for _,flight in pairs(enemyAir.pendingSpawn) do if flight.qrf==request.site then occupied=true;break end end
-        if site and site.owner=="red" and not occupied and at>=request.at and at-request.at<900
+        for id,job in pairs(enemyAir.assignments) do
+            if id~=skip and enemyAir.requests[id] and job.kind=="qrf" and job.site==request.site then occupied=true;break end
+        end
+        if (not wanted or request.site==wanted) and site and site.owner=="red" and not occupied and at>=request.at and at-request.at<900
             and (enemyAir.qrfServed[request.site] or -1)<request.at
             and now>=(enemyAir.qrfCooldown[request.site] or 0) then return request end
     end
@@ -686,7 +691,7 @@ function enemyAir.retaskQrf(now)
         {type="Turning Point",action="Turning Point",x=site.x,y=site.z,alt=altitude,alt_type="BARO",speed=130,task=patrol},
         {type="Land",action="Landing",airdromeId=home:getID(),x=h.x,y=h.z,alt=h.y,alt_type="BARO",speed=90,task=finish}}
     if controller:setTask({id="Mission",params={route={points=route}}})==false then return false end
-    best.qrf=request.site;best.qrfAt=request.at
+    best.qrf=request.site;best.qrfAt=request.at;best.capSite=nil
     enemyAir.qrfServed[request.site]=request.at
     enemyAir.qrfCooldown[request.site]=now+600
     enemyAir.change(best.id,"q")
@@ -698,7 +703,24 @@ function enemyAir.reportPresence(now)
     if now<(enemyAir.nextPresence or 0) then return end
     enemyAir.nextPresence=now+10
     local pending,verified,airborne,missing=0,0,0,0
-    for _ in pairs(enemyAir.pendingSpawn) do pending=pending+1 end
+    local at=campaignOffset+math.floor(now-started)
+    local function job(r)
+        if r.delivery then return "delivery",r.delivery end
+        if r.reconSite then return "recon",r.reconSite end
+        if r.strikeSite then return "strike",r.strikeSite end
+        if r.qrf then return "qrf",r.qrf end
+        return "cap",r.capSite or r.base or 0
+    end
+    local function report(id,phase,age,fuel,kind,site)
+        log("red live flight "..debugSession.." "..id.." "..phase.." "..at.." "..age.." "..fuel.." "..kind.." "..site)
+    end
+    for id,r in pairs(enemyAir.pendingSpawn) do
+        pending=pending+1
+        local kind,site=job(r);report(id,"registering",0,-1,kind,site)
+    end
+    for id,assignment in pairs(enemyAir.assignments) do
+        if enemyAir.requests[id] then report(id,"planned",0,-1,assignment.kind,assignment.site) end
+    end
     for _,r in pairs(enemyAir.flights) do
         local ok,present,inAir=pcall(function()
             local u=enemyAir.unit(r)
@@ -713,20 +735,23 @@ function enemyAir.reportPresence(now)
             local read,value=pcall(function()return enemyAir.unit(r):getFuel()end)
             if read and finite(value) then fuel=math.max(0,math.min(200,math.floor(value*100+0.5))) end
             local age=r.airborneSince and math.max(0,math.floor(now-r.airborneSince)) or 0
-            log("red live flight "..debugSession.." "..r.id.." "..phase.." "..(campaignOffset+math.floor(now-started)).." "..age.." "..fuel)
+            local kind,site=job(r);report(r.id,phase,age,fuel,kind,site)
         else missing=missing+1 end
     end
     log("red presence "..debugSession.." "..(campaignOffset+math.floor(now-started)).." "..pending.." "..verified.." "..airborne.." "..missing)
 end
-function enemyAir.strikeTarget(now)
+function enemyAir.strikeTarget(now,skip,wanted)
     local at=campaignOffset+math.floor(now-started)
     local assigned={}
     for _,flight in pairs(enemyAir.flights) do if flight.strikeSite then assigned[flight.strikeSite]=true end end
     for _,flight in pairs(enemyAir.pendingSpawn) do if flight.strikeSite then assigned[flight.strikeSite]=true end end
+    for id,job in pairs(enemyAir.assignments) do
+        if id~=skip and enemyAir.requests[id] and job.kind=="strike" then assigned[job.site]=true end
+    end
     local best
     for id,row in pairs(enemyAir.intel) do
         local site=territoryCapture.byId[id]
-        if site and site.owner=="blue" and not assigned[id] and row.groundGroup and at>=row.seconds and at-row.seconds<900
+        if (not wanted or id==wanted) and site and site.owner=="blue" and not assigned[id] and row.groundGroup and at>=row.seconds and at-row.seconds<900
             and (enemyAir.strikeServed[id] or -1)<row.seconds and now>=(enemyAir.strikeCooldown[id] or 0)
             and (row.airDefence or 0)<2 and (row.air or 0)<3 then
             local ok,valid=pcall(function()
@@ -745,6 +770,107 @@ end
 function enemyAir.modelRole(model)
     for _,p in pairs(enemyAir.profiles) do if p.model==model then return p.role end end
 end
+-- Session-local job reservations. The paid loadout handshake remains
+-- unchanged; jobs are chosen before sending the request, not at its reply.
+function enemyAir.readyAircraft(r,now)
+    return r and (r.status=="a" or r.status=="f" or r.status=="p" or r.status=="r" or r.status=="q")
+        and (not enemyAir.relocated[r.id] or enemyAir.relocated[r.id]==r.base)
+        and not enemyAir.states[r.id] and not enemyAir.pendingSpawn[r.id]
+        and now>=(enemyAir.cooldown[r.id] or 0) and now>=(enemyAir.modelRetry[r.model] or 0)
+        and enemyAir.home(r)~=nil
+end
+function enemyAir.coverage(skip)
+    local caps,strikes,bases=0,0,{}
+    local function flight(r)
+        if r.returning or r.retiring then return end
+        if r.strikeSite then strikes=strikes+1
+        elseif not r.qrf and not r.recon and not r.delivery then
+            caps=caps+1;bases[r.capSite or r.base]=true
+        end
+    end
+    for _,r in pairs(enemyAir.flights) do flight(r) end
+    for _,r in pairs(enemyAir.pendingSpawn) do flight(r) end
+    for id,job in pairs(enemyAir.assignments) do
+        if id~=skip and enemyAir.requests[id] then
+            if job.kind=="cap" then caps=caps+1;bases[job.site]=true
+            elseif job.kind=="strike" then strikes=strikes+1 end
+        end
+    end
+    return caps,strikes,bases
+end
+function enemyAir.pickAircraft(role,now,site,capBases)
+    local best,bestRank,bestAge
+    local dest=site and territoryCapture.byId[site]
+    for id,r in pairs(enemyAir.manifest) do
+        local kind=enemyAir.drones[r.model] and "recon" or enemyAir.modelRole(r.model)
+        if (kind==role or role=="ground" and (kind=="strike" or kind=="bomber"))
+            and not enemyAir.requests[id] and enemyAir.readyAircraft(r,now) then
+            local base=territoryCapture.byId[r.base]
+            local rank=dest and base and distance(dest,base) or (capBases and capBases[r.base] and 1 or 0)
+            local age=enemyAir.lastSortie[id] or -1
+            if not best or rank<bestRank or (rank==bestRank and (age<bestAge or (age==bestAge and tonumber(id)<tonumber(best.id)))) then
+                best,bestRank,bestAge=r,rank,age
+            end
+        end
+    end
+    return best
+end
+function enemyAir.planRequest(now)
+    local caps,strikes,bases=enemyAir.coverage()
+    local r
+    if caps==0 then
+        r=enemyAir.pickAircraft("fighter",now,nil,bases)
+        if r then return r,{kind="cap",site=r.base} end
+    end
+    local qrf=enemyAir.pickQrf(now)
+    if qrf then
+        r=enemyAir.pickAircraft("fighter",now,qrf.site)
+        if r then return r,{kind="qrf",site=qrf.site} end
+    end
+    if strikes==0 then
+        local target=enemyAir.strikeTarget(now)
+        if target then
+            r=enemyAir.pickAircraft("ground",now,target.site.id)
+            if r then return r,{kind="strike",site=target.site.id} end
+        end
+    end
+    r=enemyAir.pickAircraft("fighter",now,nil,bases)
+    if r then return r,{kind="cap",site=r.base} end
+end
+function enemyAir.releaseRequest(id,now)
+    enemyAir.requests[id]=nil;enemyAir.assignments[id]=nil;enemyAir.requestStarted[id]=nil
+    enemyAir.grants[id]=nil;checkpointRequested=true
+    enemyAir.cooldown[id]=math.max(enemyAir.cooldown[id] or 0,now+120)
+    log("red sortie request released "..id)
+end
+function enemyAir.reconstructJob(row,now)
+    local role=enemyAir.modelRole(row.model)
+    if role=="fighter" then
+        local caps=enemyAir.coverage(row.id)
+        local qrf=caps>0 and enemyAir.pickQrf(now,row.id)
+        return qrf and {kind="qrf",site=qrf.site} or {kind="cap",site=row.base}
+    elseif role=="strike" or role=="bomber" then
+        local _,strikes=enemyAir.coverage(row.id)
+        local target=strikes==0 and enemyAir.strikeTarget(now,row.id)
+        if target then return {kind="strike",site=target.site.id} end
+    end
+end
+function enemyAir.tryRecon(now)
+    local assigned={}
+    for _,r in pairs(enemyAir.flights) do if r.reconSite then assigned[r.reconSite]=true end end
+    for _,r in pairs(enemyAir.pendingSpawn) do if r.reconSite then assigned[r.reconSite]=true end end
+    local best,bestVisit
+    for _,id in ipairs(enemyAir.reconTargets) do
+        local site=territoryCapture.byId[id]
+        local visit=enemyAir.reconVisits[id] or -1
+        if site and not assigned[id] and (not best or visit<bestVisit) then best,bestVisit=site,visit end
+    end
+    if best then
+        local r=enemyAir.pickAircraft("recon",now,best.id)
+        if r then return enemyAir.launch(r,now,nil,best) end
+    end
+    return false
+end
 function enemyAir.poll(players,now,mutate)
     if not enemyAir.synced then return false end
     enemyAir.reportPresence(now)
@@ -755,101 +881,81 @@ function enemyAir.poll(players,now,mutate)
         if not mutate or not enemyAir.startupPublished then return false end
         if enemyAir.retaskQrf(now) then return true end
         if now<enemyAir.next then return false end
+        enemyAir.next=now+30
         local n,drones=enemyAir.quarantineCount()
-        local pending=0
         for _,flight in pairs(enemyAir.flights) do if flight.recon then drones=drones+1 elseif not flight.delivery then n=n+1 end end
-        for id in pairs(enemyAir.requests) do
-            local r=enemyAir.manifest[id]
+        local ids={}
+        for id in pairs(enemyAir.requests) do ids[#ids+1]=id end
+        table.sort(ids,function(a,b)return tonumber(a)<tonumber(b)end)
+        local pending=0
+        for _,id in ipairs(ids) do
+            local row=enemyAir.manifest[id]
             local age=now-(enemyAir.requestStarted[id] or now)
             local limit=enemyAir.grants[id] and 300 or 180
-            if not r or r.status=="x" or r.status=="h" or r.status=="l" or age>=limit then
-                enemyAir.requests[id]=nil;enemyAir.requestStarted[id]=nil
-                enemyAir.grants[id]=nil;checkpointRequested=true
-                if r then enemyAir.cooldown[id]=math.max(enemyAir.cooldown[id] or 0,now+120) end
-                log("red sortie request released "..id)
-            else pending=pending+1 end
+            if not enemyAir.readyAircraft(row,now) or age>=limit then
+                enemyAir.releaseRequest(id,now)
+            else
+                local job=enemyAir.assignments[id] or enemyAir.reconstructJob(row,now)
+                if job then enemyAir.assignments[id]=job;pending=pending+1
+                else enemyAir.releaseRequest(id,now) end
+            end
         end
-        if n>=2 and drones>=2 then return false end
-        enemyAir.next=now+30
-        local ids={}
-        for id in pairs(enemyAir.manifest) do ids[#ids+1]=id end
-        local target=enemyAir.strikeTarget(now)
-        local qrf=enemyAir.pickQrf(now)
-        local groundActive,capActive=false,false
-        local function countRole(flight)
-            if flight.strikeSite then groundActive=true end
-            if not flight.recon and not flight.delivery and not flight.strikeSite and not flight.qrf and not flight.returning then capActive=true end
-        end
-        for _,flight in pairs(enemyAir.flights) do countRole(flight) end
-        for _,flight in pairs(enemyAir.pendingSpawn) do countRole(flight) end
-        local function priority(id)
-            local role=enemyAir.modelRole(enemyAir.manifest[id].model)
-            local granted=enemyAir.grants[id] and enemyAir.requests[id]==enemyAir.grants[id].nonce
-            -- Keep a CAP slot available, then respond to live game reports.
-            -- Grants remain useful but never outrank the missing defensive role.
-            if not capActive and role=="fighter" then return granted and 0 or 1 end
-            if qrf and role=="fighter" then return granted and 2 or 3 end
-            if target and not groundActive and (role=="strike" or role=="bomber") then return granted and 4 or 5 end
-            if granted then return 6 end
-            return 7
-        end
-        local function siteDistance(row)
-            local role=enemyAir.modelRole(row.model)
-            local dest=role=="fighter" and qrf and capActive and territoryCapture.byId[qrf.site]
-                or ((role=="strike" or role=="bomber") and target and target.site)
-            local home=territoryCapture.byId[row.base]
-            return dest and home and distance(home,dest) or 0
-        end
-        table.sort(ids,function(a,b)
-            local x,y=priority(a),priority(b)
-            if x~=y then return x<y end
-            local da,db=siteDistance(enemyAir.manifest[a]),siteDistance(enemyAir.manifest[b])
-            if da~=db then return da<db end
-            return tonumber(a)<tonumber(b)
-        end)
-        local fighterPending=false
-        for id in pairs(enemyAir.requests) do
-            local row=enemyAir.manifest[id]
-            if row and enemyAir.modelRole(row.model)=="fighter" then fighterPending=true end
-        end
-        for _,id in ipairs(ids) do
-            local r=enemyAir.manifest[id]
-            if (r.status=="a" or r.status=="f" or r.status=="p" or r.status=="r" or r.status=="q") and (not enemyAir.relocated[id] or enemyAir.relocated[id]==r.base) and not enemyAir.states[id] and not enemyAir.pendingSpawn[id] and now>=(enemyAir.cooldown[id] or 0) and now>=(enemyAir.modelRetry[r.model] or 0) then
-                if enemyAir.drones[r.model] and drones<2 and #enemyAir.reconTargets>0 then
-                    -- Avoid duplicate game reconnaissance assignments.
-                    local assigned={}
-                    for _,flight in pairs(enemyAir.flights) do
-                        if flight.reconSite then assigned[flight.reconSite]=true end
+        -- Update an unlaunched spare patrol if a new game report arrives.
+        -- Keep at least one CAP assignment and preserve its paid loadout.
+        local caps=enemyAir.coverage()
+        if caps>=2 then
+            local qrf=enemyAir.pickQrf(now)
+            if qrf then
+                local site=territoryCapture.byId[qrf.site]
+                local best,bestDistance
+                for _,id in ipairs(ids) do
+                    local job=enemyAir.assignments[id]
+                    local row=enemyAir.manifest[id]
+                    local base=row and territoryCapture.byId[row.base]
+                    if job and job.kind=="cap" and enemyAir.requests[id] and base then
+                        local d=distance(base,site)
+                        if not best or d<bestDistance then best,bestDistance=id,d end
                     end
-                    for _,flight in pairs(enemyAir.pendingSpawn) do
-                        if flight.reconSite then assigned[flight.reconSite]=true end
+                end
+                if best then
+                    enemyAir.assignments[best]={kind="qrf",site=qrf.site}
+                    log("Red planned patrol reassigned "..best.." site "..qrf.site)
+                end
+            end
+        end
+        -- Use reservations in a stable order. Unavailable objectives release
+        -- their slot, allowing other aircraft to take a different job.
+        if n<2 then
+            for _,id in ipairs(ids) do
+                local job=enemyAir.assignments[id]
+                local row=enemyAir.manifest[id]
+                local grant=enemyAir.grants[id]
+                if job and enemyAir.requests[id] then
+                    local qrf,target
+                    if job.kind=="qrf" then
+                        qrf=enemyAir.pickQrf(now,id,job.site)
+                        if not qrf then job={kind="cap",site=row.base};enemyAir.assignments[id]=job end
+                    elseif job.kind=="strike" then
+                        target=enemyAir.strikeTarget(now,id,job.site)
+                        if not target then enemyAir.releaseRequest(id,now);pending=pending-1;job=nil end
                     end
-                    for i=1,#enemyAir.reconTargets do
-                        enemyAir.reconCursor=enemyAir.reconCursor%#enemyAir.reconTargets+1
-                        local target=territoryCapture.byId[enemyAir.reconTargets[enemyAir.reconCursor]]
-                        if target and not assigned[target.id] then
-                            if enemyAir.launch(r,now,nil,target) then return true end
-                            break
-                        end
-                    end
-                elseif n<2 and enemyAir.supports(r.model) then
-                    local grant=enemyAir.grants[id]
-                    local groundRole=enemyAir.modelRole(r.model)~="fighter"
-                    if grant and enemyAir.requests[id]==grant.nonce then
-                        if not groundRole or (target and not groundActive and (capActive or not fighterPending)) then
-                            if enemyAir.launch(r,now,grant,nil,not groundRole and capActive and qrf or nil,groundRole and target or nil) then return true end
-                        end
-                    elseif not enemyAir.requests[id] and n+pending<2 and
-                        (not groundRole or (target and not groundActive and (capActive or not fighterPending))) then
-                        enemyAir.requestSerial=enemyAir.requestSerial+1
-                        enemyAir.requests[id]=tostring(enemyAir.requestSerial)
-                        enemyAir.requestStarted[id]=now
-                        checkpointRequested=true;pending=pending+1
-                        if not groundRole then fighterPending=true end
+                    if job and grant and enemyAir.requests[id]==grant.nonce then
+                        if enemyAir.launch(row,now,grant,nil,qrf,target) then return true end
                     end
                 end
             end
         end
+        -- Account for pending native launches and outstanding paid requests
+        -- together; two jobs cannot consume the same combat slot.
+        while n+pending<2 do
+            local row,job=enemyAir.planRequest(now)
+            if not row then break end
+            enemyAir.requestSerial=enemyAir.requestSerial+1
+            enemyAir.requests[row.id]=tostring(enemyAir.requestSerial)
+            enemyAir.requestStarted[row.id]=now;enemyAir.assignments[row.id]=job
+            checkpointRequested=true;pending=pending+1
+        end
+        if drones<2 and enemyAir.tryRecon(now) then return true end
         return false
     end)
     if not ok then
