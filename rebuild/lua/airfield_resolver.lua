@@ -43,7 +43,7 @@ function territoryCapture.syncNative(now,startup)
         for _,s in ipairs(territoryMap.sites) do
             if s.kind=="airbase" and s.openingOwner=="red" and not territoryCapture.nativeReady[s.id] and now>=(territoryCapture.retry[s.id] or 0) and
                 (not startup or (pass==1 and not attempts[s.id]) or (pass==2 and s.owner=="blue")) then
-                local side=s.owner=="blue" and BLUE or coalition.side.RED
+                local side=s.owner=="blue" and BLUE or s.owner=="red" and coalition.side.RED or coalition.side.NEUTRAL
                 local ok,verified,why=pcall(territoryCapture.native,s,side)
                 if attempts then attempts[s.id]=true end
                 if ok and verified then territoryCapture.nativeReady[s.id]=true
