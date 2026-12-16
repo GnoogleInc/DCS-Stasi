@@ -17,7 +17,7 @@ import enemy_loadout09
 import territory06
 
 SITES = {str(s['id']): s for s in territory06.SITES}
-RED = {key for key, s in SITES.items() if s['owner'] == 'red'}
+RED = {key for key, s in SITES.items() if s['owner'] == 'red'} | territory06.NEUTRAL_FIELDS
 SLOTS = territory06.GARRISON_SLOTS
 PERIOD = economy05.PERIOD
 LEGACY_FIELDS = {'earned', 'carry', 'cash', 'observations'}
