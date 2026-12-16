@@ -1,5 +1,7 @@
 """Persistent paid DCS counterattack requests and reversible field-site ownership."""
 import territory06
+import enemy_regions25
+import enemy_intel13
 
 SITES={str(s['id']):s for s in territory06.SITES}
 ELIGIBLE={k for k,s in SITES.items() if s['owner']=='red' and s['kind']!='airbase'}
@@ -39,8 +41,22 @@ def procure(state,seconds,territory,config,reserve_percent):
     options=[k for k in ELIGIBLE if territory[k]=='blue' and k in state.get('observations',{})]
     if not options:
         return state
-    # Prefer the least recently attempted eligible site.
-    site=min(options,key=lambda k:(max((int(i) for i,r in rows.items() if r['site']==k),default=0),int(k)))
+    intel=enemy_intel13.fresh(state.get('intel',{}),seconds)
+    attempts={k:[int(i) for i,r in rows.items() if r['site']==k] for k in options}
+    # Repeated failed game objectives are not retried immediately. A fresh
+    # strong hostile presence makes the AI wait for another opportunity.
+    options=[k for k in options if seconds-max(attempts[k],default=-1800)>=1800
+             and intel.get(k,{}).get('ground',0)<8
+             and intel.get(k,{}).get('airDefence',0)<2]
+    if not options:
+        return state
+    def score(k):
+        age=seconds-state['observations'][k]['seconds']
+        report=intel.get(k,{})
+        return (enemy_regions25.importance(k)+20*max(0,1-age/1800)
+                -len(attempts[k])*12-report.get('ground',0)*3
+                -report.get('airDefence',0)*8)
+    site=min(options,key=lambda k:(-score(k),int(k)))
     rows[str(seconds)]=dict(site=site,status='pending')
     return dict(state,cash=state['cash']-COST,counterattacks=rows)
 
