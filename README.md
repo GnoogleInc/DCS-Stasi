@@ -18,7 +18,7 @@ and save/rehost in that order. Fix failures in these systems before expanding
 the engine or optimising further. No native DCS verification is claimed for
 offline fixtures.
 
-## Current test · Foundation 06a46
+## Current test · Foundation 06a46\n[Red AI air campaign amendment 06a47](docs/native06a47.md).
 [Verified game operation milestones and outcome-based retries](docs/native06a46.md).
 [Paid aircraft queue and regional game allocation](docs/native06a45.md).
 [Paid mobile ground operations and campaign posture](docs/native06a44.md).
