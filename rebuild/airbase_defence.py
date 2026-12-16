@@ -107,3 +107,40 @@ def choose_candidates(candidates: list[dict], count: int, minimum_spacing: float
         selected.append(best)
         eligible.remove(best)
     return selected
+
+# Redfor-only equipment catalogue. Exactly two generations per defensive role.
+# These are stock DCS World systems; keep this catalogue separate from the
+# airbase site-count templates so campaign progression swaps equipment in-place.
+RED_FOR_EQUIPMENT = {
+    "long": {
+        "old": {"name": "SA-5 / S-200", "dcs_system": "S-200", "role": "long"},
+        "new": {"name": "SA-10 / S-300PS", "dcs_system": "S-300PS", "role": "long"},
+    },
+    "medium": {
+        "old": {"name": "SA-6 / 2K12 Kub", "dcs_system": "Kub", "role": "medium"},
+        "new": {"name": "SA-11 / 9K37 Buk-M1", "dcs_system": "Buk", "role": "medium"},
+    },
+    "short": {
+        "old": {"name": "SA-8 / 9K33 Osa", "dcs_system": "Osa", "role": "short"},
+        "new": {"name": "SA-15 / 9K331 Tor", "dcs_system": "Tor", "role": "short"},
+    },
+    "aaa": {
+        "old": {"name": "ZSU-23-4 Shilka", "dcs_system": "ZSU-23-4", "role": "aaa"},
+        "new": {"name": "2S6 Tunguska", "dcs_system": "2S6", "role": "aaa"},
+    },
+}
+GENERATIONS = ("old", "new")
+
+
+def equipment_for(role: str, generation: str) -> dict[str, str]:
+    """Return a copy of a stock Redfor system for one of the two generations."""
+    if role not in RED_FOR_EQUIPMENT or generation not in GENERATIONS:
+        raise ValueError("Unknown Redfor air-defence role or generation")
+    return dict(RED_FOR_EQUIPMENT[role][generation])
+
+
+def airbase_equipment(generation: str) -> dict[str, dict[str, str]]:
+    """Resolve one consistent generation across all Redfor air-defence roles."""
+    if generation not in GENERATIONS:
+        raise ValueError("Generation must be 'old' or 'new'")
+    return {role: equipment_for(role, generation) for role in RED_FOR_EQUIPMENT}
