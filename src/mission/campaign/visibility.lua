@@ -89,7 +89,7 @@ function A.exportAirbaseMap()
             local stands=b:getParking(false)
             for _,spot in pairs(type(stands)=='table' and stands or {}) do
                 local pos=horizontal(spot.vTerminalPos)
-                if pos and #item.parking<256 then
+                if pos and #item.parking<128 then
                     item.parking[#item.parking+1]={x=pos.x,z=pos.z,
                         index=finite(spot.Term_Index) and spot.Term_Index or nil,
                         kind=finite(spot.Term_Type) and spot.Term_Type or nil}
