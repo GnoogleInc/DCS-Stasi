@@ -255,7 +255,11 @@ def procure(state, seconds, territory, config, settings=None):
             held=max(holds,sum(v[2] for v in results))
             aborted=sum(v[3] for v in results)
             penalty=(3*lost+4*held+1.5*aborted)/(3+returned+lost+held+aborted)+enemy07.duty_penalty(results)
-            return (sum(a['model']==model for a in active)+penalty,models.index(model))
+            # Build a squadron before switching types: compatible airframes
+            # bought for the same role can then launch as a proper flight.
+            same_model=sum(a['model']==model for a in active)
+            squadron_rank=0 if 0<same_model<4 else 1 if same_model==0 else 2
+            return (squadron_rank,penalty,models.index(model))
         model=min(affordable,key=model_rank)
         price=config['aircraft_prices'][model]
         choice=(role,model,price)
@@ -268,7 +272,14 @@ def procure(state, seconds, territory, config, settings=None):
     occupied={a['base'] for a in active}
     pool=[b for b in bases if b in occupied] if len(occupied)>=8 else bases
     activity=enemy_regions25.scores(state,seconds)
-    base = min(pool, key=lambda key: enemy_regions25.base_rank(key,active,activity,role))
+    def squadron_base_rank(key):
+        same_model=sum(a['base']==key and a['model']==model for a in active)
+        if 0<same_model<4:
+            return (-100+same_model,int(key))
+        return enemy_regions25.base_rank(key,active,activity,role)
+    # Keep up to four compatible aircraft together at one operating base,
+    # then spread the next squadron to another Red airfield.
+    base = min(pool, key=squadron_base_rank)
     purchase = dict(at=seconds, base=base, model=model, role=role,
                     cost=price, tier=stage['tier'])
     return dict(state, cash=state['cash']-price, airframes=rows+[purchase])
