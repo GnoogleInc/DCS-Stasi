@@ -43,7 +43,7 @@ def _catalogue_item(unit_id: str) -> dict:
 def equipment(role: str, generation: str) -> dict:
     if role not in PAIRINGS or generation not in ("old", "new"):
         raise ValueError("Unknown role or generation")
-    return dict(_catalogue_item(PAIRINGS[role][generation]))
+    return dict(_catalogue_item(PAIRINGS[role][0 if generation == "old" else 1]))
 
 
 def _new_generation(airbase_id: str, slot_id: str, progress: float) -> bool:
