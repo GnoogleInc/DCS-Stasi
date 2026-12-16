@@ -172,15 +172,12 @@ function incomePanel(s){
  return '<h3>Territory income</h3><div class="metrics">'+[['Owned sites',p.sites],['Per site / 5 min',money(p.rate)],['Current rate / 5 min',money(p.sites*p.rate)],['Accrued',money(Math.floor(p.credit/period))],['Next payout',Math.floor(remaining/60)+':'+String(remaining%60).padStart(2,'0')]].map(([k,v])=>'<div class="metric"><small>'+esc(k)+'</small><strong>'+esc(v)+'</strong></div>').join('')+'</div><progress max="'+period+'" value="'+elapsed+'"></progress><p>Income accrues for the time each Blue site is held. The clock pauses with DCS.</p>';
 }
 function nav(){ $('tabs').replaceChildren(...names.map(n=>{let b=document.createElement('button');b.textContent=n;b.className=n===tab?'active':'';b.onclick=()=>{tab=n;nav();render()};return b}))}function updateChrome(s){$('cash').textContent=money(s.cash);$('hq').textContent=s.hq||'—';$('territory').textContent=s.connected?s.zones.filter(z=>z.side===2).length+'/'+s.zones.length:'—';$('pending').textContent=(s.orders||[]).filter(open).length;$('status').textContent=s.connected?(s.relay?'● Live via log relay · ':'● Live · ')+s.age+'s ago · '+Math.floor(s.missionTime/60)+' min':(s.connection||'Waiting for host')}
-let placementRecipeId='',placementCategory='',placementFaction='all',placementSelections={};
+let placementRecipeId='',placementCategory='',placementSelections={};
 function renderPlacement(s){
  const recipes=(s.groundCatalogue?.recipes||[]).filter(r=>r&&typeof r.id==='string');
- const factions=[...new Set(recipes.map(r=>r.faction||'both'))].sort();
- if(!factions.includes(placementFaction)&&placementFaction!=='all')placementFaction='all';
- const factionRows=recipes.filter(r=>placementFaction==='all'||r.faction===placementFaction||r.faction==='both');
- const categories=[...new Set(factionRows.map(r=>r.category||'Other'))].sort();
+ const categories=[...new Set(recipes.map(r=>r.category||'Other'))].sort();
  if(!categories.includes(placementCategory))placementCategory=categories[0]||'';
- const choices=factionRows.filter(r=>(r.category||'Other')===placementCategory).sort((a,b)=>a.label.localeCompare(b.label,undefined,{numeric:true}));
+ const choices=recipes.filter(r=>(r.category||'Other')===placementCategory).sort((a,b)=>a.label.localeCompare(b.label,undefined,{numeric:true}));
  if(!choices.some(r=>r.id===placementRecipeId))placementRecipeId=choices[0]?.id||'';
  const recipe=choices.find(r=>r.id===placementRecipeId);
  const parts=recipe?(Array.isArray(recipe.components)?recipe.components:(recipe.native?[recipe.native]:[])):[];
@@ -191,8 +188,8 @@ function renderPlacement(s){
  const count=selected.filter(Boolean).length;
  const status=recipe?.status||'';
  return '<h3>Choose a system</h3><p>Select a category, then a complete system. Its individual DCS units are listed below so you can select only the parts you want.</p>'+
- '<div style="display:flex;gap:12px;flex-wrap:wrap;margin:12px 0"><label>Faction<br><select id="placementFaction">'+options(['all',...factions],'all'===placementFaction?'all':placementFaction,v=>v==='all'?'All factions':v==='blue'?'Blue / friendly':v==='red'?'Red / opposing':v)+'</select></label><label>Item type<br><select id="placementCategory">'+options(categories,placementCategory,v=>v)+'</select></label><label>System<br><select id="placementRecipe">'+options(choices.map(r=>r.id),placementRecipeId,id=>choices.find(r=>r.id===id)?.label||id)+'</select></label></div>'+
- (recipe?'<h3>'+esc(recipe.label)+'</h3><p>'+esc(recipe.category)+' · '+esc(recipe.band||'Unclassified range')+' · '+esc(recipe.faction||'Faction unspecified')+' · '+esc(status.replace(/_/g,' '))+'</p>'+
+ '<div style="display:flex;gap:12px;flex-wrap:wrap;margin:12px 0"><label>Item type<br><select id="placementCategory">'+options(categories,placementCategory,v=>v)+'</select></label><label>System<br><select id="placementRecipe">'+options(choices.map(r=>r.id),placementRecipeId,id=>{const r=choices.find(x=>x.id===id);return (r?.faction==='red'?'RED · ':r?.faction==='blue'?'BLUE · ':'')+(r?.label||id)})+'</select></label></div>'+
+ (recipe?'<h3>'+esc(recipe.label)+'</h3><p>'+esc(recipe.category)+' · '+esc(recipe.band||'Unclassified range')+' · '+esc(recipe.faction==='red'?'Redfor':recipe.faction==='blue'?'Bluefor':'Both')+' · '+esc(status.replace(/_/g,' '))+'</p>'+
  (parts.length?'<p><strong>'+count+' / '+parts.length+'</strong> units selected <button id="placementAll">Select all</button> <button id="placementNone">Clear selection</button></p>'+table(['Select','DCS unit','Role'],rows):'<p>No native component layout is defined for this catalogue entry yet.</p>')+
  '<p class="note">This is the hierarchical unit selector, populated from the ground catalogue. It currently records your component selection in the page; the mission bridge does not yet expose a ground-placement command, so selecting units here will not spawn them in the campaign.</p>'
  :'<p>No systems are listed in this category.</p>');
@@ -273,8 +270,7 @@ const selections=new Map();
 for(const row of body.querySelectorAll('.truck'))selections.set(row.dataset.id,Array.from(row.querySelectorAll('select,input'),e=>[e.className,e.value]));
 body.innerHTML=html;
 if(tab==='Placement'){
- const f=$('placementFaction'),c=$('placementCategory'),r=$('placementRecipe');
- if(f)f.onchange=e=>{placementFaction=e.target.value;placementCategory='';placementRecipeId='';render()};
+ const c=$('placementCategory'),r=$('placementRecipe');
  if(c)c.onchange=e=>{placementCategory=e.target.value;placementRecipeId='';render()};
  if(r)r.onchange=e=>{placementRecipeId=e.target.value;render()};
  for(const b of body.querySelectorAll('[data-placement-part]'))b.onchange=e=>{
