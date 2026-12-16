@@ -54,6 +54,54 @@ function A.exportMap()
     return rows
 end
 A.liveMap=A.exportMap
+-- Read-only native airfield geometry for Commander. These are DCS observations,
+-- not a promise that arbitrary terrain is suitable for construction.
+local function finite(n)
+    return type(n)=='number' and n==n and math.abs(n)<10000000
+end
+local function horizontal(p)
+    if type(p)~='table' or not finite(p.x) then return end
+    local z=p.z
+    if not finite(z) then z=p.y end
+    if finite(z) then return {x=p.x,z=z} end
+end
+function A.exportAirbaseMap()
+    local ok,bases=pcall(world.getAirbases)
+    if not ok or type(bases)~='table' then return nil end
+    local rows={}
+    for _,b in pairs(bases) do
+        local success,row=pcall(function()
+            if not b or not b:isExist() then return end
+            local p=horizontal(b:getPoint())
+            if not p then return end
+            local desc=b:getDesc() or {}
+            local item={name=b:getName(),id=b:getID(),side=b:getCoalition(),category=desc.category,
+                x=p.x,z=p.z,runways={},parking={}}
+            if type(item.name)~='string' then return end
+            local runways=b:getRunways()
+            for _,r in pairs(type(runways)=='table' and runways or {}) do
+                local pos=horizontal(r.position)
+                if pos and finite(r.course) and finite(r.length) and finite(r.width)
+                    and r.length>0 and r.width>0 then
+                    item.runways[#item.runways+1]={x=pos.x,z=pos.z,course=r.course,length=r.length,width=r.width}
+                end
+            end
+            local stands=b:getParking(false)
+            for _,spot in pairs(type(stands)=='table' and stands or {}) do
+                local pos=horizontal(spot.vTerminalPos)
+                if pos and #item.parking<256 then
+                    item.parking[#item.parking+1]={x=pos.x,z=pos.z,
+                        index=finite(spot.Term_Index) and spot.Term_Index or nil,
+                        kind=finite(spot.Term_Type) and spot.Term_Type or nil}
+                end
+            end
+            return item
+        end)
+        if success and row then rows[#rows+1]=row end
+    end
+    table.sort(rows,function(a,b)return a.name<b.name end)
+    return rows
+end
 function A.initVisibility()
     local s=A.state
     last=timer.getTime()
