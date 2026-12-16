@@ -398,14 +398,16 @@ class DebugBridge:
     def enemy_live_flights(self,session,elapsed,lines):
         if not session or not isinstance(elapsed,(int,float)):
             return {}
-        pattern=re.compile(re.escape(release.prefix())+rb'red live flight ([a-f0-9]{32}) (\d{1,12}) (airborne|returning|departing|landed|retiring) (\d+) (\d+) (-?\d+)\r?$')
+        pattern=re.compile(re.escape(release.prefix())+rb'red live flight ([a-f0-9]{32}) (\d{1,12}) (airborne|returning|departing|landed|retiring|planned|registering) (\d+) (\d+) (-?\d+)(?: (cap|qrf|strike|recon|delivery) (\d+))?\r?$')
         result={}
         for line in lines:
             m=pattern.search(line)
             if m and m[1].decode()==session:
-                at,age,fuel=map(int,m.groups()[3:])
+                at,age,fuel=map(int,m.groups()[3:6])
                 if -15<=elapsed-at<=25 and 0<=age<=86400 and -1<=fuel<=200:
                     result[m[2].decode()]=dict(phase=m[3].decode(),seconds=at,airborneInterval=age,fuel=fuel)
+                    if m[7] is not None:
+                        result[m[2].decode()].update(job=m[7].decode(),site=int(m[8]))
         return result
 
     def enemy_hold_reasons(self,session,lines):
