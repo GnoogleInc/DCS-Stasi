@@ -257,7 +257,8 @@ end
             b'            end\n'
             b'            if garrison.poll(players,now,safe and not busy and now>=pauseSyncUntil and next(players)~=nil,blueGround) then busy=true end')
     replace(b'        if enemyAir.startupPublished then ground.publishMap(now) end',
-            b'        if enemyAir.startupPublished then ground.publishMap(now);Fleet.intel.pollBlue(now,debugSession,campaignOffset+math.floor(now-started)) end')
+            b'        if enemyAir.startupPublished then ground.publishMap(now);Fleet.intel.pollBlue(now,debugSession,campaignOffset+math.floor(now-started));Fleet.intel.pollRed(now,debugSession,campaignOffset+math.floor(now-started),enemyAir.reconGround) end')
     if b'pcall(coalition.addGroup,' in raw:
         raise ValueError('Direct native group creation bypasses manager')
     return raw
+

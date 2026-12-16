@@ -4,6 +4,7 @@ import territory06
 
 SITES={str(s['id']):s for s in territory06.SITES}
 TTL=1800
+SURFACE_SOURCE="000000000000"
 MAX_CONTACTS=100
 TOKEN=re.compile(r'([0-9]{1,6}):([0-9]{1,12}):([0-9]{1,9}):([0-9]{1,3}):([0-9]{1,3}):([0-9]{1,3})',re.ASCII)
 FIELDS={'airframe','seconds','air','ground','airDefence'}
@@ -17,9 +18,9 @@ def validate(intel,airframes,seconds):
         if not isinstance(row,dict) or set(row)!=FIELDS:
             raise ValueError('Invalid Red reconnaissance row')
         ident=row['airframe']
-        if not isinstance(ident,str) or ident not in known or known[ident]['role'] not in ('fighter','recon'):
+        if not isinstance(ident,str) or (ident!=SURFACE_SOURCE and (ident not in known or known[ident]['role'] not in ('fighter','recon'))):
             raise ValueError('Unknown Red reconnaissance source')
-        if type(row['seconds']) is not int or not known[ident]['at']<=row['seconds']<=seconds:
+        if type(row['seconds']) is not int or not (0 if ident==SURFACE_SOURCE else known[ident]['at'])<=row['seconds']<=seconds:
             raise ValueError('Invalid reconnaissance clock')
         if any(type(row[k]) is not int or not 0<=row[k]<=MAX_CONTACTS for k in ('air','ground','airDefence')):
             raise ValueError('Invalid reconnaissance counts')
@@ -71,3 +72,4 @@ def summary(intel,seconds):
     return [dict(row,site=key,name=SITES[key]['name'],age=seconds-row['seconds'],
                  fresh=0<=seconds-row['seconds']<TTL)
             for key,row in sorted(intel.items(),key=lambda pair:(-pair[1]['seconds'],int(pair[0])))]
+

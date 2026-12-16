@@ -1,32 +1,49 @@
 -- Shared native sensor adapter. Coalition knowledge is never populated
 -- from the host's unrestricted object census.
 Fleet.intel={contacts={},nextBlue=0,cursor=0,incoming={}}
+-- A native object handle is only a correlation key, not permission to
+-- inspect its true location. Use the controller's last known position.
 function Fleet.intel.detect(u,targetSide)
     local result={}
-    local ok,raw=pcall(function()
-        local c=u:getController()
-        if not c then return nil end
-        return c:getDetectedTargets()
+    local ok,c,raw=pcall(function()
+        local controller=u:getController()
+        if not controller then return nil,nil end
+        return controller,controller:getDetectedTargets()
     end)
     if not ok or type(raw)~="table" then return nil end
     for _,entry in pairs(raw) do
-        local o=entry.object
-        local checked,valid=pcall(function()
-            return o and o:isExist() and o:getCategory()==Object.Category.UNIT and o:getCoalition()==targetSide
+        local checked,row=pcall(function()
+            local o=entry.object
+            if not o or not o:isExist() or o:getCategory()~=Object.Category.UNIT or o:getCoalition()~=targetSide then return end
+            local r={object=o,visible=entry.visible==true,type=entry.type==true,distance=entry.distance==true}
+            if c.isTargetDetected then
+                local good,detected,visible,lastTime,identified,ranged,pos=pcall(c.isTargetDetected,c,o)
+                if good and type(detected)=="boolean" then
+                    if not detected then return end
+                    r.visible=visible==true;r.type=identified==true;r.distance=ranged==true
+                    if type(lastTime)=="number" and lastTime==lastTime then r.lastTime=lastTime end
+                    if r.distance and type(pos)=="table" and type(pos.x)=="number" and type(pos.z)=="number"
+                        and math.abs(pos.x)<10000000 and math.abs(pos.z)<10000000 then r.position=pos end
+                end
+            end
+            if r.type and o.getTypeName then r.label=o:getTypeName() end
+            return r
         end)
-        if checked and valid then result[#result+1]=entry end
+        if checked and row then result[#result+1]=row end
     end
     return result
 end
-function Fleet.intel.note(side,entry,now)
+function Fleet.intel.note(side,entry,now,observer)
     local store=Fleet.intel.contacts[side] or {}
     Fleet.intel.contacts[side]=store
     local id=entry.object:getID()
     local prior=store[id]
+    local at=entry.lastTime and math.min(now,entry.lastTime) or now
+    if now-at>60 or (prior and prior.at>at) then return end
     if not prior and (store.count or 0)>=512 then return end
     if not prior then store.count=(store.count or 0)+1 end
-    store[id]={at=now,located=entry.visible==true and entry.distance==true,
-        identified=entry.type==true}
+    store[id]={at=at,located=entry.position~=nil,identified=entry.type==true,
+        visible=entry.visible==true,position=entry.position,label=entry.label,observer=observer}
 end
 function Fleet.intel.summary(side,now)
     local store=Fleet.intel.contacts[side] or {}
@@ -106,4 +123,67 @@ function Fleet.intel.pollBlue(now,session,elapsed)
     end)
     if not ok and now>=(Fleet.intel.warning or 0) then Fleet.intel.warning=now+60;warn("Blue intelligence: "..tostring(err)) end
 end
+-- Independent diagnostic scan of the loaded Red sensor network. It does not
+-- invent observations for virtual garrisons or inject contacts into DCS.
+function Fleet.intel.pollRed(now,session,elapsed,reportSurface)
+    if now<(Fleet.intel.nextRed or 0) then return end
+    Fleet.intel.nextRed=now+10
+    local ok,err=pcall(function()
+        local side=coalition.side.RED
+        local observers,seen={},{}
+        for _,category in ipairs({Group.Category.AIRPLANE,Group.Category.HELICOPTER,Group.Category.GROUND,Group.Category.SHIP}) do
+            for _,g in pairs(coalition.getGroups(side,category) or {}) do
+                if g:isExist() then for _,u in pairs(g:getUnits() or {}) do
+                    local good,id=pcall(function()
+                        if u:isExist() and u:getLife()>0 and u:getCoalition()==side then return u:getID() end
+                    end)
+                    if good and id and not seen[id] then seen[id]=true;observers[#observers+1]=u end
+                end end
+            end
+        end
+        table.sort(observers,function(a,b)return a:getID()<b:getID() end)
+        local checked,available=0,0
+        local surfaceContacts={}
+        for i=1,math.min(32,#observers) do
+            Fleet.intel.redCursor=(Fleet.intel.redCursor or 0)%#observers+1
+            local u=observers[Fleet.intel.redCursor]
+            checked=checked+1
+            local detected=Fleet.intel.detect(u,coalition.side.BLUE)
+            if detected then
+                available=available+1
+                local desc=u:getDesc()
+                local surface=desc and (desc.category==Unit.Category.GROUND_UNIT or desc.category==Unit.Category.SHIP)
+                for _,entry in ipairs(detected) do
+                    pcall(Fleet.intel.note,side,entry,now,u:getName())
+                    if surface then surfaceContacts[#surfaceContacts+1]=entry end
+                end
+            end
+        end
+        if reportSurface and #surfaceContacts>0 then reportSurface(surfaceContacts,now) end
+        local total,located,identified=Fleet.intel.summary(side,now)
+        local incoming=Fleet.intel.incoming[side] or {}
+        local function label(v)
+            return tostring(v or "-"):gsub("[^%w_.%-]","_"):sub(1,64)
+        end
+        local records={}
+        for id,row in pairs(Fleet.intel.contacts[side] or {}) do
+            if id~="count" then records[#records+1]={id=id,row=row} end
+        end
+        table.sort(records,function(a,b)
+            if a.row.at==b.row.at then return a.id<b.id end
+            return a.row.at>b.row.at
+        end)
+        local wire={}
+        for i=1,math.min(100,#records) do
+            local item=records[i];local r=item.row
+            wire[#wire+1]=table.concat({item.id,math.max(0,math.floor(now-r.at)),r.visible and 1 or 0,
+                r.identified and 1 or 0,label(r.label),label(r.observer),
+                r.located and math.floor(r.position.x) or "-",r.located and math.floor(r.position.z) or "-"},":")
+        end
+        log(string.format("red intel %s %d %d %d %d %d %d %d %d %d %s",session,elapsed,#observers,checked,available,
+            total,located,identified,incoming.shots or 0,incoming.hits or 0,#wire>0 and table.concat(wire,"|") or "none"))
+    end)
+    if not ok and now>=(Fleet.intel.redWarning or 0) then Fleet.intel.redWarning=now+60;warn("Red intelligence: "..tostring(err)) end
+end
 world.addEventHandler({onEvent=function(_,e)Fleet.intel.event(e)end})
+

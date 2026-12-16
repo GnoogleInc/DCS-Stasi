@@ -27,6 +27,12 @@ class Recon(unittest.TestCase):
         self.assertEqual(result[self.site]['ground'],1)
         self.assertEqual(intel.merge(result,self.raw,self.airframes,800),result)
 
+    def test_surface_report(self):
+        raw=self.site+':'+intel.SURFACE_SOURCE+':350:1:3:1'
+        result=intel.merge({},raw,[],360)
+        self.assertEqual(result[self.site]['airframe'],intel.SURFACE_SOURCE)
+        self.assertEqual(intel.fresh(result,400)[self.site]['airDefence'],1)
+
     def test_invalid_contacts(self):
         for raw in (self.raw+'|'+self.raw,self.site+':999:350:1:3:1',
                     self.site+':300:999:1:3:1',self.site+':300:350:0:0:0',
@@ -37,3 +43,4 @@ class Recon(unittest.TestCase):
 
 if __name__=='__main__':
     unittest.main()
+

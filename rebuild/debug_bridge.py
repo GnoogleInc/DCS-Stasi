@@ -395,6 +395,41 @@ class DebugBridge:
                             located=located,identified=identified,shots=shots,hits=hits)
         return None
 
+    def red_intelligence(self,session,elapsed,lines):
+        """Bounded native snapshot; no object census or previous session leakage."""
+        if not session or not isinstance(elapsed,(int,float)):
+            return None
+        pattern=re.compile(re.escape(release.prefix())+rb'red intel ([a-f0-9]{32}) ((?:[0-9]+ ){9})([^\r\n]{1,24000})\r?$')
+        token=re.compile(rb'(\d+):(\d+):([01]):([01]):([A-Za-z0-9_.-]{1,64}):([A-Za-z0-9_.-]{1,64}):(-?\d+|-):(-?\d+|-)')
+        for line in reversed(lines):
+            m=pattern.search(line)
+            if not m or m[1].decode()!=session:
+                continue
+            at,observers,checked,available,total,located,identified,shots,hits=map(int,m[2].split())
+            if not -15<=elapsed-at<=30 or not 0<=available<=checked<=min(32,observers) or not 0<=located<=total<=512 or not 0<=identified<=total or max(shots,hits)>1000000:
+                return None
+            contacts=[]
+            seen=set()
+            for raw in ([] if m[3]==b'none' else m[3].split(b'|')):
+                t=token.fullmatch(raw)
+                if not t:
+                    return None
+                ident,age,visible,known=map(int,t.groups()[:4])
+                if ident in seen or age>60 or (t[7]==b'-')!=(t[8]==b'-'):
+                    return None
+                seen.add(ident)
+                x,z=(None,None) if t[7]==b'-' else (int(t[7]),int(t[8]))
+                if x is not None and max(abs(x),abs(z))>=10000000:
+                    return None
+                contacts.append(dict(id=ident,age=age,visible=bool(visible),identified=bool(known),
+                    type=t[5].decode() if known and t[5]!=b'-' else None,
+                    source=t[6].decode() if t[6]!=b'-' else None,x=x,z=z))
+            if len(contacts)!=min(total,100):
+                return None
+            return dict(seconds=at,observers=observers,checked=checked,available=available,
+                        contacts=total,located=located,identified=identified,shots=shots,hits=hits,rows=contacts)
+        return None
+
     def enemy_live_flights(self,session,elapsed,lines):
         if not session or not isinstance(elapsed,(int,float)):
             return {}
@@ -601,3 +636,4 @@ class DebugBridge:
                 self.pending['batch']=True
             self.last={**self.pending,'result':'submitted','detail':'Awaiting DCS mission acknowledgement'}
             return self.last
+

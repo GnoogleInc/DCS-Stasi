@@ -496,3 +496,6 @@ Add one short bullet under the relevant section when a test exposes a
 failure, confirms a fix or establishes a DCS constraint. Mark evidence and
 link the detailed log/commit/doc if available. Update pending entries once
 the owner verifies them live; do not promote assumptions to observed facts.
+
+
+- **Code/API — native detection and last-known position (06a34).** Unit-controller `getDetectedTargets` lists sensor contacts; `isTargetDetected` supplies detection, identification, range and last-known position. Visibility is not a prerequisite for radar detection. Do not use a detected object's true position or unidentified type to populate campaign intelligence. Ground/ship controllers in loaded units contribute positive classified site reports; virtual sites cannot detect. Commander Intelligence exposes both sampled native observations and checkpoint reports separately. Native ground/controller behavior still needs DCS testing; see docs/native06a34.md.

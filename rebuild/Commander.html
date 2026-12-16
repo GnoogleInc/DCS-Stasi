@@ -166,7 +166,7 @@ const money=x=>Number.isFinite(x)?'$'+number(x):'—';
 const table=(cols,rows)=>rows.length?'<div class="tablewrap"><table><thead><tr>'+cols.map(c=>'<th>'+esc(c)+'</th>').join('')+'</tr></thead><tbody>'+rows.map(r=>'<tr>'+r.map(v=>'<td>'+esc(v)+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>':'<p>No records available.</p>';
 const metrics=items=>'<div class="metrics">'+items.map(([k,v])=>'<div class="metric"><small>'+esc(k)+'</small><strong>'+esc(v)+'</strong></div>').join('')+'</div>';
 const sections={
- 'Operations':['Overview','Map','Ground forces','Enemy'],
+ 'Operations':['Overview','Map','Ground forces','Enemy','Intelligence'],
  'Resources':['Inventory','Market'],
  'Management':['Campaign','Quick reference','Debug']
 };
@@ -1088,8 +1088,6 @@ function drawEnemy(){
    table(['Role','Preferred aircraft','Unlocked'],Object.entries(stage.preferred).map(([role,models])=>[role,models.join(', '),stage.unlocked[role].join(', ')]))+
    table(['Model','Role','Airbase','Paid','State','Commitment policy','Assignment','Native phase','Native hold reason'],(e.airframes||[]).map(a=>{const live=!networkError?state?.enemyLiveFlights?.[String(a.at)]:null;return [a.model,a.role,a.baseName,money(a.cost),a.status||(a.available?'Reserve':'Unavailable'),a.commitment==null?'Standard':number(a.commitment)+'%',live?.job?({cap:'CAP',qrf:'QRF',strike:'Strike',recon:'Recon',delivery:'Delivery'}[live.job]||live.job)+' · '+(siteCatalogue.find(s=>s.id===live.site)?.name||'Site '+live.site):'—',live?live.phase+' · '+playtime(live.airborneInterval)+(live.fuel>=0?' · fuel '+number(live.fuel)+'%':''):'—',a.status==='Held — unverified'?(state?.enemyHoldReasons?.[String(a.at)]||'No recent diagnostic; see dcs.log'):'—']})):'')+
   '<h3>Red ammunition by airbase</h3><p>Instant paid procurement at shared catalogue prices. Supported fighter, strike and bomber payloads are debited before authorisation. Unsupported profiles remain unavailable. Inaccessible stock cannot be issued.</p>'+table(['Airbase','Weapon','Purchased','Issued','Remaining','Access'],(e.ammunition?.rows||[]).map(a=>[a.baseName,a.label,number(a.bought),number(a.issued),number(a.stock),a.available?'Red stock':'Base unavailable']))+
-  '<h3>Blue intelligence · live session</h3>'+(state?.blueIntelligence&&!networkError?metrics([['Sensor sources responding',number(state.blueIntelligence.available)+' / '+number(state.blueIntelligence.checked)],['Recent contacts',number(state.blueIntelligence.contacts)],['Located',number(state.blueIntelligence.located)],['Identified',number(state.blueIntelligence.identified)],['Targeted launches reported',number(state.blueIntelligence.shots)],['Hits reported',number(state.blueIntelligence.hits)]]):'<p>No current Blue sensor report.</p>')+'<p>Contacts expire after 60 seconds. Launch and hit totals are session observations, not unique attackers or confirmed positions. Player cockpit sensor access depends on DCS.</p>'+
-  '<h3>Enemy reconnaissance · Red knowledge</h3><p>Positive native patrol and unarmed UAV contacts across available sensor modes. Counts are incomplete observations, not a live census. Site reports become stale after 30 campaign minutes.</p>'+table(['Site','Reported air','Reported ground','Identified air defence','Age','Status'],(e.intelligence||[]).map(x=>[x.name,number(x.air),number(x.ground),number(x.airDefence),playtime(x.age),x.fresh?'Recent':'Stale']))+
   '<h3>Recorded sortie outcomes</h3>'+table(['Duty','Recovered','Lost','Held','Early / aborted','Contact observed'],Object.entries(e.sortieResults||{}).map(([job,x])=>[({cap:'CAP',qrf:'QRF',strike:'Strike',recon:'Recon',delivery:'Delivery'}[job]||job),number(x.returned),number(x.lost),number(x.held),number(x.aborted),number(x.contacts)]))+'<p>Recoveries are not proof of objective success. Contact counts are sorties with a positive sensor observation.</p>'+
   '<h3>Territorial operations</h3><p>Paid expansion and recapture teams use existing transport helicopters. Airbases are excluded. Total spending: '+money(e.counterSpending||0)+'</p>'+table(['Site','Operation','Cost','Status'],(e.counterattacks||[]).map(x=>[x.name,x.kind==='expand'?'Expansion':'Recapture',money(x.cost),x.status]))+
   '<h3>Defensive site upgrades</h3><p>Paid equipment upgrades retain existing defender slots. Near players or Blue territory, paid upgrades require a native Mi-8 delivery. Delivered equipment is used on the next normal garrison load; existing visible defenders are not replaced. Total spending: '+money(e.upgradeSpending||0)+'</p>'+table(['Site','Cost','Status'],(e.upgrades||[]).map(x=>[x.name,money(x.cost),x.status]))+
@@ -1098,6 +1096,25 @@ function drawEnemy(){
   '<h3>Candidate missions</h3>'+table(['Proposed action','Site','Score','Reason'],e.candidates.map(x=>[x.action,x.name,x.score,x.reason])):'<p>Waiting for verified Red campaign state.</p>';
  }
 
+}
+function intelligenceView(){
+ const e=state?.enemy,r=!networkError&&state?.admitted?state?.redIntelligence:null;
+ const b=!networkError&&state?.admitted?state?.blueIntelligence:null;
+ return '<h3>Red sensor picture · live session</h3>'+ (r?metrics([
+ ['Loaded observers',number(r.observers)],['Scanned / responding',number(r.checked)+' / '+number(r.available)],
+ ['Recent contacts',number(r.contacts)],['Located',number(r.located)],['Identified',number(r.identified)],
+ ['Targeted launches reported',number(r.shots)],['Hits reported',number(r.hits)]])+
+ '<p>Native scan at '+playtime(r.seconds)+'. Up to 32 loaded Red units per scan; recent contacts expire after 60 seconds. '+(r.contacts>100?'Showing newest 100 contacts. ':'')+'Locations are last known DCS map coordinates, not current object positions.</p>'+
+ table(['Contact','Type if identified','Reporting Red unit','Age','Visible','Known X / Z (m)'],r.rows.map(x=>[
+ '#'+x.id,x.type||'Unknown',x.source||'Unknown',playtime(x.age+Math.max(0,(state.elapsed||r.seconds)-r.seconds)),x.visible?'Yes':'No',x.x==null?'Unknown':number(x.x)+' / '+number(x.z)])):
+ '<p>No recent Red native sensor report. Wait for mission admission and an unpaused scan; this does not mean Red knows nothing.</p>')+
+ '<h3>Reports available to the campaign AI</h3><p>Saved patrol/UAV and surface sensor site observations, not the live sensor census. Positive identified contacts only. An empty or stale observation is not proof of a clear site.</p>'+
+ (e?table(['Site','Reporting source','Observed air','Observed ground','Identified air defence','Age','Status'],(e.intelligence||[]).map(x=>[x.name,x.airframe==='000000000000'?'Surface network':'Airframe #'+x.airframe,number(x.air),number(x.ground),number(x.airDefence),playtime(x.age+Math.max(0,(state.elapsed||e.seconds)-e.seconds)),x.fresh&&((state.elapsed||e.seconds)-e.seconds+x.age)<1800?'Recent':'Stale'])):'<p>Waiting for a verified campaign checkpoint.</p>')+
+ '<h3>Quick reaction reports</h3>'+table(['Site','Confirmed losses','Observed aircraft','Priority','Age'],(e?.qrfQueue||[]).map(x=>[x.name,number(x.losses),number(x.air||0),number(x.priority||0),playtime(x.age)]))+
+ '<h3>Regional activity reports</h3>'+table(['Region','Activity / 100','Red sites','Home reserves','Home active'],(e?.regions||[]).map(x=>[x.region,number(x.activity),number(x.redSites),number(x.reserves),number(x.active)]))+
+ '<h3>Candidate AI decisions</h3><p>Proposed actions, not confirmed launches.</p>'+table(['Action','Site','Score','Reason'],(e?.candidates||[]).map(x=>[x.action,x.name,x.score,x.reason]))+
+ '<h3>Blue sensor picture · comparison</h3>'+(b?metrics([['Sources responding',number(b.available)+' / '+number(b.checked)],['Recent contacts',number(b.contacts)],['Located',number(b.located)],['Identified',number(b.identified)]]):'<p>No current Blue native sensor report.</p>')+
+ '<p>Sensor availability varies by DCS unit and cockpit. Located, identified surface and patrol contacts contribute to site reports. Unlocated or unidentified contacts remain diagnostic observations only.</p>';
 }
 function enemyView(){
  return '<p>Host-only aircraft procurement policy. Changes apply to future purchases at the next eligible verified checkpoint. Existing aircraft remain in the ledger.</p><div id="enemyReport" role="status"></div><hr><h3>Aircraft configuration</h3><div id="enemyConfig"></div><p id="enemyMessage" role="status"></p>';
@@ -1201,6 +1218,7 @@ function render(preserveMap=false){
  case 'Ground forces':body=groundView();break;
  case 'Map':body=mapView();break;
  case 'Enemy':body=enemyView();break;
+ case 'Intelligence':body=intelligenceView();break;
  case 'Debug':body=debugView();break;
  }
  const parent=parentTab(tab);
@@ -1256,6 +1274,7 @@ async function poll(){
  finally{
   if(tab==='Debug'&&!debugBusy){if(networkError)debugState={enabled:false,message:'Debug status unavailable'};reportDebug()}
   if(tab==='Enemy')drawEnemy();
+  if(tab==='Intelligence')render();
   header();refreshCampaign();setTimeout(poll,2000)
  }
 }
@@ -1269,3 +1288,4 @@ nav();header();render();loadReferences();poll();
 </script>
 </body>
 </html>
+
