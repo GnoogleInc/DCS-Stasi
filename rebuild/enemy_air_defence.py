@@ -20,7 +20,7 @@ _RED_AIR_DEFENCE = {
 # Old/new pairings are intentionally restricted to stock Redfor entries already
 # represented in the project's DCS ground catalogue.
 PAIRINGS = {
-    "long": ("s125", "s300ps"),
+    "long": ("s200", "s300ps"),
     "medium": ("kub", "buk_m1"),
     "short": ("osa", "tor_m1"),
     "aaa": ("shilka", "tunguska"),
