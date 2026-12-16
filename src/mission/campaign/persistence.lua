@@ -129,7 +129,7 @@ function A.commanderLive(session)
     end
     revision=revision+1
     local payload=encode(copy({bridge=30,antistasi=data,revision=revision,scenario={red_airbase=scenario.red_airbase},
-        zones=sites,placed_assets=assets,placementMap=placementRows,missionTime=math.floor(now),journal=A.journalStatus,feedAge=math.floor(now-mapAt),
+        zones=sites,placed_assets=assets,placementMap=placementRows,placementAge=math.floor(now-placementAt),missionTime=math.floor(now),journal=A.journalStatus,feedAge=math.floor(now-mapAt),
         groundStreaming=AS_GROUND_STREAM and AS_GROUND_STREAM.summary(),
         economy=A.config and {catalog=A.config.catalog,aircraft_prices=A.config.aircraft_prices,export_prices=A.config.export_prices or {},cash_reserve=A.config.cash_reserve or 0}},{}))
     return payload:sub(1,-2)..',"units":'..(mapJson or 'null')..'}'
