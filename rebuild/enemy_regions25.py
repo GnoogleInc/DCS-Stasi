@@ -92,6 +92,8 @@ def reconnaissance_targets(state, seconds, territory):
     intel=state.get('intel',{})
     hq=next(k for k,s in SITES.items() if s['owner']=='blue')
     known={hq}|{k for k in reports if k in SITES}|{k for k in intel if k in SITES}
+    pending={r['site'] for r in state.get('counterattacks',{}).values() if r.get('kind')=='expand' and r['status']=='pending'}
+    known.update(pending)
     recent={k for k,v in reports.items() if k in SITES and 0<=seconds-v['seconds']<TTL}
     # Neutral opening locations near a known event merit reconnaissance;
     # the actual current owner of a previously neutral site is not consulted.
@@ -104,5 +106,5 @@ def reconnaissance_targets(state, seconds, territory):
         age=seconds-intel.get(k,{}).get('seconds',-TTL)
         urgency=max(0,1-obs_age/TTL)*40
         coverage=min(TTL,max(0,age))/TTL*30
-        return urgency+coverage+importance(k)*.5+(10 if k==hq else 0)
+        return urgency+coverage+importance(k)*.5+(10 if k==hq else 0)+(45 if k in pending else 0)
     return sorted(known,key=lambda k:(-score(k),int(k)))[:13]
