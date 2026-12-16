@@ -540,8 +540,7 @@ function enemyAir.observeSpawn(now,mutate)
                     enemyAir.lastGroundRole[enemyAir.modelRole(r.model)]=now
                 end
                 if r.qrf then
-                    enemyAir.qrfServed[r.qrf]=r.qrfAt
-                    enemyAir.qrfCooldown[r.qrf]=now+600
+                    enemyAir.recordQrf(r.qrf,r.qrfAt,now)
                 end
                 enemyAir.change(id,r.delivery and "t" or r.recon and "r" or r.qrf and "q" or (not r.strikeSite and r.expectedMissiles) and "p" or "f")
                 log("Red native flight verified "..id.." "..r.model.." "..r.group)
@@ -672,6 +671,19 @@ function enemyAir.qrfCandidates(now)
             fresh[#fresh+1]={site=id,at=row.seconds,air=row.air}
         end
     end
+    -- A Red-owned sector alert is enough for a game patrol; no bogus
+    -- hostile coordinates or located intelligence record is created.
+    for id,alert in pairs(enemyAir.localAlerts or {}) do
+        local site=territoryCapture.byId[id]
+        if at-alert.at>=900 or not site or site.owner~="red" then enemyAir.localAlerts[id]=nil
+        elseif at>=alert.at then
+            local found=false
+            for _,r in ipairs(fresh) do
+                if r.site==id then r.at=math.max(r.at,alert.at);r.alert=alert.reason;found=true;break end
+            end
+            if not found then fresh[#fresh+1]={site=id,at=alert.at,air=0,alert=alert.reason} end
+        end
+    end
     table.sort(fresh,function(a,b)
         if a.air~=b.air then return a.air>b.air end
         if a.at~=b.at then return a.at>b.at end
@@ -685,7 +697,8 @@ function enemyAir.qrfCandidates(now)
             if site and site.owner=="red" then
                 local row=enemyAir.intel[request.site]
                 local stamp=row and row.air>0 and row.seconds or request.at
-                local new={site=request.site,at=math.max(request.at,stamp),sustained=request.sustained}
+                local alert=(enemyAir.localAlerts or {})[request.site]
+                local new={site=request.site,at=math.max(request.at,stamp,alert and alert.at or 0),sustained=request.sustained,alert=alert and alert.reason}
                 result[#result+1]=new;seen[request.site]=true
             end
         end
@@ -695,8 +708,7 @@ function enemyAir.qrfCandidates(now)
     end
     return result
 end
--- Quiet campaign: original two combat slots. Separate active game regions
--- permit up to two extra QRF slots without removing baseline CAP coverage.
+-- Quiet campaign: three combat slots; active game reports permit bounded extra sorties.
 function enemyAir.regionKey(id)
     local site=territoryCapture.byId[id]
     if not site then return nil end
@@ -713,7 +725,7 @@ function enemyAir.combatLimit(now)
         local key=enemyAir.regionKey(request.site)
         if key and not cells[key] then cells[key]=true;count=count+1 end
     end
-    local limit=2+math.min(2,math.max(0,count-1))
+    local limit=3+math.min(3,count*2)
     local id,req
     if enemyAir.counterObjective then id,req=enemyAir.counterObjective() end
     if req then
@@ -722,37 +734,53 @@ function enemyAir.combatLimit(now)
     end
     return limit
 end
+-- One game response wave may commit two separate paid aircraft. Keep the
+-- cooldown and the latest completed evidence so one alert cannot spawn
+-- unlimited replacements. Native groups continue to own one airframe each.
+function enemyAir.recordQrf(site,at,now)
+    enemyAir.qrfWaves=enemyAir.qrfWaves or {}
+    local wave=enemyAir.qrfWaves[site]
+    if not wave or now>=wave.untilAt then wave={count=0,untilAt=now+600};enemyAir.qrfWaves[site]=wave end
+    wave.count=math.min(2,wave.count+1)
+    enemyAir.qrfServed[site]=math.max(enemyAir.qrfServed[site] or -1,at)
+    enemyAir.qrfCooldown[site]=wave.untilAt
+end
 function enemyAir.pickQrf(now,skip,wanted)
     local at=campaignOffset+math.floor(now-started)
-    local occupied,regions={},{}
-    local function reserve(id)
+    local occupied,regions,reserved={},{},{}
+    local function reserve(id,pending)
         if not id then return end
-        occupied[id]=true
+        occupied[id]=(occupied[id] or 0)+1
+        if pending then reserved[id]=(reserved[id] or 0)+1 end
         local cell=enemyAir.regionKey(id)
         if cell then regions[cell]=true end
     end
     for _,flight in pairs(enemyAir.flights) do
         if not flight.returning and not flight.retiring then reserve(flight.qrf) end
     end
-    for _,flight in pairs(enemyAir.pendingSpawn) do reserve(flight.qrf) end
+    for _,flight in pairs(enemyAir.pendingSpawn) do reserve(flight.qrf,true) end
     for id,job in pairs(enemyAir.assignments) do
-        if id~=skip and enemyAir.requests[id] and job.kind=="qrf" then reserve(job.site) end
+        if id~=skip and enemyAir.requests[id] and job.kind=="qrf" then reserve(job.site,true) end
     end
-    local fallback
+    local second,regional
     for _,request in ipairs(enemyAir.qrfCandidates(now)) do
-        local site=territoryCapture.byId[request.site]
-        if (not wanted or request.site==wanted) and site and site.owner=="red" and not occupied[request.site]
-            and at>=request.at and at-request.at<900
-            and (enemyAir.qrfServed[request.site] or -1)<request.at
-            and now>=(enemyAir.qrfCooldown[request.site] or 0) then
-            -- Respond to an uncovered region before reinforcing one already
-            -- served. Additional same-region response requires sustained
-            -- evidence, or validation of an already paid assignment.
-            if not regions[enemyAir.regionKey(request.site)] or wanted then return request end
-            if request.sustained and not fallback then fallback=request end
+        local id=request.site
+        local site=territoryCapture.byId[id]
+        local wave=(enemyAir.qrfWaves or {})[id]
+        local count=occupied[id] or 0
+        local first=(enemyAir.qrfServed[id] or -1)<request.at and now>=(enemyAir.qrfCooldown[id] or 0)
+        local follow=wave and now<wave.untilAt and wave.count+(reserved[id] or 0)<2
+        -- Pending/paid assignments count before native registration; do not
+        -- exceed two concurrent aircraft or launch more than a two-aircraft wave.
+        if (not wanted or id==wanted) and site and site.owner=="red" and count<2
+            and at>=request.at and at-request.at<900 and (first or follow) then
+            if wanted then return request end
+            if count==0 and not regions[enemyAir.regionKey(id)] then return request end
+            if count==0 and request.sustained and not regional then regional=request end
+            if not second then second=request end
         end
     end
-    return fallback
+    return regional or second
 end
 -- Reuse a spare airborne game patrol rather than launching another aircraft.
 -- One CAP remains on its original assignment; only a verified controller is retasked.
@@ -783,7 +811,10 @@ function enemyAir.retaskQrf(now)
             end
         end
     end
-    if count<2 or not best then return false end
+    if count<1 or not best then return false end
+    -- If only one fighter is actually available, an own-site alert may
+    -- temporarily redirect it. Resume ordinary CAP as soon as reserves allow.
+    if count==1 and (not request.alert or enemyAir.pickAircraft("fighter",now,request.site,nil,request)) then return false end
     local u=enemyAir.unit(best)
     local home=enemyAir.home(best)
     local g=u and u:getGroup()
@@ -798,8 +829,7 @@ function enemyAir.retaskQrf(now)
     if controller:setTask({id="Mission",params={route={points=route}}})==false then return false end
     best.qrf=request.site;best.qrfAt=request.at;best.capSite=nil;best.waypointPlan=plan
     enemyAir.logWaypointPlan(best.id,plan)
-    enemyAir.qrfServed[request.site]=request.at
-    enemyAir.qrfCooldown[request.site]=now+600
+    enemyAir.recordQrf(request.site,request.at,now)
     enemyAir.change(best.id,"q")
     log("Red airborne patrol reassigned "..best.id.." site "..request.site)
     return true
@@ -844,6 +874,11 @@ function enemyAir.reportPresence(now)
             local age=r.airborneSince and math.max(0,math.floor(now-r.airborneSince)) or 0
             local kind,site=job(r);report(r.id,phase,age,fuel,kind,site,r.waypointPlan)
         else missing=missing+1 end
+    end
+    for id,alert in pairs(enemyAir.localAlerts or {}) do
+        if at>=alert.at and at-alert.at<900 and territoryCapture.byId[id] and territoryCapture.byId[id].owner=="red" then
+            log("red sector alert "..debugSession.." "..id.." "..alert.at.." "..alert.reason)
+        end
     end
     enemyAir.reportCounterPlans(now,at)
     log("red presence "..debugSession.." "..(campaignOffset+math.floor(now-started)).." "..pending.." "..verified.." "..airborne.." "..missing)
@@ -1014,7 +1049,7 @@ function enemyAir.poll(players,now,mutate)
         if not mutate or not enemyAir.startupPublished then return false end
         if enemyAir.retaskQrf(now) then return true end
         if now<enemyAir.next then return false end
-        enemyAir.next=now+30
+        enemyAir.next=now+15
         local n,drones=enemyAir.quarantineCount()
         for _,flight in pairs(enemyAir.flights) do if flight.recon then drones=drones+1 elseif not flight.delivery then n=n+1 end end
         local ids={}
@@ -1069,14 +1104,14 @@ function enemyAir.poll(players,now,mutate)
                     if job.kind=="qrf" then
                         qrf=enemyAir.pickQrf(now,id,job.site)
                         if not qrf then
-                            if n>=2 then enemyAir.releaseRequest(id,now);pending=pending-1;job=nil
+                            if n>=3 then enemyAir.releaseRequest(id,now);pending=pending-1;job=nil
                             else job={kind="cap",site=row.base};enemyAir.assignments[id]=job end
                         end
                     elseif job.kind=="strike" then
                         target=enemyAir.strikeTarget(now,id,job.site)
                         if not target then enemyAir.releaseRequest(id,now);pending=pending-1;job=nil end
                     end
-                    if job and grant and (n<2 or job.kind=="qrf" or (target and target.operationId) or (job.kind=="cap" and enemyAir.coverage(id)==0))
+                    if job and grant and (n<3 or job.kind=="qrf" or (target and target.operationId) or (job.kind=="cap" and enemyAir.coverage(id)==0))
                         and enemyAir.requests[id]==grant.nonce then
                         if enemyAir.launch(row,now,grant,nil,qrf,target) then return true end
                     end
@@ -1086,7 +1121,7 @@ function enemyAir.poll(players,now,mutate)
         -- Count pending native launches and paid requests together. Extra
         -- slots are limited to reported pressure, and drain naturally.
         while n+pending<combatLimit and pending<2 do
-            local row,job=enemyAir.planRequest(now,n+pending>=2)
+            local row,job=enemyAir.planRequest(now,n+pending>=3)
             if not row then break end
             enemyAir.requestSerial=enemyAir.requestSerial+1
             enemyAir.requests[row.id]=tostring(enemyAir.requestSerial)

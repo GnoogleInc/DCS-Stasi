@@ -1,6 +1,6 @@
 -- Shared native sensor adapter. Coalition knowledge is never populated
 -- from the host's unrestricted object census.
-Fleet.intel={contacts={},nextBlue=0,cursor=0,incoming={}}
+Fleet.intel={contacts={},nextBlue=0,cursor=0,incoming={},ownHits={}}
 -- A native object handle is only a correlation key, not permission to
 -- inspect its true location. Use the controller's last known position.
 function Fleet.intel.detect(u,targetSide)
@@ -77,6 +77,13 @@ function Fleet.intel.event(e)
         local key=e.id==ev.S_EVENT_HIT and "hits" or "shots"
         bucket[key]=math.min(1000000,bucket[key]+1)
         bucket.at=timer.getTime()
+        -- Red gets its own damage location, never the shooter's true position.
+        if b==coalition.side.RED and e.id==ev.S_EVENT_HIT then
+            local p=target:getPoint()
+            if p and type(p.x)=="number" and type(p.z)=="number" and #Fleet.intel.ownHits<64 then
+                Fleet.intel.ownHits[#Fleet.intel.ownHits+1]={point=p,at=bucket.at}
+            end
+        end
     end)
 end
 function Fleet.intel.pollBlue(now,session,elapsed)
@@ -155,11 +162,19 @@ function Fleet.intel.pollRed(now,session,elapsed,reportSurface)
                 local surface=desc and (desc.category==Unit.Category.GROUND_UNIT or desc.category==Unit.Category.SHIP)
                 for _,entry in ipairs(detected) do
                     pcall(Fleet.intel.note,side,entry,now,u:getName())
-                    if surface then surfaceContacts[#surfaceContacts+1]=entry end
+                    if surface then
+                        -- Own observer location is useful even when the contact
+                        -- has no range/position; it is not the contact location.
+                        entry.observerPoint=u:getPoint()
+                        surfaceContacts[#surfaceContacts+1]=entry
+                    end
                 end
             end
         end
-        if reportSurface and #surfaceContacts>0 then reportSurface(surfaceContacts,now) end
+        if reportSurface then
+            reportSurface(surfaceContacts,now,Fleet.intel.ownHits)
+            Fleet.intel.ownHits={}
+        end
         local total,located,identified=Fleet.intel.summary(side,now)
         local incoming=Fleet.intel.incoming[side] or {}
         local function label(v)

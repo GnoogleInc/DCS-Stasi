@@ -28,6 +28,36 @@ function enemyAir.reconSite(point,air)
     end
     return best
 end
+-- Unlocated game contacts remain unlocated. The only additional evidence
+-- is a disturbance at a friendly observer's own site, or a reported hit on
+-- our own unit. These short-lived alerts are separate from located intel.
+enemyAir.localAlerts={}
+function enemyAir.noteLocalAlert(point,when,now,reason)
+    if not point or not finite(point.x) or not finite(point.z) or not finite(when)
+        or when>now or now-when>90 then return end
+    local id,best
+    for key,site in pairs(territoryCapture.byId) do
+        if site.owner=="red" then
+            local dx,dz=point.x-site.x,point.z-site.z
+            local d=dx*dx+dz*dz
+            if d<=6000^2 and (not best or d<best or (d==best and key<id)) then id,best=key,d end
+        end
+    end
+    if not id then return end
+    local at=campaignOffset+math.floor(when-started)
+    if at<0 then return end
+    local old=enemyAir.localAlerts[id]
+    if not old or at>old.at then
+        enemyAir.localAlerts[id]={at=at,reason=reason}
+        if now>=(enemyAir.next or 0)-30 then enemyAir.next=math.min(enemyAir.next or now,now) end
+    end
+end
+function enemyAir.noteUnlocated(entry,now,ownPoint)
+    if entry.position or not entry.type then return end
+    local ok,desc=pcall(function()return entry.object:getDesc()end)
+    if not ok or not desc or (desc.category~=Unit.Category.AIRPLANE and desc.category~=Unit.Category.HELICOPTER) then return end
+    enemyAir.noteLocalAlert(ownPoint,entry.lastTime or now,now,"unlocated-air")
+end
 -- Shared site-report accumulator for native patrol and loaded surface sensors.
 -- State retains observed counts, not a census. Source 000000000000 is
 -- a surface-network report rather than an owned campaign airframe.
@@ -118,7 +148,13 @@ function enemyAir.commitRecon(aggregate,now)
         checkpointRequested=true
     end
 end
-function enemyAir.reconGround(observations,now)
+function enemyAir.reconGround(observations,now,hits)
+    for _,entry in ipairs(observations or {}) do
+        enemyAir.noteUnlocated(entry,now,entry.observerPoint)
+    end
+    for _,hit in ipairs(hits or {}) do
+        enemyAir.noteLocalAlert(hit.point,hit.at,now,"own-hit")
+    end
     local aggregate={}
     enemyAir.aggregateRecon(aggregate,observations,"000000000000",now)
     enemyAir.commitRecon(aggregate,now)
@@ -142,6 +178,7 @@ function enemyAir.reconScan(now)
             end
             for _,entry in ipairs(detected) do
                 pcall(Fleet.intel.note,coalition.side.RED,entry,now,u:getName())
+                enemyAir.noteUnlocated(entry,now,u:getPoint())
                 r.observedContact=true
             end
             enemyAir.aggregateRecon(aggregate,detected,id,now)

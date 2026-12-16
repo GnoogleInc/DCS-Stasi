@@ -189,7 +189,8 @@ def procure(state, seconds, territory, config, settings=None):
     emergency=counts['fighter']==0 and bool(enemy_qrf15.queue(state,territory,seconds))
     def role_budget(role):
         return state['cash']-config.get('cash_reserve',0) if emergency and role=='fighter' else budget
-    # First secure one transport and one fighter; then fill the largest
+    # First secure up to three affordable fighters for CAP and game QRF;
+    # then secure one transport and fill the largest
     # proportional reserve shortfalls. Expensive or missing models must not
     # stall purchases of other affordable roles.
     priority=('fighter','transport','recon','strike','attack helicopter','bomber')
@@ -215,7 +216,8 @@ def procure(state, seconds, territory, config, settings=None):
         r['status']=='pending' for r in state.get('counterattacks',{}).values())
     demand={'fighter':min(.4,air_pressure*.05),'recon':min(.4,active_observations*.08),
             'transport':.3 if deliveries else 0,'strike':min(.3,ground_pressure*.025)}
-    eligible.sort(key=lambda r:(-1 if emergency and r=='fighter' and executable(r) else 0 if r in ('transport','fighter') and counts[r]==0 and executable(r) else
+    eligible.sort(key=lambda r:(-1 if emergency and r=='fighter' and executable(r) else 0 if r=='fighter' and counts[r]<min(3,targets[r]) and executable(r) else
+                                .5 if r=='transport' and counts[r]==0 and executable(r) else
                                 1 if executable(r) else 2,counts[r]/targets[r]-demand.get(r,0),priority.index(r)))
     choice=None
     for role in eligible:

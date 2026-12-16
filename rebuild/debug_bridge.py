@@ -430,6 +430,20 @@ class DebugBridge:
                         contacts=total,located=located,identified=identified,shots=shots,hits=hits,rows=contacts)
         return None
 
+    def enemy_sector_alerts(self,session,elapsed,lines):
+        """Own-site disturbance only; never a located hostile report."""
+        if not session or not isinstance(elapsed,(int,float)):
+            return []
+        pattern=re.compile(re.escape(release.prefix())+rb'red sector alert ([a-f0-9]{32}) (\d{1,6}) (\d{1,9}) (unlocated-air|own-hit)\r?$')
+        result={}
+        for line in lines:
+            m=pattern.search(line)
+            if m and m[1].decode()==session:
+                site,at=int(m[2]),int(m[3])
+                if -15<=elapsed-at<900 and (site not in result or at>=result[site]['seconds']):
+                    result[site]=dict(site=site,seconds=at,reason=m[4].decode())
+        return sorted(result.values(),key=lambda row:(-row['seconds'],row['site']))
+
     def enemy_live_flights(self,session,elapsed,lines):
         if not session or not isinstance(elapsed,(int,float)):
             return {}
