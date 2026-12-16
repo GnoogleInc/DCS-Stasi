@@ -52,18 +52,10 @@ def manifest(session,state,territory,grants=None,seconds=None):
             status='x'
         rows.append(':'.join((key,row['base'],row['model'],status)))
     wire=session+'|'+('|'.join(rows) or 'none')
-    reports=state.get('observations',{})
-    intel=state.get('intel',{})
-    keys=set(reports)|set(intel)
-    if seconds is not None:
-        keys={k for k in keys if 0<=seconds-max(reports.get(k,{}).get('seconds',-1),intel.get(k,{}).get('seconds',-1))<enemy_regions25.TTL}
-    targets=sorted(keys,key=lambda k:(-max(reports.get(k,{}).get('seconds',0),intel.get(k,{}).get('seconds',0)),int(k)))[:12]
     qrf=enemy_qrf15.queue(state,territory,seconds)
-    has_recon=any(row['role']=='recon' for row in state.get('airframes',[]))
-    if has_recon:
-        import territory06
-        hq=next(str(site['id']) for site in territory06.SITES if site['owner']=='blue')
-        targets=list(dict.fromkeys([hq]+targets+[k for k in sorted(territory,key=int) if territory[k]=='blue']))[:13]
+    has_recon=any(row['role']=='recon' and state.get('operations',{}).get(str(row['at'])) not in ('l','h')
+                  for row in state.get('airframes',[]))
+    targets=enemy_regions25.reconnaissance_targets(state,seconds,territory) if has_recon else []
     if state.get('counterattacks'):
         wire+='~'+enemy_loadout09.wire(grants or {})+'~'+('|'.join(targets) if has_recon else 'none')+'~'+enemy_qrf15.wire(qrf)+'~'+enemy_upgrade16.wire(state.get('upgrades',{}))+'~'+enemy_counter18.wire(state['counterattacks'])
     elif state.get('upgrades'):
