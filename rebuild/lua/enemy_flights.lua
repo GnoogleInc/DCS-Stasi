@@ -704,6 +704,18 @@ function enemyAir.launch(r,now,grant,reconTarget,qrf,strikeTarget)
         end
         if waitingForFormation and #selected<4 and now-earliestRequest<45 then return false end
     end
+    if grant and not reconTarget and #selected==1 and not waitingForFormation then
+        -- A fresh reserve purchase may be followed by its squadron mates on
+        -- the next procurement cycle. Hold a lone aircraft briefly instead
+        -- of immediately dispatching another singleton.
+        local started=enemyAir.requestStarted[r.id] or now
+        local matchingReserve=false
+        for id,other in pairs(enemyAir.manifest) do
+            if id~=r.id and not enemyAir.requests[id] and other.model==r.model and other.base==r.base
+                and enemyAir.readyAircraft(other,now) then matchingReserve=true;break end
+        end
+        if not matchingReserve and now-started<90 then return false end
+    end
     enemyAir.serial=enemyAir.serial+1
     local name="STASI-RED-"..debugSession:sub(1,8).."-"..r.id.."-"..enemyAir.serial
     local groupName=name.."-GROUP"
