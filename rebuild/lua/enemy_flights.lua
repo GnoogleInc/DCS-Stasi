@@ -1186,64 +1186,60 @@ function enemyAir.poll(players,now,mutate)
                 end
             end
         end
-        -- Use reservations in a stable order. Unavailable objectives release
-        -- their slot, allowing other aircraft to take a different job.
-        local combatLimit=enemyAir.combatLimit(now)
-        local queue,baseline=enemyAir.paidQueue(ids,now)
-        enemyAir.objectiveNote("queue",queue)
-        if n<combatLimit then
-            for _,entry in ipairs(queue) do
-                local id=entry.id
-                local job=enemyAir.assignments[id]
-                local row=enemyAir.manifest[id]
-                local grant=enemyAir.grants[id]
-                if job and enemyAir.requests[id] then
-                    local qrf,target
-                    if job.kind=="qrf" then
-                        qrf=enemyAir.pickQrf(now,id,job.site)
-                        if not qrf then
-                            job={kind="cap",site=row.base};enemyAir.assignments[id]=job
-                            entry.kind="cap";entry.site=row.base;entry.reason="reserve-coverage";entry.score=30
-                            if enemyAir.coverage(nil,true)==0 then
-                                baseline=true;entry.score=100;entry.reason="baseline-coverage"
-                            end
-                        end
-                    elseif job.kind=="strike" then
-                        target=enemyAir.strikeTarget(now,id,job.site)
-                        if not target then enemyAir.releaseRequest(id,now);pending=pending-1;job=nil;entry.status="released" end
-                    end
-                    if job and grant and enemyAir.requests[id]==grant.nonce then
-                        if enemyAir.launch(row,now,grant,nil,qrf,target) then
-                            entry.status="selected";enemyAir.objectiveNote("queue",queue);return true
-                        end
-                        entry.status="native-unavailable"
-                    end
-                end
-            end
-        end
-        enemyAir.objectiveNote("queue",queue)
-        -- Fill the oldest compatible job into a proper formation.
+        -- Build compatible paid requests into a flight before processing grants.
+        -- This prevents the first payment response from launching a singleton.
         local lead,leadJob
         for _,id in ipairs(ids) do
             local row,job=enemyAir.manifest[id],enemyAir.assignments[id]
             if row and job and enemyAir.requests[id] then lead,leadJob=row,job;break end
         end
-        if lead then
-            enemyAir.queueFormation(lead,leadJob,now)
-            ids={}
-            for id in pairs(enemyAir.requests) do ids[#ids+1]=id end
-            table.sort(ids,function(a,b)return tonumber(a)<tonumber(b)end)
-        elseif pending==0 then
+        if not lead and pending==0 then
             local row,job=enemyAir.planRequest(now,false)
             if row then
                 enemyAir.requestSerial=enemyAir.requestSerial+1
                 enemyAir.requests[row.id]=tostring(enemyAir.requestSerial)
                 enemyAir.requestStarted[row.id]=now
                 enemyAir.assignments[row.id]=job
-                enemyAir.queueFormation(row,job,now)
+                lead,leadJob=row,job
                 checkpointRequested=true
             end
         end
+        if lead then
+            enemyAir.queueFormation(lead,leadJob,now)
+            ids={}
+            for id in pairs(enemyAir.requests) do ids[#ids+1]=id end
+            table.sort(ids,function(a,b)return tonumber(a)<tonumber(b)end)
+        end
+        -- All active and future groups are driven by resources and objectives,
+        -- not a fixed count of concurrent combat or reconnaissance aircraft.
+        local queue=enemyAir.paidQueue(ids,now)
+        enemyAir.objectiveNote("queue",queue)
+        for _,entry in ipairs(queue) do
+            local id=entry.id
+            local job=enemyAir.assignments[id]
+            local row=enemyAir.manifest[id]
+            local grant=enemyAir.grants[id]
+            if job and enemyAir.requests[id] then
+                local qrf,target
+                if job.kind=="qrf" then
+                    qrf=enemyAir.pickQrf(now,id,job.site)
+                    if not qrf then
+                        job={kind="cap",site=row.base};enemyAir.assignments[id]=job
+                        entry.kind="cap";entry.site=row.base;entry.reason="reserve-coverage";entry.score=30
+                    end
+                elseif job.kind=="strike" then
+                    target=enemyAir.strikeTarget(now,id,job.site)
+                    if not target then enemyAir.releaseRequest(id,now);job=nil;entry.status="released" end
+                end
+                if job and grant and enemyAir.requests[id]==grant.nonce then
+                    if enemyAir.launch(row,now,grant,nil,qrf,target) then
+                        entry.status="selected";enemyAir.objectiveNote("queue",queue);return true
+                    end
+                    entry.status="forming-or-native-unavailable"
+                end
+            end
+        end
+        enemyAir.objectiveNote("queue",queue)
         if enemyAir.tryRecon(now) then return true end
         return false
     end)
