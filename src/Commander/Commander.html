@@ -121,7 +121,7 @@ function renderMap(s){
     const corners=[[-1,-1],[1,-1],[1,1],[-1,1]].map(([a,c])=>({x:r.x+a*ux*r.length/2+c*vx*r.width/2,z:r.z+a*uz*r.length/2+c*vz*r.width/2}));
     h+='<polygon points="'+corners.map(p=>X(p)+','+Y(p)).join(' ')+'" fill="#e2b774" fill-opacity=".22" stroke="#e2b774" stroke-width="1"><title>'+esc(b.name)+' · runway '+Math.round(r.length)+' × '+Math.round(r.width)+' m</title></polygon>';
    }
-   for(const p of b.parking||[])h+='<circle cx="'+X(p)+'" cy="'+Y(p)+'" r="2.1" fill="#e2b774" stroke="#101719" stroke-width=".5"><title>'+esc(b.name)+' · parking '+esc(p.index??'')+'</title></circle>';
+   if(mapView&&mapView[2]<420)for(const p of b.parking||[]){const px=X(p),py=Y(p);if(px>=mapView[0]&&px<=mapView[0]+mapView[2]&&py>=mapView[1]&&py<=mapView[1]+mapView[3])h+='<circle cx="'+px+'" cy="'+py+'" r="2.1" fill="#e2b774" stroke="#101719" stroke-width=".5"><title>'+esc(b.name)+' · parking '+esc(p.index??'')+'</title></circle>'}
   }
  }
  const shapes={Aircraft:'M0 -6 L5 5 L0 2 L-5 5Z',Ground:'M-2 -2h4v4h-4Z',Logistics:'M0 -4 L4 0 L0 4 L-4 0Z',Ships:'M-5 -2h10l-3 5h-4Z',Airfields:'M-6 -2h4v-4h4v4h4v4h-4v4h-4v-4h-4Z','Placed assets':'M-3 -3h6v6h-6Z'};
