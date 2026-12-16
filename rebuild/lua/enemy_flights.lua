@@ -681,16 +681,20 @@ function enemyAir.launch(r,now,grant,reconTarget,qrf,strikeTarget)
     end
     local selected={{id=r.id,row=r,grant=grant}}
     local leadJob=enemyAir.assignments[r.id]
+    local waitingForFormation=false
+    local earliestRequest=now
     if grant and not reconTarget and leadJob then
         local candidates={}
         for id,job in pairs(enemyAir.assignments) do
             local other=enemyAir.manifest[id]
             local otherGrant=enemyAir.grants[id]
-            if id~=r.id and enemyAir.requests[id] and otherGrant and otherGrant.nonce==enemyAir.requests[id]
-                and other and other.model==r.model and other.base==r.base
-                and job.kind==leadJob.kind and job.site==leadJob.site and job.operationId==leadJob.operationId
-                and otherGrant.profile==grant.profile and enemyAir.readyAircraft(other,now) then
-                candidates[#candidates+1]={id=id,row=other,grant=otherGrant}
+            if id~=r.id and enemyAir.requests[id] and other
+                and other.model==r.model and other.base==r.base
+                and enemyAir.sameAssignment(job,leadJob) and enemyAir.readyAircraft(other,now) then
+                earliestRequest=math.min(earliestRequest,enemyAir.requestStarted[id] or now)
+                if otherGrant and otherGrant.nonce==enemyAir.requests[id] then
+                    if otherGrant.profile==grant.profile then candidates[#candidates+1]={id=id,row=other,grant=otherGrant} end
+                else waitingForFormation=true end
             end
         end
         table.sort(candidates,function(a,b)return tonumber(a.id)<tonumber(b.id)end)
@@ -698,6 +702,7 @@ function enemyAir.launch(r,now,grant,reconTarget,qrf,strikeTarget)
             if #selected>=4 then break end
             selected[#selected+1]=candidate
         end
+        if waitingForFormation and #selected<4 and now-earliestRequest<45 then return false end
     end
     enemyAir.serial=enemyAir.serial+1
     local name="STASI-RED-"..debugSession:sub(1,8).."-"..r.id.."-"..enemyAir.serial
@@ -1057,6 +1062,40 @@ end
 function enemyAir.planRequest(now,extraOnly)
     return enemyAir.chooseCombatObjective(now,extraOnly)
 end
+function enemyAir.sameAssignment(a,b)
+    return a and b and a.kind==b.kind and a.site==b.site and a.operationId==b.operationId
+end
+function enemyAir.queueFormation(row,job,now)
+    if not row or not job then return 0 end
+    local role=enemyAir.modelRole(row.model)
+    if role~="fighter" and role~="strike" and role~="bomber" then return 1 end
+    local count=0
+    for id,assigned in pairs(enemyAir.assignments) do
+        local other=enemyAir.manifest[id]
+        if enemyAir.requests[id] and other and other.model==row.model and other.base==row.base
+            and enemyAir.sameAssignment(assigned,job) then count=count+1 end
+    end
+    if count>=4 then return count end
+    local candidates={}
+    for id,other in pairs(enemyAir.manifest) do
+        if id~=row.id and not enemyAir.requests[id] and other.model==row.model and other.base==row.base
+            and enemyAir.readyAircraft(other,now) then candidates[#candidates+1]=other end
+    end
+    table.sort(candidates,function(a,b)return tonumber(a.id)<tonumber(b.id)end)
+    for _,other in ipairs(candidates) do
+        if count>=4 then break end
+        enemyAir.requestSerial=enemyAir.requestSerial+1
+        enemyAir.requests[other.id]=tostring(enemyAir.requestSerial)
+        enemyAir.requestStarted[other.id]=now
+        enemyAir.assignments[other.id]={kind=job.kind,site=job.site,operationId=job.operationId}
+        count=count+1
+    end
+    if count>1 then
+        checkpointRequested=true
+        log("Red formation requests queued "..row.id.." size="..count.." role="..role.." base="..row.base)
+    end
+    return count
+end
 function enemyAir.releaseRequest(id,now)
     enemyAir.requests[id]=nil;enemyAir.assignments[id]=nil;enemyAir.requestStarted[id]=nil
     enemyAir.grants[id]=nil;checkpointRequested=true
@@ -1183,16 +1222,25 @@ function enemyAir.poll(players,now,mutate)
             end
         end
         enemyAir.objectiveNote("queue",queue)
-        -- Count pending native launches and paid requests together. Extra
-        -- slots are limited to reported pressure, and drain naturally.
-        -- Request creation is incremental. Active flight numbers do not limit
-        -- the campaign force; a single native spawn is still issued per tick.
-        if pending==0 then
+        -- Fill the oldest compatible job into a proper formation.
+        local lead,leadJob
+        for _,id in ipairs(ids) do
+            local row,job=enemyAir.manifest[id],enemyAir.assignments[id]
+            if row and job and enemyAir.requests[id] then lead,leadJob=row,job;break end
+        end
+        if lead then
+            enemyAir.queueFormation(lead,leadJob,now)
+            ids={}
+            for id in pairs(enemyAir.requests) do ids[#ids+1]=id end
+            table.sort(ids,function(a,b)return tonumber(a)<tonumber(b)end)
+        elseif pending==0 then
             local row,job=enemyAir.planRequest(now,false)
             if row then
                 enemyAir.requestSerial=enemyAir.requestSerial+1
                 enemyAir.requests[row.id]=tostring(enemyAir.requestSerial)
-                enemyAir.requestStarted[row.id]=now;enemyAir.assignments[row.id]=job
+                enemyAir.requestStarted[row.id]=now
+                enemyAir.assignments[row.id]=job
+                enemyAir.queueFormation(row,job,now)
                 checkpointRequested=true
             end
         end
@@ -1261,6 +1309,5 @@ world.addEventHandler({onEvent=function(_,e)
             end
         end
     end
-end})
 end})
 
