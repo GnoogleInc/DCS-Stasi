@@ -52,9 +52,10 @@ def summary(state,seconds,territory):
             row['redSites']+=1
     ops=state.get('operations',{})
     for a in state.get('airframes',[]):
-        if territory.get(a['base'])!='red':
+        base=a.get('home',a['base'])
+        if territory.get(base)!='red':
             continue
-        row=cells[region(a['base'])]
+        row=cells[region(base)]
         status=ops.get(str(a['at']))
         if status in ('f','p','q','r','t'):
             row['active']+=1
