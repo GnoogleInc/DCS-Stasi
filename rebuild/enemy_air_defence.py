@@ -184,6 +184,7 @@ DCS_UNIT_TYPES = {
         "search_radar_alternate": ["RLS_19J6"],
         "tracking_radar": ["RPC_5N62V"],
         "launchers": ["S-200_Launcher"],
+        "power": ["generator_5i57"],
     },
     "s300ps": {
         "command": ["S-300PS 54K6 cp"],
@@ -201,7 +202,6 @@ DCS_UNIT_TYPES = {
     },
     "osa": {
         "launchers": ["Osa 9A33 ln"],
-        "reload_vehicle": ["SA-8 Osa LD 9T217"],
     },
     "tor_m1": {"launchers": ["Tor 9A331"]},
     "shilka": {"aaa": ["ZSU-23-4 Shilka"]},
