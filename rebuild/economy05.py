@@ -6,12 +6,13 @@ PERIOD = 600
 
 def site_policy(sites, base_rate):
     """Owned sites only; oil counts twice and a factory unlocks a flat discount."""
+    sites = tuple(sites)
     return dict(rate=sum(base_rate * (2 if kind == 'oil' else 1) for kind in sites),
                 factory_discount=10 if 'factory' in sites else 0)
 
 
-def policy(config, territory=None):
-    return site_policy(territory06.owned_kinds(territory if territory is not None else territory06.opening()), config['territory_rate'])
+def policy(config, territory=None, *, calculate_policy=site_policy):
+    return calculate_policy(territory06.owned_kinds(territory if territory is not None else territory06.opening()), config['territory_rate'])
 
 
 def discounted_price(price, discount=0):
@@ -72,8 +73,8 @@ def initial(data, config):
     return validate(dict(earned=0, carry=0, cash=cash, defeated=False), data['orders'], config)
 
 
-def advance(previous, old_seconds, seconds, orders, config, territory=None, *, calculate_income=income):
-    earned, carry = calculate_income(previous, old_seconds, seconds, policy(config,territory)['rate'])
+def advance(previous, old_seconds, seconds, orders, config, territory=None, *, calculate_income=income, calculate_policy=site_policy):
+    earned, carry = calculate_income(previous, old_seconds, seconds, policy(config,territory,calculate_policy=calculate_policy)['rate'])
     adjustment=previous.get('adjustment',0)
     cash = balance(orders, earned, config, adjustment)
     state=dict(earned=earned, carry=carry, cash=cash, defeated=False)
