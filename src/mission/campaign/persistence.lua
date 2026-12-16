@@ -76,6 +76,7 @@ end
 -- Read-only projection for the local dashboard. Orders use the same ledger as F10.
 local marketJSON,marketSource
 local bridgeSession,revision,mapAt,mapJson=nil,0,-100,nil
+local placementAt,placementRows=-100,nil
 function A.commanderLive(session)
     if MISSION_ENDED or type(session)~='string' or not session:match('^%x+$') then return '' end
     if not A.ready or A.startFailed then
@@ -91,14 +92,32 @@ function A.commanderLive(session)
     end
     local sites={}
     for _,z in ipairs(zones) do
-        local p=z.zone and z.zone.point
-        sites[z.name]={side=z.side,zone_type=z.zone_type,level=z.level,airbase_name=z.airbase_name,map_point=p and {x=p.x,z=p.z}}
+        local shape=z.zone
+        local p=shape and shape.point
+        local vertices={}
+        for _,v in ipairs(shape and shape.vertices or {}) do
+            if type(v.x)=='number' and type(v.z)=='number' then vertices[#vertices+1]={x=v.x,z=v.z} end
+        end
+        sites[z.name]={side=z.side,zone_type=z.zone_type,level=z.level,airbase_name=z.airbase_name,
+            map_point=p and {x=p.x,z=p.z},shape=shape and shape.type,radius=shape and shape.radius,
+            vertices=#vertices>0 and vertices or nil}
     end
     local assets={}
     for _,a in ipairs(ctld.placed_assets or {}) do
         if a.coalition==coalition.side.BLUE then
-            assets[#assets+1]={asset_name=a.asset_name,type=a.type,unit_name=a.unit_name,group_name=a.group_name,coalition=a.coalition}
+            local row={asset_name=a.asset_name,type=a.type,unit_name=a.unit_name,group_name=a.group_name,coalition=a.coalition}
+            local ok,pos=pcall(function()
+                local obj=(a.unit_name and Unit.getByName(a.unit_name)) or (a.unit_name and StaticObject.getByName(a.unit_name))
+                if obj and obj:isExist() then return obj:getPoint() end
+            end)
+            if ok and pos and type(pos.x)=='number' and type(pos.z)=='number' then row.x,row.z=pos.x,pos.z end
+            assets[#assets+1]=row
         end
+    end
+    if now-placementAt>=60 then
+        local ok,rows=AS_TRACE.pcall('bridge native placement map',A.exportAirbaseMap)
+        if ok and type(rows)=='table' then placementRows=rows end
+        placementAt=now
     end
     if now-mapAt>=12 then
         local ok,rows=AS_TRACE.pcall("bridge liveMap",A.liveMap)
@@ -110,7 +129,7 @@ function A.commanderLive(session)
     end
     revision=revision+1
     local payload=encode(copy({bridge=30,antistasi=data,revision=revision,scenario={red_airbase=scenario.red_airbase},
-        zones=sites,placed_assets=assets,missionTime=math.floor(now),journal=A.journalStatus,feedAge=math.floor(now-mapAt),
+        zones=sites,placed_assets=assets,placementMap=placementRows,missionTime=math.floor(now),journal=A.journalStatus,feedAge=math.floor(now-mapAt),
         groundStreaming=AS_GROUND_STREAM and AS_GROUND_STREAM.summary(),
         economy=A.config and {catalog=A.config.catalog,aircraft_prices=A.config.aircraft_prices,export_prices=A.config.export_prices or {},cash_reserve=A.config.cash_reserve or 0}},{}))
     return payload:sub(1,-2)..',"units":'..(mapJson or 'null')..'}'
