@@ -132,9 +132,12 @@ function StasiDebug.enemyAircraft(session,wire)
                         local counterWire=upgradeWire:sub(extraCounter+1);upgradeWire=upgradeWire:sub(1,extraCounter-1)
                         for token in counterWire:gmatch("[^|]+") do
                             local id,raw,status=token:match("^(%d+):(%d+):([ps])$")
+                            local expansion=false
+                            if not id then id,raw,status=token:match("^(%d+):(%d+):([ps]):e$");expansion=true end
                             local site=raw and territoryCapture.byId[tonumber(raw)]
-                            if not id or #id>9 or not site or site.kind=="airbase" or site.openingOwner~="red" or counter[id] then return "invalid" end
-                            counter[id]={site=site.id,status=status}
+                            if not id or #id>9 or not site or site.kind=="airbase" or site.openingOwner=="blue" or counter[id]
+                                or (expansion and site.openingOwner~="neutral") then return "invalid" end
+                            counter[id]={site=site.id,status=status,expansion=expansion}
                         end
                     end
                     if upgradeWire=="none" then upgradeWire="" end
@@ -151,7 +154,7 @@ function StasiDebug.enemyAircraft(session,wire)
                     local raw,stamp=token:match("^(%d+):(%d+)$")
                     local id,at=tonumber(raw),tonumber(stamp)
                     local site=id and territoryCapture.byId[id]
-                    if not site or site.openingOwner~="red" or not at or at>=1000000000 or seen[id] or #qrf>=8 then return "invalid" end
+                    if not site or site.openingOwner=="blue" or not at or at>=1000000000 or seen[id] or #qrf>=8 then return "invalid" end
                     seen[id]=true;qrf[#qrf+1]={site=id,at=at}
                 end
             end
@@ -188,7 +191,7 @@ function StasiDebug.enemyAircraft(session,wire)
         if not incoming[id] or enemyAir.profiles[g.profile].model~=incoming[id].model then return "invalid" end
     end
     for id in pairs(enemyAir.upgrades) do if not upgrades[id] then return "invalid" end end
-    for id,r in pairs(enemyAir.counterRequests) do if not counter[id] or counter[id].site~=r.site then return "invalid" end end
+    for id,r in pairs(enemyAir.counterRequests) do if not counter[id] or counter[id].site~=r.site or counter[id].expansion~=r.expansion then return "invalid" end end
     enemyAir.counterRequests=counter
     for id,r in pairs(counter) do if r.status=="s" then enemyAir.counterSpent[id]=true end end
     enemyAir.upgrades=upgrades
