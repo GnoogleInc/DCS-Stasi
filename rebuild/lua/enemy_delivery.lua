@@ -15,11 +15,8 @@ function enemyAir.launchDelivery(r,site,now,counterId)
     local dest=enemyAir.deliveryPoint(site,info.rad)
     if not dest then return false end
     local home=b:getPoint()
-    local altitude=math.max(home.y,dest.y)+500
-    for i=0,20 do
-        local t=i/20
-        altitude=math.max(altitude,land.getHeight({x=home.x+(dest.x-home.x)*t,y=home.z+(dest.z-home.z)*t})+300)
-    end
+    local plan=enemyAir.planWaypoints(info,"delivery","routine",home,dest,home)
+    if not plan then return false end
     enemyAir.serial=enemyAir.serial+1
     local name="STASI-RED-"..debugSession:sub(1,8).."-"..r.id.."-"..enemyAir.serial
     local groupName=name.."-GROUP"
@@ -29,17 +26,14 @@ function enemyAir.launchDelivery(r,site,now,counterId)
         if landing then list[2]={number=2,enabled=true,auto=false,id="Land",params={point={x=dest.x,y=dest.z},durationFlag=true,duration=120}} end
         return {id="ComboTask",params={tasks=list}}
     end
-    local stand,departure,mode=enemyAir.departure(b,info,r.id,55,dest.x,dest.z,tasks())
+    local stand,departure,mode=enemyAir.departure(b,info,r.id,plan.speed,dest.x,dest.z,tasks())
     if not stand then return false end
-    local route={
-        departure,
-        {type="Turning Point",action="Turning Point",x=dest.x,y=dest.z,alt=altitude,alt_type="BARO",speed=55,task=tasks(true)},
-        {type="Land",action="Landing",airdromeId=b:getID(),x=home.x,y=home.z,alt=home.y,alt_type="BARO",speed=30,task=tasks()}}
+    local route=enemyAir.sortieRoute(departure,dest,home,b:getID(),plan,tasks(),tasks(true),tasks())
     local data={name=groupName,task="Transport",lateActivation=false,uncontrolled=false,route={points=route},
         units={{name=name,type=r.model,skill="High",parking=stand.id and tostring(stand.id) or nil,x=stand.x,y=stand.z,alt=stand.y,alt_type="BARO",speed=departure.speed,heading=stand.heading,
         callsign=100+enemyAir.serial%900,onboard_num=string.format("%03d",enemyAir.serial%999+1),
         payload={pylons={},fuel=info.desc.fuelMassMax or 2000,flare=0,chaff=0,gun=0}}}}
-    return enemyAir.beginSpawn(r,{name=name,group=groupName,departure=mode,departurePoint=stand,delivery=site.site.id,dest=dest,
+    return enemyAir.beginSpawn(r,{name=name,group=groupName,departure=mode,departurePoint=stand,waypointPlan=plan,delivery=site.site.id,dest=dest,
         delivered=false,counterId=counterId},data,Group.Category.HELICOPTER,now)
 end
 function enemyAir.deliveryObserve(r,u,now,mutate)

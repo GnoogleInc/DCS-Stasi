@@ -367,23 +367,16 @@ function enemyAir.checkReturn(r,u,now,mutate)
     local g=u:getGroup()
     local controller=g and g:getController()
     if not controller then return false end
-    local speed=r.delivery or r.recon
-    speed=speed and 55 or 130
-    local landingSpeed=r.delivery and 30 or r.recon and 35 or 90
+    local info=spec(r.model)
     local h=b:getPoint()
+    local plan=enemyAir.planWaypoints(info,"returning","routine",p,h,h,r.recon)
+    if not plan then return false end
     local roe={number=1,enabled=true,auto=false,id="WrappedAction",params={action={id="Option",params={name=AI.Option.Air.id.ROE,value=AI.Option.Air.val.ROE.WEAPON_HOLD}}}}
     local hold={id="ComboTask",params={tasks={roe}}}
-    local altitude=math.max(p.y,h.y+500)
-    for i=0,20 do
-        local t=i/20
-        altitude=math.max(altitude,land.getHeight({x=p.x+(h.x-p.x)*t,y=p.z+(h.z-p.z)*t})+500)
-    end
-    local route={
-        {type="Turning Point",action="Turning Point",x=p.x,y=p.z,alt=p.y,alt_type="BARO",speed=speed,task=hold},
-        {type="Turning Point",action="Turning Point",x=(p.x+h.x)/2,y=(p.z+h.z)/2,alt=altitude,alt_type="BARO",speed=speed,task=hold},
-        {type="Land",action="Landing",airdromeId=b:getID(),x=h.x,y=h.z,alt=h.y,alt_type="BARO",speed=landingSpeed,task=hold}}
+    local route=enemyAir.returnRoute(p,h,b:getID(),plan,hold)
     if controller:setTask({id="Mission",params={route={points=route}}})==false then return false end
-    r.returning=true;r.returnBase=id;r.returnAt=now
+    r.returning=true;r.returnBase=id;r.returnAt=now;r.waypointPlan=plan
+    enemyAir.logWaypointPlan(r.id,plan)
     r.touchAtHome=nil;r.landedAtHome=nil
     log("Red return assigned "..r.id.." base "..id.." reason "..(not home and "home unavailable" or low and "low fuel" or heldOperation and "operation held" or "stores exhausted"))
     return true
@@ -468,6 +461,7 @@ end
 function enemyAir.beginSpawn(r,record,data,category,now)
     record.id=r.id;record.base=r.base;record.model=r.model
     record.started=now;record.checkAt=now+10;record.deadline=now+40
+    if record.waypointPlan then enemyAir.logWaypointPlan(r.id,record.waypointPlan) end
     enemyAir.pendingSpawn[r.id]=record
     log("Red BEFORE addGroup "..r.id.." "..r.model.." "..record.group)
     local u=data.units[1]
@@ -606,7 +600,6 @@ function enemyAir.launch(r,now,grant,reconTarget,qrf,strikeTarget)
     if not info or (info.mode~="plane" and info.mode~="large") then return false end
     local p=b:getPoint()
     local x,z=p.x+8000,p.z+8000
-    local speed,landingSpeed=130,90
     if qrf then
         local site=territoryCapture.byId[qrf.site]
         if not site or site.owner~="red" or not grant then return false end
@@ -615,18 +608,16 @@ function enemyAir.launch(r,now,grant,reconTarget,qrf,strikeTarget)
     if strikeTarget then x,z=strikeTarget.site.x,strikeTarget.site.z end
     if reconTarget then
         x,z=reconTarget.x,reconTarget.z
-        speed,landingSpeed=55,35
-    end
-    local altitude=math.max(p.y,land.getHeight({x=x,y=z}))+1500
-    if reconTarget or qrf or strikeTarget then
-        for i=0,20 do
-            local t=i/20
-            altitude=math.max(altitude,land.getHeight({x=p.x+(x-p.x)*t,y=p.z+(z-p.z)*t})+1000)
-        end
     end
     local profile=grant and enemyAir.profiles[grant.profile]
     if grant and (not profile or profile.model~=r.model or enemyAir.requests[r.id]~=grant.nonce) then return false end
     if profile and profile.role~="fighter" and not strikeTarget then return false end
+    local role=reconTarget and "recon" or qrf and "qrf" or strikeTarget and
+        (profile and profile.role=="bomber" and "bomber" or "strike") or "cap"
+    local target={x=x,z=z}
+    local plan=enemyAir.planWaypoints(info,role,enemyAir.routeUrgency(qrf,now),p,target,p)
+    if not plan then return false end
+    local altitude,speed=plan.altitude,plan.station
     local takeoffTask,patrolTask,landingTask=enemyAir.patrolTasks(grant~=nil,x,z,altitude,speed)
     if strikeTarget then
         takeoffTask,patrolTask,landingTask=enemyAir.strikeTasks(strikeTarget.groupId)
@@ -643,12 +634,9 @@ function enemyAir.launch(r,now,grant,reconTarget,qrf,strikeTarget)
     local name="STASI-RED-"..debugSession:sub(1,8).."-"..r.id.."-"..enemyAir.serial
     local groupName=name.."-GROUP"
     if Group.getByName(groupName) or Unit.getByName(name) then return false end
-    local stand,departure,mode=enemyAir.departure(b,info,r.id,speed,x,z,takeoffTask)
+    local stand,departure,mode=enemyAir.departure(b,info,r.id,plan.speed,x,z,takeoffTask)
     if not stand then return false end
-    local route={
-        departure,
-        {type="Turning Point",action="Turning Point",x=x,y=z,alt=altitude,alt_type="BARO",speed=speed,task=patrolTask},
-        {type="Land",action="Landing",airdromeId=b:getID(),x=p.x,y=p.z,alt=p.y,alt_type="BARO",speed=landingSpeed,task=landingTask}}
+    local route=enemyAir.sortieRoute(departure,target,p,b:getID(),plan,takeoffTask,patrolTask,landingTask)
     local pylons={}
     if grant then
         for _,index in ipairs(profile.pylons) do pylons[index]={CLSID=profile.clsid} end
@@ -657,7 +645,7 @@ function enemyAir.launch(r,now,grant,reconTarget,qrf,strikeTarget)
         units={{name=name,type=r.model,skill="High",parking=stand.id and tostring(stand.id) or nil,x=stand.x,y=stand.z,alt=stand.y,alt_type="BARO",speed=departure.speed,heading=stand.heading,
         callsign=100+enemyAir.serial%900,onboard_num=string.format("%03d",enemyAir.serial%999+1),
         payload={pylons=pylons,fuel=info.desc.fuelMassMax or 2000,flare=0,chaff=0,gun=0}}}}
-    local record={name=name,group=groupName,departure=mode,departurePoint=stand,recon=reconTarget~=nil,reconSite=reconTarget and reconTarget.id,
+    local record={name=name,group=groupName,departure=mode,departurePoint=stand,waypointPlan=plan,recon=reconTarget~=nil,reconSite=reconTarget and reconTarget.id,
         qrf=qrf and qrf.site,qrfAt=qrf and qrf.at,capSite=not (reconTarget or qrf or strikeTarget) and r.base or nil,
         strikeSite=strikeTarget and strikeTarget.site.id,strikeAt=strikeTarget and strikeTarget.seconds,
         operationId=strikeTarget and strikeTarget.operationId,cleanRecon=reconTarget~=nil and grant==nil,
@@ -802,18 +790,14 @@ function enemyAir.retaskQrf(now)
     local controller=g and g:getController()
     if not controller or not home then return false end
     local p,h=u:getPoint(),home:getPoint()
-    local altitude=math.max(p.y,land.getHeight({x=site.x,y=site.z})+1500)
-    for i=0,20 do
-        local t=i/20
-        altitude=math.max(altitude,land.getHeight({x=p.x+(site.x-p.x)*t,y=p.z+(site.z-p.z)*t})+1000)
-    end
-    local start,patrol,finish=enemyAir.patrolTasks(true,site.x,site.z,altitude,130)
-    local route={
-        {type="Turning Point",action="Turning Point",x=p.x,y=p.z,alt=p.y,alt_type="BARO",speed=130,task=start},
-        {type="Turning Point",action="Turning Point",x=site.x,y=site.z,alt=altitude,alt_type="BARO",speed=130,task=patrol},
-        {type="Land",action="Landing",airdromeId=home:getID(),x=h.x,y=h.z,alt=h.y,alt_type="BARO",speed=90,task=finish}}
+    local plan=enemyAir.planWaypoints(spec(best.model),"qrf",enemyAir.routeUrgency(request,now),p,site,h)
+    if not plan then return false end
+    local start,patrol,finish=enemyAir.patrolTasks(true,site.x,site.z,plan.altitude,plan.station)
+    local departure=enemyAir.routePoint(p,p.y,plan.speed,start)
+    local route=enemyAir.sortieRoute(departure,site,h,home:getID(),plan,start,patrol,finish)
     if controller:setTask({id="Mission",params={route={points=route}}})==false then return false end
-    best.qrf=request.site;best.qrfAt=request.at;best.capSite=nil
+    best.qrf=request.site;best.qrfAt=request.at;best.capSite=nil;best.waypointPlan=plan
+    enemyAir.logWaypointPlan(best.id,plan)
     enemyAir.qrfServed[request.site]=request.at
     enemyAir.qrfCooldown[request.site]=now+600
     enemyAir.change(best.id,"q")
@@ -833,12 +817,13 @@ function enemyAir.reportPresence(now)
         if r.qrf then return "qrf",r.qrf end
         return "cap",r.capSite or r.base or 0
     end
-    local function report(id,phase,age,fuel,kind,site)
-        log("red live flight "..debugSession.." "..id.." "..phase.." "..at.." "..age.." "..fuel.." "..kind.." "..site)
+    local function report(id,phase,age,fuel,kind,site,plan)
+        local suffix=plan and (" "..plan.role.." "..plan.urgency.." "..math.floor(plan.altitude).." "..math.floor(plan.speed).." "..math.floor(plan.station)) or ""
+        log("red live flight "..debugSession.." "..id.." "..phase.." "..at.." "..age.." "..fuel.." "..kind.." "..site..suffix)
     end
     for id,r in pairs(enemyAir.pendingSpawn) do
         pending=pending+1
-        local kind,site=job(r);report(id,"registering",0,-1,kind,site)
+        local kind,site=job(r);report(id,"registering",0,-1,kind,site,r.waypointPlan)
     end
     for id,assignment in pairs(enemyAir.assignments) do
         if enemyAir.requests[id] then report(id,"planned",0,-1,assignment.kind,assignment.site) end
@@ -857,7 +842,7 @@ function enemyAir.reportPresence(now)
             local read,value=pcall(function()return enemyAir.unit(r):getFuel()end)
             if read and finite(value) then fuel=math.max(0,math.min(200,math.floor(value*100+0.5))) end
             local age=r.airborneSince and math.max(0,math.floor(now-r.airborneSince)) or 0
-            local kind,site=job(r);report(r.id,phase,age,fuel,kind,site)
+            local kind,site=job(r);report(r.id,phase,age,fuel,kind,site,r.waypointPlan)
         else missing=missing+1 end
     end
     enemyAir.reportCounterPlans(now,at)

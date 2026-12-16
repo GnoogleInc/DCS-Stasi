@@ -433,7 +433,7 @@ class DebugBridge:
     def enemy_live_flights(self,session,elapsed,lines):
         if not session or not isinstance(elapsed,(int,float)):
             return {}
-        pattern=re.compile(re.escape(release.prefix())+rb'red live flight ([a-f0-9]{32}) (\d{1,12}) (airborne|returning|departing|landed|retiring|planned|registering) (\d+) (\d+) (-?\d+)(?: (cap|qrf|strike|recon|delivery) (\d+))?\r?$')
+        pattern=re.compile(re.escape(release.prefix())+rb'red live flight ([a-f0-9]{32}) (\d{1,12}) (airborne|returning|departing|landed|retiring|planned|registering) (\d+) (\d+) (-?\d+)(?: (cap|qrf|strike|recon|delivery) (\d+)(?: (cap|qrf|strike|bomber|recon|delivery|returning) (routine|priority) (\d+) (\d+) (\d+))?)?\r?$')
         result={}
         for line in lines:
             m=pattern.search(line)
@@ -443,6 +443,10 @@ class DebugBridge:
                     result[m[2].decode()]=dict(phase=m[3].decode(),seconds=at,airborneInterval=age,fuel=fuel)
                     if m[7] is not None:
                         result[m[2].decode()].update(job=m[7].decode(),site=int(m[8]))
+                    if m[9] is not None:
+                        altitude,speed,station=map(int,m.groups()[10:13])
+                        if 0<=altitude<=50000 and 0<speed<=1500 and 0<station<=1500:
+                            result[m[2].decode()]['routePlan']=dict(role=m[9].decode(),urgency=m[10].decode(),altitude=altitude,speed=speed,station=station)
         return result
 
     def enemy_operation_plans(self,session,elapsed,lines):

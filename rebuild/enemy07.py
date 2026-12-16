@@ -11,6 +11,7 @@ from pathlib import Path
 
 SOURCE=Path(__file__).resolve().parent/'lua'/'enemy_flights.lua'
 PATROL_SOURCE=SOURCE.with_name('enemy_patrol.lua')
+WAYPOINT_SOURCE=SOURCE.with_name('enemy_waypoints.lua')
 RECON_SOURCE=SOURCE.with_name('enemy_recon.lua')
 UPGRADE_SOURCE=SOURCE.with_name('enemy_upgrades.lua')
 DELIVERY_SOURCE=SOURCE.with_name('enemy_delivery.lua')
@@ -114,7 +115,7 @@ def manifest(session,state,territory,grants=None,seconds=None,commitment=None):
 
 
 def fingerprint():
-    return hashlib.sha256(SOURCE.read_bytes()+PATROL_SOURCE.read_bytes()+RECON_SOURCE.read_bytes()+UPGRADE_SOURCE.read_bytes()+DELIVERY_SOURCE.read_bytes()+COUNTER_SOURCE.read_bytes()+(SOURCE.parent/'airfield_resolver.lua').read_bytes()+enemy_loadout09.source()).hexdigest()
+    return hashlib.sha256(SOURCE.read_bytes()+PATROL_SOURCE.read_bytes()+WAYPOINT_SOURCE.read_bytes()+RECON_SOURCE.read_bytes()+UPGRADE_SOURCE.read_bytes()+DELIVERY_SOURCE.read_bytes()+COUNTER_SOURCE.read_bytes()+(SOURCE.parent/'airfield_resolver.lua').read_bytes()+enemy_loadout09.source()).hexdigest()
 
 
 def patch_runtime(raw):
@@ -125,7 +126,7 @@ def patch_runtime(raw):
     marker=b'-- __RED_PATROL_TASKS__'
     if source.count(marker)!=1:
         raise ValueError('Red patrol task anchor changed')
-    source=source.replace(marker,PATROL_SOURCE.read_bytes())
+    source=source.replace(marker,PATROL_SOURCE.read_bytes()+b"\n"+WAYPOINT_SOURCE.read_bytes())
     marker=b'-- __RED_RECON_TASKS__'
     if source.count(marker)!=1:
         raise ValueError('Red reconnaissance runtime anchor changed')
