@@ -1,5 +1,5 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Antistasi | Command</title><style>
-:root{color-scheme:dark;--bg:#101719;--panel:#192226;--line:#34434a;--muted:#9cabb0;--accent:#a6d2ac}*{box-sizing:border-box}body{margin:0;background:var(--bg);color:#e6eded;font:15px system-ui,sans-serif}header{padding:24px clamp(16px,5vw,60px);border-bottom:1px solid var(--line);display:flex;justify-content:space-between;gap:16px;align-items:center}h1{font-size:24px;margin:0;letter-spacing:-.03em}h2{font-size:19px;margin:0 0 16px}p{line-height:1.5;color:var(--muted)}main{max-width:1250px;margin:auto;padding:24px}nav{display:flex;flex-wrap:wrap;gap:6px;margin:20px 0}button,input{font:inherit;padding:9px 12px;border:1px solid var(--line);border-radius:6px;background:#202c31;color:#eee}button{cursor:pointer}button.active,button.buy{background:#a6d2ac;color:#102018;font-weight:650}button:disabled{opacity:.4;cursor:not-allowed}.metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px}.metric,.panel{background:var(--panel);border:1px solid var(--line);padding:18px;border-radius:9px}.metric small{display:block;color:var(--muted)}.metric strong{display:block;font-size:25px;margin-top:8px}.panel{overflow:auto}table{border-collapse:collapse;width:100%;min-width:470px}th,td{padding:12px 10px;border-bottom:1px solid var(--line);text-align:left}th{font-size:12px;text-transform:uppercase;color:var(--muted)}td input{width:70px}#notice{color:#e2b774;min-height:22px}#status{color:var(--muted);font-size:13px}.note{font-size:13px}code{color:var(--accent)}.tag{color:var(--accent)}svg{background:#101719;border:1px solid var(--line);border-radius:6px;max-height:450px;width:100%}select{font:inherit;padding:8px;background:#192226;color:#e6eded;border:1px solid #618176;border-radius:5px}h3{margin-top:24px}.truck{border:1px solid var(--line);border-radius:10px;padding:16px;margin:12px 0;background:#121b1e}.truck label{display:inline-block;margin:4px 8px 4px 0}.truck small{margin-left:12px;color:var(--muted)}.truck select{max-width:260px}.truck input{width:65px}.goals{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));margin-top:16px}.goals article{border:1px solid var(--line);border-radius:9px;padding:16px;background:var(--bg)}.goals h3{margin:10px 0}.goals p{margin:0}.goals small{color:var(--accent);font-weight:650}.goals .done{border-left:4px solid var(--accent)}progress{width:100%;accent-color:var(--accent)}.layers{display:flex;gap:6px;flex-wrap:wrap}#status{color:var(--accent);max-width:52ch;font-size:14px}header{flex-wrap:wrap;gap:10px}.panel{overflow:auto}button{min-height:36px}button:focus-visible{outline:2px solid #e4be77}button:disabled{cursor:not-allowed}th{white-space:nowrap}nav{gap:6px}h2{font-size:24px}h3{margin-top:24px}@media(max-width:660px){header,main{padding:14px}.metrics{grid-template-columns:repeat(2,1fr)}} </style></head><body><header><div><small class="tag">SYRIA / CAMPAIGN 0.30</small><h1>Campaign Command · 0.31x</h1></div><span id="status">Connecting</span></header><main><div class="metrics"><div class="metric"><small>Treasury</small><strong id="cash">—</strong></div><div class="metric"><small>Headquarters</small><strong id="hq">—</strong></div><div class="metric"><small>Player territory</small><strong id="territory">—</strong></div><div class="metric"><small>Open orders</small><strong id="pending">—</strong></div></div><nav id="tabs"></nav><div id="notice" role="status"></div><section id="body" class="panel"></section><p class="note">Local host only. DCS validates all orders. Data updates automatically every three seconds; the page stays in place.</p></main><script>
+:root{color-scheme:dark;--bg:#101719;--panel:#192226;--line:#34434a;--muted:#9cabb0;--accent:#a6d2ac}*{box-sizing:border-box}body{margin:0;background:var(--bg);color:#e6eded;font:15px system-ui,sans-serif}header{padding:24px clamp(16px,5vw,60px);border-bottom:1px solid var(--line);display:flex;justify-content:space-between;gap:16px;align-items:center}h1{font-size:24px;margin:0;letter-spacing:-.03em}h2{font-size:19px;margin:0 0 16px}p{line-height:1.5;color:var(--muted)}main{max-width:1250px;margin:auto;padding:24px}nav{display:flex;flex-wrap:wrap;gap:6px;margin:20px 0}button,input{font:inherit;padding:9px 12px;border:1px solid var(--line);border-radius:6px;background:#202c31;color:#eee}button{cursor:pointer}button.active,button.buy{background:#a6d2ac;color:#102018;font-weight:650}button:disabled{opacity:.4;cursor:not-allowed}.metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px}.metric,.panel{background:var(--panel);border:1px solid var(--line);padding:18px;border-radius:9px}.metric small{display:block;color:var(--muted)}.metric strong{display:block;font-size:25px;margin-top:8px}.panel{overflow:auto}table{border-collapse:collapse;width:100%;min-width:470px}th,td{padding:12px 10px;border-bottom:1px solid var(--line);text-align:left}th{font-size:12px;text-transform:uppercase;color:var(--muted)}td input{width:70px}#notice{color:#e2b774;min-height:22px}#status{color:var(--muted);font-size:13px}.note{font-size:13px}code{color:var(--accent)}.tag{color:var(--accent)}svg{background:#101719;border:1px solid var(--line);border-radius:6px;max-height:450px;width:100%}select{font:inherit;padding:8px;background:#192226;color:#e6eded;border:1px solid #618176;border-radius:5px}h3{margin-top:24px}.truck{border:1px solid var(--line);border-radius:10px;padding:16px;margin:12px 0;background:#121b1e}.truck label{display:inline-block;margin:4px 8px 4px 0}.truck small{margin-left:12px;color:var(--muted)}.truck select{max-width:260px}.truck input{width:65px}.goals{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));margin-top:16px}.goals article{border:1px solid var(--line);border-radius:9px;padding:16px;background:var(--bg)}.goals h3{margin:10px 0}.goals p{margin:0}.goals small{color:var(--accent);font-weight:650}.goals .done{border-left:4px solid var(--accent)}progress{width:100%;accent-color:var(--accent)}.layers{display:flex;gap:6px;flex-wrap:wrap}.map-tools{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:8px 0}.map-meta{font-size:13px}#theatre{display:block;width:100%;height:min(68vh,640px);max-height:none;touch-action:none}#status{color:var(--accent);max-width:52ch;font-size:14px}header{flex-wrap:wrap;gap:10px}.panel{overflow:auto}button{min-height:36px}button:focus-visible{outline:2px solid #e4be77}button:disabled{cursor:not-allowed}th{white-space:nowrap}nav{gap:6px}h2{font-size:24px}h3{margin-top:24px}@media(max-width:660px){header,main{padding:14px}.metrics{grid-template-columns:repeat(2,1fr)}} </style></head><body><header><div><small class="tag">SYRIA / CAMPAIGN 0.30</small><h1>Campaign Command · 0.31x</h1></div><span id="status">Connecting</span></header><main><div class="metrics"><div class="metric"><small>Treasury</small><strong id="cash">—</strong></div><div class="metric"><small>Headquarters</small><strong id="hq">—</strong></div><div class="metric"><small>Player territory</small><strong id="territory">—</strong></div><div class="metric"><small>Open orders</small><strong id="pending">—</strong></div></div><nav id="tabs"></nav><div id="notice" role="status"></div><section id="body" class="panel"></section><p class="note">Local host only. DCS validates all orders. Data updates automatically every three seconds; the page stays in place.</p></main><script>
 'use strict';
 const aircraftNames=/* aircraft catalogue */{"A-10A":"A-10A Thunderbolt II","A-10C_2":"A-10C II Tank Killer","AJS37":"AJS 37 Viggen","AV8BNA":"AV-8B Harrier II NA","F-100D":"F-100D Super Sabre","F-14A-95-GR":"F-14A Tomcat · Block 95","F-14A-135-GR":"F-14A Tomcat · Block 135","F-14A-135-GR-Early":"F-14A Tomcat · Block 135 Early","F-14B":"F-14B Tomcat","F-14BU":"F-14B Tomcat · Upgrade","F-15C":"F-15C Eagle","F-15ESE":"F-15E Strike Eagle","F-16C_50":"F-16C Viper · Block 50","FA-18C_hornet":"F/A-18C Hornet · Lot 20","F-4E-45MC":"F-4E Phantom II · Block 45","F-5E-3":"F-5E Tiger II","F-5E-3_FC":"F-5E Tiger II · Flaming Cliffs","F-86F Sabre":"F-86F Sabre","F-86F_FC":"F-86F Sabre · Flaming Cliffs","J-11A":"J-11A Flanker","JF-17":"JF-17 Thunder","M-2000C":"Mirage 2000C","MiG-15bis":"MiG-15bis Fagot","MiG-15bis_FC":"MiG-15bis · Flaming Cliffs","MiG-19P":"MiG-19P Farmer","MiG-21Bis":"MiG-21bis Fishbed","MiG-29 Fulcrum":"MiG-29 Fulcrum · Full fidelity","MiG-29A":"MiG-29A Fulcrum · Flaming Cliffs","MiG-29G":"MiG-29G Fulcrum · Flaming Cliffs","MiG-29S":"MiG-29S Fulcrum · Flaming Cliffs","Mirage-F1BE":"Mirage F1BE","Mirage-F1CE":"Mirage F1CE","Mirage-F1EE":"Mirage F1EE","Su-25":"Su-25 Frogfoot","Su-25T":"Su-25T Frogfoot","Su-27":"Su-27 Flanker","Su-33":"Su-33 Flanker-D","AH-64D_BLK_II":"AH-64D Apache Longbow · Block II","CH-47Fbl1":"CH-47F Chinook · Block I","Ka-50_3":"Ka-50 Black Shark 3","Mi-8MT":"Mi-8MTV2 Hip","Mi-24P":"Mi-24P Hind","OH58D":"OH-58D Kiowa Warrior","SA342L":"SA 342L Gazelle","SA342M":"SA 342M Gazelle","SA342Minigun":"SA 342 Gazelle · Minigun","SA342Mistral":"SA 342 Gazelle · Mistral","UH-1H":"UH-1H Huey","C-130J-30":"C-130J-30 Super Hercules","C-101CC":"C-101CC Aviojet","C-101EB":"C-101EB Aviojet","Christen Eagle II":"Christen Eagle II","L-39C":"L-39C Albatros","L-39ZA":"L-39ZA Albatros","MB-339A":"MB-339A","MB-339APAN":"MB-339A PAN","TF-51D":"TF-51D Mustang","Yak-52":"Yak-52","Bf-109K-4":"Bf 109 K-4 Kurfürst","F4U-1D":"F4U-1D Corsair","F4U-1D_CW":"F4U-1D Corsair · Clipped wing","FW-190A8":"Fw 190 A-8 Anton","FW-190D9":"Fw 190 D-9 Dora","I-16":"I-16 Ishak","La-7":"La-7","MosquitoFBMkVI":"Mosquito FB Mk VI","P-47D-30":"P-47D Thunderbolt · Block 30","P-47D-30bl1":"P-47D Thunderbolt · 30 early","P-47D-40":"P-47D Thunderbolt · Block 40","P-51D":"P-51D Mustang","P-51D-30-NA":"P-51D Mustang · Block 30","SpitfireLFMkIX":"Spitfire LF Mk IX","SpitfireLFMkIXCW":"Spitfire LF Mk IX · Clipped wing","A-4E-C":"A-4E Skyhawk","A-29B":"A-29B Super Tucano","Hercules":"C-130 Hercules · Community","OV-10A":"OV-10A Bronco","T-45":"T-45 Goshawk","UH-60L":"UH-60L Black Hawk","A-10C":"A-10C Warthog · Original","Hawk":"Hawk T.1A","Ka-50":"Ka-50 Black Shark · Original","Mirage-F1M-CE":"Mirage F1M · CE variant","Mirage-F1M-EE":"Mirage F1M · EE variant"}/* end catalogue */;
 const airName=k=>Object.hasOwn(aircraftNames,k)?aircraftNames[k]:k;
@@ -72,31 +72,72 @@ function aircraftList(s,locked){
  return [esc(m.name)+'<br><small>'+esc(id)+'</small>',esc(m.kind),d?d.x.toFixed(1)+' × '+d.z.toFixed(1)+' m':'Unavailable',price?money(price):'—',price?'<button data-air="'+esc(id)+'" '+(locked||price>s.availableCash?'disabled':'')+'>Buy aircraft</button>':'Reference only']
  }));
 }
-let zoomPoint=null;
+let mapView=null;
 function renderMap(s){
  const units=s.feed?.units||[], zones=s.zones.filter(z=>Number.isFinite(z.point?.x)&&Number.isFinite(z.point?.z));
+ const bases=s.placementMap||[], assets=(s.assets||[]).filter(a=>Number.isFinite(a.point?.x)&&Number.isFinite(a.point?.z));
  const sites=zones.map(z=>({kind:z.airbase?'Airfields':'Territory',label:z.name,side:z.side,x:z.point.x,z:z.point.z}));
- const points=sites.concat(units),layers=['Territory','Airfields','Aircraft','Ground','Logistics','Ships'];
- let h='<p>Green · Blue faction &nbsp; / &nbsp; Coral · Red faction &nbsp; / &nbsp; Grey · Neutral</p>';
- h+='<div class="layers">'+layers.map(k=>'<button data-layer="'+k+'" aria-pressed="'+!hiddenLayers.has(k)+'" class="'+(hiddenLayers.has(k)?'':'active')+'">'+k+' · '+points.filter(p=>p.kind===k).length+'</button>').join('')+'</div>';
- h+='<p>'+(s.feed?'Red units updated '+esc(s.feed.age)+'s before refresh':'Red positions unavailable or stale')+' · Live territory · Click to '+(zoomPoint?'reset':'zoom in')+'</p>';
- const visible=points.filter(p=>!hiddenLayers.has(p.kind));
- if(points.length){
- let left=Infinity,right=-Infinity,top=-Infinity,bottom=Infinity;
- for(const p of points){left=Math.min(left,p.z);right=Math.max(right,p.z);top=Math.max(top,p.x);bottom=Math.min(bottom,p.x)}
- const scale=Math.min(754/Math.max(1,right-left),410/Math.max(1,top-bottom));
+ const points=sites.concat(units,assets.map(a=>({kind:'Placed assets',label:a.asset_name||a.type,side:2,x:a.point.x,z:a.point.z})));
+ const layers=['Territory','Airfields','Aircraft','Ground','Logistics','Ships','Placed assets','Placement'];
+ let h='<div class="map-tools"><span><strong>'+points.length+'</strong> mapped objects · <strong>'+zones.length+'</strong> campaign areas · <strong>'+bases.length+'</strong> DCS airfields</span><span style="flex:1"></span><button data-map-zoom="out" aria-label="Zoom out">−</button><button data-map-zoom="in" aria-label="Zoom in">+</button><button data-map-zoom="reset">Reset view</button></div>';
+ h+='<div class="layers">'+layers.map(k=>'<button data-layer="'+k+'" aria-pressed="'+!hiddenLayers.has(k)+'" class="'+(hiddenLayers.has(k)?'':'active')+'">'+k+' · '+(k==='Placement'?bases.reduce((n,b)=>n+(b.runways?.length||0)+(b.parking?.length||0),0):points.filter(p=>p.kind===k).length)+'</button>').join('')+'</div>';
+ h+='<p class="map-meta">'+(s.feed?'Red unit positions updated '+esc(s.feed.age)+'s ago':'Red positions unavailable or stale')+' · DCS airfield geometry '+(Number.isFinite(s.placementMapAge)?esc(s.placementMapAge)+'s old':'not available')+'</p>';
+ const all=[];
+ const add=(x,z)=>{if(Number.isFinite(x)&&Number.isFinite(z))all.push({x,z})};
+ for(const p of points)add(p.x,p.z);
+ for(const z of zones){
+  if(Number.isFinite(z.radius)&&z.radius>0){add(z.point.x-z.radius,z.point.z-z.radius);add(z.point.x+z.radius,z.point.z+z.radius)}
+  for(const v of z.vertices||[])add(v.x,v.z);
+ }
+ for(const b of bases){
+  add(b.x,b.z);
+  for(const r of b.runways||[]){
+   const ux=Math.cos(r.course),uz=Math.sin(r.course),vx=-uz,vz=ux;
+   for(const a of [-1,1])for(const c of [-1,1])add(r.x+a*ux*r.length/2+c*vx*r.width/2,r.z+a*uz*r.length/2+c*vz*r.width/2);
+  }
+  for(const p of b.parking||[])add(p.x,p.z);
+ }
+ if(!all.length)return h+'<p>No map coordinates have been received from DCS yet.</p>';
+ let left=Math.min(...all.map(p=>p.z)),right=Math.max(...all.map(p=>p.z)),top=Math.max(...all.map(p=>p.x)),bottom=Math.min(...all.map(p=>p.x));
+ const spanX=Math.max(1,right-left),spanZ=Math.max(1,top-bottom);
+ const scale=Math.min(754/spanZ,410/spanX);
  const X=p=>400+(p.z-(left+right)/2)*scale,Y=p=>225-(p.x-(top+bottom)/2)*scale;
- const view=zoomPoint?[zoomPoint.x-100,zoomPoint.y-56.25,200,112.5]:[0,0,800,450];
- h+='<svg id="theatre" aria-label="Syria campaign positions" viewBox="'+view.join(' ')+'" style="cursor:zoom-'+(zoomPoint?'out':'in')+'">';
- const shapes={Aircraft:'M0 -6 L5 5 L0 2 L-5 5Z',Ground:'M-2 -2h4v4h-4Z',Logistics:'M0 -4 L4 0 L0 4 L-4 0Z',Ships:'M-5 -2h10l-3 5h-4Z',Airfields:'M-6 -2h4v-4h4v4h4v4h-4v4h-4v-4h-4Z'};
- for(const p of visible){
- const site=p.side!=null,color=p.side===2?'#a6d2ac':p.side===0?'#819198':'#ff857a';
- h+='<g transform="translate('+X(p)+' '+Y(p)+') scale('+(zoomPoint?.45:1)+')" fill="'+color+'" stroke="#101719" stroke-width=".6"><title>'+esc(p.kind+' · '+p.label)+'</title>'+(shapes[p.kind]?'<path d="'+shapes[p.kind]+'"/>':'<circle r="4"/>')+'</g>';
- if(site&&(zoomPoint||p.label===s.hq))h+='<text x="'+(X(p)+4)+'" y="'+(Y(p)-3)+'" font-size="'+(zoomPoint?3:10)+'" fill="#fff" pointer-events="none">'+esc(p.label)+'</text>';
+ const view=mapView||[0,0,800,450];
+ h+='<svg id="theatre" aria-label="Syria campaign and DCS placement map" viewBox="'+view.join(' ')+'" preserveAspectRatio="xMidYMid meet">';
+ const color=side=>side===2?'#a6d2ac':side===1?'#ff857a':'#819198';
+ for(const z of zones){
+  const kind=z.airbase?'Airfields':'Territory';if(hiddenLayers.has(kind))continue;
+  const c=color(z.side);
+  if(Array.isArray(z.vertices)&&z.vertices.length>=3){
+   h+='<polygon points="'+z.vertices.map(v=>X(v)+','+Y(v)).join(' ')+'" fill="'+c+'" fill-opacity=".10" stroke="'+c+'" stroke-width="1.2" stroke-dasharray="5 3"><title>'+esc(z.name)+' · campaign boundary</title></polygon>';
+  }else if(Number.isFinite(z.radius)&&z.radius>0){
+   h+='<circle cx="'+X(z.point)+'" cy="'+Y(z.point)+'" r="'+(z.radius*scale)+'" fill="'+c+'" fill-opacity=".08" stroke="'+c+'" stroke-opacity=".75" stroke-width="1" stroke-dasharray="4 3"><title>'+esc(z.name)+' · campaign radius '+Math.round(z.radius)+' m</title></circle>';
+  }
  }
- h+='</svg><p>▲ Aircraft &nbsp; ■ Ground &nbsp; ◆ Logistics &nbsp; + Airfields &nbsp; ● Territory &nbsp; ⏢ Ships</p>';
+ if(!hiddenLayers.has('Placement')){
+  for(const b of bases){
+   for(const r of b.runways||[]){
+    const ux=Math.cos(r.course),uz=Math.sin(r.course),vx=-uz,vz=ux;
+    const corners=[[-1,-1],[1,-1],[1,1],[-1,1]].map(([a,c])=>({x:r.x+a*ux*r.length/2+c*vx*r.width/2,z:r.z+a*uz*r.length/2+c*vz*r.width/2}));
+    h+='<polygon points="'+corners.map(p=>X(p)+','+Y(p)).join(' ')+'" fill="#e2b774" fill-opacity=".22" stroke="#e2b774" stroke-width="1"><title>'+esc(b.name)+' · runway '+Math.round(r.length)+' × '+Math.round(r.width)+' m</title></polygon>';
+   }
+   for(const p of b.parking||[])h+='<circle cx="'+X(p)+'" cy="'+Y(p)+'" r="2.1" fill="#e2b774" stroke="#101719" stroke-width=".5"><title>'+esc(b.name)+' · parking '+esc(p.index??'')+'</title></circle>';
+  }
  }
- return h+table(['Location','Owner','Tier'],s.zones.filter(z=>!hiddenLayers.has(z.airbase?'Airfields':'Territory')).map(z=>[esc(z.name),z.side===2?'Blue':z.side===1?'Red':'Neutral',esc(z.level)]));
+ const shapes={Aircraft:'M0 -6 L5 5 L0 2 L-5 5Z',Ground:'M-2 -2h4v4h-4Z',Logistics:'M0 -4 L4 0 L0 4 L-4 0Z',Ships:'M-5 -2h10l-3 5h-4Z',Airfields:'M-6 -2h4v-4h4v4h4v4h-4v4h-4v-4h-4Z','Placed assets':'M-3 -3h6v6h-6Z'};
+ for(const p of points){
+  if(hiddenLayers.has(p.kind))continue;
+  const c=color(p.side);
+  h+='<g transform="translate('+X(p)+' '+Y(p)+')" fill="'+c+'" stroke="#101719" stroke-width=".7"><title>'+esc(p.kind+' · '+p.label)+'</title>'+(shapes[p.kind]?'<path d="'+shapes[p.kind]+'"/>':'<circle r="3.5"/>')+'</g>';
+  if(mapView&&mapView[2]<420)h+='<text x="'+(X(p)+5)+'" y="'+(Y(p)-4)+'" font-size="7" fill="#fff" pointer-events="none">'+esc(p.label)+'</text>';
+ }
+ if(!hiddenLayers.has('Placement'))for(const b of bases){
+  h+='<path d="M'+(X({x:b.x,z:b.z})-4)+' '+Y({x:b.x,z:b.z})+'h8 M'+X({x:b.x,z:b.z})+' '+(Y({x:b.x,z:b.z})-4)+'v8" stroke="#e2b774" stroke-width="1.5"><title>'+esc(b.name)+' · DCS airbase</title></path>';
+ }
+ h+='</svg><p class="map-meta">Green · Blue &nbsp; / &nbsp; Coral · Red &nbsp; / &nbsp; Grey · Neutral &nbsp; / &nbsp; Amber · DCS runways and parking</p>';
+ h+='<p>DCS airfield geometry is read directly from the mission. Campaign outlines show strategic areas, not guaranteed buildable ground. Actual placement still depends on terrain slope, surface type, runway/parking clearance and nearby objects.</p>';
+ h+='<h3>Native DCS airfields</h3>'+table(['Airfield','Coalition','Runways','Parking spots'],bases.map(b=>[esc(b.name),b.side===2?'Blue':b.side===1?'Red':'Neutral',esc((b.runways||[]).length),esc((b.parking||[]).length)]));
+ return h+table(['Campaign area','Type','Owner','Radius / shape'],zones.filter(z=>!hiddenLayers.has(z.airbase?'Airfields':'Territory')).map(z=>[esc(z.name),esc(z.zone_type||'Site'),z.side===2?'Blue':z.side===1?'Red':'Neutral',Number.isFinite(z.radius)?Math.round(z.radius)+' m':(z.vertices?.length||0)+' vertices']));
 }
 function incomePanel(s){
  const p=s.income;if(!p)return '';
@@ -184,12 +225,24 @@ for(const b of body.querySelectorAll('[data-layer]')) b.onclick=()=>{
  if(hiddenLayers.has(k))hiddenLayers.delete(k);else hiddenLayers.add(k);
  render();
 };
-if(tab==='Map'&&$('theatre'))$('theatre').onclick=e=>{
- const svg=e.currentTarget,pt=svg.createSVGPoint();
- pt.x=e.clientX;pt.y=e.clientY;
- zoomPoint=zoomPoint?null:pt.matrixTransform(svg.getScreenCTM().inverse());
- render();
-};
+if(tab==='Map'&&$('theatre')){
+ const svg=$('theatre');
+ const zoomAt=(factor,px=400,py=225)=>{
+  const old=mapView||[0,0,800,450],nextWidth=Math.max(800/24,Math.min(800,old[2]/factor)),nextHeight=nextWidth*450/800;
+  const worldX=old[0]+px/800*old[2],worldY=old[1]+py/450*old[3];
+  mapView=[worldX-px/800*nextWidth,worldY-py/450*nextHeight,nextWidth,nextHeight];render();
+ };
+ svg.addEventListener('wheel',e=>{
+  e.preventDefault();const pt=svg.createSVGPoint();pt.x=e.clientX;pt.y=e.clientY;
+  const local=pt.matrixTransform(svg.getScreenCTM().inverse()),view=mapView||[0,0,800,450];
+  const px=(local.x-view[0])*800/view[2],py=(local.y-view[1])*450/view[3];
+  zoomAt(e.deltaY<0?1.35:1/1.35,Math.max(0,Math.min(800,px)),Math.max(0,Math.min(450,py)));
+ },{passive:false});
+ for(const b of body.querySelectorAll('[data-map-zoom]'))b.onclick=()=>{
+  if(b.dataset.mapZoom==='reset'){mapView=null;render()}
+  else zoomAt(b.dataset.mapZoom==='in'?1.8:1/1.8);
+ };
+}
 for(const row of body.querySelectorAll('.truck')){
  const id=row.dataset.id,v=s.trucks[id],button=row.querySelector('[data-run]'),action=button.dataset.run;
  const input=k=>row.querySelector('.'+k);
