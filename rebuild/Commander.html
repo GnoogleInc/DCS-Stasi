@@ -782,13 +782,16 @@ function mapZoneShape(s,xy,scale,active){
 let groundMode='',groundDraft=[],groundRecipe='',groundSite=0,groundHeading=0,groundDestination=null,groundRequest=null,groundMessage='',groundSubmitting=false;
 let groundSystemCategory='',groundSystem='',groundComponentSelections={},groundPlacementQueue=[];
 function placementSystems(){
- const items=manualItems(),recipes=reference?.construction?.recipes||[];
- return recipes.filter(r=>(r.faction||'blue')==='blue'||r.faction==='both').map(r=>{
+ const items=manualItems(),recipes=reference?.construction?.recipes||[],used=new Set();
+ const systems=recipes.filter(r=>(r.faction||'blue')==='blue'||r.faction==='both').map(r=>{
   const natives=Array.isArray(r.components)?r.components:(r.native?[r.native]:[]),share=Math.floor((r.points||0)/Math.max(1,natives.length)),rem=(r.points||0)%Math.max(1,natives.length),groups=new Map();
-  natives.forEach((native,i)=>{const points=share+(i<rem?1:0),key=native+'|'+points;const row=groups.get(key)||{native,points,count:0};row.count++;groups.set(key,row)});
+  natives.forEach((native,i)=>{const points=share+(i<rem?1:0),key=native+'|'+points,row=groups.get(key)||{native,points,count:0};row.count++;groups.set(key,row)});
   const components=[...groups.values()].map((v,i)=>({...v,key:r.id+'|'+i,item:items.find(x=>x.preset===r.id&&x.native===v.native&&x.points===v.points)||items.find(x=>x.id===r.id&&x.native===v.native)})).filter(v=>v.item);
+  components.forEach(v=>used.add(v.item.id));
   return {...r,components};
  }).filter(r=>r.components.length);
+ const extras=items.filter(x=>!used.has(x.id)).map(x=>({id:x.id,label:x.label,category:x.category||'Other',components:[{native:x.native,points:x.points,count:1,key:x.id,item:x}]}));
+ return [...systems,...extras];
 }
 
 let charterJob='',charterDraft=null,charterEditIndex=-1;
@@ -1088,7 +1091,7 @@ function bindMap(){
  click('groundDriveConfirm',()=>confirmRelocate(true));
  click('groundCancelMove',()=>{groundDestination=null;groundMode='';render(true)});
  click('groundMoveMode',()=>{const g=mapGroups(mapUnitRows()).find(v=>v.key===mapGroup);if(g){groundDestination={group:Number(g.name.split(' ').pop())};groundMode='move';measuring=false;followUnit=false;render(true)}});
- click('groundClear',()=>{groundDraft=[];groundDestination=null;groundMode='';groundMessage='';render(true)});
+ click('groundClear',()=>{groundDraft=[];groundPlacementQueue=[];groundDestination=null;groundMode='';groundMessage='';render(true)});
  click('groundDeploy',()=>postGround({action:'place',site:groundSite,items:groundDraft.map(r=>({...r}))}));
  click('groundMoveConfirm',()=>{if(Number.isInteger(groundDestination?.x))postGround({action:'move',...groundDestination})});
  document.querySelectorAll('[data-remove-draft]').forEach(el=>el.onclick=()=>{groundDraft.splice(Number(el.dataset.removeDraft),1);render(true)});
