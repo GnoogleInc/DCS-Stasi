@@ -17,12 +17,12 @@ and Air defence category. It does not invent DCS unit type strings.
 
 | Role | Old | New |
 |---|---|---|
-| Long-range | S-200 (SA-5) | S-300PS (SA-10) |
+| Long-range | S-125 (SA-3) | S-300PS (SA-10) |
 | Medium-range | Kub (SA-6) | Buk-M1 (SA-11) |
 | Short-range | Osa (SA-8) | Tor-M1 (SA-15) |
 | AAA / close defence | ZSU-23-4 Shilka | Tunguska (SA-19) |
 
-These IDs are the project's existing Redfor catalogue IDs: `s200`,
+These IDs are the project's existing Redfor catalogue IDs: `s125`,
 `s300ps`, `kub`, `buk_m1`, `osa`, `tor_m1`, `shilka`, and
 `tunguska`. No Bluefor or non-catalogued system is returned by the planner.
 
