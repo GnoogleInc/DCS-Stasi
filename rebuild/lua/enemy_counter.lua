@@ -4,6 +4,23 @@ enemyAir.counterSpent={}
 enemyAir.counterResults={}
 enemyAir.counterGroups={}
 enemyAir.counterHolds={}
+function enemyAir.counterTarget(req,site)
+    return site.owner=="neutral" or (not req.expansion and site.owner=="blue")
+end
+function territoryCapture.counterPending(site)
+    local target=territoryCapture.byId[site]
+    for _,r in pairs(enemyAir.counterGroups) do
+        if r.site==site and target and not r.failed then
+            local g=Group.getByName(r.name)
+            if g and g:isExist() then
+                for _,u in pairs(g:getUnits() or {}) do
+                    if u:isExist() and u:getLife()>0 and not u:inAir() and garrison.inside(target,u:getPoint()) then return true end
+                end
+            end
+        end
+    end
+    return false
+end
 function enemyAir.counterWire()
     local parts={}
     for id in pairs(enemyAir.counterSpent) do
@@ -29,7 +46,7 @@ function enemyAir.counterLand(f,now)
     local id=f.counterId
     local req=enemyAir.counterRequests[id]
     local site=req and (garrison.sites[req.site] or garrison.neutral[req.site])
-    if not req or req.status~="p" or enemyAir.counterSpent[id] or not site or site.site.owner~=(req.expansion and "neutral" or "blue") or enemyAir.counterGroupCount()>=4 then return false end
+    if not req or req.status~="p" or enemyAir.counterSpent[id] or not site or not enemyAir.counterTarget(req,site.site) or enemyAir.counterGroupCount()>=4 then return false end
     local rs,ps=garrison.airfield(site.site)
     if not rs then return false end
     local units,placed={}, {f.dest}
@@ -74,17 +91,19 @@ function enemyAir.counterCapturePoll(players,now,mutate)
         end
         local g=Group.getByName(r.name)
         local points={}
-        if site and site.owner==(r.expansion and "neutral" or "blue") and site.openingOwner~="blue" and site.kind~="airbase" and g and g:isExist() and not r.uncertain then
+        if site and enemyAir.counterTarget(r,site) and site.openingOwner~="blue" and site.kind~="airbase" and g and g:isExist() and not r.uncertain then
             for _,u in pairs(g:getUnits() or {}) do
                 if u:isExist() and r.unitIds[u:getName()]==u:getID() and u:getLife()>0 and u:getCoalition()==coalition.side.RED and not u:inAir() then points[#points+1]=u:getPoint() end
             end
         end
         local present=site and Fleet.territory.uncontested(site,points,blue,garrison.inside)
         if Fleet.territory.hold(enemyAir.counterHolds,id,present,now,territoryCapture.holdSeconds) and mutate then
-            if territoryCapture.transfer(site,"red") then
+            local reserve=garrison.neutral[site.id]
+            local adopt=r.expansion and reserve and not garrison.sites[site.id] and garrison.remaining(reserve)==#reserve.units
+            if territoryCapture.transfer(site,"red",adopt) then
                 enemyAir.counterResults[id]="w";checkpointRequested=true
                 enemyAir.counterHolds[id]=nil
-                if r.expansion then
+                if adopt then
                     -- Adopt the exact delivered team into the persistent
                     -- garrison. No replacement team or bonus defenders.
                     local guard=garrison.sites[site.id]
