@@ -6,6 +6,8 @@ on:
       - 'next/**'
       - 'rebuild/**'
       - 'src/Commander/**'
+      - 'src/mission/**'
+      - 'tests/commander_airbase_map.py'
       - 'releases/**'
       - 'tools/check_playable.py'
       - '.github/workflows/stasi-next.yml'
@@ -26,6 +28,7 @@ jobs:
           python-version: '3.11'
       - run: python -m pip install lupa
       - run: python tools/check_playable.py
+      - run: python tests/commander_airbase_map.py
       - run: cmake -S next -B out/stasi-next
       - run: cmake --build out/stasi-next --config Release
       - run: ctest --test-dir out/stasi-next -C Release --output-on-failure
