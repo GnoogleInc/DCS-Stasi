@@ -33,7 +33,7 @@ class EnemyAirDefence(unittest.TestCase):
 
     def test_selected_systems_have_real_stock_dcs_type_ids(self):
         expected = {
-            "s200": {"P14_SR", "RLS_19J6", "RPC_5N62V", "S-200_Launcher"},
+            "s200": {"P14_SR", "RLS_19J6", "RPC_5N62V", "S-200_Launcher", "generator_5i57"},
             "s300ps": {"S-300PS 54K6 cp", "S-300PS 64H6E sr",
                        "S-300PS 40B6M tr", "S-300PS 5H63C 30H6_tr",
                        "S-300PS 5P85C ln", "S-300PS 5P85D ln"},
