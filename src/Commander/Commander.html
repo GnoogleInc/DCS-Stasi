@@ -85,7 +85,30 @@ function renderMap(s){
  const all=[];
  const add=(x,z)=>{if(Number.isFinite(x)&&Number.isFinite(z))all.push({x,z})};
  for(const p of points)add(p.x,p.z);
+ const airbasePerimeters=new Map();
+ const airbasePerimeter=z=>{
+  if(!z.airbase)return null;
+  const candidates=bases.map(b=>({b,d:Math.hypot(b.x-z.point.x,b.z-z.point.z)})).filter(v=>v.d<8000).sort((a,b)=>a.d-b.d);
+  const base=candidates[0]?.b;if(!base)return null;
+  const footprint=[{x:base.x,z:base.z}];
+  for(const r of base.runways||[]){
+   const ux=Math.cos(r.course),uz=Math.sin(r.course),vx=-uz,vz=ux;
+   for(const a of [-1,1])for(const c of [-1,1])footprint.push({x:r.x+a*ux*r.length/2+c*vx*r.width/2,z:r.z+a*uz*r.length/2+c*vz*r.width/2});
+  }
+  for(const p of base.parking||[])footprint.push({x:p.x,z:p.z});
+  if(footprint.length<4)return null;
+  const sorted=footprint.sort((a,b)=>a.x-b.x||a.z-b.z);
+  const cross=(o,a,b)=>(a.x-o.x)*(b.z-o.z)-(a.z-o.z)*(b.x-o.x);
+  const lower=[],upper=[];
+  for(const p of sorted){while(lower.length>=2&&cross(lower[lower.length-2],lower[lower.length-1],p)<=0)lower.pop();lower.push(p)}
+  for(let i=sorted.length-1;i>=0;i--){const p=sorted[i];while(upper.length>=2&&cross(upper[upper.length-2],upper[upper.length-1],p)<=0)upper.pop();upper.push(p)}
+  const hull=lower.slice(0,-1).concat(upper.slice(0,-1));
+  const cx=hull.reduce((n,p)=>n+p.x,0)/hull.length,cz=hull.reduce((n,p)=>n+p.z,0)/hull.length;
+  return hull.map(p=>{const dx=p.x-cx,dz=p.z-cz,len=Math.hypot(dx,dz)||1;return{x:p.x+dx/len*300,z:p.z+dz/len*300}});
+ };
  for(const z of zones){
+  const perimeter=airbasePerimeter(z);
+  if(perimeter){airbasePerimeters.set(z,perimeter);for(const p of perimeter)add(p.x,p.z);continue}
   if(Number.isFinite(z.radius)&&z.radius>0){add(z.point.x-z.radius,z.point.z-z.radius);add(z.point.x+z.radius,z.point.z+z.radius)}
   for(const v of z.vertices||[])add(v.x,v.z);
  }
@@ -108,7 +131,10 @@ function renderMap(s){
  for(const z of zones){
   const kind=z.airbase?'Airfields':'Territory';if(hiddenLayers.has(kind))continue;
   const c=color(z.side);
-  if(Array.isArray(z.vertices)&&z.vertices.length>=3){
+  const perimeter=airbasePerimeters.get(z);
+  if(perimeter){
+   h+='<polygon points="'+perimeter.map(v=>X(v)+','+Y(v)).join(' ')+'" fill="'+c+'" fill-opacity=".10" stroke="'+c+'" stroke-opacity=".9" stroke-width="1.5" stroke-dasharray="6 3"><title>'+esc(z.name)+' · airbase perimeter from DCS runway and parking footprint (+300 m)</title></polygon>';
+  }else if(Array.isArray(z.vertices)&&z.vertices.length>=3){
    h+='<polygon points="'+z.vertices.map(v=>X(v)+','+Y(v)).join(' ')+'" fill="'+c+'" fill-opacity=".10" stroke="'+c+'" stroke-width="1.2" stroke-dasharray="5 3"><title>'+esc(z.name)+' · campaign boundary</title></polygon>';
   }else if(Number.isFinite(z.radius)&&z.radius>0){
    h+='<circle cx="'+X(z.point)+'" cy="'+Y(z.point)+'" r="'+(z.radius*scale)+'" fill="'+c+'" fill-opacity=".08" stroke="'+c+'" stroke-opacity=".75" stroke-width="1" stroke-dasharray="4 3"><title>'+esc(z.name)+' · campaign radius '+Math.round(z.radius)+' m</title></circle>';
@@ -135,7 +161,7 @@ function renderMap(s){
   h+='<path d="M'+(X({x:b.x,z:b.z})-4)+' '+Y({x:b.x,z:b.z})+'h8 M'+X({x:b.x,z:b.z})+' '+(Y({x:b.x,z:b.z})-4)+'v8" stroke="#e2b774" stroke-width="1.5"><title>'+esc(b.name)+' · DCS airbase</title></path>';
  }
  h+='</svg><p class="map-meta">Green · Blue &nbsp; / &nbsp; Coral · Red &nbsp; / &nbsp; Grey · Neutral &nbsp; / &nbsp; Amber · DCS runways and parking</p>';
- h+='<p>DCS airfield geometry is read directly from the mission. Campaign outlines show strategic areas, not guaranteed buildable ground. Actual placement still depends on terrain slope, surface type, runway/parking clearance and nearby objects.</p>';
+ h+='<p>DCS airfield geometry is read directly from the mission. Airbase perimeters are estimated from DCS runway and parking footprints with a 300 m buffer; other campaign outlines show strategic areas, not guaranteed buildable ground. Actual placement still depends on terrain slope, surface type, runway/parking clearance and nearby objects.</p>';
  h+='<h3>Native DCS airfields</h3>'+table(['Airfield','Coalition','Runways','Parking spots'],bases.map(b=>[esc(b.name),b.side===2?'Blue':b.side===1?'Red':'Neutral',esc((b.runways||[]).length),esc((b.parking||[]).length)]));
  return h+table(['Campaign area','Type','Owner','Radius / shape'],zones.filter(z=>!hiddenLayers.has(z.airbase?'Airfields':'Territory')).map(z=>[esc(z.name),esc(z.zone_type||'Site'),z.side===2?'Blue':z.side===1?'Red':'Neutral',Number.isFinite(z.radius)?Math.round(z.radius)+' m':(z.vertices?.length||0)+' vertices']));
 }
