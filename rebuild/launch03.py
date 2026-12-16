@@ -20,6 +20,7 @@ import secrets
 from http.server import ThreadingHTTPServer
 
 import release
+from economy_worker import prepare_worker
 import liveries07
 from commander03 import Reader, default_log, handler, CONFIG, private_ipv4
 from debug_bridge import DebugBridge
@@ -176,6 +177,7 @@ def main():
     with profile_authority(args.log):
         if processes():
             raise RuntimeError("Close DCS and its updater before launching Stasi.")
+        prepare_worker(report)
         # Bind before starting DCS; never attach to or kill an unrelated server.
         reader=Reader(args.log)
         address,password=lan_binding(args.lan)
