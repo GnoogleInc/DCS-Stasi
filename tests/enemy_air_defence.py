@@ -46,6 +46,29 @@ class EnemyAirDefence(unittest.TestCase):
         self.assertTrue(any(s["generation"] == "old" for s in first))
         self.assertTrue(any(s["generation"] == "new" for s in first))
 
+    def test_runtime_readiness_fails_closed_without_native_unit_types(self):
+        readiness = defence.runtime_readiness()
+        self.assertFalse(readiness["ready"])
+        self.assertEqual(len(readiness["missing"]), 8)
+        self.assertTrue(all(row["reason"] for row in readiness["missing"]))
+
+    def test_airbase_classification_and_runway_validation(self):
+        self.assertEqual(defence.classify_airbase(6, [1800]), "small")
+        self.assertEqual(defence.classify_airbase(12, [2200, 1800]), "medium")
+        self.assertEqual(defence.classify_airbase(22, [3000]), "large")
+        self.assertEqual(defence.classify_airbase(36, [3500, 3000]), "huge")
+        with self.assertRaises(ValueError):
+            defence.classify_airbase(12, [])
+
+    def test_complete_formation_footprint_is_a_hard_gate(self):
+        args = dict(terrain_ok=True, runway_clear=True, parking_clear=True,
+                    footprint_clear=True, slope_ok=True)
+        self.assertTrue(defence.candidate_is_clear(**args))
+        for key in args:
+            blocked = dict(args)
+            blocked[key] = False
+            self.assertFalse(defence.candidate_is_clear(**blocked))
+
     def test_invalid_inputs_fail_closed(self):
         for args in (("", "small", 0), ("base", "tiny", 0), ("base", "small", -0.1),
                      ("base", "small", 1.1)):
