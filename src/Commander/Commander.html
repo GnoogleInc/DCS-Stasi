@@ -231,7 +231,7 @@ if(tab==='Market'){
 for(const b of body.querySelectorAll('[data-sku]'))b.onclick=()=>order(b.dataset.sku,Number(body.querySelector('[data-qty="'+b.dataset.sku+'"]').value));}
 async function order(sku,quantity,action,target,extra={}){if(busy||!state?.connected)return;busy=true;try{let r=await fetch('/api/order',{method:'POST',headers:{'Content-Type':'application/json','X-Commander-Token':token},body:JSON.stringify({sku,quantity,action,target,origin:state.hq,campaign:state.campaign,...extra})});let data=await r.json();if(r.ok&&action==='freight')cart={};notice(r.ok?'Queued for DCS · '+data.id.slice(0,8):data.error);busy=false;await refresh(true)}catch(e){busy=false;notice(e.message)}}
 let latestRefresh=0,refreshPending=false,lastRenderedState=null,pendingRender=false;
-function viewSignature(s){return JSON.stringify(s,(key,value)=>['age','missionTime','revision','seconds'].includes(key)?undefined:value)}
+function viewSignature(s){return JSON.stringify(s,function(key,value){if(['age','missionTime','revision','seconds','elapsed'].includes(key))return undefined;if(key==='credit'&&typeof value==='number'&&this.period)return Math.floor(value/this.period);return value})}
 function finishPendingRender(){if(!pendingRender||!state||document.activeElement?.matches('input,select,textarea'))return;render();lastRenderedState=viewSignature(state);pendingRender=false}
 document.addEventListener('focusout',()=>queueMicrotask(finishPendingRender));
 async function refresh(force=false){
