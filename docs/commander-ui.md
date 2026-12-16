@@ -24,3 +24,8 @@ Inventory always displays three numeric columns: In stock, Ordered, Total stock.
 Commander now includes campaign trigger-zone geometry (circle radii and polygon vertices), plus a separately refreshed native DCS airfield layer. The native layer reads airbase coalition and category, runway centre/course/length/width, and parking-stand positions from DCS. Blue CTLD assets are plotted when their live object position can be resolved. Airfield geometry is sampled every 60 seconds; the existing red-unit feed remains on its own 12-second refresh. The map supports wheel zoom, zoom buttons and reset while retaining the current view across ordinary data refreshes.
 
 These overlays improve situational awareness but are not a terrain-clearance verdict. A campaign boundary is not necessarily buildable ground. Runway and parking geometry are real DCS observations; final placement still needs a point-specific native check for surface, slope, object clearance and the selected object's footprint. No placement or mission state is changed by this map feed. Live DCS verification is still required.
+
+
+## Hierarchical ground placement selector
+
+Commander adds a Placement tab backed by `GroundCatalogue.json`. Choose faction, category and parent system, then select individual native DCS component entries. Repeated launchers are listed as separate selectable units. The S-200/SA-5 entry lists the DCS P-14 search radar, ST-68U Tin Shield search radar, Square Pair tracking radar and six launchers. The selector is currently a UI selection preview only: the 0.31x mission bridge has no ground-placement command, so this change does not spawn units or alter the mission.
