@@ -30,6 +30,29 @@ class EnemyAirDefence(unittest.TestCase):
         self.assertEqual(components["launchers"], ["S-200_Launcher"])
         self.assertEqual(defence.PAIRINGS["long"][0], "s200")
 
+
+    def test_selected_systems_have_real_stock_dcs_type_ids(self):
+        expected = {
+            "s200": {"P14_SR", "RLS_19J6", "RPC_5N62V", "S-200_Launcher"},
+            "s300ps": {"S-300PS 54K6 cp", "S-300PS 64H6E sr",
+                       "S-300PS 40B6M tr", "S-300PS 5H63C 30H6_tr",
+                       "S-300PS 5P85C ln", "S-300PS 5P85D ln"},
+            "kub": {"Kub 1S91 str", "Kub 2P25 ln"},
+            "buk_m1": {"SA-11 Buk SR 9S18M1", "SA-11 Buk CC 9S470M1",
+                       "SA-11 Buk LN 9A310M1"},
+            "osa": {"Osa 9A33 ln"},
+            "tor_m1": {"Tor 9A331"},
+            "shilka": {"ZSU-23-4 Shilka"},
+            "tunguska": {"2S6 Tunguska"},
+        }
+        self.assertEqual(set(defence.DCS_UNIT_TYPES), set(expected))
+        for system, wanted in expected.items():
+            actual = {unit for group in defence.native_unit_types(system).values()
+                      for unit in group}
+            self.assertTrue(wanted.issubset(actual), system)
+        self.assertEqual(set(defence.EARLY_WARNING_RADARS.values()),
+                         {"1L13 EWR", "55G6 EWR", "Dog Ear radar"})
+
     def test_templates_and_local_defence(self):
         expected = {"small": (0, 1), "medium": (1, 2), "large": (1, 3), "huge": (2, 4)}
         for size, (long_count, medium_count) in expected.items():
