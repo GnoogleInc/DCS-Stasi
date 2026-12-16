@@ -144,7 +144,9 @@ Continue working until a substantial gameplay increment is completed or a genuin
 - Commander on the map is the authority for player ground equipment placement
   and orders. Do not reintroduce F10 placement or unit-control marker commands.
 - Place individual game objects at the player's exact chosen coordinates.
-  Reject invalid locations; do not automatically arrange or reposition groups.
+  Reject unsuitable terrain or runway/parking positions, but do not reject
+  explicit individual placement or relocation solely because of overlapping objects.
+  Do not automatically arrange or reposition groups.
 - Maintain the native mission integration, current-release save integrity and
   local host-only command authentication. Keep live DCS verification separate
   from offline tests.

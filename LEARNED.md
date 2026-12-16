@@ -575,3 +575,8 @@ the owner verifies them live; do not promote assumptions to observed facts.
 ### Foundation 06a53 — Site grouping
 - DCS does not provide a verified non-destructive native append operation through the current integration. Preserve existing live groups and consolidate surviving construction records only during normal restoration.
 - Check simulator catalogue preset completeness separately for each native group, not by summing incompatible separate groups. Do not represent a complete catalogue preset as verified native operation.
+
+### Foundation 06a54 — Moving individually placed equipment
+- Keep actual live coordinates separate from a planned relocation in the checkpoint. On verified native restoration, commit the planned position and clear it; destruction/recovery cancels it.
+- Allow overlaps for explicit individual construction/relocation, while keeping terrain and airfield geometry checks. A native spawn can still fail.
+- Native ground movement controls the whole group. A one-unit drive is limited to an ordinary singleton rather than unexpectedly moving the rest of a group.

@@ -37,6 +37,13 @@ function ground.parse(raw,credit)
     if raw=="none" then return records end
     if raw:sub(1,1)=="|" or raw:sub(-1)=="|" or raw:find("||",1,true) then return nil end
     for row in raw:gmatch("[^|]+") do
+        local relocation
+        if row:find("!",1,true) then
+            local body,x,z,h=row:match("^(.+)!(-?%d+):(-?%d+):(%d+)$")
+            x,z,h=tonumber(x),tonumber(z),tonumber(h)
+            if not body or not x or not z or not h or math.abs(x)>1000000 or math.abs(z)>1000000 or h>6283 then return nil end
+            row=body;relocation={x=x,z=z,heading=h}
+        end
         local manualGroup
         if row:find("@",1,true) then
             local body,group=row:match("^(.+)@(%d+)$")
@@ -68,7 +75,8 @@ function ground.parse(raw,credit)
         if repair and (repair<1 or repair>1000000000) then return nil end
         if (ground.recipes[recipe].staticFarp or ground.recipes[recipe].farpSupport) and (salvage or repair) then return nil end
         if manualGroup and (manualGroup<1 or manualGroup>id or not ground.manual[recipe]) then return nil end
-        records[id]={id=id,site=site,recipe=recipe,alive=alive=="1",x=x,z=z,heading=heading,health=health,salvage=salvage,repairSpent=repair,manualGroup=manualGroup}
+        if relocation and (alive~="1" or ground.recipes[recipe].staticFarp or ground.recipes[recipe].farpSupport) then return nil end
+        records[id]={id=id,site=site,recipe=recipe,alive=alive=="1",x=x,z=z,heading=heading,health=health,salvage=salvage,repairSpent=repair,manualGroup=manualGroup,relocation=relocation}
     end
     local i,supportSites=1,{}
     while i<=#records do
@@ -108,19 +116,19 @@ function StasiDebug.groundBudget(session,credit)
     return "accepted"
 end
 function ground.name(id) return "Stasi Blue Ground "..id end
-function ground.position(b,p,desc,restore,context)
+function ground.position(b,p,desc,restore,context,allowOverlap)
     if not point(p) or not restore and distance(p,b:getPoint())>ground.radius^2 then return false end
     local rs,ps=Fleet.placement.field(b,context)
-    return rs~=nil and Fleet.placement.terrain(p,3,restore,{{rs=rs,ps=ps}}) and clear(p,footprint(desc,10))
+    return rs~=nil and Fleet.placement.terrain(p,3,restore,{{rs=rs,ps=ps}}) and (allowOverlap or clear(p,footprint(desc,10)))
 end
 -- A native four-pad FARP foundation. It is not a fleet destination until
 -- CTLD, per-location stock and the native slot lifecycle are integrated.
 function ground.farpName(id) return "Stasi FARP "..id end
 -- Generic simulator terrain checks for field infrastructure, independent
 -- of the HQ radius. Do not create game objects on paved surfaces.
-function ground.remoteFarpPosition(b,p,rad,restore,context)
+function ground.remoteFarpPosition(b,p,rad,restore,context,allowOverlap)
     if not point(p) then return false end
-    return Fleet.placement.terrain(p,2,restore,Fleet.placement.fields(p,4000,context)) and clear(p,rad)
+    return Fleet.placement.terrain(p,2,restore,Fleet.placement.fields(p,4000,context)) and (allowOverlap or clear(p,rad))
 end
 function ground.liveFarp(id)
     local r=ground.records[id]
@@ -129,11 +137,11 @@ function ground.liveFarp(id)
     if not a or not a:isExist() or a:getCoalition()~=BLUE then return nil end
     return r
 end
-function ground.sitePosition(b,p,desc,restore,site,support,fieldCargo)
+function ground.sitePosition(b,p,desc,restore,site,support,fieldCargo,allowOverlap)
     if fieldCargo or (restore and site==ground.hq and distance(p,b:getPoint())>ground.radius^2) then
-        return ground.remoteFarpPosition(b,p,footprint(desc,10),restore)
+        return ground.remoteFarpPosition(b,p,footprint(desc,10),restore,nil,allowOverlap)
     end
-    if site==ground.hq then return ground.position(b,p,desc,restore) end
+    if site==ground.hq then return ground.position(b,p,desc,restore,nil,allowOverlap) end
     if not restore then
         local origin=ground.liveFarp(site-1000)
         if not origin then return false end
@@ -142,7 +150,7 @@ function ground.sitePosition(b,p,desc,restore,site,support,fieldCargo)
             if d<90^2 or d>140^2 then return false end
         elseif d>1000^2 or d<150^2 then return false end
     end
-    return ground.remoteFarpPosition(b,p,footprint(desc,10),restore)
+    return ground.remoteFarpPosition(b,p,footprint(desc,10),restore,nil,allowOverlap)
 end
 function ground.spawnFarp(b,r,restore)
     if not r.alive then return true end
@@ -216,7 +224,7 @@ function ground.observeFarp(r)
     local now=timer.getTime()
     r.missingFarp=r.missingFarp or now
     if now-r.missingFarp>=10 then
-        r.alive=false;r.health=0;checkpointRequested=true
+        r.alive=false;r.health=0;r.relocation=nil;checkpointRequested=true
     end
 end
 function ground.spawn(b,records,restore,fieldCargo)
@@ -234,16 +242,18 @@ function ground.spawn(b,records,restore,fieldCargo)
             if airDefence and (not recipe.airDefence or r.site~=first.site) then return false,"invalid site air defence group" end
             local desc=Unit.getDescByName(recipe.native)
             if not desc or desc.category~=Unit.Category.GROUND_UNIT then return false,"model unavailable" end
-            local p={x=r.x,y=0,z=r.z}
-            if not ground.sitePosition(b,p,desc,restore,r.site,recipe.farpSupport,fieldCargo) then return false,"placement unavailable for "..recipe.native.."; choose clear flat ground away from roads, runway, parking and buildings" end
+            local chosen=r.relocation or r
+            local p={x=chosen.x,y=0,z=chosen.z}
+            local allowOverlap=(r.manualGroup~=nil and not recipe.farpSupport) or r.relocation~=nil
+            if not ground.sitePosition(b,p,desc,restore,r.site,recipe.farpSupport,fieldCargo,allowOverlap) then return false,"placement unavailable for "..recipe.native.."; choose suitable flat ground away from roads and runway/parking surfaces" end
             local rad=footprint(desc,10)
             for _,q in ipairs(placed) do
-                if distance(p,q)<(rad+q.rad+4)^2 then return false,"overlapping component footprints" end
+                if not allowOverlap and not q.allowOverlap and distance(p,q)<(rad+q.rad+4)^2 then return false,"overlapping component footprints" end
             end
-            p.rad=rad;placed[#placed+1]=p
+            p.rad=rad;p.allowOverlap=allowOverlap;placed[#placed+1]=p
             local unit=ground.name(r.id).." 1"
             if Unit.getByName(unit) then ground.blocked=true;return false,"unit identity already exists" end
-            units[#units+1]={name=unit,type=recipe.native,x=r.x,y=r.z,heading=r.heading/1000,skill="Average",playerCanDrive=false}
+            units[#units+1]={name=unit,type=recipe.native,x=chosen.x,y=chosen.z,heading=chosen.heading/1000,skill="Average",playerCanDrive=false}
             expected[unit]=recipe.native
         end
     end
@@ -260,7 +270,15 @@ function ground.spawn(b,records,restore,fieldCargo)
         end)
         return false,"native group spawn uncertain; construction paused"
     end
-    for _,r in ipairs(records) do if r.alive then r.spawned=true end end
+    for _,r in ipairs(records) do
+        if r.alive then
+            r.spawned=true
+            if r.relocation then
+                r.x=r.relocation.x;r.z=r.relocation.z;r.heading=r.relocation.heading;r.relocation=nil
+                checkpointRequested=true
+            end
+        end
+    end
     return true
 end
 function ground.observe()
@@ -270,7 +288,7 @@ function ground.observe()
         elseif r.alive and r.spawned and not r.recovering then
             local u=Unit.getByName(ground.name(r.id).." 1")
             if not u or not u:isExist() or u:getLife()<=0 then
-                r.alive=false;r.health=0;checkpointRequested=true
+                r.alive=false;r.health=0;r.relocation=nil;checkpointRequested=true
             else
                 assert(u:getCoalition()==BLUE and u:getTypeName()==ground.recipes[r.recipe].native,"ground identity mismatch")
                 local p=u:getPoint()
@@ -292,7 +310,7 @@ function ground.snapshot()
     ground.observe()
     local rows={}
     for i,r in ipairs(ground.records) do
-        rows[i]=table.concat({r.id,r.site,r.recipe,r.alive and 1 or 0,r.x,r.z,r.heading,r.health},":")..(r.repairSpent and ":"..(r.salvage or 0)..":"..r.repairSpent or r.salvage and ":"..r.salvage or "")..(r.manualGroup and "@"..r.manualGroup or "")
+        rows[i]=table.concat({r.id,r.site,r.recipe,r.alive and 1 or 0,r.x,r.z,r.heading,r.health},":")..(r.repairSpent and ":"..(r.salvage or 0)..":"..r.repairSpent or r.salvage and ":"..r.salvage or "")..(r.manualGroup and "@"..r.manualGroup or "")..(r.alive and r.relocation and "!"..table.concat({r.relocation.x,r.relocation.z,r.relocation.heading},":") or "")
     end
     return #rows>0 and table.concat(rows,"|") or "none"
 end
@@ -415,7 +433,7 @@ function ground.finishRecovery(now)
     local r=job.r
     local u=Unit.getByName(ground.name(r.id).." 1")
     if not u or not u:isExist() then
-        r.alive=false;r.health=0;r.salvage=job.refund;r.recovering=nil
+        r.alive=false;r.health=0;r.relocation=nil;r.salvage=job.refund;r.recovering=nil
         ground.recovery=nil;checkpointRequested=true
         ground.recoveryReply(job.q,"applied","Recovered #"..r.id.." | "..job.refund.." supplies pending save")
     elseif now-job.started>10 then
@@ -850,9 +868,9 @@ function ground.poll(b,now,mutate)
     end
     if #ground.queue==0 then return false end
     local q=table.remove(ground.queue,1)
-    if q.manual or q.move then
+    if q.manual or q.move or q.relocate then
         local ok,result=pcall(function()
-            if q.manual then return ground.manualDeploy(b,q) else return ground.manualMove(q) end
+            if q.manual then return ground.manualDeploy(b,q) elseif q.relocate then return ground.manualRelocate(b,q) else return ground.manualMove(q) end
         end)
         if not ok then
             debugAck(q.request,"review","Native map command outcome uncertain; inspect the map before retrying")
@@ -1088,10 +1106,43 @@ function ground.manualMove(q)
     debugAck(q.request,"applied","Group destination assigned")
     return true
 end
+-- A single unit's exact new layout is staged until normal restoration.
+-- Never destroy or recreate an active unit to alter its position.
+function ground.manualRelocate(b,q)
+    local r=ground.records[q.relocate]
+    local recipe=r and ground.recipes[r.recipe]
+    local u=r and Unit.getByName(ground.name(r.id).." 1")
+    if not recipe or recipe.staticFarp or recipe.farpSupport or not r.alive or not r.spawned or r.recovering
+        or not u or not u:isExist() or u:getLife()<=0 or u:getCoalition()~=BLUE or u:getTypeName()~=recipe.native
+        or (u.getPlayerName and u:getPlayerName()) then
+        debugAck(q.request,"rejected","Select a live individual constructed ground unit");return false
+    end
+    local desc=Unit.getDescByName(recipe.native)
+    if not desc or not ground.sitePosition(b,{x=q.x,z=q.z},desc,false,r.site,false,false,true) then
+        debugAck(q.request,"rejected","Destination outside site or unsuitable terrain/runway/parking");return false
+    end
+    if q.drive then
+        local g=u:getGroup()
+        if recipe.airDefence or not g or not g:isExist() or #g:getUnits()~=1 then
+            debugAck(q.request,"rejected","Drive now requires a single ordinary mobile unit; use planned relocation");return false
+        end
+        local p=u:getPoint()
+        local route={}
+        for _,v in ipairs({p,{x=q.x,z=q.z}}) do route[#route+1]={x=v.x,y=v.z,speed=8,type="Turning Point",action="Off Road",task={id="ComboTask",params={tasks={}}}} end
+        local c=g:getController()
+        if not c or c:setTask({id="Mission",params={route={points=route}}})==false then debugAck(q.request,"rejected","Native movement unavailable");return false end
+        r.relocation=nil;checkpointRequested=true
+        debugAck(q.request,"applied","Native drive assigned; final heading and arrival depend on DCS");return true
+    end
+    r.relocation={x=q.x,z=q.z,heading=math.floor(q.heading*math.pi/180*1000+0.5)}
+    checkpointRequested=true
+    debugAck(q.request,"applied","Relocation staged for next saved rehost; live equipment unchanged")
+    return true
+end
 function StasiDebug.commanderGround(session,id,action,cargo)
     if not ready or terminal or session~=debugSession or type(id)~="string" or #id~=32 or not id:match("^[a-f0-9]+$") then return "invalid" end
     if debugSeen[id] then return "duplicate" end
-    if type(cargo)~="string" or #cargo>3000 or (action~="place" and action~="move") then return "invalid" end
+    if type(cargo)~="string" or #cargo>3000 or (action~="place" and action~="move" and action~="relocate") then return "invalid" end
     local q={request=id}
     if action=="place" then
         local site,body=cargo:match("^P(%d+);(.+)$")
@@ -1104,6 +1155,11 @@ function StasiDebug.commanderGround(session,id,action,cargo)
             q.items[#q.items+1]={recipe=recipe,x=x,z=z,heading=heading}
         end
         if #q.items==0 then return "invalid" end
+    elseif action=="relocate" then
+        local unit,x,z,h,drive=cargo:match("^R(%d+):(-?%d+):(-?%d+):(%d+):([01])$")
+        q.relocate,q.x,q.z,q.heading=tonumber(unit),tonumber(x),tonumber(z),tonumber(h)
+        q.drive=drive=="1"
+        if not q.relocate or not q.x or not q.z or not q.heading or not drive or q.relocate<1 or q.relocate>ground.limit or math.abs(q.x)>1000000 or math.abs(q.z)>1000000 or q.heading>=360 then return "invalid" end
     else
         local group,x,z=cargo:match("^M(%d+):(-?%d+):(-?%d+)$")
         q.move,q.x,q.z=tonumber(group),tonumber(x),tonumber(z)

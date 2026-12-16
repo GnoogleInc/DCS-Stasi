@@ -112,7 +112,7 @@ def validate(records,territory):
     if not isinstance(records,list) or len(records)>LIMIT:
         raise ValueError('Invalid ground record count')
     for i,r in enumerate(records,1):
-        if not isinstance(r,dict) or set(r)-{'salvage','repair_spent','manual_group'}!=set(FIELDS) or type(r['id']) is not int or r['id']!=i:
+        if not isinstance(r,dict) or set(r)-{'salvage','repair_spent','manual_group','relocation'}!=set(FIELDS) or type(r['id']) is not int or r['id']!=i:
             raise ValueError('Invalid ground identity')
         if not isinstance(r['recipe'],str) or r['recipe'] not in RECIPES or not isinstance(r['site'],str):
             raise ValueError('Invalid construction origin or recipe')
@@ -132,6 +132,12 @@ def validate(records,territory):
             raise ValueError('Invalid ground position or condition')
         if (RECIPES[r['recipe']].get('static_farp') or RECIPES[r['recipe']].get('farp_support')) and ('salvage' in r or 'repair_spent' in r):
             raise ValueError('FARP servicing not enabled')
+        if 'relocation' in r:
+            m=r['relocation']
+            if (not r['alive'] or RECIPES[r['recipe']].get('static_farp') or RECIPES[r['recipe']].get('farp_support')
+                or not isinstance(m,dict) or set(m)!={'x','z','heading'} or any(type(m[k]) is not int for k in m)
+                or not (-1000000<=m['x']<=1000000 and -1000000<=m['z']<=1000000 and 0<=m['heading']<=6283)):
+                raise ValueError('Invalid staged relocation')
         if 'salvage' in r and (type(r['salvage']) is not int or r['alive'] or not 0<r['salvage']<=recovery_value(r['recipe'],10000)):
             raise ValueError('Invalid ground recovery credit')
         if 'repair_spent' in r and (type(r['repair_spent']) is not int or not 0<r['repair_spent']<=1000000000):
@@ -202,7 +208,7 @@ def spent(records):
 
 def wire(records):
     return '|'.join(':'.join(str(int(r[k])) if k=='alive' else str(r[k]) for k in FIELDS)
-                    +(':'+str(r.get('salvage',0))+':'+str(r['repair_spent']) if 'repair_spent' in r else ':'+str(r['salvage']) if 'salvage' in r else '')  + ('@'+str(r['manual_group']) if 'manual_group' in r else '') for r in records) or 'none'
+                    +(':'+str(r.get('salvage',0))+':'+str(r['repair_spent']) if 'repair_spent' in r else ':'+str(r['salvage']) if 'salvage' in r else '')  + ('@'+str(r['manual_group']) if 'manual_group' in r else '') + ('!'+':'.join(str(r['relocation'][k]) for k in ('x','z','heading')) if 'relocation' in r else '') for r in records) or 'none'
 
 
 def parse(raw,territory):
@@ -213,6 +219,7 @@ def parse(raw,territory):
         raise ValueError('Too many ground records')
     records=[]
     for row in rows:
+        row,has_move,move=row.partition('!')
         core,sep,group=row.partition('@')
         fields=core.split(':')
         if len(fields) not in (len(FIELDS),len(FIELDS)+1,len(FIELDS)+2) or fields[3] not in ('0','1'):
@@ -226,6 +233,10 @@ def parse(raw,territory):
         if len(fields)==len(FIELDS)+2:
             r['repair_spent']=int(fields[9])
         if sep: r['manual_group']=int(group)
+        if has_move:
+            parts=move.split(':')
+            if len(parts)!=3: raise ValueError('Invalid relocation wire')
+            r['relocation']=dict(zip(('x','z','heading'),map(int,parts)))
         records.append(r)
     records=validate(records,territory)
     if wire(records)!=raw:
@@ -306,6 +317,9 @@ def commander_order(q):
             heading=integer(item['heading'],0,359)
             rows.append(f"{item['recipe']}:{x}:{z}:{heading}")
         return action,'P'+str(site)+';'+';'.join(rows)
+    if action=='relocate' and set(q)=={'action','unit','x','z','heading','drive'}:
+        if type(q['drive']) is not bool: raise ValueError('Invalid relocation mode')
+        return action,'R%d:%d:%d:%d:%d'%(integer(q['unit'],1,LIMIT),integer(q['x'],-1000000,1000000),integer(q['z'],-1000000,1000000),integer(q['heading'],0,359),int(q['drive']))
     if action=='move' and set(q)=={'action','group','x','z'}:
         return action,'M%d:%d:%d'%(integer(q['group'],1,LIMIT),integer(q['x'],-1000000,1000000),integer(q['z'],-1000000,1000000))
     raise ValueError('Invalid map command')

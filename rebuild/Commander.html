@@ -714,6 +714,16 @@ function mapZoneShape(s,xy,scale,active){
 }
 let groundMode='',groundDraft=[],groundRecipe='',groundSite=0,groundHeading=0,groundDestination=null,groundRequest=null,groundMessage='',groundSubmitting=false;
 function manualItems(){return reference?.manualGround||[]}
+function relocatableUnit(u){
+ const saved=(state?.checkpointInventory?.ground||[]).find(r=>r.id===u?.id);
+ return !!(u?.side===2&&u.category==='ground'&&u.id&&!u.group.startsWith('Stasi FARP')&&!saved?.recipe.startsWith('farp_')&&saved?.recipe!=='farp');
+}
+function relocationHeading(u){
+ const saved=(state?.checkpointInventory?.ground||[]).find(r=>r.id===u.id);
+ return Math.round((saved?.relocation?.heading??saved?.heading??0)*180/(1000*Math.PI))%360;
+}
+function relocationTarget(u){return {unit:u.id,heading:relocationHeading(u)}}
+
 // Game catalogue recipe check only. A complete preset is not proof of native
 // activation, ammunition or actual readiness. Different native groups cannot
 // satisfy each other's checklist, even when shown under one site.
@@ -763,17 +773,20 @@ function mapGroundPanel(g){
  const farps=Object.keys(supplyContext()?.sites||{}).filter(k=>k.startsWith('farp:')).map(k=>Number(k.slice(5)));
  const cost=groundDraft.reduce((sum,r)=>sum+(items.find(v=>v.id===r.recipe)?.points||0),0);
  const group=g?.side===2&&g?.category==='ground'&&/^Stasi Blue Ground \d+$/.test(g.name)?Number(g.name.split(' ').pop()):0;
+ const selectedUnit=mapUnitRows().find(u=>unitKey(u)===mapUnit);
  const sources=[[0,'Rayak (HQ)'],...farps.map(n=>[n,'FARP #'+n])];
- return '<div class="placement"><h3>Ground commands</h3><p>Choose an item, then click its exact position on the map. Add each item separately to create a custom group.</p>'+
+ return '<div class="placement"><h3>Ground commands</h3><p>Choose an item and click its position. Drag draft items or live friendly ground units to adjust their locations.</p>'+
  '<label>Supply source<select id="groundSite">'+sources.map(([k,v])=>option(String(k),v,String(groundSite))).join('')+'</select></label>'+
  '<label>Item type<select id="groundRecipe">'+items.map(r=>option(r.id,r.label+' · '+r.points+' supplies',groundRecipe)).join('')+'</select></label>'+
  '<label>Heading (degrees)<input id="groundHeading" type="number" min="0" max="359" step="1" value="'+groundHeading+'"></label>'+
- '<div class="stock-links"><button id="groundPlaceMode" aria-pressed="'+(groundMode==='place')+'" '+(enabled&&available?'':'disabled')+'>'+ (groundMode==='place'?'Finish picking':'Place on map')+'</button><button id="groundMoveMode" '+(enabled&&group?'':'disabled')+'>Move selected group</button></div>'+
+ '<div class="stock-links"><button id="groundPlaceMode" aria-pressed="'+(groundMode==='place')+'" '+(enabled&&available?'':'disabled')+'>'+ (groundMode==='place'?'Finish picking':'Place on map')+'</button><button id="groundMoveMode" '+(enabled&&group?'':'disabled')+'>Move selected group</button><button id="groundUnitMode" '+(enabled&&relocatableUnit(selectedUnit)?'':'disabled')+'>Move selected unit</button></div>'+
  '<p>'+groundDraft.length+' item(s) · '+number(cost)+' supplies</p>'+
  (groundDraft.length?'<ol>'+groundDraft.map((r,i)=>'<li>'+esc(items.find(v=>v.id===r.recipe)?.label||r.recipe)+' <small>('+r.x+', '+r.z+') · '+r.heading+'°</small> <button data-remove-draft="'+i+'" '+(groundRequest?'disabled':'')+'>Remove</button></li>').join('')+'</ol>':'')+
  '<div class="stock-links"><button id="groundDeploy" '+(enabled&&groundDraft.length?'':'disabled')+'>Deploy group</button><button id="groundClear" '+(groundRequest?'disabled':'')+'>Clear draft</button></div>'+
- (Number.isInteger(groundDestination?.x)?'<p>Destination: '+groundDestination.x+', '+groundDestination.z+'</p><button id="groundMoveConfirm" '+(enabled?'':'disabled')+'>Confirm move</button>':'')+
- (groundMode==='place'?'<p>Placement mode: click empty map space; invalid positions are rejected, never shifted automatically.</p>':groundMode==='move'?'<p>Click a game-map destination, then confirm.</p>':'')+
+ (Number.isInteger(groundDestination?.x)?'<p>Destination: '+groundDestination.x+', '+groundDestination.z+'</p>'+
+ (groundDestination.unit?'<label>New heading (degrees)<input id="relocationHeading" type="number" min="0" max="359" value="'+groundDestination.heading+'"></label>'+
+ '<p>Overlaps are allowed. Exact relocation uses the next saved rehost; native driving does not guarantee final heading.</p><button id="groundRelocateConfirm" '+(enabled?'':'disabled')+'>Stage relocation</button> <button id="groundDriveConfirm" '+(enabled?'':'disabled')+'>Drive now (single mobile unit)</button> <button id="groundCancelMove">Cancel</button>':'<button id="groundMoveConfirm" '+(enabled?'':'disabled')+'>Confirm group move</button>'):'')+
+ (groundMode==='place'?'<p>Placement mode: click empty map space; unsuitable terrain or runway positions are rejected; overlaps are allowed.</p>':groundMode==='move'||groundMode==='relocate'?'<p>Click a game-map destination, then confirm.</p>':'')+
  '<p role="status">'+esc(groundMessage||(!enabled?'Wait for the host and empty command queue.':''))+'</p></div><hr>';
 }
 async function postGround(q){
@@ -871,7 +884,13 @@ function mapView(){
  }
  for(const row of groups)if(zoom<16&&row.key!==g?.key)marker(row,row.key,'mapgroup',false,row.name+' · '+row.units.length+' units');
  for(const u of units)if(zoom>=16||groupKey(u)===g?.key)marker(u,unitKey(u),'mapunit',u===unit,u.type+' · '+u.name);
- const draftMarks=groundDraft.map((r,i)=>{const [x,y]=xy(r.x,r.z);return '<g transform="'+transform(x,y)+'" pointer-events="none"><circle r="6" fill="#e4c585" stroke="#18242c"/><text x="9" y="4" font-size="10" fill="#fff">'+(i+1)+'</text></g>'}).join('')+(Number.isInteger(groundDestination?.x)?(()=>{const [x,y]=xy(groundDestination.x,groundDestination.z);return '<circle cx="'+x+'" cy="'+y+'" r="'+(7/zoom)+'" fill="none" stroke="#efcc68" stroke-width="'+(2/zoom)+'"/>'})():'');
+ const draftMarks=groundDraft.map((r,i)=>{const [x,y]=xy(r.x,r.z);return '<g transform="'+transform(x,y)+'" pointer-events="all" cursor="move" data-draft-index="'+i+'"><circle r="6" fill="#e4c585" stroke="#18242c"/><text x="9" y="4" font-size="10" fill="#fff">'+(i+1)+'</text></g>'}).join('')+(Number.isInteger(groundDestination?.x)?(()=>{const [x,y]=xy(groundDestination.x,groundDestination.z);return '<circle cx="'+x+'" cy="'+y+'" r="'+(7/zoom)+'" fill="none" stroke="#efcc68" stroke-width="'+(2/zoom)+'"/>'})():'');
+ const planned=(state?.checkpointInventory?.ground||[]).filter(r=>r.alive&&r.relocation).map(r=>{
+   const [x,y]=xy(r.relocation.x,r.relocation.z),[a,b]=xy(r.x,r.z);
+   const h=r.relocation.heading/1000,dx=Math.sin(h)*12/zoom,dy=-Math.cos(h)*12/zoom;
+   return '<g pointer-events="none"><path d="M'+a+' '+b+'L'+x+' '+y+'" stroke="#efcc68" stroke-dasharray="'+(4/zoom)+'"/><circle cx="'+x+'" cy="'+y+'" r="'+(5/zoom)+'" fill="none" stroke="#efcc68"/><path d="M'+x+' '+y+'l'+dx+' '+dy+'" stroke="#efcc68"/><title>Saved relocation #'+r.id+' (next host)</title></g>';
+ }).join('');
+ const previewHeading=groundDestination?.unit&&Number.isInteger(groundDestination.x)?(()=>{const [x,y]=xy(groundDestination.x,groundDestination.z),h=groundDestination.heading*Math.PI/180;return '<path pointer-events="none" d="M'+x+' '+y+'l'+(Math.sin(h)*13/zoom)+' '+(-Math.cos(h)*13/zoom)+'" stroke="#efcc68" stroke-width="'+2/zoom+'"/>'})():'';
  const measure=ruler.map(([x,y])=>'<circle cx="'+x+'" cy="'+y+'" r="'+4/zoom+'" fill="#ffe094"/>').join('')+(ruler.length===2?'<polyline points="'+ruler.join(' ')+'" fill="none" stroke="#ffe094" stroke-width="2" vector-effect="non-scaling-stroke"/>':'');
  const distanceText=ruler.length===2?km(Math.hypot(ruler[1][0]-ruler[0][0],ruler[1][1]-ruler[0][1])/scale):ruler.length?'Choose end point':'Choose start point';
  const legend=Object.entries(siteColors).map(([k,c])=>'<span style="color:'+c+'">'+k.toUpperCase()+' '+sites.filter(s=>s.owner===k).length+'</span>').join(' · ');
@@ -881,7 +900,7 @@ function mapView(){
  selector('mapKind','Site type',[['all','All types'],...Object.entries(kindNames)],mapKind)+
  selector('mapOwner','Owner',[['all','All owners'],['blue','Blue'],['red','Red'],['neutral','Neutral']],mapOwner)+
  '<button id="resetFilters">Clear filters</button><button id="expandMap">'+(mapWide?'Exit full map':'Full map')+'</button></div>'+
- '<div class="maplayout"><div class="stage"><svg id="theatre" class="'+(measuring||groundMode?'measuring':'')+'" viewBox="'+mapBox()+'" role="group" aria-label="Syria campaign map"><g pointer-events="none">'+cells+grid+fronts+zones.join('')+mapLayoutShapes(xy,scale)+draftMarks+'</g>'+marks.join('')+objects.join('')+'<g pointer-events="none">'+labels.join('')+measure+'</g></svg>'+
+ '<div class="maplayout"><div class="stage"><svg id="theatre" class="'+(measuring||groundMode?'measuring':'')+'" viewBox="'+mapBox()+'" role="group" aria-label="Syria campaign map"><g pointer-events="none">'+cells+grid+fronts+zones.join('')+mapLayoutShapes(xy,scale)+planned+draftMarks+previewHeading+'</g>'+marks.join('')+objects.join('')+'<g pointer-events="none">'+labels.join('')+measure+'</g></svg>'+
  '<div class="maptools"><button id="zoomOut" aria-label="Zoom out">−</button><button id="zoomIn" aria-label="Zoom in">+</button><button id="zoomReset">Fit</button><button data-hq>HQ</button><button id="mapLabels" aria-pressed="'+showLabels+'">Labels</button><button id="measure" aria-pressed="'+measuring+'">Measure</button></div>'+
  '<div class="north">↑<br>N</div><div class="scale">'+(measuring?distanceText+' · Esc to clear':'Grid '+km(gridKm*1000)+' · '+zoom.toFixed(1)+'×')+'</div></div>'+
  '<aside class="inspector" id="mapInfo">'+mapGroundPanel(g)+mapAirDefencePanel(selected)+sitePanel(selected,hq,sites)+
@@ -910,6 +929,12 @@ function bindMap(){
  document.querySelectorAll('[data-defence-item]').forEach(el=>{el.onclick=()=>{groundRecipe=el.dataset.defenceItem;groundMode='';render(true)}});
  if($('groundHeading'))$('groundHeading').onchange=e=>{groundHeading=Math.min(359,Math.max(0,Math.round(Number(e.target.value)||0)));e.target.value=groundHeading};
  click('groundPlaceMode',()=>{groundMode=groundMode==='place'?'':'place';measuring=false;followUnit=false;render(true)});
+ click('groundUnitMode',()=>{const u=mapUnitRows().find(v=>unitKey(v)===mapUnit);if(relocatableUnit(u)){groundDestination=relocationTarget(u);groundMode='relocate';measuring=false;followUnit=false;render(true)}});
+ if($('relocationHeading'))$('relocationHeading').onchange=e=>{if(groundDestination?.unit){groundDestination.heading=Math.max(0,Math.min(359,Math.round(Number(e.target.value)||0)));render(true)}};
+ const confirmRelocate=drive=>{if(groundDestination?.unit&&Number.isInteger(groundDestination.x))postGround({action:'relocate',...groundDestination,drive})};
+ click('groundRelocateConfirm',()=>confirmRelocate(false));
+ click('groundDriveConfirm',()=>confirmRelocate(true));
+ click('groundCancelMove',()=>{groundDestination=null;groundMode='';render(true)});
  click('groundMoveMode',()=>{const g=mapGroups(mapUnitRows()).find(v=>v.key===mapGroup);if(g){groundDestination={group:Number(g.name.split(' ').pop())};groundMode='move';measuring=false;followUnit=false;render(true)}});
  click('groundClear',()=>{groundDraft=[];groundDestination=null;groundMode='';groundMessage='';render(true)});
  click('groundDeploy',()=>postGround({action:'place',site:groundSite,items:groundDraft.map(r=>({...r}))}));
@@ -955,28 +980,45 @@ function bindMap(){
  svg.ondblclick=e=>{if(!measuring)zoomHere(e,2)};
  let drag=null;
  svg.addEventListener('pointerdown',e=>{
-   if(e.button!==0||drag||(!measuring&&!groundMode&&e.target.closest('.map-site')))return;
+   if(e.button!==0||drag)return;
+   const marker=e.target.closest('[data-mapunit]'),draft=e.target.closest('[data-draft-index]');
+   const unit=marker&&mapUnitRows().find(u=>unitKey(u)===marker.dataset.mapunit);
+   const canDrag=!measuring&&!groundRequest&&!groundSubmitting&&(!groundMode||groundMode==='place'||groundMode==='relocate');
+   const relocation=canDrag&&groundMode!=='place'&&state?.groundControl?.enabled&&!networkError&&debugToken&&relocatableUnit(unit);
+   if(!relocation&&!(canDrag&&draft)&&!measuring&&!groundMode&&e.target.closest('.map-site'))return;
    const m=svg.getScreenCTM();if(!m)return;
-   drag={id:e.pointerId,x:e.clientX,y:e.clientY,center:mapCenter||[400,260],sx:m.a,sy:m.d};
+   drag={id:e.pointerId,x:e.clientX,y:e.clientY,center:mapCenter||[400,260],sx:m.a,sy:m.d,
+     unit:relocation?unit:null,draft:canDrag&&draft?Number(draft.dataset.draftIndex):null,marker:relocation?marker:canDrag?draft:null};
    mapDragging=true;svg.setPointerCapture(e.pointerId)
  });
  svg.addEventListener('pointermove',e=>{
    if(!drag||e.pointerId!==drag.id)return;
    if(!drag.moved&&Math.hypot(e.clientX-drag.x,e.clientY-drag.y)<4)return;
    drag.moved=true;followUnit=false;
+   if(drag.marker){const p=svgPoint(e);drag.marker.setAttribute('transform','translate('+p.x+' '+p.y+') scale('+(1/zoom)+')');return}
    mapCenter=[drag.center[0]-(e.clientX-drag.x)/drag.sx,drag.center[1]-(e.clientY-drag.y)/drag.sy];
    svg.setAttribute('viewBox',mapBox())
  });
  const finish=e=>{
    if(!drag||drag.id!==e.pointerId)return;
-   const moved=drag.moved;drag=null;mapDragging=false;
+   const current=drag,moved=drag.moved;drag=null;mapDragging=false;
+   if(current.marker){
+     if(moved&&e.type==='pointerup'){
+       const p=svgPoint(e),{scale,xy}=mapTransform(),zero=xy(0,0),x=Math.round((zero[1]-p.y)/scale),z=Math.round((p.x-zero[0])/scale);
+       if(current.unit){mapUnit=unitKey(current.unit);mapGroup=groupKey(current.unit);groundDestination={...relocationTarget(current.unit),x,z};groundMode='';followUnit=false}
+       else if(groundDraft[current.draft])groundDraft[current.draft]={...groundDraft[current.draft],x,z};
+       render(true);
+     }else if(!moved&&current.unit&&e.type==='pointerup')selectUnit(unitKey(current.unit));
+     else render(true);
+     return;
+   }
    if(!moved&&groundMode&&e.type==='pointerup'){
      const p=svgPoint(e),{scale,xy}=mapTransform(),zero=xy(0,0);
      const x=Math.round((zero[1]-p.y)/scale),z=Math.round((p.x-zero[0])/scale);
      if(groundMode==='place'){
        if(groundDraft.length>=24)groundMessage='Group limit: 24 individually placed items.';
        else groundDraft.push({recipe:groundRecipe,x,z,heading:groundHeading});
-     }else if(groundMode==='move'&&groundDestination){groundDestination={...groundDestination,x,z};groundMode=''}
+     }else if((groundMode==='move'||groundMode==='relocate')&&groundDestination){groundDestination={...groundDestination,x,z};groundMode=''}
      render(true);
    }else if(!moved&&measuring&&e.type==='pointerup'){
      const p=svgPoint(e);if(ruler.length===2)ruler=[];
