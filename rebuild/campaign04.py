@@ -310,6 +310,7 @@ class Campaign(Management,world04.HostWorld):
         flight_wire,recon_wire=enemy_intel13.split(flight_wire)
         flight_states,loadout_requests=enemy_loadout09.split(flight_wire)
         operations=enemy07.advance(self.enemy,flight_states)
+        next_enemy['airframes']=enemy07.recovered_rows(self.enemy,flight_states,self.territory)
         if operations:
             next_enemy['operations']=operations
         else:
@@ -331,7 +332,8 @@ class Campaign(Management,world04.HostWorld):
             next_enemy=enemy_upgrade16.procure(next_enemy,seconds,next_territory,next_world.get('garrisonLosses',[]),CONFIG,self.enemy_settings['reservePercent'])
         next_grants=self.enemy_grants
         if flight_states not in (None,'pending'):
-            next_enemy,next_grants=enemy_loadout09.authorize(next_enemy,loadout_requests,self.enemy_grants,next_territory,CONFIG)
+            next_enemy,next_grants=enemy_loadout09.authorize(next_enemy,loadout_requests,self.enemy_grants,next_territory,CONFIG,
+                commitment=enemy06.progression(next_territory,self.enemy_settings)['commitment'])
         enemy_view=enemy06.summary(next_enemy,seconds,next_territory,next_world.get('garrisonLosses',[]),CONFIG,self.enemy_settings)
         if ground_wire is None and self.ground:
             raise ValueError('Ground snapshot missing')
