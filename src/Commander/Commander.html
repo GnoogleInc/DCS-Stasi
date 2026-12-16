@@ -297,7 +297,7 @@ async function refresh(force=false){
  state=next;
  updateChrome(state);
  const signature=viewSignature(next);
- if(campaignChanged){zoomPoint=null;pendingRender=false;render();lastRenderedState=signature}
+ if(campaignChanged){mapView=null;pendingRender=false;render();lastRenderedState=signature}
  else if(signature!==lastRenderedState){
   if(document.activeElement?.matches('input,select,textarea'))pendingRender=true;
   else{render();lastRenderedState=signature;pendingRender=false}
