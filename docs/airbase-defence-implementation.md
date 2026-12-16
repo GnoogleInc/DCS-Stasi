@@ -93,12 +93,11 @@ Added host-side helpers:
   provisional parking thresholds;
 - `candidate_is_clear(...)` requiring terrain, runway, parking, slope and
   full formation footprint checks;
-- `runtime_readiness()` reporting every missing native system mapping.
+- `runtime_readiness()` reporting selected systems still missing runtime approval.
 
 This increment deliberately does not alter the existing generic garrison
-profile or claim that live SAM groups are deployed. The next required data is
-the native DCS unit type and battery composition for each selected recipe,
-then a dedicated persistent slot lifecycle can be added alongside the generic
+profile or claim that live SAM groups are deployed. The remaining work is to validate exact group compositions in the target DCS
+build, then add a dedicated persistent slot lifecycle alongside the generic
 garrison without corrupting its loss tokens or capture rules.
 
 
