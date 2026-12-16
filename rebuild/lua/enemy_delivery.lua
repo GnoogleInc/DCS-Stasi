@@ -47,8 +47,7 @@ function enemyAir.deliveryObserve(r,u,now,mutate)
     local p,v=u:getPoint(),u:getVelocity()
     local site=garrison.sites[r.delivery] or garrison.neutral[r.delivery]
     local req=r.counterId and enemyAir.counterRequests[r.counterId]
-    local expected=req and (req.expansion and "neutral" or "blue") or "red"
-    if not site or site.site.owner~=expected or not p or not v or distance(p,r.dest)>150^2 or
+    if not site or (req and not enemyAir.counterTarget(req,site.site)) or (not req and site.site.owner~="red") or not p or not v or distance(p,r.dest)>150^2 or
         v.x*v.x+v.y*v.y+v.z*v.z>4 or math.abs(p.y-land.getHeight({x=p.x,y=p.z}))>10 then
         r.deliveryStopped=nil;return
     end
@@ -75,7 +74,7 @@ function enemyAir.deliveryPoll(players,now,mutate)
             local r=garrison.sites[req.site] or garrison.neutral[req.site]
             local occupied=false
             for _,g in pairs(enemyAir.counterGroups) do if g.site==req.site then occupied=true;break end end
-            if req.status=="p" and not enemyAir.counterSpent[id] and r and r.site.owner==(req.expansion and "neutral" or "blue") and not occupied then
+            if req.status=="p" and not enemyAir.counterSpent[id] and r and enemyAir.counterTarget(req,r.site) and not occupied then
                 candidates[#candidates+1]={site=req.site,counter=id}
             end
         end
