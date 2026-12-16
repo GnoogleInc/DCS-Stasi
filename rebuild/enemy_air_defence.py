@@ -130,11 +130,11 @@ def fingerprint() -> str:
     return digest.hexdigest()
 
 def runtime_readiness() -> dict:
-    """Report whether every selected system has a verified native spawn model.
+    """Report whether selected systems have complete, runtime-ready recipes.
 
-    Catalogue labels/IDs are not DCS unit type names. The current catalogue
-    marks these recipes enemy_integration_pending and omits native type IDs;
-    do not attempt a live spawn until those are supplied and verified.
+    Native DCS type IDs are researched below, but catalogue recipes remain
+    enemy_integration_pending until group composition, placement and live
+    save/load behaviour have been validated. Do not spawn on partial evidence.
     """
     missing = []
     for role, pair in PAIRINGS.items():
@@ -145,7 +145,7 @@ def runtime_readiness() -> dict:
                     "role": role,
                     "generation": generation,
                     "id": unit_id,
-                    "reason": "native DCS unit type/group composition not verified",
+                    "reason": "complete group composition and live runtime behaviour not verified",
                 })
     return {"ready": not missing, "missing": missing}
 
