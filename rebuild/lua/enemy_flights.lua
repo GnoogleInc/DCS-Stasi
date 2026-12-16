@@ -99,6 +99,7 @@ enemyAir.sortieResults={}
 function enemyAir.recordOutcome(r,state)
     if not r or r.outcomeRecorded then return end
     r.outcomeRecorded=true
+    enemyAir.counterFlightOutcome(r,state)
     local job=r.delivery and "delivery" or r.recon and "recon" or r.strikeSite and "strike" or r.qrf and "qrf" or "cap"
     local k=r.id..":"..job
     local v=enemyAir.sortieResults[k] or {0,0,0,0,0}
@@ -166,13 +167,14 @@ function StasiDebug.enemyAircraft(session,wire)
                         end
                         if counterWire=="none" then counterWire="" end
                         for token in counterWire:gmatch("[^|]+") do
-                            local id,raw,status=token:match("^(%d+):(%d+):([ps])$")
-                            local expansion=false
-                            if not id then id,raw,status=token:match("^(%d+):(%d+):([ps]):e$");expansion=true end
+                            local id,raw,status,suffix=token:match("^(%d+):(%d+):([ps])(.*)$")
+                            local expansion=suffix and suffix:sub(1,2)==":e"
+                            if expansion then suffix=suffix:sub(3) end
                             local site=raw and territoryCapture.byId[tonumber(raw)]
                             if not id or #id>9 or not site or site.kind=="airbase" or site.openingOwner=="blue" or counter[id]
-                                or (expansion and site.openingOwner~="neutral") then return "invalid" end
-                            counter[id]={site=site.id,status=status,expansion=expansion}
+                                or (expansion and site.openingOwner~="neutral") or (suffix~="" and suffix~=":h" and suffix~=":g")
+                                or (status=="s" and suffix~="") then return "invalid" end
+                            counter[id]={site=site.id,status=status,expansion=expansion,hold=suffix==":h",ground=suffix==":g"}
                         end
                     end
                     if upgradeWire=="none" then upgradeWire="" end
@@ -356,7 +358,8 @@ function enemyAir.checkReturn(r,u,now,mutate)
             end
         end
     end
-    if home and not low and not empty then return false end
+    local heldOperation=r.counterId and not r.delivered and enemyAir.counterBlocked(enemyAir.counterRequests[r.counterId],now)
+    if home and not low and not empty and not heldOperation then return false end
     local p=u:getPoint()
     if not p then return false end
     local b,id=enemyAir.returnField(r,p,low or not home)
@@ -382,7 +385,7 @@ function enemyAir.checkReturn(r,u,now,mutate)
     if controller:setTask({id="Mission",params={route={points=route}}})==false then return false end
     r.returning=true;r.returnBase=id;r.returnAt=now
     r.touchAtHome=nil;r.landedAtHome=nil
-    log("Red return assigned "..r.id.." base "..id.." reason "..(not home and "home unavailable" or low and "low fuel" or "stores exhausted"))
+    log("Red return assigned "..r.id.." base "..id.." reason "..(not home and "home unavailable" or low and "low fuel" or heldOperation and "operation held" or "stores exhausted"))
     return true
 end
 function enemyAir.observe(now,mutate)
@@ -656,7 +659,8 @@ function enemyAir.launch(r,now,grant,reconTarget,qrf,strikeTarget)
         payload={pylons=pylons,fuel=info.desc.fuelMassMax or 2000,flare=0,chaff=0,gun=0}}}}
     local record={name=name,group=groupName,departure=mode,departurePoint=stand,recon=reconTarget~=nil,reconSite=reconTarget and reconTarget.id,
         qrf=qrf and qrf.site,qrfAt=qrf and qrf.at,capSite=not (reconTarget or qrf or strikeTarget) and r.base or nil,
-        strikeSite=strikeTarget and strikeTarget.site.id,strikeAt=strikeTarget and strikeTarget.seconds,cleanRecon=reconTarget~=nil and grant==nil,
+        strikeSite=strikeTarget and strikeTarget.site.id,strikeAt=strikeTarget and strikeTarget.seconds,
+        operationId=strikeTarget and strikeTarget.operationId,cleanRecon=reconTarget~=nil and grant==nil,
         expectedMissiles=profile and profile.category=="missile" and profile.count or nil,
         expectedBombs=profile and profile.category=="bomb" and profile.count or nil}
     if grant then
@@ -721,7 +725,14 @@ function enemyAir.combatLimit(now)
         local key=enemyAir.regionKey(request.site)
         if key and not cells[key] then cells[key]=true;count=count+1 end
     end
-    return 2+math.min(2,math.max(0,count-1))
+    local limit=2+math.min(2,math.max(0,count-1))
+    local id,req
+    if enemyAir.counterObjective then id,req=enemyAir.counterObjective() end
+    if req then
+        local phase=enemyAir.counterStage(id,req,now)
+        if phase=="needs-support" or phase=="support-active" then limit=math.max(limit,3) end
+    end
+    return limit
 end
 function enemyAir.pickQrf(now,skip,wanted)
     local at=campaignOffset+math.floor(now-started)
@@ -849,6 +860,7 @@ function enemyAir.reportPresence(now)
             local kind,site=job(r);report(r.id,phase,age,fuel,kind,site)
         else missing=missing+1 end
     end
+    enemyAir.reportCounterPlans(now,at)
     log("red presence "..debugSession.." "..(campaignOffset+math.floor(now-started)).." "..pending.." "..verified.." "..airborne.." "..missing)
 end
 function enemyAir.strikeTarget(now,skip,wanted)
@@ -860,9 +872,11 @@ function enemyAir.strikeTarget(now,skip,wanted)
         if id~=skip and enemyAir.requests[id] and job.kind=="strike" then assigned[job.site]=true end
     end
     local best
+    local operation,request=enemyAir.counterObjective()
+    local support=request and enemyAir.counterStage(operation,request,now,skip)=="needs-support"
     for id,row in pairs(enemyAir.intel) do
         local site=territoryCapture.byId[id]
-        if (not wanted or id==wanted) and site and site.owner=="blue" and not assigned[id] and row.groundGroup and at>=row.seconds and at-row.seconds<900
+        if (not wanted or id==wanted) and (not request or request.site~=id or support) and site and site.owner=="blue" and not assigned[id] and row.groundGroup and at>=row.seconds and at-row.seconds<900
             and (enemyAir.strikeServed[id] or -1)<row.seconds and now>=(enemyAir.strikeCooldown[id] or 0)
             and (row.airDefence or 0)==0 and not enemyAir.hasDefence(id,at) and (row.air or 0)<3 then
             local ok,valid=pcall(function()
@@ -871,8 +885,10 @@ function enemyAir.strikeTarget(now,skip,wanted)
             end)
             local score=math.min(8,row.ground or 0)*5+(900-(at-row.seconds))/90
                 - (row.airDefence or 0)*12-(row.air or 0)*6
+            local joint=support and request.site==id
+            if joint then score=score+100 end
             if ok and valid and (not best or score>best.score or (score==best.score and id<best.site.id)) then
-                best={site=site,groupId=row.groundGroupId,seconds=row.seconds,score=score}
+                best={site=site,groupId=row.groundGroupId,seconds=row.seconds,score=score,operationId=joint and operation or nil}
             end
         end
     end
@@ -944,14 +960,14 @@ function enemyAir.planRequest(now,extraOnly)
     end
     -- Extra slots are responses to reported regional activity, not a
     -- standing increase in the number of quiet patrols or ground sorties.
-    if extraOnly then return end
     if strikes==0 then
         local target=enemyAir.strikeTarget(now)
-        if target then
+        if target and (not extraOnly or target.operationId) then
             r=enemyAir.pickAircraft("ground",now,target.site.id)
-            if r then return r,{kind="strike",site=target.site.id} end
+            if r then return r,{kind="strike",site=target.site.id,operationId=target.operationId} end
         end
     end
+    if extraOnly then return end
     r=enemyAir.pickAircraft("fighter",now,nil,bases)
     if r then return r,{kind="cap",site=r.base} end
 end
@@ -970,7 +986,7 @@ function enemyAir.reconstructJob(row,now)
     elseif role=="strike" or role=="bomber" then
         local _,strikes=enemyAir.coverage(row.id)
         local target=strikes==0 and enemyAir.strikeTarget(now,row.id)
-        if target then return {kind="strike",site=target.site.id} end
+        if target then return {kind="strike",site=target.site.id,operationId=target.operationId} end
     end
 end
 function enemyAir.tryRecon(now)
@@ -978,6 +994,17 @@ function enemyAir.tryRecon(now)
     for _,r in pairs(enemyAir.flights) do if r.reconSite then assigned[r.reconSite]=true end end
     for _,r in pairs(enemyAir.pendingSpawn) do if r.reconSite then assigned[r.reconSite]=true end end
     local best,bestVisit
+    local operation,request=enemyAir.counterObjective()
+    if request and not assigned[request.site] then
+        local phase=enemyAir.counterStage(operation,request,now)
+        local visit=enemyAir.reconVisits[request.site] or -600
+        if (phase=="awaiting-recon" or phase=="held-threat" or phase=="needs-support")
+            and now-visit>=300 then
+            local site=territoryCapture.byId[request.site]
+            local r=site and enemyAir.pickAircraft("recon",now,request.site)
+            if r and enemyAir.launch(r,now,nil,site) then return true end
+        end
+    end
     for _,id in ipairs(enemyAir.reconTargets) do
         local site=territoryCapture.byId[id]
         local visit=enemyAir.reconVisits[id] or -1
@@ -1064,7 +1091,7 @@ function enemyAir.poll(players,now,mutate)
                         target=enemyAir.strikeTarget(now,id,job.site)
                         if not target then enemyAir.releaseRequest(id,now);pending=pending-1;job=nil end
                     end
-                    if job and grant and (n<2 or job.kind=="qrf" or (job.kind=="cap" and enemyAir.coverage(id)==0))
+                    if job and grant and (n<2 or job.kind=="qrf" or (target and target.operationId) or (job.kind=="cap" and enemyAir.coverage(id)==0))
                         and enemyAir.requests[id]==grant.nonce then
                         if enemyAir.launch(row,now,grant,nil,qrf,target) then return true end
                     end

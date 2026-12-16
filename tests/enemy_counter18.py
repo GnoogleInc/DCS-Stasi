@@ -16,8 +16,7 @@ class Counter(unittest.TestCase):
         self.assertEqual(paid['cash'],240000)
         self.assertEqual(counter.validate(paid['counterattacks'],900),10000)
         self.assertEqual(counter.wire(paid['counterattacks']),'900:'+site+':p')
-        with self.assertRaises(ValueError):
-            counter.validate_reversion(blue,original,paid['counterattacks'])
+        self.assertEqual(counter.validate_reversion(blue,original,paid['counterattacks']),original)
         rows=counter.confirm(paid['counterattacks'],'900',901,blue)
         self.assertEqual(counter.validate_reversion(blue,original,rows),original)
         self.assertEqual(counter.split('none~none~none~none~900'),('none~none~none~none','900'))
@@ -26,3 +25,4 @@ class Counter(unittest.TestCase):
 
 if __name__=='__main__':
     unittest.main()
+

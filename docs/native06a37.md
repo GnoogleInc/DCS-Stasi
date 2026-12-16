@@ -1,0 +1,9 @@
+# Foundation 06a37 — coordinated campaign objectives
+
+Existing paid Red counterattack operations now coordinate the existing recon, ground-sortie and transport schedulers. One unresolved deployed operation blocks subsequent purchases for up to 30 campaign minutes. Known strong ground or classified air-defence reports hold the operation rather than treating the site as safe. When a recon aircraft is available, recapture without recent positive evidence waits for an actual sensor polling visit. Moderate reported ground presence can request the existing ground support sortie, with at most two attempts and a cooldown after an unsuccessful return. A returned sortie is only an attempt, not proof of success or that any threat was removed. Transport dispatch checks readiness again; an undelivered failed transport produces an inconclusive receipt. Ownership must still be confirmed by the native territory subsystem.
+
+Commander Enemy and Intelligence show current operation phase and support-attempt count. Persistent paid outcomes are separate from live coordination state; recon visit and support progress reset on rehost. Recent inconclusive operations reduce repeat purchase priority and increase retry intervals; later verified ownership receipts can still resolve a timed-out deployment. Existing CAP/QRF priority, cash rules, and four-flight ceiling remain in place. No new aircraft types, strike-package or SEAD subsystem is introduced.
+
+## Live check
+
+Open Commander Intelligence or Enemy. Let the game form a paid objective. Observe recon/hold/support/transport transitions, interrupt a transport before delivery, and verify the objective is not marked captured. Verify a completed capture only after native ownership changes. Save and rehost to check the paid outcome remains. Offline tests cover the phase and receipt logic, but real DCS aircraft availability and native sensor behaviour still require live testing.

@@ -7,6 +7,112 @@ enemyAir.counterHolds={}
 function enemyAir.counterTarget(req,site)
     return site.owner=="neutral" or (not req.expansion and site.owner=="blue")
 end
+-- Shared game objective for the existing reconnaissance, ground-sortie and
+-- delivery schedulers. No new aircraft or unit types, and no synthetic wins.
+enemyAir.counterSupport={}
+enemyAir.reconObservedVisit={}
+function enemyAir.counterObjective()
+    local best,selected
+    for id,req in pairs(enemyAir.counterRequests) do
+        local site=territoryCapture.byId[req.site]
+        if req.status=="p" and not enemyAir.counterSpent[id] and site and enemyAir.counterTarget(req,site)
+            and (not best or tonumber(id)<tonumber(best)) then best,selected=id,req end
+    end
+    return best,selected
+end
+function enemyAir.counterAbort(id,why)
+    local req=enemyAir.counterRequests[id]
+    if not req or req.status~="p" or enemyAir.counterSpent[id] then return false end
+    enemyAir.counterSpent[id]=true;enemyAir.counterResults[id]="u"
+    checkpointRequested=true
+    log("red operation inconclusive "..id.." "..why)
+    return true
+end
+function enemyAir.counterFlightOutcome(r,state)
+    if r.counterId and not r.delivered and not r.retryDeparture then
+        enemyAir.counterAbort(r.counterId,"transport did not deliver")
+    end
+    if r.operationId and not r.retryDeparture then
+        local item=enemyAir.counterSupport[r.operationId] or {attempts=0}
+        item.attempts=item.attempts+1
+        item.finished=campaignOffset+math.floor(timer.getTime()-started)
+        item.returned=not state and not r.earlyReturn and not r.retryDeparture
+        enemyAir.counterSupport[r.operationId]=item
+        checkpointRequested=true
+    end
+end
+function enemyAir.counterBlocked(req,now)
+    if not req then return true end
+    local at=campaignOffset+math.floor(now-started)
+    local row=enemyAir.intel[req.site]
+    local current=row and at>=row.seconds and at-row.seconds<900
+    local site=territoryCapture.byId[req.site]
+    return req.status~="p" or not site or not enemyAir.counterTarget(req,site)
+        or req.hold or enemyAir.hasDefence(req.site,at) or (current and row.ground>=8)
+end
+function enemyAir.counterStage(id,req,now,skip)
+    if not req or req.status~="p" or enemyAir.counterSpent[id] then return "resolved" end
+    local site=territoryCapture.byId[req.site]
+    if not site or not enemyAir.counterTarget(req,site) then return "resolved" end
+    local at=campaignOffset+math.floor(now-started)
+    for _,flight in pairs(enemyAir.flights) do
+        if flight.counterId==id then return "transport" end
+    end
+    for _,flight in pairs(enemyAir.pendingSpawn) do
+        if flight.counterId==id then return "transport" end
+    end
+    local row=enemyAir.intel[req.site]
+    local current=row and at>=row.seconds and at-row.seconds<900
+    local overdue=at-tonumber(id)>=3600
+    if enemyAir.counterBlocked(req,now) then return overdue and "inconclusive" or "held-threat" end
+    if req.ground or (current and row.ground>0) then
+        for _,flight in pairs(enemyAir.flights) do
+            if flight.strikeSite==req.site and not flight.retiring then return "support-active" end
+        end
+        for _,flight in pairs(enemyAir.pendingSpawn) do
+            if flight.strikeSite==req.site then return "support-active" end
+        end
+        for other,job in pairs(enemyAir.assignments) do
+            if other~=skip and enemyAir.requests[other] and job.kind=="strike" and job.site==req.site then return "support-active" end
+        end
+        local outcome=enemyAir.counterSupport[id]
+        -- A completed sortie is an attempt, not proof of a cleared objective.
+        -- New positive opposition after it requires a fresh decision.
+        if not outcome or not outcome.returned or (current and row.ground>0 and row.seconds>outcome.finished) then
+            if overdue or (outcome and outcome.attempts>=2) then return "inconclusive" end
+            if outcome and at-outcome.finished<300 then return "support-cooldown" end
+            return "needs-support"
+        end
+    elseif not req.expansion and not current then
+        -- If an owned reconnaissance aircraft exists, give it the objective
+        -- before sending the already-purchased ground team into an unknown area.
+        local canRecon=false
+        for ident,air in pairs(enemyAir.manifest) do
+            local base=territoryCapture.byId[air.base]
+            if enemyAir.drones[air.model] and base and base.owner=="red" and air.status~="l" and air.status~="h" and air.status~="x"
+                and enemyAir.states[ident]~="l" and enemyAir.states[ident]~="h" then canRecon=true;break end
+        end
+        local visited=enemyAir.reconObservedVisit[req.site]
+        if canRecon and (not visited or now-visited>=900) then return overdue and "inconclusive" or "awaiting-recon" end
+    end
+    return "ready"
+end
+function enemyAir.counterReview(now)
+    for id,req in pairs(enemyAir.counterRequests) do
+        if enemyAir.counterStage(id,req,now)=="inconclusive" then
+            enemyAir.counterAbort(id,"operation did not meet readiness conditions")
+        end
+    end
+end
+function enemyAir.reportCounterPlans(now,at)
+    for id,req in pairs(enemyAir.counterRequests) do
+        if req.status=="p" then
+            local phase=enemyAir.counterStage(id,req,now)
+            local outcome=enemyAir.counterSupport[id]
+            log("red operation "..debugSession.." "..id.." "..req.site.." "..at.." "..phase.." "..(outcome and outcome.attempts or 0))
+        end
+    end
+end
 function territoryCapture.counterPending(site)
     local target=territoryCapture.byId[site]
     for _,r in pairs(enemyAir.counterGroups) do
@@ -96,6 +202,9 @@ function enemyAir.counterCapturePoll(players,now,mutate)
                 if u:isExist() and r.unitIds[u:getName()]==u:getID() and u:getLife()>0 and u:getCoalition()==coalition.side.RED and not u:inAir() then points[#points+1]=u:getPoint() end
             end
         end
+        if not r.uncertain and not enemyAir.counterResults[id] and now-r.started>=1800 then
+            enemyAir.counterResults[id]="u";checkpointRequested=true
+        end
         local present=site and Fleet.territory.uncontested(site,points,blue,garrison.inside)
         if Fleet.territory.hold(enemyAir.counterHolds,id,present,now,territoryCapture.holdSeconds) and mutate then
             local reserve=garrison.neutral[site.id]
@@ -120,3 +229,4 @@ function enemyAir.counterCapturePoll(players,now,mutate)
     end
     return false
 end
+

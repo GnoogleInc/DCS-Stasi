@@ -47,7 +47,7 @@ function enemyAir.deliveryObserve(r,u,now,mutate)
     local p,v=u:getPoint(),u:getVelocity()
     local site=garrison.sites[r.delivery] or garrison.neutral[r.delivery]
     local req=r.counterId and enemyAir.counterRequests[r.counterId]
-    if not site or (req and not enemyAir.counterTarget(req,site.site)) or (not req and site.site.owner~="red") or not p or not v or distance(p,r.dest)>150^2 or
+    if not site or (r.counterId and enemyAir.counterBlocked(req,now)) or (not req and site.site.owner~="red") or not p or not v or distance(p,r.dest)>150^2 or
         v.x*v.x+v.y*v.y+v.z*v.z>4 or math.abs(p.y-land.getHeight({x=p.x,y=p.z}))>10 then
         r.deliveryStopped=nil;return
     end
@@ -64,6 +64,7 @@ end
 function enemyAir.deliveryPoll(players,now,mutate)
     if not mutate or not enemyAir.startupPublished or not enemyAir.synced or now<enemyAir.nextDelivery then return false end
     enemyAir.nextDelivery=now+120
+    enemyAir.counterReview(now)
     local _,_,heldDelivery=enemyAir.quarantineCount()
     if heldDelivery>0 then return false end
     for _,flight in pairs(enemyAir.flights) do if flight.delivery then return false end end
@@ -75,7 +76,9 @@ function enemyAir.deliveryPoll(players,now,mutate)
             local occupied=false
             for _,g in pairs(enemyAir.counterGroups) do if g.site==req.site then occupied=true;break end end
             if req.status=="p" and not enemyAir.counterSpent[id] and r and enemyAir.counterTarget(req,r.site) and not occupied then
-                candidates[#candidates+1]={site=req.site,counter=id}
+                local phase=enemyAir.counterStage(id,req,now)
+                if phase=="ready" then candidates[#candidates+1]={site=req.site,counter=id}
+                elseif phase=="inconclusive" then enemyAir.counterAbort(id,"support attempts exhausted") end
             end
         end
     end
@@ -110,3 +113,4 @@ function enemyAir.deliveryPoll(players,now,mutate)
     end
     return false
 end
+

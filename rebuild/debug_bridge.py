@@ -445,6 +445,20 @@ class DebugBridge:
                         result[m[2].decode()].update(job=m[7].decode(),site=int(m[8]))
         return result
 
+    def enemy_operation_plans(self,session,elapsed,lines):
+        """Current native coordination phase; checkpoints own the outcome."""
+        if not session or not isinstance(elapsed,(int,float)):
+            return {}
+        pattern=re.compile(re.escape(release.prefix())+rb'red operation ([a-f0-9]{32}) (\d{1,9}) (\d{1,6}) (\d+) (resolved|transport|held-threat|support-active|needs-support|support-cooldown|awaiting-recon|inconclusive|ready) ([0-2])\r?$')
+        result={}
+        for line in lines:
+            m=pattern.search(line)
+            if m and m[1].decode()==session:
+                at=int(m[4])
+                if -15<=elapsed-at<=25:
+                    result[m[2].decode()]=dict(site=int(m[3]),seconds=at,phase=m[5].decode(),supportAttempts=int(m[6]))
+        return result
+
     def enemy_hold_reasons(self,session,lines):
         """Current-session native launch failure detail, never a save outcome."""
         if not session:

@@ -133,6 +133,13 @@ function enemyAir.reconScan(now)
             if not u or not u:inAir() or (enemyAir.states[id]~="p" and enemyAir.states[id]~="r" and enemyAir.states[id]~="q" and enemyAir.states[id]~="f") or r.delivery then return end
             local detected=Fleet.intel.detect(u,coalition.side.BLUE)
             if not detected then return end
+            if r.reconSite then
+                local site=territoryCapture.byId[r.reconSite]
+                local point=u:getPoint()
+                if site and point and distance(point,site)<=6000^2 then
+                    enemyAir.reconObservedVisit[r.reconSite]=now
+                end
+            end
             for _,entry in ipairs(detected) do
                 pcall(Fleet.intel.note,coalition.side.RED,entry,now,u:getName())
                 r.observedContact=true

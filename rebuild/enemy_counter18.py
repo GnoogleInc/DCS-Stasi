@@ -19,8 +19,10 @@ def validate(rows,seconds):
         if not isinstance(ident,str) or not ident.isascii() or not ident.isdecimal() or len(ident)>9 or str(int(ident))!=ident:
             raise ValueError('Invalid Red counterattack identity')
         at=int(ident)
-        if not INTERVAL<=at<=seconds or not isinstance(row,dict) or not {'site','status'}<=set(row)<={'site','status','kind','outcome'} or ('outcome' in row and (row['status']!='spent' or row['outcome'] not in ('won','inconclusive','cancelled'))) or row['site'] not in ELIGIBLE or ('kind' in row and (row['kind']!='expand' or row['site'] not in EXPANSION)) or row['status'] not in ('pending','spent'):
+        if not INTERVAL<=at<=seconds or not isinstance(row,dict) or not {'site','status'}<=set(row)<={'site','status','kind','outcome','deployedAt'} or ('outcome' in row and (row['status']!='spent' or row['outcome'] not in ('won','inconclusive','cancelled'))) or row['site'] not in ELIGIBLE or ('kind' in row and (row['kind']!='expand' or row['site'] not in EXPANSION)) or row['status'] not in ('pending','spent'):
             raise ValueError('Invalid Red counterattack record')
+        if 'deployedAt' in row and (row['status']!='spent' or type(row['deployedAt']) is not int or not at<=row['deployedAt']<=seconds):
+            raise ValueError('Invalid Red deployment clock')
         times.append(at)
     times.sort()
     if any(b-a<INTERVAL for a,b in zip(times,times[1:])):
@@ -33,7 +35,8 @@ def procure(state,seconds,territory,config,reserve_percent):
     validate(rows,seconds)
     if seconds<INTERVAL or len(rows)>=MAX_RECORDS or (rows and seconds-max(map(int,rows))<INTERVAL):
         return state
-    if any(r['status']=='pending' for r in rows.values()):
+    if any(r['status']=='pending' or (r['status']=='spent' and 'outcome' not in r and seconds-r.get('deployedAt',int(i))<1800)
+           for i,r in rows.items()):
         return state
     floor=max(config.get('cash_reserve',0),config['starting_cash']*reserve_percent//100)
     if state['cash']-COST<floor:
@@ -43,8 +46,16 @@ def procure(state,seconds,territory,config,reserve_percent):
     # campaign cooldown and observed-strength policy.
     options=[k for k in ELIGIBLE if territory[k] in ('blue','neutral') and k in state.get('observations',{})]
     attempts={k:[int(i) for i,r in rows.items() if r['site']==k] for k in ELIGIBLE}
-    penalties={k:sum(0 if r.get('outcome')=='won' else 4 if r.get('outcome')=='cancelled' else 12 for r in rows.values() if r['site']==k) for k in ELIGIBLE}
-    options=[k for k in options if seconds-max(attempts[k],default=-1800)>=1800
+    # Do not permanently blacklist a site after a failed game objective.
+    # Recent verified failed outcomes weigh more, and repeated failures
+    # increase the retry interval rather than wasting every available team.
+    penalties={k:sum((4 if r.get('outcome')=='cancelled' else 12 if r.get('outcome')=='inconclusive' else 0)
+                     *max(0,1-(seconds-int(i))/7200)
+                     for i,r in rows.items() if r['site']==k) for k in ELIGIBLE}
+    def ready(k):
+        recent_failures=sum(r['site']==k and r.get('outcome')=='inconclusive' and seconds-int(i)<7200 for i,r in rows.items())
+        return seconds-max(attempts[k],default=-3600)>=1800+min(2,recent_failures)*900
+    options=[k for k in options if ready(k)
              and intel.get(k,{}).get('ground',0)<8 and intel.get(k,{}).get('airDefence',0)==0]
     if options:
         def score(k):
@@ -64,7 +75,7 @@ def procure(state,seconds,territory,config,reserve_percent):
         candidates=[]
         activity=enemy_regions25.scores(state,seconds)
         for k in EXPANSION:
-            if territory[k]!='neutral' or seconds-max(attempts[k],default=-1800)<1800:
+            if territory[k]!='neutral' or not ready(k):
                 continue
             report=intel.get(k,{})
             if report.get('ground',0) or report.get('airDefence',0):
@@ -81,8 +92,19 @@ def procure(state,seconds,territory,config,reserve_percent):
     return dict(state,cash=state['cash']-COST,counterattacks=rows)
 
 
-def wire(rows):
-    return '|'.join(f"{i}:{r['site']}:{'p' if r['status']=='pending' else 's'}"+(':e' if r.get('kind')=='expand' else '') for i,r in sorted(rows.items(),key=lambda item:int(item[0]))) or 'none'
+def wire(rows,intel=None,seconds=None):
+    remembered=enemy_intel13.fresh(intel or {},seconds) if seconds is not None else {}
+    parts=[]
+    for i,r in sorted(rows.items(),key=lambda item:int(item[0])):
+        token=f"{i}:{r['site']}:{'p' if r['status']=='pending' else 's'}"+(':e' if r.get('kind')=='expand' else '')
+        if r['status']=='pending':
+            report=remembered.get(r['site'],{})
+            if report.get('airDefence',0) or report.get('ground',0)>=8:
+                token+=':h'
+            elif report.get('ground',0):
+                token+=':g'
+        parts.append(token)
+    return '|'.join(parts) or 'none'
 
 
 def split(raw):
@@ -104,7 +126,10 @@ def confirm(rows,raw,seconds,territory,*,next_territory=None):
                 raise ValueError('Unpaid or duplicate counterattack receipt')
             seen.add(ident)
             row=result[ident]
+            was_pending=row['status']=='pending'
             row['status']='spent'
+            if (len(fields)==1 and was_pending) or (len(fields)==2 and fields[1]=='w'):
+                row.setdefault('deployedAt',seconds)
             if len(fields)==2 and fields[1]=='w' and row.get('outcome')!='won':
                 if (next_territory or territory)[row['site']]!='red':
                     raise ValueError('Red objective receipt without ownership')
@@ -116,6 +141,9 @@ def confirm(rows,raw,seconds,territory,*,next_territory=None):
         if row['status']=='pending' and territory[row['site']] not in (('neutral',) if row.get('kind')=='expand' else ('blue','neutral')):
             row['status']='spent'
             row['outcome']='cancelled'
+    for row in result.values():
+        if row['status']=='spent' and 'outcome' not in row and 'deployedAt' in row and seconds-row['deployedAt']>=1800:
+            row['outcome']='inconclusive'
     validate(result,seconds)
     return result
 

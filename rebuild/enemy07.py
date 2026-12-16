@@ -97,9 +97,9 @@ def manifest(session,state,territory,grants=None,seconds=None,commitment=None):
         advanced=commitment['advancedFighters'] if commitment is not None else 0
         if type(advanced) is not int or not 0<=advanced<=100:
             raise ValueError('Invalid fighter commitment')
-        wire+='~'+enemy_loadout09.wire(grants or {})+'~'+('|'.join(targets) if targets else 'none')+'~'+enemy_qrf15.wire(qrf)+'~'+enemy_upgrade16.wire(state.get('upgrades',{}))+'~'+enemy_counter18.wire(state.get('counterattacks',{}))+'~'+str(advanced)+':'+defence
+        wire+='~'+enemy_loadout09.wire(grants or {})+'~'+('|'.join(targets) if targets else 'none')+'~'+enemy_qrf15.wire(qrf)+'~'+enemy_upgrade16.wire(state.get('upgrades',{}))+'~'+enemy_counter18.wire(state.get('counterattacks',{}),state.get('intel',{}),seconds)+'~'+str(advanced)+':'+defence
     elif state.get('counterattacks'):
-        wire+='~'+enemy_loadout09.wire(grants or {})+'~'+('|'.join(targets) if has_recon else 'none')+'~'+enemy_qrf15.wire(qrf)+'~'+enemy_upgrade16.wire(state.get('upgrades',{}))+'~'+enemy_counter18.wire(state['counterattacks'])
+        wire+='~'+enemy_loadout09.wire(grants or {})+'~'+('|'.join(targets) if has_recon else 'none')+'~'+enemy_qrf15.wire(qrf)+'~'+enemy_upgrade16.wire(state.get('upgrades',{}))+'~'+enemy_counter18.wire(state['counterattacks'],state.get('intel',{}),seconds)
     elif state.get('upgrades'):
         wire+='~'+enemy_loadout09.wire(grants or {})+'~'+('|'.join(targets) if has_recon else 'none')+'~'+enemy_qrf15.wire(qrf)+'~'+enemy_upgrade16.wire(state['upgrades'])
     elif qrf:

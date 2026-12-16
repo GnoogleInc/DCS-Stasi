@@ -180,6 +180,7 @@ def connection(reader, debug, include_debug=False):
             data['admitted']=status['admitted']
             data['enemyPresence']=debug.enemy_presence(status['session'],data.get('elapsed'),lines) if status['admitted'] else None
             data['enemyHoldReasons']=debug.enemy_hold_reasons(status['session'],lines) if status['admitted'] else {}
+            data['enemyOperationPlans']=debug.enemy_operation_plans(status['session'],data.get('elapsed'),lines) if status['admitted'] else {}
             data['enemyLiveFlights']=debug.enemy_live_flights(status['session'],data.get('elapsed'),lines) if status['admitted'] else {}
             data['redIntelligence']=debug.red_intelligence(status['session'],data.get('elapsed'),lines) if status['admitted'] else None
             data['blueIntelligence']=debug.blue_intelligence(status['session'],data.get('elapsed'),lines) if status['admitted'] else None
