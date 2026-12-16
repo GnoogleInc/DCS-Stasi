@@ -1,61 +1,73 @@
-# Airbase air-defence implementation — first increment
+# Airbase air-defence implementation
 
-This increment introduces a pure host-side airbase defence policy module at
-`rebuild/airbase_defence.py`.
+## Policy and templates
 
-## Implemented in this increment
+- Long-range SAM counts: small 0, medium 1, large 1, huge 2.
+- Medium-range SAM counts: small 1, medium 2, large 3, huge 4.
+- Every base receives local short-range and AAA point defence.
+- Each long/medium SAM site is modelled as a formation slot with integrated
+  short-range and AAA support.
+- Slots have stable IDs independent of equipment generation.
 
-- Owner-approved long-range SAM counts: small 0, medium 1, large 1, huge 2.
-- Proposed medium-range counts retained from the design discussion: 1, 2, 3, 4.
-- Short-range/AAA is represented as integrated support at every base.
-- Airbase classification helper uses native parking capacity as its primary
-  signal and validates runway lengths before classification.
-- Candidate suitability rejects failed terrain, footprint, runway or parking
-  checks and gives a modest preference to road access.
-- Deterministic best-first candidate selection prefers spacing and stable
-  coordinate tie-breaks rather than random placement.
+## Redfor equipment: exactly two generations
 
-## Redfor equipment generations
-
-The catalogue in `rebuild/airbase_defence.py` defines exactly two generations
-for each role, using stock DCS World systems only:
+`rebuild/enemy_air_defence.py` resolves equipment from the existing
+`src/Commander/GroundCatalogue.json` entries, requiring Redfor faction
+and Air defence category. It does not invent DCS unit type strings.
 
 | Role | Old | New |
 |---|---|---|
-| Long-range | SA-5 / S-200 | SA-10 / S-300PS |
-| Medium-range | SA-6 / Kub | SA-11 / Buk-M1 |
-| Short-range | SA-8 / Osa | SA-15 / Tor |
-| AAA | ZSU-23-4 Shilka | 2S6 Tunguska |
+| Long-range | S-200 (SA-5) | S-300PS (SA-10) |
+| Medium-range | Kub (SA-6) | Buk-M1 (SA-11) |
+| Short-range | Osa (SA-8) | Tor-M1 (SA-15) |
+| AAA / close defence | ZSU-23-4 Shilka | Tunguska (SA-19) |
 
-The catalogue is Redfor-only. It resolves a generation to equipment metadata;
-it does not yet spawn formations or automatically upgrade a running campaign.
-SA-5 is retained as the older long-range system. DCS documentation lists these
-ground-based radar/system families, including S-200/SA-5 and the SA-10/11/6/8/15
-and Tunguska/Shilka families. See the [DCS CH-47F guide](https://api.digitalcombatsimulator.com/upload/iblock/0fd/n8rej5yziyy44qo42m81aluvij05fsk0/DCS%20CH-47F%20Early%20Access%20Guide%20EN.pdf)
-and [DCS Flaming Cliffs manual](https://www.digitalcombatsimulator.com/upload/iblock/f6d/DCS_FC3_Flight_Manual_EN.pdf).
+These IDs are the project's existing Redfor catalogue IDs: `s200`,
+`s300ps`, `kub`, `buk_m1`, `osa`, `tor_m1`, `shilka`, and
+`tunguska`. No Bluefor or non-catalogued system is returned by the planner.
 
-## Important boundary
+## Campaign progression planner
 
-This is the first policy/planning slice. It does **not** yet change live DCS
-spawning, garrison profiles, enemy SAM group composition, persistence or the
-campaign equipment upgrade system. The current native garrison code has a
-separate generic site-garrison path; replacing that safely requires stable
-airbase defence slot identities and a native group lifecycle that does not
-conflict with existing garrison loss/capture handling.
+`plan_airbase(airbase_id, size, progress)` creates a deterministic plan:
+- progress 0.0 selects the old generation for every slot;
+- progress 1.0 selects the new generation for every slot;
+- intermediate progress upgrades a deterministic share of slots using a
+  stable hash of airbase ID and slot ID;
+- equipment changes do not change slot IDs, so a future runtime can replace
+  equipment in place rather than add extra sites;
+- a repeat call with the same inputs returns the same plan.
 
-The current size thresholds (8/16/28 parking positions) are provisional
-tuning values, not owner-approved balance decisions. They should be checked
-against exported DCS airbase snapshots before enabling automatic deployment.
+The policy fingerprint is included in campaign identity so a save prepared
+with a different air-defence policy cannot silently masquerade as the same
+campaign.
 
-## Next integration steps
+## Current implementation boundary
 
-1. Export native airbase snapshots containing runway geometry and parking
-   positions for each theatre.
-2. Tune size classification against actual bases.
-3. Add a DCS Lua candidate-area scanner using the existing runway/parking
-   clearance and terrain sampling helpers.
-4. Plan complete SAM formations as stable slots, then add native spawn,
-   observation, loss and persistence handling.
-5. Wire the airbase template to faction-specific available equipment and
-   campaign progression without respawning destroyed slots.
-6. Verify on a live DCS mission before enabling it by default.
+Implemented now:
+- pure policy/template and deterministic generation planner;
+- catalogue-backed Redfor equipment validation;
+- stable long/medium/local defence slot identities;
+- tests for template counts, catalogue restrictions, and progression
+  determinism.
+
+Not yet implemented:
+- DCS Lua terrain candidate scanning and formation footprint placement;
+- actual spawn/observe/loss/persistence lifecycle for these new defence slots;
+- reading a live campaign progression value and applying it to the planner;
+- migration of existing generic airbase garrisons to the new formation slots.
+
+The existing ground manager already has terrain, runway/parking clearance and
+ground-spawn primitives, but the new slots are not wired into its live
+garrison lifecycle yet. I am keeping that boundary explicit rather than
+silently replacing existing defenders or risking duplicate spawns.
+
+## Next integration
+
+1. Export actual runway and parking snapshots for all 44 Syria airbases and
+   tune the provisional size classification.
+2. Add a native Lua candidate scanner that rejects runway, taxiway, parking,
+   building, slope and footprint conflicts.
+3. Spawn complete formations under stable slot IDs and persist their state.
+4. Connect campaign progression to the deterministic generation planner.
+5. Verify capture, destruction, save/load and respawn behaviour in DCS before
+   enabling automatic deployment.
