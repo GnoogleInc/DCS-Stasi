@@ -120,3 +120,11 @@ def validate_slots(slots: list[dict]) -> None:
         for support in slot.get("support", {}).values():
             if support.get("id") not in _RED_AIR_DEFENCE:
                 raise ValueError("Support equipment is not a Redfor DCS catalogue item")
+
+
+def fingerprint() -> str:
+    """Version the planner together with its source DCS unit catalogue."""
+    digest = hashlib.sha256()
+    digest.update(Path(__file__).read_bytes())
+    digest.update(CATALOGUE_PATH.read_bytes())
+    return digest.hexdigest()
