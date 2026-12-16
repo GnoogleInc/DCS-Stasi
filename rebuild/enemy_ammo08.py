@@ -68,12 +68,12 @@ def validate(ledger,rows,config,seconds):
     if not isinstance(issues,dict) or not set(issues)<=set(ids):
         raise ValueError('Invalid Red ammunition issue identity')
     for ident,receipt in issues.items():
-        if (not isinstance(receipt,dict) or set(receipt)!={'serial','basket'}
+        if (not isinstance(receipt,dict) or set(receipt) not in ({'serial','basket'},{'serial','basket','base'})
                 or type(receipt['serial']) is not int or not 1<=receipt['serial']<=MAX_COUNT):
             raise ValueError('Invalid Red ammunition issue sequence')
         basket=receipt['basket']
-        base=ids[ident]['base']
-        if (not isinstance(basket,dict) or not basket
+        base=receipt.get('base',ids[ident]['base'])
+        if (base not in BASES or not isinstance(basket,dict) or not basket
                 or not set(basket)<=compatible(ids[ident]['model'],config)
                 or any(type(n) is not int or not 1<=n<=MAX_STOCK
                        or n>bases.get(base,{}).get(k,{}).get('issued',0)
@@ -83,7 +83,7 @@ def validate(ledger,rows,config,seconds):
     last_totals={}
     for ident,receipt in issues.items():
         for k,n in receipt['basket'].items():
-            key=(ids[ident]['base'],k)
+            key=(receipt.get('base',ids[ident]['base']),k)
             last_totals[key]=last_totals.get(key,0)+n
     if any(n>bases[b][k]['issued'] for (b,k),n in last_totals.items()):
         raise ValueError('Red ammunition issue exceeds recorded consumption')
@@ -98,7 +98,7 @@ def procure(state,seconds,territory,config,reserve_percent):
     goods=prices(config)
     demand={}
     for aircraft in state.get('airframes',[]):
-        base=aircraft['base']
+        base=aircraft.get('home',aircraft['base'])
         if territory.get(base)!='red' or state.get('operations',{}).get(str(aircraft['at'])) in ('l','h'):
             continue
         role=aircraft['role']
@@ -164,7 +164,7 @@ def issue(state,airframe_id,serial,basket,territory,config):
         return state
     if serial!=(old['serial']+1 if old else 1):
         raise ValueError('Stale or repeated Red sortie issue')
-    base=aircraft['base']
+    base=aircraft.get('home',aircraft['base'])
     if territory.get(base)!='red' or state.get('operations',{}).get(airframe_id) in ('l','h'):
         raise ValueError('Red airframe or home base unavailable')
     local=ledger['bases'].get(base,{})
@@ -174,6 +174,8 @@ def issue(state,airframe_id,serial,basket,territory,config):
     for k,n in basket.items():
         next_ledger['bases'][base][k]['issued']+=n
     next_ledger['issues'][airframe_id]=dict(serial=serial,basket=basket.copy())
+    if base!=aircraft['base']:
+        next_ledger['issues'][airframe_id]['base']=base
     return dict(state,ammo=next_ledger)
 
 
