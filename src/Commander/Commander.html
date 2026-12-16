@@ -3,7 +3,7 @@
 'use strict';
 const aircraftNames=/* aircraft catalogue */{"A-10A":"A-10A Thunderbolt II","A-10C_2":"A-10C II Tank Killer","AJS37":"AJS 37 Viggen","AV8BNA":"AV-8B Harrier II NA","F-100D":"F-100D Super Sabre","F-14A-95-GR":"F-14A Tomcat · Block 95","F-14A-135-GR":"F-14A Tomcat · Block 135","F-14A-135-GR-Early":"F-14A Tomcat · Block 135 Early","F-14B":"F-14B Tomcat","F-14BU":"F-14B Tomcat · Upgrade","F-15C":"F-15C Eagle","F-15ESE":"F-15E Strike Eagle","F-16C_50":"F-16C Viper · Block 50","FA-18C_hornet":"F/A-18C Hornet · Lot 20","F-4E-45MC":"F-4E Phantom II · Block 45","F-5E-3":"F-5E Tiger II","F-5E-3_FC":"F-5E Tiger II · Flaming Cliffs","F-86F Sabre":"F-86F Sabre","F-86F_FC":"F-86F Sabre · Flaming Cliffs","J-11A":"J-11A Flanker","JF-17":"JF-17 Thunder","M-2000C":"Mirage 2000C","MiG-15bis":"MiG-15bis Fagot","MiG-15bis_FC":"MiG-15bis · Flaming Cliffs","MiG-19P":"MiG-19P Farmer","MiG-21Bis":"MiG-21bis Fishbed","MiG-29 Fulcrum":"MiG-29 Fulcrum · Full fidelity","MiG-29A":"MiG-29A Fulcrum · Flaming Cliffs","MiG-29G":"MiG-29G Fulcrum · Flaming Cliffs","MiG-29S":"MiG-29S Fulcrum · Flaming Cliffs","Mirage-F1BE":"Mirage F1BE","Mirage-F1CE":"Mirage F1CE","Mirage-F1EE":"Mirage F1EE","Su-25":"Su-25 Frogfoot","Su-25T":"Su-25T Frogfoot","Su-27":"Su-27 Flanker","Su-33":"Su-33 Flanker-D","AH-64D_BLK_II":"AH-64D Apache Longbow · Block II","CH-47Fbl1":"CH-47F Chinook · Block I","Ka-50_3":"Ka-50 Black Shark 3","Mi-8MT":"Mi-8MTV2 Hip","Mi-24P":"Mi-24P Hind","OH58D":"OH-58D Kiowa Warrior","SA342L":"SA 342L Gazelle","SA342M":"SA 342M Gazelle","SA342Minigun":"SA 342 Gazelle · Minigun","SA342Mistral":"SA 342 Gazelle · Mistral","UH-1H":"UH-1H Huey","C-130J-30":"C-130J-30 Super Hercules","C-101CC":"C-101CC Aviojet","C-101EB":"C-101EB Aviojet","Christen Eagle II":"Christen Eagle II","L-39C":"L-39C Albatros","L-39ZA":"L-39ZA Albatros","MB-339A":"MB-339A","MB-339APAN":"MB-339A PAN","TF-51D":"TF-51D Mustang","Yak-52":"Yak-52","Bf-109K-4":"Bf 109 K-4 Kurfürst","F4U-1D":"F4U-1D Corsair","F4U-1D_CW":"F4U-1D Corsair · Clipped wing","FW-190A8":"Fw 190 A-8 Anton","FW-190D9":"Fw 190 D-9 Dora","I-16":"I-16 Ishak","La-7":"La-7","MosquitoFBMkVI":"Mosquito FB Mk VI","P-47D-30":"P-47D Thunderbolt · Block 30","P-47D-30bl1":"P-47D Thunderbolt · 30 early","P-47D-40":"P-47D Thunderbolt · Block 40","P-51D":"P-51D Mustang","P-51D-30-NA":"P-51D Mustang · Block 30","SpitfireLFMkIX":"Spitfire LF Mk IX","SpitfireLFMkIXCW":"Spitfire LF Mk IX · Clipped wing","A-4E-C":"A-4E Skyhawk","A-29B":"A-29B Super Tucano","Hercules":"C-130 Hercules · Community","OV-10A":"OV-10A Bronco","T-45":"T-45 Goshawk","UH-60L":"UH-60L Black Hawk","A-10C":"A-10C Warthog · Original","Hawk":"Hawk T.1A","Ka-50":"Ka-50 Black Shark · Original","Mirage-F1M-CE":"Mirage F1M · CE variant","Mirage-F1M-EE":"Mirage F1M · EE variant"}/* end catalogue */;
 const airName=k=>Object.hasOwn(aircraftNames,k)?aircraftNames[k]:k;
-const token=location.hash.slice(1);let state=null,tab='Overview',busy=false;const names=['Overview','Aircraft','Headquarters','Market','Treasury','Exports','Orders','CTLD stock','Ground forces','Map'];const $=id=>document.getElementById(id);const esc=x=>String(x??'—').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));const money=x=>x==null?'—':'$'+Number(x).toLocaleString();const notice=x=>$('notice').textContent=x;const table=(cols,rows)=>'<table><thead><tr>'+cols.map(x=>'<th>'+esc(x)+'</th>').join('')+'</tr></thead><tbody>'+rows.map(r=>'<tr>'+r.map(x=>'<td>'+x+'</td>').join('')+'</tr>').join('')+'</tbody></table>';const entries=x=>Object.entries(x||{});const open=o=>['awaiting_mission','queued','in_transit','unloading','loading','departing','resuming','driving','held','waiting','active','awaiting_ferry'].includes(o.status);const hiddenLayers=new Set();
+const token=location.hash.slice(1);let state=null,tab='Overview',busy=false;const names=['Overview','Aircraft','Headquarters','Market','Treasury','Exports','Orders','CTLD stock','Ground forces','Placement','Map'];const $=id=>document.getElementById(id);const esc=x=>String(x??'—').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));const money=x=>x==null?'—':'$'+Number(x).toLocaleString();const notice=x=>$('notice').textContent=x;const table=(cols,rows)=>'<table><thead><tr>'+cols.map(x=>'<th>'+esc(x)+'</th>').join('')+'</tr></thead><tbody>'+rows.map(r=>'<tr>'+r.map(x=>'<td>'+x+'</td>').join('')+'</tr>').join('')+'</tbody></table>';const entries=x=>Object.entries(x||{});const open=o=>['awaiting_mission','queued','in_transit','unloading','loading','departing','resuming','driving','held','waiting','active','awaiting_ferry'].includes(o.status);const hiddenLayers=new Set();
 let cart={},carrier='C-130',searchTerm='',page=0,sessionKey='',procureMode='aircraft',procureAir='',procureFamily='',procureVariant='';
 const limits={'C-130':18000,'IL-76MD':40000};
 function freight(){
@@ -172,6 +172,31 @@ function incomePanel(s){
  return '<h3>Territory income</h3><div class="metrics">'+[['Owned sites',p.sites],['Per site / 5 min',money(p.rate)],['Current rate / 5 min',money(p.sites*p.rate)],['Accrued',money(Math.floor(p.credit/period))],['Next payout',Math.floor(remaining/60)+':'+String(remaining%60).padStart(2,'0')]].map(([k,v])=>'<div class="metric"><small>'+esc(k)+'</small><strong>'+esc(v)+'</strong></div>').join('')+'</div><progress max="'+period+'" value="'+elapsed+'"></progress><p>Income accrues for the time each Blue site is held. The clock pauses with DCS.</p>';
 }
 function nav(){ $('tabs').replaceChildren(...names.map(n=>{let b=document.createElement('button');b.textContent=n;b.className=n===tab?'active':'';b.onclick=()=>{tab=n;nav();render()};return b}))}function updateChrome(s){$('cash').textContent=money(s.cash);$('hq').textContent=s.hq||'—';$('territory').textContent=s.connected?s.zones.filter(z=>z.side===2).length+'/'+s.zones.length:'—';$('pending').textContent=(s.orders||[]).filter(open).length;$('status').textContent=s.connected?(s.relay?'● Live via log relay · ':'● Live · ')+s.age+'s ago · '+Math.floor(s.missionTime/60)+' min':(s.connection||'Waiting for host')}
+let placementRecipeId='',placementCategory='',placementFaction='all',placementSelections={};
+function renderPlacement(s){
+ const recipes=(s.groundCatalogue?.recipes||[]).filter(r=>r&&typeof r.id==='string');
+ const factions=[...new Set(recipes.map(r=>r.faction||'both'))].sort();
+ if(!factions.includes(placementFaction)&&placementFaction!=='all')placementFaction='all';
+ const factionRows=recipes.filter(r=>placementFaction==='all'||r.faction===placementFaction||r.faction==='both');
+ const categories=[...new Set(factionRows.map(r=>r.category||'Other'))].sort();
+ if(!categories.includes(placementCategory))placementCategory=categories[0]||'';
+ const choices=factionRows.filter(r=>(r.category||'Other')===placementCategory).sort((a,b)=>a.label.localeCompare(b.label,undefined,{numeric:true}));
+ if(!choices.some(r=>r.id===placementRecipeId))placementRecipeId=choices[0]?.id||'';
+ const recipe=choices.find(r=>r.id===placementRecipeId);
+ const parts=recipe?(Array.isArray(recipe.components)?recipe.components:(recipe.native?[recipe.native]:[])):[];
+ const selected=placementSelections[recipe?.id]||[];
+ const options=(items,value,label)=>items.map(v=>'<option value="'+esc(v)+'" '+(v===value?'selected':'')+'>'+esc(label(v))+'</option>').join('');
+ const pretty=v=>String(v).replace(/_/g,' ').replace(/\\s+/g,' ').trim();
+ const rows=parts.map((part,i)=>'<tr><td><input type="checkbox" data-placement-part="'+i+'" '+(selected[i]?'checked':'')+' aria-label="Select '+esc(pretty(part))+'"></td><td>'+esc(pretty(part))+(parts.filter(x=>x===part).length>1?' · '+(parts.slice(0,i+1).filter(x=>x===part).length)+' of '+parts.filter(x=>x===part).length:'')+'<br><small>'+esc(part)+'</small></td><td>'+(recipe.components?'Component':'Unit')+'</td></tr>');
+ const count=selected.filter(Boolean).length;
+ const status=recipe?.status||'';
+ return '<h3>Choose a system</h3><p>Select a category, then a complete system. Its individual DCS units are listed below so you can select only the parts you want.</p>'+
+ '<div style="display:flex;gap:12px;flex-wrap:wrap;margin:12px 0"><label>Faction<br><select id="placementFaction">'+options(['all',...factions],'all'===placementFaction?'all':placementFaction,v=>v==='all'?'All factions':v==='blue'?'Blue / friendly':v==='red'?'Red / opposing':v)+'</select></label><label>Item type<br><select id="placementCategory">'+options(categories,placementCategory,v=>v)+'</select></label><label>System<br><select id="placementRecipe">'+options(choices.map(r=>r.id),placementRecipeId,id=>choices.find(r=>r.id===id)?.label||id)+'</select></label></div>'+
+ (recipe?'<h3>'+esc(recipe.label)+'</h3><p>'+esc(recipe.category)+' · '+esc(recipe.band||'Unclassified range')+' · '+esc(recipe.faction||'Faction unspecified')+' · '+esc(status.replace(/_/g,' '))+'</p>'+
+ (parts.length?'<p><strong>'+count+' / '+parts.length+'</strong> units selected <button id="placementAll">Select all</button> <button id="placementNone">Clear selection</button></p>'+table(['Select','DCS unit','Role'],rows):'<p>No native component layout is defined for this catalogue entry yet.</p>')+
+ '<p class="note">This is the hierarchical unit selector, populated from the ground catalogue. It currently records your component selection in the page; the mission bridge does not yet expose a ground-placement command, so selecting units here will not spawn them in the campaign.</p>'
+ :'<p>No systems are listed in this category.</p>');
+}
 function render(){if(!state)return;const s=state;const body=$('body');
 if(s.loading){body.innerHTML='<h2>Campaign startup</h2><p>'+esc(s.connection)+'</p><p>Keep DCS unpaused. Orders unlock automatically when ready.</p>';return}
 if(!s.connected){
@@ -215,7 +240,7 @@ html+='<h3>Supplier pickups</h3>'+table(['Order','Component','Qty','Value','Stat
 html+='<p><strong>'+rows.filter(r=>r.available).length+' available</strong> · '+rows.filter(r=>r.status!=='lost').length+' surviving · '+rows.filter(r=>r.status==='lost').length+' lost</p>';
 html+=rows.length?table(['ID','Type','Last base','Status','Pilot','Ramp','Last health','Last fuel','CTLD manifest','Note'],rows.map(r=>[esc(r.id),esc(airName(r.type)),esc(r.base),esc(r.status==='parked'&&!r.available?'inaccessible':r.status),esc(r.pilot),esc(r.display==='On ramp'?'Stand '+r.stand:r.display),pct(r.health),pct(r.fuel),esc(Array.isArray(r.manifest)?r.manifest.join(', '):null),esc(r.note)])):'<p>Waiting for the first fleet snapshot.</p>';
 html+='<p>Choose a cold dynamic slot at the listed base. Aircraft of the same type are assigned by ID. Wait for the safe parking message before leaving.</p>';
-}else if(tab==='CTLD stock'){html+='<p>Owned components available to transport pilots in F10 → CTLD. These are components, not necessarily complete vehicles.</p>'+table(['Base','Part','Stock'],entries(s.depots).flatMap(([base,stock])=>entries(stock).map(([k,v])=>[esc(base),esc(k),esc(v)])));}else if(tab==='Ground forces'){
+}else if(tab==='CTLD stock'){html+='<p>Owned components available to transport pilots in F10 → CTLD. These are components, not necessarily complete vehicles.</p>'+table(['Base','Part','Stock'],entries(s.depots).flatMap(([base,stock])=>entries(stock).map(([k,v])=>[esc(base),esc(k),esc(v)])));}else if(tab==='Placement'){html+=renderPlacement(s);}else if(tab==='Ground forces'){
 html+='<h3>Depot transfers</h3><p>Unpack an M-818 at a friendly airport or logistics site. Each truck carries up to 12 components and 4,000 kg. Choose Maintain stock to repeat trips. The quantity sets the maximum per trip. Trucks wait when inbound and stored stock cover the target.</p>';
 const jobs=entries(s.trucks).sort(([a],[b])=>a.localeCompare(b));
 if(!jobs.length)html+='<p>No supply trucks deployed.</p>';
@@ -246,7 +271,20 @@ html+='<h3>Deployed assets</h3>'+table(['Asset','Type','Name'],s.assets.map(a=>[
 }else if(tab==='Map'){html+=renderMap(s)}else html+='<p>Next integration stages: live verification of parking and slot admission; multi-vehicle groups and expanded recovery; native bay reconciliation and live supplier flight tests; expanded markets, contracts and aggression.</p>';const previous=$('field')?.value;
 const selections=new Map();
 for(const row of body.querySelectorAll('.truck'))selections.set(row.dataset.id,Array.from(row.querySelectorAll('select,input'),e=>[e.className,e.value]));
-body.innerHTML=html;if(tab==="Market") freight();
+body.innerHTML=html;
+if(tab==='Placement'){
+ const f=$('placementFaction'),c=$('placementCategory'),r=$('placementRecipe');
+ if(f)f.onchange=e=>{placementFaction=e.target.value;placementCategory='';placementRecipeId='';render()};
+ if(c)c.onchange=e=>{placementCategory=e.target.value;placementRecipeId='';render()};
+ if(r)r.onchange=e=>{placementRecipeId=e.target.value;render()};
+ for(const b of body.querySelectorAll('[data-placement-part]'))b.onchange=e=>{
+  const id=placementRecipeId,idx=Number(e.target.dataset.placementPart),a=placementSelections[id]||[];
+  a[idx]=e.target.checked;placementSelections[id]=a;render();
+ };
+ if($('placementAll'))$('placementAll').onclick=()=>{const recipe=(s.groundCatalogue?.recipes||[]).find(x=>x.id===placementRecipeId);const n=recipe?(recipe.components?.length||(recipe.native?1:0)):0;placementSelections[placementRecipeId]=Array(n).fill(true);render()};
+ if($('placementNone'))$('placementNone').onclick=()=>{placementSelections[placementRecipeId]=[];render()};
+}
+if(tab==="Market") freight();
 for(const b of body.querySelectorAll('[data-layer]')) b.onclick=()=>{
  const k=b.dataset.layer;
  if(hiddenLayers.has(k))hiddenLayers.delete(k);else hiddenLayers.add(k);
