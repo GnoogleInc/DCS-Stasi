@@ -72,18 +72,15 @@ end""")
     if raw=="none" then return out end
     local parts={}
     for token in raw:gmatch("[^|]+") do
-        local red=token:sub(1,2)=="r:"
-        local rawId=red and token:sub(3) or token
+        local prefix,rawId=token:match("^([rnd]):(%d+)$")
+        if not prefix then rawId=token;prefix="b" end
         local id=tonumber(rawId)
         local s=id and territoryCapture.byId[id]
-        if not s or s.openingOwner=="blue" or tostring(id)~=rawId or out[id] or (red and not garrison.neutral[id]) then return nil end
-        local r=garrison.sites[id]
-        local neutral=garrison.neutral[id]
-        if not r and neutral then
-            for i in ipairs(neutral.units) do if lost[id..":"..i] then r=neutral;break end end
-        end
-        if not red and r then for i in ipairs(r.units) do if not lost[id..":"..i] then return nil end end end
-        out[id]=red and "red" or "blue";parts[#parts+1]=token
+        if not s or s.openingOwner=="blue" or tostring(id)~=rawId or out[id] or
+            ((prefix=="r" or prefix=="d") and s.openingOwner~="neutral") or
+            (prefix=="n" and s.openingOwner~="red") then return nil end
+        out[id]=prefix=="n" and "neutral" or prefix=="b" and "blue" or prefix=="r" and "paid" or "red"
+        parts[#parts+1]=token
     end
     table.sort(parts)
     if table.concat(parts,"|")~=raw then return nil end
@@ -91,62 +88,113 @@ end""")
 end
 function territoryCapture.wire()
     local parts={}
-    for id in pairs(territoryCapture.captured) do parts[#parts+1]=tostring(id) end
-    for id in pairs(territoryCapture.expanded or {}) do parts[#parts+1]="r:"..id end
+    for _,s in ipairs(territoryMap.sites) do
+        if s.owner~=s.openingOwner then
+            if s.owner=="blue" then parts[#parts+1]=tostring(s.id)
+            elseif s.owner=="neutral" then parts[#parts+1]="n:"..s.id
+            elseif s.owner=="red" then
+                parts[#parts+1]=(garrison.sites[s.id] and "r:" or "d:")..s.id
+            end
+        end
+    end
     table.sort(parts)
     return #parts>0 and table.concat(parts,"|") or "none"
 end
 function territoryCapture.restore(ids)
     territoryCapture.captured={};territoryCapture.expanded={}
     for id,owner in pairs(ids) do
+        local paid=owner=="paid"
+        if paid then owner="red" end
         territoryCapture.byId[id].owner=owner
-        if owner=="blue" then territoryCapture.captured[id]=true
-        else territoryCapture.expanded[id]=true end
+        if owner=="blue" then territoryCapture.captured[id]=true end
+        if paid then territoryCapture.expanded[id]=true end
         local r=garrison.neutral[id]
         if r then
-            local used=owner=="red"
+            local used=paid
             for i in ipairs(r.units) do if garrison.lost[id..":"..i] then used=true end end
             if used then garrison.sites[id]=r end
         end
     end
 end
 """)
-    block(b'function territoryCapture.claim(s)',b'function territoryCapture.poll(players,now,mutate)',b'''function territoryCapture.transfer(s,owner)
-    if s.owner==owner then return false end
-    if owner~="blue" then
-        if owner~="red" or s.kind=="airbase" then return false end
-        if s.owner=="neutral" then
-            if s.openingOwner~="neutral" or not garrison.neutral[s.id] then return false end
-        elseif s.owner~="blue" or (s.openingOwner~="red" and not garrison.sites[s.id]) then return false end
-    end
+    block(b'function territoryCapture.claim(s)',b'function territoryCapture.poll(players,now,mutate)',b'''function territoryCapture.transfer(s,owner,paid)
+    if s.owner==owner or s.openingOwner=="blue" then return false end
+    if owner~="blue" and owner~="red" and owner~="neutral" then return false end
     if s.kind=="airbase" then
-        local ok,verified=pcall(territoryCapture.native,s,BLUE)
+        local side=owner=="blue" and BLUE or owner=="red" and coalition.side.RED or coalition.side.NEUTRAL
+        local ok,verified=pcall(territoryCapture.native,s,side)
         if not ok or not verified then
             territoryCapture.nativeReady[s.id]=nil;warn("capture native transfer uncertain "..s.name);return false
         end
+        territoryCapture.nativeReady[s.id]=true
+        if territoryCapture.onTransfer then territoryCapture.onTransfer(s.id,owner) end
     end
-    local wasNeutral=s.owner=="neutral"
     s.owner=owner;territoryCapture.captured[s.id]=owner=="blue" and true or nil
     territoryCapture.expanded=territoryCapture.expanded or {}
-    territoryCapture.expanded[s.id]=owner=="red" and s.openingOwner=="neutral" and true or nil
-    if owner=="red" and garrison.neutral[s.id] and not garrison.sites[s.id] then garrison.sites[s.id]=garrison.neutral[s.id] end
+    territoryCapture.expanded[s.id]=paid and owner=="red" and s.openingOwner=="neutral" and true or nil
+    if paid and owner=="red" and garrison.neutral[s.id] and not garrison.sites[s.id] then garrison.sites[s.id]=garrison.neutral[s.id] end
     territoryCapture.hold[s.id]=nil;checkpointRequested=true
     if s.marked then pcall(territoryMap.mark,s) end
-    local action=owner=="blue" and "captured" or wasNeutral and "expanded" or "recaptured"
+    local action=owner=="neutral" and "vacated" or owner=="blue" and "captured" or "recaptured"
     log("territory "..action.." "..debugSession.." "..s.id.." "..s.name)
     if trigger and trigger.action and trigger.action.outTextForCoalition then
-        pcall(trigger.action.outTextForCoalition,BLUE,(owner=="blue" and "Site captured: " or wasNeutral and "Neutral site taken by Red: " or "Site recaptured by Red: ")..s.name,15)
+        pcall(trigger.action.outTextForCoalition,BLUE,s.name..": "..(owner=="neutral" and "neutral (unclaimed)" or owner.." control"),15)
     end
     return true
 end
 function territoryCapture.claim(s) return territoryCapture.transfer(s,"blue") end
 ''')
-    replace(b'''        if territoryCapture.eligible(s,blue,red) then
+    block(b'function territoryCapture.eligible(s,blue,red)',b'-- Anchor for ground_manager.py:',b'''function territoryCapture.presence(s,blue,red)
+    local b,r=false,false
+    for _,p in ipairs(blue) do if garrison.inside(s,p) then b=true;break end end
+    for _,p in ipairs(red) do if garrison.inside(s,p) then r=true;break end end
+    local guard=garrison.sites[s.id]
+    -- Streamed (not destroyed) defenders still physically occupy a site
+    -- in the campaign. A live group is judged by its actual unit positions.
+    if s.owner=="red" and guard and guard.phase~="active" and guard.phase~="cleared" and garrison.remaining(guard)>0 then r=true end
+    return b,r
+end
+function territoryCapture.reason(s,blue,red)
+    if s.owner=="blue" then return nil end
+    local b,r=territoryCapture.presence(s,blue,red)
+    if not b then return "blue_ground=0" end
+    if r then return "red_ground=1" end
+    if s.kind=="airbase" and not territoryCapture.nativeReady[s.id] then return "native=0" end
+    return "eligible"
+end
+function territoryCapture.eligible(s,blue,red)
+    return territoryCapture.reason(s,blue,red)=="eligible"
+end
+''')
+    block(b'    local chosen\n    for _,s in ipairs(territoryMap.sites) do',b'    -- Report the sites Blue ground troops are standing in',b'''    local chosen,desired,vacant
+    for _,s in ipairs(territoryMap.sites) do
+        if s.openingOwner~="blue" then
+            local b,r=territoryCapture.presence(s,blue,red)
+            local target
+            local abandoned=(s.owner=="blue" and not b) or (s.owner=="red" and not r)
+            if abandoned and not vacant then vacant=s end
+            if (abandoned or s.owner=="neutral") and b~=r then
+                target=b and "blue" or "red"
+                if target=="red" and territoryCapture.counterPending and territoryCapture.counterPending(s.id) then target=nil end
+                if s.kind=="airbase" and not territoryCapture.nativeReady[s.id] then target=nil end
+            end
             local h=territoryCapture.hold[s.id]
-            if not h or now-h.last>7 then h={since=now};territoryCapture.hold[s.id]=h end
-            h.last=now
-            if now-h.since>=territoryCapture.holdSeconds and not chosen then chosen=s end
-        else territoryCapture.hold[s.id]=nil end''',b'''        if Fleet.territory.hold(territoryCapture.hold,s.id,territoryCapture.eligible(s,blue,red),now,territoryCapture.holdSeconds) and not chosen then chosen=s end''')
+            if h and h.owner~=target then territoryCapture.hold[s.id]=nil end
+            local ready=Fleet.territory.hold(territoryCapture.hold,s.id,target~=nil,now,territoryCapture.holdSeconds)
+            if territoryCapture.hold[s.id] then territoryCapture.hold[s.id].owner=target end
+            if ready and s.owner=="neutral" and not chosen then chosen=s;desired=target end
+        end
+    end
+    if mutate and vacant then
+        -- The uninterrupted capture clock can start on the first observation
+        -- of friendly-only presence, even when relinquishing the old owner.
+        local h=territoryCapture.hold[vacant.id]
+        local changed=territoryCapture.transfer(vacant,"neutral")
+        if changed then territoryCapture.hold[vacant.id]=h end
+        return changed
+    end
+''')
+    replace(b'    if mutate and chosen then return territoryCapture.claim(chosen) end',b'    if mutate and chosen then return territoryCapture.transfer(chosen,desired) end')
     # Publish a current capture snapshot for Commander. The old independent
     # blocker messages survived after troops left or the site was captured.
     replace(b'    if not next(players) then territoryCapture.hold={};territoryCapture.reported={};return false end',
@@ -157,7 +205,7 @@ function territoryCapture.claim(s) return territoryCapture.transfer(s,"blue") en
             b'        end\n'
             b'        return false\n'
             b'    end')
-    block(b'    -- Report the sites Blue ground troops are standing in',b'    if mutate and chosen then return territoryCapture.claim(chosen) end',b'''    local armed,ready,oldest=0,0,0
+    block(b'    -- Report the sites Blue ground troops are standing in',b'    if mutate and chosen then return territoryCapture.transfer(chosen,desired) end',b'''    local armed,ready,oldest=0,0,0
     local blockers,signature={},{}
     for _,s in ipairs(territoryMap.sites) do
         local why=territoryCapture.reason(s,blue,red)
@@ -197,6 +245,7 @@ function territoryCapture.claim(s) return territoryCapture.transfer(s,"blue") en
     # Keep their defenders active while those pilots are connected.
     replace(b'function garrison.poll(players,now,mutate)',
             b'function garrison.poll(players,now,mutate,blueGround)')
+    replace(b'            elseif d<=range^2 and d<nearestD and now>=(r.retry or 0) then',b'            elseif r.site.owner=="red" and d<=range^2 and d<nearestD and now>=(r.retry or 0) then')
     replace(b'        local range=r.site.kind=="sam" and 45000 or 30000',
             b'        for _,p in ipairs(blueGround or {}) do d=math.min(d,distance(p,r.site)) end\n'
             b'        local range=r.site.kind=="sam" and 45000 or 30000')
