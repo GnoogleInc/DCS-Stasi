@@ -108,7 +108,8 @@ The stock DCS vehicle catalogue identifies these S-200/SA-5 components:
 - P-14 search radar: `P14_SR`
 - ST-68U search radar: `RLS_19J6`
 - Square Pair tracking radar: `RPC_5N62V`
-- S-200 launcher: `S-200_Launcher`
+- S-200 launcher: `S-200_Launcher` (six launchers are represented in the catalogue recipe)
+- S-200 power station: `generator_5i57`
 
 This confirms the S-200 old long-range pairing. Earlier notes that replaced it
 with S-125 were incorrect and have been reversed. The component list is a
