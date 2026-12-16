@@ -228,9 +228,9 @@ def procure(state, seconds, territory, config, settings=None):
     return dict(state, cash=state['cash']-price, airframes=rows+[purchase])
 
 
-def policy(config, territory):
+def policy(config, territory, *, calculate_policy=economy05.site_policy):
     territory06.validate(territory)
-    return economy05.site_policy(
+    return calculate_policy(
         (s['kind'] for key, s in SITES.items() if territory[key] == 'red'),
         config['territory_rate'])
 
@@ -282,14 +282,16 @@ def initial(data, config):
                 cash=config['starting_cash'], observations={}, airframes=[])
 
 
-def advance(previous, old_seconds, seconds, territory, old_losses, new_losses, config):
+def advance(previous, old_seconds, seconds, territory, old_losses, new_losses, config, *,
+            calculate_income=economy05.income, calculate_policy=economy05.site_policy):
     validate(previous, config, old_seconds, old_losses)
     if type(seconds) is not int or seconds < old_seconds:
         raise ValueError('Invalid Red campaign clock')
     old, new = set(old_losses), set(territory06.validate_losses(new_losses))
     if not old.issubset(new):
         raise ValueError('Red losses cannot regenerate')
-    earned, carry = economy05.income(previous, old_seconds, seconds, policy(config, territory)['rate'])
+    earned, carry = calculate_income(previous, old_seconds, seconds,
+                                     policy(config, territory, calculate_policy=calculate_policy)['rate'])
     observations = {k: v.copy() for k, v in previous['observations'].items()}
     for key in sorted({token.split(':')[0] for token in new - old}):
         observations[key] = dict(seconds=seconds,
