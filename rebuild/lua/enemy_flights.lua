@@ -817,9 +817,9 @@ function enemyAir.combatLimit(now)
     -- No strategic sortie ceiling. Native work remains serialized by the tick.
     return math.huge
 end
--- One game response wave may commit two separate paid aircraft. Keep the
--- cooldown and the latest completed evidence so one alert cannot spawn
--- unlimited replacements. Native groups continue to own one airframe each.
+-- QRF responses can contain any number of separately paid airframes.
+-- Cooldowns age evidence and avoid replaying a stale alert; they are not
+-- aircraft-count or formation-size ceilings.
 function enemyAir.recordQrf(site,at,now,quantity)
     enemyAir.qrfWaves=enemyAir.qrfWaves or {}
     local wave=enemyAir.qrfWaves[site]
@@ -1128,11 +1128,6 @@ function enemyAir.poll(players,now,mutate)
         if enemyAir.retaskQrf(now) then return true end
         if now<enemyAir.next then return false end
         enemyAir.next=now+15
-        local n,drones=enemyAir.quarantineCount()
-        for _,flight in pairs(enemyAir.flights) do
-        if flight.recon then drones=drones+enemyAir.memberSize(flight)
-        elseif not flight.delivery then n=n+enemyAir.memberSize(flight) end
-    end
         local ids={}
         for id in pairs(enemyAir.requests) do ids[#ids+1]=id end
         table.sort(ids,function(a,b)return tonumber(a)<tonumber(b)end)
