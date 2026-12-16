@@ -68,7 +68,7 @@ def split(raw):
     return states,result
 
 
-def authorize(state,requests,previous,territory,config):
+def authorize(state,requests,previous,territory,config,*,commitment=None):
     """Return next ledger and session-local grants; publish only after save.
 
     Retain an existing grant while the identical request is outstanding.
@@ -79,7 +79,7 @@ def authorize(state,requests,previous,territory,config):
     aircraft={str(row['at']):row for row in state.get('airframes',[])}
     for ident,nonce in sorted(requests.items(),key=lambda item:int(item[0])):
         row=aircraft.get(ident)
-        if not row or row['role'] not in ('fighter','strike','bomber') or territory.get(row['base'])!='red' or ident in state.get('operations',{}):
+        if not row or row['role'] not in ('fighter','strike','bomber') or territory.get(row.get('home',row['base']))!='red' or ident in state.get('operations',{}):
             continue
         if ident in previous and previous[ident]['nonce']==nonce:
             grants[ident]=previous[ident]
@@ -88,7 +88,7 @@ def authorize(state,requests,previous,territory,config):
         # changed request until the previous one has disappeared at checkpoint.
         if ident in previous:
             continue
-        local=next_state.get('ammo',ammo.empty())['bases'].get(row['base'],{})
+        local=next_state.get('ammo',ammo.empty())['bases'].get(row.get('home',row['base']),{})
         goods=ammo.prices(config)
         options=[(goods[p['sku']]['price'],key,p) for key,p in PROFILES.items()
                  if p['model']==row['model'] and role(p)==row['role'] and p['sku'] in goods
@@ -96,9 +96,17 @@ def authorize(state,requests,previous,territory,config):
                  and ammo.stock(local.get(p['sku'],{'bought':0,'issued':0}))>=count(p)]
         if not options:
             continue
-        _,key,p=min(options,key=lambda choice:(choice[0],choice[1]))
         old=next_state.get('ammo',ammo.empty())['issues'].get(ident)
         serial=old['serial']+1 if old else 1
+        # Only the MiG-21 has two existing implemented selectable profiles.
+        # Prefer the upgraded profile on a deterministic share of its paid
+        # sorties; if it is out of stock, use the available compatible one.
+        if commitment is not None and row['model']=='MiG-21Bis':
+            percent=commitment['advancedWeapons']
+            newer=(int(ident)*17+serial*37)%100<percent
+            preferred=[choice for choice in options if (choice[1]=='r60')==newer]
+            options=preferred or options
+        _,key,p=min(options,key=lambda choice:(choice[0],choice[1]))
         next_state=ammo.issue(next_state,ident,serial,{p['sku']:count(p)},territory,config)
         grants[ident]=dict(nonce=nonce,profile=key)
     return next_state,grants
