@@ -163,7 +163,7 @@ function renderMap(s){
  h+='</svg><p class="map-meta">Green · Blue &nbsp; / &nbsp; Coral · Red &nbsp; / &nbsp; Grey · Neutral &nbsp; / &nbsp; Amber · DCS runways and parking</p>';
  h+='<p>DCS airfield geometry is read directly from the mission. Airbase perimeters are estimated from DCS runway and parking footprints with a 300 m buffer; other campaign outlines show strategic areas, not guaranteed buildable ground. Actual placement still depends on terrain slope, surface type, runway/parking clearance and nearby objects.</p>';
  h+='<h3>Native DCS airfields</h3>'+table(['Airfield','Coalition','Runways','Parking spots'],bases.map(b=>[esc(b.name),b.side===2?'Blue':b.side===1?'Red':'Neutral',esc((b.runways||[]).length),esc((b.parking||[]).length)]));
- return h+table(['Campaign area','Type','Owner','Radius / shape'],zones.filter(z=>!hiddenLayers.has(z.airbase?'Airfields':'Territory')).map(z=>[esc(z.name),esc(z.zone_type||'Site'),z.side===2?'Blue':z.side===1?'Red':'Neutral',Number.isFinite(z.radius)?Math.round(z.radius)+' m':(z.vertices?.length||0)+' vertices']));
+ return h+table(['Campaign area','Type','Owner','Radius / shape'],zones.filter(z=>!hiddenLayers.has(z.airbase?'Airfields':'Territory')).map(z=>[esc(z.name),esc(z.zone_type||'Site'),z.side===2?'Blue':z.side===1?'Red':'Neutral',z.airbase?(airbasePerimeters.has(z)?'DCS footprint + 300 m':'DCS footprint unavailable'):Number.isFinite(z.radius)?Math.round(z.radius)+' m':(z.vertices?.length||0)+' vertices']));
 }
 function incomePanel(s){
  const p=s.income;if(!p)return '';
