@@ -77,7 +77,7 @@ class EnemyAirDefence(unittest.TestCase):
         self.assertTrue(any(s["generation"] == "old" for s in first))
         self.assertTrue(any(s["generation"] == "new" for s in first))
 
-    def test_runtime_readiness_fails_closed_without_native_unit_types(self):
+    def test_runtime_readiness_fails_closed_until_group_runtime_is_verified(self):
         readiness = defence.runtime_readiness()
         self.assertFalse(readiness["ready"])
         self.assertEqual(len(readiness["missing"]), 8)
