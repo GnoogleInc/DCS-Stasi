@@ -13,7 +13,7 @@
 
 `rebuild/enemy_air_defence.py` resolves equipment from the existing
 `src/Commander/GroundCatalogue.json` entries, requiring Redfor faction
-and Air defence category. It does not invent DCS unit type strings.
+and Air defence category. Native component type references are recorded separately in `DCS_UNIT_TYPES`; they are cross-checked against the pydcs vehicle catalogue and Eagle Dynamics' Mission Editor unit list.
 
 | Role | Old | New |
 |---|---|---|
@@ -99,3 +99,25 @@ profile or claim that live SAM groups are deployed. The next required data is
 the native DCS unit type and battery composition for each selected recipe,
 then a dedicated persistent slot lifecycle can be added alongside the generic
 garrison without corrupting its loss tokens or capture rules.
+
+
+## Native DCS component research
+
+The stock DCS vehicle catalogue identifies the S-200/SA-5 components:
+- P-14 search radar: `P14_SR`
+- ST-68U search radar: `RLS_19J6`
+- Square Pair tracking radar: `RPC_5N62V`
+- S-200 launcher: `S-200_Launcher`
+
+This confirms the S-200 old long-range pairing. Earlier notes that replaced it
+with S-125 were incorrect and have been reversed. The component list is a
+reference only; it does not yet mean a complete battery composition or live
+spawn is runtime-ready.
+
+Additional Redfor early-warning radar candidates found in the stock catalogue:
+`1L13 EWR` and `55G6 EWR`. These are recorded as possible base-level
+warning assets, not counted as SAM sites in the airbase templates.
+
+Source cross-checks: pydcs' DCS vehicle catalogue and the Eagle Dynamics
+Mission Editor unit-type list. Component IDs still require in-game validation
+against the target DCS build before live spawning is enabled.
