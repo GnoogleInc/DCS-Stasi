@@ -1,7 +1,9 @@
 """Use the optional C++ worker for campaign economy; retain the Python fallback."""
 import logging
+import os
 import shutil
 import subprocess
+import tempfile
 from pathlib import Path
 import sys
 
@@ -20,34 +22,94 @@ def find_worker():
     return None
 
 
+def find_msvc():
+    """Find a Visual Studio C++ installation even outside its developer prompt."""
+    if sys.platform != 'win32':
+        return None
+    vswhere = shutil.which('vswhere.exe')
+    if not vswhere:
+        for key in ('ProgramFiles(x86)', 'ProgramFiles'):
+            folder = os.environ.get(key)
+            if folder:
+                candidate = Path(folder) / 'Microsoft Visual Studio' / 'Installer' / 'vswhere.exe'
+                if candidate.is_file():
+                    vswhere = str(candidate)
+                    break
+    if not vswhere:
+        return None
+    try:
+        output = subprocess.check_output(
+            [vswhere, '-latest', '-products', '*', '-requires',
+             'Microsoft.VisualStudio.Component.VC.Tools.x86.x64',
+             '-property', 'installationPath', '-utf8'],
+            timeout=10, encoding='utf-8', errors='replace')
+    except (OSError, subprocess.SubprocessError):
+        return None
+    for installation in output.splitlines():
+        if installation.strip():
+            vcvars = Path(installation.strip()) / 'VC' / 'Auxiliary' / 'Build' / 'vcvars64.bat'
+            if vcvars.is_file():
+                return vcvars
+    return None
+
+
 def prepare_worker(report):
-    """Build once when a compiler is available. A missing toolchain never blocks DCS."""
+    """Build the single translation unit only when a usable compiler is present."""
     found = find_worker()
     if found is not None:
         report('Campaign engine: C++ worker available')
         return found
-    cmake = shutil.which('cmake')
-    compiler = shutil.which('g++')
     source = ROOT / 'next' / 'engine' / 'worker.cpp'
     build = ROOT / 'out' / 'stasi-next'
-    if not source.is_file() or not (cmake or compiler):
-        report('Campaign engine: Python (optional C++ build tools not installed)')
+    windows = sys.platform == 'win32'
+    compiler = shutil.which('g++') or (None if windows else shutil.which('clang++') or shutil.which('c++'))
+    cl = shutil.which('cl.exe') if windows else None
+    vcvars = find_msvc() if windows and not compiler and not (cl and os.environ.get('INCLUDE') and os.environ.get('LIB')) else None
+    if not source.is_file():
+        report('Campaign engine: Python (C++ worker source not found)')
         return None
-    report('Campaign engine: building C++ worker')
+    if not (compiler or cl or vcvars):
+        report('Campaign engine: Python (no C++ compiler found; install Visual Studio Build Tools with Desktop development with C++ on Windows)')
+        return None
+    report('Campaign engine: building C++ worker (' + ('GNU/Clang' if compiler else 'MSVC') + ')')
     try:
-        if cmake:
-            subprocess.run([cmake, '-S', str(ROOT / 'next'), '-B', str(build),
-                            '-DBUILD_TESTING=OFF'], check=True, timeout=90)
-            subprocess.run([cmake, '--build', str(build), '--config', 'Release'],
-                           check=True, timeout=90)
-        else:
-            build.mkdir(parents=True, exist_ok=True)
-            name = 'StasiWorker.exe' if sys.platform == 'win32' else 'StasiWorker'
-            temporary = build / (name + '.tmp')
-            subprocess.run([compiler, '-std=c++20', '-O2', str(source), '-o', str(temporary)],
-                           check=True, timeout=90)
+        build.mkdir(parents=True, exist_ok=True)
+        name = 'StasiWorker.exe' if windows else 'StasiWorker'
+        # Isolated compiler output avoids stale CMake/NMake caches and never
+        # publishes a half-built executable. No compiler install is attempted.
+        with tempfile.TemporaryDirectory(prefix='worker-', dir=build) as folder:
+            work = Path(folder)
+            temporary = work / name
+            if compiler:
+                flags = ['-static'] if windows else []
+                subprocess.run([compiler, '-std=c++20', '-O2', *flags, str(source), '-o', str(temporary)],
+                               cwd=work, check=True, timeout=90)
+            elif vcvars:
+                # vcvars configures PATH, INCLUDE and LIB for the SDK/compiler.
+                # Use a local batch file with a simple basename, so cmd's
+                # nested quote handling cannot break paths containing spaces.
+                env = os.environ.copy()
+                env['STASI_VCVARS'] = str(vcvars)
+                env['STASI_WORKER_SOURCE'] = str(source)
+                script = work / 'build-worker.cmd'
+                script.write_bytes(b'@echo off\r\n'
+                                   b'call "%STASI_VCVARS%" >nul\r\n'
+                                   b'if errorlevel 1 exit /b 1\r\n'
+                                   b'cl.exe /nologo /EHsc /std:c++20 /O2 /MT "%STASI_WORKER_SOURCE%" /Fe:StasiWorker.exe\r\n'
+                                   b'exit /b %errorlevel%\r\n')
+                subprocess.run([os.environ.get('COMSPEC', 'cmd.exe'), '/d', '/c', script.name],
+                               cwd=work, env=env, check=True, timeout=90)
+            else:
+                subprocess.run([cl, '/nologo', '/EHsc', '/std:c++20', '/O2', '/MT', str(source), '/Fe:StasiWorker.exe'],
+                               cwd=work, check=True, timeout=90)
+            # Verify that the result actually starts and speaks the worker protocol
+            # before the normal launcher and economy thread can use it.
+            reply = subprocess.check_output([str(temporary), '--shadow-stdio'],
+                                            input=b'STASI1 PING 1 1\n', timeout=5)
+            if reply.strip() != b'STASI1 OK PING 1 1 1 0':
+                raise ValueError('C++ worker handshake failed')
             temporary.replace(build / name)
-    except (OSError, subprocess.SubprocessError) as exc:
+    except (OSError, subprocess.SubprocessError, ValueError) as exc:
         report('Campaign engine: C++ build unavailable; using Python (' + str(exc) + ')')
         return None
     found = find_worker()
