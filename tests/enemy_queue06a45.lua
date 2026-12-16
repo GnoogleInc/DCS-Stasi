@@ -1,5 +1,5 @@
 -- Red aircraft are grouped when compatible paid airframes share a base and mission.
-enemyAir={manifest={},requests={},assignments={},requestStarted={},grants={},flights={},pendingSpawn={},
+enemyAir={manifest={},requests={},assignments={},requestStarted={},requestSerial=0,grants={},flights={},pendingSpawn={},
     states={},memberSize=function(r)return r.memberCount or 1 end}
 territoryCapture={byId={}}
 function distance(a,b)return (a.x-b.x)^2+(a.z-b.z)^2 end
