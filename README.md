@@ -18,7 +18,8 @@ and save/rehost in that order. Fix failures in these systems before expanding
 the engine or optimising further. No native DCS verification is claimed for
 offline fixtures.
 
-## Current test · Foundation 06a58
+## Current test · Foundation 06a59
+[Location-first Commander map inspector](docs/native06a59.md).
 [Ballistic missile game catalogue revision](docs/native06a58.md).
 [Player-owned game fire support](docs/native06a57.md).
 [Live helicopter game charter route editing](docs/native06a56.md).
