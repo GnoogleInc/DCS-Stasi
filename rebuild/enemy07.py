@@ -6,6 +6,7 @@ import enemy_upgrade16
 import enemy_counter18
 import enemy_regions25
 import enemy_intel13
+import territory06
 from pathlib import Path
 
 SOURCE=Path(__file__).resolve().parent/'lua'/'enemy_flights.lua'
@@ -26,21 +27,54 @@ def validate(states,rows):
     return states
 
 
+def flight_receipts(raw):
+    states,homes={},{}
+    if raw in (None,'pending','none'):
+        return states,homes
+    seen=set()
+    for token in raw.split('|'):
+        fields=token.split(':')
+        if len(fields) not in (2,3) or fields[0] in seen:
+            raise ValueError('Invalid Red aircraft snapshot')
+        key,state=fields[:2]
+        seen.add(key)
+        if state!='a' or len(fields)!=3:
+            states[key]=state
+        if len(fields)==3:
+            homes[key]=fields[2]
+    return states,homes
+
+
 def advance(previous,raw):
     old=previous.get('operations',{})
     if raw is None or raw=='pending':
         return old.copy()
-    states={}
-    if raw!='none':
-        for token in raw.split('|'):
-            key,sep,state=token.partition(':')
-            if not sep or key in states:
-                raise ValueError('Invalid Red aircraft snapshot')
-            states[key]=state
+    states,_=flight_receipts(raw)
     validate(states,previous.get('airframes',[]))
     if any(states.get(k)!=v for k,v in old.items() if v in TERMINAL):
         raise ValueError('Red aircraft losses and holds cannot regenerate')
     return states
+
+
+def recovered_rows(previous,raw,territory):
+    """A relocation receipt is published only following native landing and retirement."""
+    rows=[r.copy() for r in previous.get('airframes',[])]
+    by_id={str(r['at']):r for r in rows}
+    states,homes=flight_receipts(raw)
+    bases={str(s['id']) for s in territory06.SITES if s['kind']=='airbase' and s['owner']=='red'}
+    for key,base in homes.items():
+        row=by_id.get(key)
+        if not row or base not in bases:
+            raise ValueError('Invalid recovered Red aircraft home')
+        if base==row.get('home',row['base']):
+            continue
+        if key in states or previous.get('operations',{}).get(key) in TERMINAL or territory.get(base)!='red':
+            raise ValueError('Red relocation without a recovered airframe')
+        if base==row['base']:
+            row.pop('home',None)
+        else:
+            row['home']=base
+    return rows
 
 
 def manifest(session,state,territory,grants=None,seconds=None):
@@ -48,9 +82,10 @@ def manifest(session,state,territory,grants=None,seconds=None):
     for row in state.get('airframes',[]):
         key=str(row['at'])
         status=state.get('operations',{}).get(key,'a')
-        if status not in TERMINAL and (territory[row['base']]!='red' or row['role'] not in ('fighter','strike','bomber','recon','transport')):
+        base=row.get('home',row['base'])
+        if status not in TERMINAL and (territory[base]!='red' or row['role'] not in ('fighter','strike','bomber','recon','transport')):
             status='x'
-        rows.append(':'.join((key,row['base'],row['model'],status)))
+        rows.append(':'.join((key,base,row['model'],status)))
     wire=session+'|'+('|'.join(rows) or 'none')
     qrf=enemy_qrf15.queue(state,territory,seconds)
     has_recon=any(row['role']=='recon' and state.get('operations',{}).get(str(row['at'])) not in ('l','h')
