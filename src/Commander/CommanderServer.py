@@ -26,7 +26,8 @@ def compatible_weapons(catalog):
 SAVES=ROOT/'Runtime'
 INBOX=SAVES/'Orders'
 # Generated from the packaged mission by Tools/BuildSharedData.py.
-CONFIG=json.loads((ROOT/'CampaignDefaults.json').read_text(encoding='utf-8'))\nGROUND_CATALOGUE=json.loads((ROOT/'GroundCatalogue.json').read_text(encoding='utf-8'))
+CONFIG=json.loads((ROOT/'CampaignDefaults.json').read_text(encoding='utf-8'))
+GROUND_CATALOGUE=json.loads((ROOT/'GroundCatalogue.json').read_text(encoding='utf-8'))
 SERVER=secrets.token_hex(16)
 BEAT=0
 BEAT_LOCK=threading.Lock()
