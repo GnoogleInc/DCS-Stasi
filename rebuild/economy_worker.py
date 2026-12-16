@@ -4,6 +4,7 @@ import os
 import shutil
 import subprocess
 import tempfile
+import time
 from pathlib import Path
 import sys
 
@@ -77,7 +78,7 @@ def prepare_worker(report):
         name = 'StasiWorker.exe' if windows else 'StasiWorker'
         # Isolated compiler output avoids stale CMake/NMake caches and never
         # publishes a half-built executable. No compiler install is attempted.
-        with tempfile.TemporaryDirectory(prefix='worker-', dir=build) as folder:
+        with tempfile.TemporaryDirectory(prefix='worker-', dir=build, ignore_cleanup_errors=True) as folder:
             work = Path(folder)
             temporary = work / name
             if compiler:
@@ -108,7 +109,16 @@ def prepare_worker(report):
                                             input=b'STASI1 PING 1 1\n', timeout=5)
             if reply.strip() != b'STASI1 OK PING 1 1 1 0':
                 raise ValueError('C++ worker handshake failed')
-            temporary.replace(build / name)
+            # Windows scanners can briefly retain the executable after exit.
+            # Retry publication; never let temporary cleanup invalidate a good build.
+            for attempt in range(20):
+                try:
+                    temporary.replace(build / name)
+                    break
+                except OSError as exc:
+                    if getattr(exc, 'winerror', None) not in (5, 32, 33) or attempt == 19:
+                        raise
+                    time.sleep(0.5)
     except (OSError, subprocess.SubprocessError, ValueError) as exc:
         report('Campaign engine: C++ build unavailable; using Python (' + str(exc) + ')')
         return None
