@@ -200,8 +200,17 @@ def procure(state, seconds, territory, config, settings=None):
     def executable(role):
         return any(m in live_models and type(config.get('aircraft_prices',{}).get(m)) is int
                    and 0<config['aircraft_prices'][m]<=budget for m in options(role))
+    # Adapt purchases to recent in-game evidence and outstanding work.
+    reports=enemy_intel13.fresh(state.get('intel',{}),seconds)
+    active_observations=sum(0<=seconds-r['seconds']<1800 for r in state.get('observations',{}).values())
+    air_pressure=sum(r['air'] for r in reports.values())
+    ground_pressure=sum(r['ground'] for r in reports.values())
+    deliveries=any(r['status']=='pending' for r in state.get('upgrades',{}).values()) or any(
+        r['status']=='pending' for r in state.get('counterattacks',{}).values())
+    demand={'fighter':min(.4,air_pressure*.05),'recon':min(.4,active_observations*.08),
+            'transport':.3 if deliveries else 0,'strike':min(.3,ground_pressure*.025)}
     eligible.sort(key=lambda r:(0 if r in ('transport','fighter') and counts[r]==0 and executable(r) else
-                                1 if executable(r) else 2,counts[r]/targets[r],priority.index(r)))
+                                1 if executable(r) else 2,counts[r]/targets[r]-demand.get(r,0),priority.index(r)))
     choice=None
     for role in eligible:
         models=options(role)
@@ -210,6 +219,16 @@ def procure(state, seconds, territory, config, settings=None):
         affordable=[k for k in affordable if k in live_models]
         if not affordable:
             continue
+        if role=='fighter':
+            # Keep a mixed reserve; advanced types are available early but
+            # their share grows with the configured campaign escalation.
+            advanced=sum(a['model'] in ADVANCED_FIGHTERS for a in active if a['role']=='fighter')
+            want_advanced=100*advanced<stage['commitment']['advancedFighters']*(counts[role]+1)
+            preferred=[k for k in affordable if (k in ADVANCED_FIGHTERS)==want_advanced]
+            # Opening fighter should be the simple baseline when available.
+            if not counts[role]:
+                preferred=[k for k in affordable if k not in ADVANCED_FIGHTERS] or preferred
+            affordable=preferred or affordable
         model=min(affordable,key=lambda k:(sum(a['model']==k for a in active),models.index(k)))
         price=config['aircraft_prices'][model]
         choice=(role,model,price)
