@@ -1,8 +1,58 @@
 -- Lightweight native scenery for game field sites. It is not a warehouse,
 -- capture prerequisite or an additional defender slot.
+-- Site-local random stream, independent of mission/session PRNG. Stable slots
+-- and deterministic variation are preserved across streaming and rehosting.
+function garrison.siteRoll(id,salt,limit)
+    local n=(id*104729+salt*15485863+23)%2147483647
+    n=(n*48271)%2147483647
+    n=(n*48271)%2147483647
+    return n%limit
+end
+garrison.variantModels={}
+function garrison.availableVariant(kind)
+    if garrison.variantModels[kind]==nil then
+        local ok,d=pcall(Unit.getDescByName,kind)
+        garrison.variantModels[kind]=ok and d~=nil and d.category==Unit.Category.GROUND_UNIT or false
+    end
+    return garrison.variantModels[kind]
+end
+-- Equivalent game roster roles, bounded by the original site slot budget.
+-- Optional models fall back to the original template if DCS lacks them.
+garrison.unitVariants={
+    ["BTR-80"]={"BTR-80","BTR-82A","BMP-2","BMP-1","BTR-80"},
+    ["BMP-2"]={"BMP-2","BMP-1","BTR-80","BMP-2"},
+    ["Infantry AK"]={"Infantry AK","Infantry AK ver2","Infantry AK ver3","Infantry AK"},
+    ["Ural-375"]={"Ural-375","Ural-4320T","Ural-375"},
+}
+function garrison.siteRoster(site,template)
+    local units={}
+    for i,kind in ipairs(template) do
+        local options=garrison.unitVariants[kind]
+        local chosen=options and options[1+garrison.siteRoll(site.id,i+100,#options)] or kind
+        if not garrison.availableVariant(chosen) then
+            if kind=="BTR-80" and garrison.siteRoll(site.id,i+700,3)==0 and garrison.availableVariant("BMP-2") then
+                chosen="BMP-2"
+            else chosen=kind end
+        end
+        units[i]=chosen
+    end
+    return units
+end
+for _,r in pairs(garrison.sites) do
+    r.units=garrison.siteRoster(r.site,r.units)
+end
+
 garrison.scenery={records={},limit=12,range=30000,retireRange=50000,nextObserve=0}
 -- type, shape, local x/z offsets, conservative clearance radius, heading offset
 garrison.scenery.layouts={
+    airbase={
+        {"Repair workshop","tech",-53,-38,24,0},
+        {"Small werehouse 1","s1",21,-42,24,0},
+        {"Container brown","konteiner_brown",-54,22,12,0},
+        {"Container brown","konteiner_brown",-54,55,12,0},
+        {"Fuel tank","toplivo-bak",78,18,18,0},
+        {"FARP Tent","PalatkaB",78,-43,14,0},
+    },
     outpost={
         {"FARP Tent","PalatkaB",-37,-35,14,0},
         {"FARP Tent","PalatkaB",-37,9,14,0},
@@ -37,10 +87,38 @@ garrison.scenery.layouts={
         {"Fuel tank","toplivo-bak",-12,55,18,0},
     },
 }
+-- Select a different decorative subset and transform the existing templates.
+-- Retain characteristic objects (first two slots), and reserve two optional
+-- cosmetic building slots for the existing installed defence upgrade.
+function garrison.sceneProfile(site)
+    local source=garrison.scenery.layouts[site.kind]
+    if not source then return nil end
+    local span=1+garrison.siteRoll(site.id,11,3) -- compact, standard, spacious
+    local scale=({1,1.25,1.6})[span]
+    local mirror=garrison.siteRoll(site.id,12,2)==0 and -1 or 1
+    local profile={}
+    for i,v in ipairs(source) do
+        local pick=garrison.siteRoll(site.id,30+i,5)
+        local tier=i<=2 and 1 or pick==0 and 2 or pick==1 and 0 or 1
+        if tier~=0 then
+            profile[#profile+1]={v[1],v[2],v[3]*scale*mirror,v[4]*scale,v[5],v[6],tier,i}
+        end
+    end
+    local more=garrison.siteRoll(site.id,63,2)==0 and
+        {"FARP Tent","PalatkaB",0,0,14,0} or {"Container brown","konteiner_brown",0,0,12,0}
+    more[3]=110*scale*mirror;more[4]=65*scale;more[7]=2;more[8]=#source+1
+    profile[#profile+1]=more
+    return profile
+end
+function garrison.sceneTier(site)
+    -- Read only the already installed native upgrade, never a pending purchase.
+    local r=garrison.sites[site.id]
+    return r and r.sceneLevel==2 and 2 or 1
+end
 function garrison.sceneAirfields(site)
     return Fleet.placement.fields(site,site.radius+4500)
 end
-function garrison.sceneClear(site,p,rad,fields)
+function garrison.sceneClear(site,p,rad,fields,slope)
     p.y=land.getHeight({x=p.x,y=p.z})
     if not finite(p.y) then return false end
     -- Sample the entire conservative footprint, not just its centre.
@@ -48,7 +126,7 @@ function garrison.sceneClear(site,p,rad,fields)
         local q={x=p.x+o[1]*rad,z=p.z+o[2]*rad}
         if land.getSurfaceType({x=q.x,y=q.z})~=1 or not garrison.inside(site,q) then return false end
         local y=land.getHeight({x=q.x,y=q.z})
-        if not finite(y) or math.abs(y-p.y)>2 then return false end
+        if not finite(y) or math.abs(y-p.y)>(slope or 2) then return false end
         for _,f in ipairs(fields) do if not garrison.clearField(q,f.rs,f.ps) then return false end end
     end
     return clear(p,rad)
@@ -63,14 +141,14 @@ function garrison.scenePlan(site,now)
         state.retry=state.retry or {};state.retry[site.id]=now+60
         return nil
     end
-    local profile=state.layouts[site.kind]
+    local profile=garrison.sceneProfile(site)
     local best
     -- At most four candidate compounds; choose the most usable layout.
     -- No per-frame scenery/terrain scan.
-    for attempt=0,3 do
-        local angle=((site.id*17+attempt*137)%360)*math.pi/180
+    for attempt=0,7 do
+        local angle=((garrison.siteRoll(site.id,7,360)+attempt*137)%360)*math.pi/180
         local c,s=math.cos(angle),math.sin(angle)
-        local reach=attempt==0 and 0 or math.min(300,site.radius*0.35)
+        local reach=attempt==0 and 0 or math.min(850,site.radius*(0.22+0.12*(attempt%4)))
         local origin={x=site.x+c*reach,z=site.z+s*reach}
         if garrison.sceneClear(site,origin,10,fields) then
             local props={}
@@ -82,51 +160,71 @@ function garrison.scenePlan(site,now)
                 end
                 if good and garrison.sceneClear(site,p,v[5],fields) then
                     p.rad=v[5];p.kind=v[1];p.shape=v[2];p.heading=(angle+v[6])%(2*math.pi)
-                    p.name="STASI-SCENE-"..site.id.."-"..i
+                    p.name="STASI-SCENE-"..site.id.."-"..v[8]
+                    p.tier=v[7]
                     props[#props+1]=p
                 end
             end
-            if not best or #props>#best.props then
-                best={site=site,origin=origin,angle=angle,props=props,fields=fields}
+            local count=0
+            for _,p in ipairs(props) do if p.tier==1 then count=count+1 end end
+            if not best or count>best.baseCount or (count==best.baseCount and #props>#best.props) then
+                best={site=site,origin=origin,angle=angle,props=props,fields=fields,baseCount=count}
             end
             if #props==#profile then break end
         end
     end
-    if best and #best.props>=2 then
+    if best and best.baseCount>=2 then
         state.records[site.id]=best
         return best
     end
     -- Cache a failed plan briefly. A nearby player or vehicle can move away.
     state.retry=state.retry or {};state.retry[site.id]=now+60
 end
+-- Three visual distribution styles, with deterministic alternative candidates.
+-- Every candidate uses game-world clearance, including planned scenery.
 function garrison.scenePosition(r,index,kind,placed,rs,ps,now)
     local state=garrison.scenery
-    if not state.layouts[r.site.kind] then return nil end
-    local plan=state.records[r.site.id]
-    if not plan and now>=(state.retry and state.retry[r.site.id] or 0) then
-        local ok,result=pcall(garrison.scenePlan,r.site,now)
-        if ok then plan=result else state.retry=state.retry or {};state.retry[r.site.id]=now+60 end
+    local site=r.site
+    local plan=state.records[site.id]
+    if not plan and now>=(state.retry and state.retry[site.id] or 0) then
+        local ok,result=pcall(garrison.scenePlan,site,now)
+        if ok then plan=result else state.retry=state.retry or {};state.retry[site.id]=now+60 end
     end
-    if not plan then return nil end
-    local infantry=kind:find("Infantry",1,true)~=nil
-    local truck=kind=="Ural-375"
-    local rad=infantry and 4 or 11
-    local reach=infantry and 85 or truck and 100 or 150
-    for attempt=0,31 do
-        local angle=plan.angle+(index*53+attempt*137)*math.pi/180
-        local radius=reach+15*(attempt%5)
-        local p={x=plan.origin.x+math.cos(angle)*radius,z=plan.origin.z+math.sin(angle)*radius}
+    local fields=plan and plan.fields or placed.sceneFields or garrison.sceneAirfields(site)
+    if not fields then return nil end
+    placed.sceneFields=fields
+    local style=garrison.siteRoll(site.id,81,3)
+    local rad=kind:find("Infantry",1,true) and 4 or 11
+    local origin=plan and plan.origin or site
+    local direction=garrison.siteRoll(site.id,82,360)
+    local reach=math.min(220,site.radius*0.32)
+    for attempt=0,63 do
+        local angle=(direction+garrison.siteRoll(site.id,200+index,360)+attempt*137)*math.pi/180
+        local centre=origin
+        local radius=reach+(attempt%7)*22
+        if style==1 then
+            radius=math.min(site.radius-60,site.radius*(0.28+0.10*(attempt%6)))
+            centre=site
+        elseif style==2 then
+            local shift=direction*math.pi/180
+            local offset=(index%2==0 and 1 or -1)*math.min(170,site.radius*0.22)
+            centre={x=origin.x+math.cos(shift)*offset,z=origin.z+math.sin(shift)*offset}
+            radius=90+(attempt%7)*30
+        end
+        -- Later candidates widen the search rather than compromising clearance.
+        if attempt>=40 then
+            centre=site;radius=math.min(site.radius-60,site.radius*(0.2+0.12*(attempt%6)))
+        end
+        local p={x=centre.x+math.cos(angle)*radius,z=centre.z+math.sin(angle)*radius}
         local good=true
-        for _,q in ipairs(plan.props) do
+        for _,q in ipairs(plan and plan.props or {}) do
             if distance(p,q)<(rad+q.rad+12)^2 then good=false;break end
         end
-        if good then
-            for _,q in ipairs(placed) do
-                if distance(p,q)<(rad+(q.sceneRad or 10)+12)^2 then good=false;break end
-            end
-        end
-        if good and garrison.sceneClear(r.site,p,rad,plan.fields) and garrison.clearField(p,rs,ps) then
-            p.sceneRad=rad;p.heading=(infantry and angle or plan.angle)%(2*math.pi)
+        if good then for _,q in ipairs(placed) do
+            if distance(p,q)<(rad+(q.sceneRad or 10)+12)^2 then good=false;break end
+        end end
+        if good and garrison.sceneClear(site,p,rad,fields,3) and garrison.clearField(p,rs,ps) then
+            p.sceneRad=rad;p.heading=(angle+garrison.siteRoll(site.id,300+index,360)*math.pi/180)%(2*math.pi)
             return p
         end
     end
@@ -214,7 +312,7 @@ function garrison.scenePoll(players,now,mutate)
                     if not remaining then r.active=false;r.farSince=nil end
                 elseif d<=state.range^2 then
                     for _,slot in ipairs(r.props) do
-                        if not slot.dead and not slot.failed and not slot.spawned and now>=(slot.retry or 0) and d<buildD then
+                        if slot.tier<=garrison.sceneTier(site) and not slot.dead and not slot.failed and not slot.spawned and now>=(slot.retry or 0) and d<buildD then
                             build={r=r,slot=slot};buildD=d;break
                         end
                     end
@@ -232,7 +330,7 @@ function garrison.scenePoll(players,now,mutate)
         if r then
             r.active=true;r.farSince=nil
             for _,slot in ipairs(r.props) do
-                if not slot.dead and not slot.failed and not slot.spawned and now>=(slot.retry or 0) then
+                if slot.tier<=garrison.sceneTier(nearest) and not slot.dead and not slot.failed and not slot.spawned and now>=(slot.retry or 0) then
                     return garrison.sceneAdd(r,slot,now)
                 end
             end
@@ -253,3 +351,4 @@ function garrison.sceneTick(players,now,mutate)
     end
     return changed
 end
+

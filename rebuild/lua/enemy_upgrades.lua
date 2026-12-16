@@ -16,7 +16,7 @@ function enemyAir.installUpgrade(id,restoring,delivered)
     local units={}
     -- Simulator balance: preserve unit slots and ammunition trucks.
     -- Prefer stronger native models, with verified fallback for optional types.
-    local replacements={["BTR-80"]="BMP-2",["BMP-2"]="BMP-3",
+    local replacements={["BTR-80"]="BMP-2",["BTR-82A"]="BMP-2",["BMP-1"]="BMP-2",["BMP-2"]="BMP-3",
         ["Strela-10M3"]="Tor 9A331"}
     local gunUpgraded=false
     for i,kind in ipairs(r.units) do
@@ -40,6 +40,7 @@ function enemyAir.installUpgrade(id,restoring,delivered)
     -- The new profile applies at the next normal dynamic load; no live swap.
     -- Copy the profile: opening sites share template tables.
     r.units=units
+    r.sceneLevel=2
     enemyAir.upgradeApplied[id]=true
     if not restoring then checkpointRequested=true;log("red defence upgrade installed "..id) end
     return true
@@ -64,3 +65,4 @@ function enemyAir.upgradePoll(players)
         end
     end
 end
+
