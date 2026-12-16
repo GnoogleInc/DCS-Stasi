@@ -71,3 +71,31 @@ silently replacing existing defenders or risking duplicate spawns.
 4. Connect campaign progression to the deterministic generation planner.
 5. Verify capture, destruction, save/load and respawn behaviour in DCS before
    enabling automatic deployment.
+
+
+## Runtime integration safety gate
+
+The current DCS mission Lua garrison manager is a generic finite garrison:
+it spawns named ground units, observes exact group/unit identities, records
+losses, and checkpoints those losses. It does not yet know about air-defence
+formations or replace equipment in-place.
+
+The ground catalogue currently labels all eight selected Redfor recipes
+`enemy_integration_pending` and does not provide native DCS unit type IDs or
+complete group compositions. Therefore the planner now exposes
+`runtime_readiness()`, which checks those eight entries and fails closed.
+It must not call `coalition.addGroup` for a selected SAM until each unit type
+and composition has been verified against the DCS runtime.
+
+Added host-side helpers:
+- `classify_airbase(parking_count, runway_lengths)` using the agreed
+  provisional parking thresholds;
+- `candidate_is_clear(...)` requiring terrain, runway, parking, slope and
+  full formation footprint checks;
+- `runtime_readiness()` reporting every missing native system mapping.
+
+This increment deliberately does not alter the existing generic garrison
+profile or claim that live SAM groups are deployed. The next required data is
+the native DCS unit type and battery composition for each selected recipe,
+then a dedicated persistent slot lifecycle can be added alongside the generic
+garrison without corrupting its loss tokens or capture rules.
