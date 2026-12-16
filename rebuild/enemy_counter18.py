@@ -41,7 +41,7 @@ def procure(state,seconds,territory,config,reserve_percent):
     intel=enemy_intel13.fresh(state.get('intel',{}),seconds)
     # Reclaim previously owned objectives first, subject to the existing
     # campaign cooldown and observed-strength policy.
-    options=[k for k in ELIGIBLE if territory[k]=='blue' and k in state.get('observations',{})]
+    options=[k for k in ELIGIBLE if territory[k] in ('blue','neutral') and k in state.get('observations',{})]
     attempts={k:[int(i) for i,r in rows.items() if r['site']==k] for k in ELIGIBLE}
     penalties={k:sum(0 if r.get('outcome')=='won' else 4 if r.get('outcome')=='cancelled' else 12 for r in rows.values() if r['site']==k) for k in ELIGIBLE}
     options=[k for k in options if seconds-max(attempts[k],default=-1800)>=1800
@@ -113,7 +113,7 @@ def confirm(rows,raw,seconds,territory,*,next_territory=None):
                 row['outcome']='inconclusive'
     # A pending purchase cannot dispatch after its objective changes hands.
     for row in result.values():
-        if row['status']=='pending' and territory[row['site']]!=('neutral' if row.get('kind')=='expand' else 'blue'):
+        if row['status']=='pending' and territory[row['site']] not in (('neutral',) if row.get('kind')=='expand' else ('blue','neutral')):
             row['status']='spent'
             row['outcome']='cancelled'
     validate(result,seconds)
@@ -121,28 +121,16 @@ def confirm(rows,raw,seconds,territory,*,next_territory=None):
 
 
 def validate_reversion(previous,territory,rows,losses=None):
-    paid_recap={r['site'] for r in rows.values() if r['status']=='spent' and r.get('kind')!='expand'}
-    paid_expand={r['site'] for r in rows.values() if r['status']=='spent' and r.get('kind')=='expand'}
-    lost=set(losses) if losses is not None else None
-    for k,old in previous.items():
-        new=territory[k]
-        if lost is not None and old=='red' and new=='blue' and k in EXPANSION and any(f'{k}:{i}' not in lost for i in range(1,territory06.EXPANSION_SLOTS+1)):
-            raise ValueError('Captured expansion site retains Red defenders')
-        if old=='blue' and new!='blue' and (new!='red' or k not in ELIGIBLE & paid_recap):
-            raise ValueError('Blue territory reverted without a supported paid counterattack')
-        if old=='neutral' and new=='red' and k not in paid_expand:
-            raise ValueError('Neutral territory gained without a paid expansion')
-        if new=='neutral' and old!='neutral':
-            raise ValueError('Owned site cannot revert to neutral')
+    # Native controlling ground units may capture or abandon any field.
+    # Paid requests account for the delivered teams, not all ownership changes.
+    territory06.validate(territory)
+    if losses is not None:
+        territory06.validate_losses(losses)
     return territory
 
-
 def validate_ownership(territory,rows,losses):
-    paid={r['site'] for r in rows.values() if r.get('kind')=='expand' and r['status']=='spent'}
-    expanded={k for k in EXPANSION if territory[k]=='red'} | ({token.split(':')[0] for token in losses}&EXPANSION)
-    if not expanded<=paid:
-        raise ValueError('Expanded territory or garrison without a paid team')
-
+    territory06.validate(territory)
+    territory06.validate_losses(losses)
 
 def summary(rows,territory):
     return [dict(id=i,site=r['site'],name=SITES[r['site']]['name'],cost=COST,kind=r.get('kind','recapture'),
