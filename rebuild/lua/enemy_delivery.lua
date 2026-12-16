@@ -43,7 +43,7 @@ function enemyAir.launchDelivery(r,site,now,counterId)
         delivered=false,counterId=counterId},data,Group.Category.HELICOPTER,now)
 end
 function enemyAir.deliveryObserve(r,u,now,mutate)
-    if not r.delivery or r.delivered or not r.airborne or u:inAir() then r.deliveryStopped=nil;return end
+    if not r.delivery or r.returning or r.delivered or not r.airborne or u:inAir() then r.deliveryStopped=nil;return end
     local p,v=u:getPoint(),u:getVelocity()
     local site=garrison.sites[r.delivery]
     if not site or site.site.owner~=(r.counterId and "blue" or "red") or not p or not v or distance(p,r.dest)>150^2 or
@@ -90,7 +90,7 @@ function enemyAir.deliveryPoll(players,now,mutate)
     for _,candidate in ipairs(candidates) do
         local available={}
         for ident,row in pairs(enemyAir.manifest) do
-            if row.model=="Mi-8MT" and (row.status=="a" or row.status=="t") and not enemyAir.states[ident] and not enemyAir.pendingSpawn[ident] and now>=(enemyAir.cooldown[ident] or 0) and now>=(enemyAir.modelRetry[row.model] or 0) then
+            if row.model=="Mi-8MT" and (row.status=="a" or row.status=="t") and (not enemyAir.relocated[ident] or enemyAir.relocated[ident]==row.base) and not enemyAir.states[ident] and not enemyAir.pendingSpawn[ident] and now>=(enemyAir.cooldown[ident] or 0) and now>=(enemyAir.modelRetry[row.model] or 0) then
                 available[#available+1]=row
             end
         end
