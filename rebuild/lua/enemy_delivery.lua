@@ -66,6 +66,7 @@ function enemyAir.deliveryPoll(players,now,mutate)
     local _,_,heldDelivery=enemyAir.quarantineCount()
     if heldDelivery>0 then return false end
     for _,flight in pairs(enemyAir.flights) do if flight.delivery then return false end end
+    for _,flight in pairs(enemyAir.pendingSpawn) do if flight.delivery then return false end end
     local candidates={}
     if enemyAir.counterGroupCount()<4 then
         for id,req in pairs(enemyAir.counterRequests) do
@@ -93,7 +94,14 @@ function enemyAir.deliveryPoll(players,now,mutate)
                 available[#available+1]=row
             end
         end
-        table.sort(available,function(a,b)return tonumber(a.id)<tonumber(b.id)end)
+        local target=garrison.sites[candidate.site].site
+        table.sort(available,function(a,b)
+            local sa,sb=territoryCapture.byId[a.base],territoryCapture.byId[b.base]
+            local da=sa and distance(sa,target) or math.huge
+            local db=sb and distance(sb,target) or math.huge
+            if da~=db then return da<db end
+            return tonumber(a.id)<tonumber(b.id)
+        end)
         for _,row in ipairs(available) do
             if enemyAir.launchDelivery(row,garrison.sites[candidate.site],now,candidate.counter) then return true end
         end
