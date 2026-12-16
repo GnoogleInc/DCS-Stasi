@@ -15,11 +15,13 @@ import subprocess
 import sys
 import threading
 import webbrowser
+import socket
+import secrets
 from http.server import ThreadingHTTPServer
 
 import release
 import liveries07
-from commander03 import Reader, default_log, handler, CONFIG
+from commander03 import Reader, default_log, handler, CONFIG, private_ipv4
 from debug_bridge import DebugBridge
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -138,11 +140,28 @@ def profile_authority(log):
     except (OSError,module.ProfileBusy) as exc:
         raise RuntimeError('Cannot acquire Stasi profile ownership; close other Stasi hosts and check the profile path.') from exc
 
+def lan_binding(value):
+    if value is None:
+        return '127.0.0.1',None
+    if value=='auto':
+        addresses=list(dict.fromkeys(row[4][0] for row in socket.getaddrinfo(
+            socket.gethostname(),None,socket.AF_INET) if private_ipv4(row[4][0])))
+        if not addresses:
+            raise RuntimeError('No private IPv4 address found. Connect to your LAN or use --lan ADDRESS.')
+        value=addresses[0]
+        if len(addresses)>1:
+            report('LAN addresses: '+', '.join(addresses)+' (use --lan ADDRESS to select another)')
+    if not private_ipv4(value):
+        raise ValueError('Commander LAN address must be a private IPv4 address')
+    return value,secrets.token_urlsafe(18)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--dcs", type=Path, default=DEFAULT_DCS)
     parser.add_argument("--log", type=Path, default=default_log())
     parser.add_argument("--port", type=int, default=8765)
+    parser.add_argument("--lan", nargs="?", const="auto", metavar="ADDRESS", help="Allow private LAN access with temporary browser credentials. Optionally specify the host IPv4 address.")
     parser.add_argument("--fog-of-war", action="store_true", help="Normal campaign: native F10 fog of war. Default is unrestricted development visibility.")
     args = parser.parse_args()
     if os.name != "nt":
@@ -159,26 +178,32 @@ def main():
             raise RuntimeError("Close DCS and its updater before launching Stasi.")
         # Bind before starting DCS; never attach to or kill an unrelated server.
         reader=Reader(args.log)
-        with ThreadingHTTPServer(("127.0.0.1", args.port), handler(reader)) as server:
+        address,password=lan_binding(args.lan)
+        lan_address=address if password else None
+        with ThreadingHTTPServer((address,args.port),handler(reader,lan_address=lan_address,lan_password=password)) as server:
             debug=DebugBridge(reader,CONFIG['aircraft_prices'])
             debug.fog_of_war=args.fog_of_war
             report('F10 visibility: '+('Fog of war (campaign)' if args.fog_of_war else 'All (development)'))
             debug.arrival_liveries=liveries07.discover(args.dcs.resolve().parent.parent,debug.profile)
             report("Civilian arrival liveries: "+(", ".join(
                 k+" ["+", ".join(v)+"]" for k,v in debug.arrival_liveries.items()) or "none found; using DCS defaults"))
-            server.RequestHandlerClass=handler(reader,debug)
+            server.RequestHandlerClass=handler(reader,debug,lan_address=lan_address,lan_password=password)
             with installed_debug_hook(debug), autosave(debug):
                 campaign=debug.campaign
                 if campaign.world_error and not campaign.blocked:
                     raise RuntimeError(campaign.world_error)
-                return run_server(server,args,campaign.ready_path,reader)
+                return run_server(server,args,campaign.ready_path,reader,password)
 
-def run_server(server,args,mission,reader):
+def run_server(server,args,mission,reader,password=None):
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
     try:
-        url = f"http://127.0.0.1:{server.server_port}"
+        url = f"http://{server.server_address[0]}:{server.server_port}"
         report(f"Commander: {url}")
+        if password:
+            print("Open that URL on your desktop. Username: stasi",flush=True)
+            print("Temporary Commander password: "+password,flush=True)
+            print("Use only on your trusted private network. Do not forward this port to the internet.",flush=True)
         report(f"Reading: {args.log}")
         if mission:
             report(f"Host this mission in multiplayer: {mission}")
