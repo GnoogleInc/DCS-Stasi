@@ -15,6 +15,25 @@ This increment introduces a pure host-side airbase defence policy module at
 - Deterministic best-first candidate selection prefers spacing and stable
   coordinate tie-breaks rather than random placement.
 
+## Redfor equipment generations
+
+The catalogue in `rebuild/airbase_defence.py` defines exactly two generations
+for each role, using stock DCS World systems only:
+
+| Role | Old | New |
+|---|---|---|
+| Long-range | SA-5 / S-200 | SA-10 / S-300PS |
+| Medium-range | SA-6 / Kub | SA-11 / Buk-M1 |
+| Short-range | SA-8 / Osa | SA-15 / Tor |
+| AAA | ZSU-23-4 Shilka | 2S6 Tunguska |
+
+The catalogue is Redfor-only. It resolves a generation to equipment metadata;
+it does not yet spawn formations or automatically upgrade a running campaign.
+SA-5 is retained as the older long-range system. DCS documentation lists these
+ground-based radar/system families, including S-200/SA-5 and the SA-10/11/6/8/15
+and Tunguska/Shilka families. See the [DCS CH-47F guide](https://api.digitalcombatsimulator.com/upload/iblock/0fd/n8rej5yziyy44qo42m81aluvij05fsk0/DCS%20CH-47F%20Early%20Access%20Guide%20EN.pdf)
+and [DCS Flaming Cliffs manual](https://www.digitalcombatsimulator.com/upload/iblock/f6d/DCS_FC3_Flight_Manual_EN.pdf).
+
 ## Important boundary
 
 This is the first policy/planning slice. It does **not** yet change live DCS
