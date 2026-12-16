@@ -11,20 +11,33 @@ def queue(state,territory,seconds):
     if seconds is None:
         return []
     result=[]
-    for key,row in state.get('observations',{}).items():
+    observations=state.get('observations',{})
+    intel=state.get('intel',{})
+    for key in observations.keys()|intel.keys():
         if key not in SITES or territory.get(key)!='red':
             continue
-        age=seconds-row['seconds']
-        if 0<=age<TTL:
-            result.append(dict(site=key,seconds=row['seconds'],losses=row['losses'],
-                               name=SITES[key]['name'],age=age))
-    # Round-robin between active game regions, with freshest report first
+        row=observations.get(key,{})
+        contact=intel.get(key,{})
+        loss_age=seconds-row.get('seconds',-TTL)
+        air_age=seconds-contact.get('seconds',-TTL)
+        losses=row.get('losses',0) if 0<=loss_age<TTL else 0
+        air=contact.get('air',0) if 0<=air_age<TTL else 0
+        if not (losses or air):
+            continue
+        at=max(row.get('seconds',-1) if losses else -1,
+               contact.get('seconds',-1) if air else -1)
+        priority=(min(air,8)*8*(1-air_age/TTL) if air else 0)
+        priority+=(min(losses,12)*3*(1-loss_age/TTL) if losses else 0)
+        priority+=enemy_regions25.importance(key)*.5
+        result.append(dict(site=key,seconds=at,losses=losses,air=air,
+                           name=SITES[key]['name'],age=seconds-at,priority=round(priority,1)))
+    # Round-robin between active game regions, with greatest reported pressure first
     # within each region. One cluster cannot occupy the entire reaction list.
     activity=enemy_regions25.scores(state,seconds)
     groups={}
-    for row in sorted(result,key=lambda r:(-r['seconds'],-r['losses'],int(r['site']))):
+    for row in sorted(result,key=lambda r:(-r['priority'],-r['seconds'],int(r['site']))):
         groups.setdefault(enemy_regions25.region(row['site']),[]).append(row)
-    cells=sorted(groups,key=lambda c:(-groups[c][0]['seconds'],-activity.get(c,0),c))
+    cells=sorted(groups,key=lambda c:(-groups[c][0]['priority'],-activity.get(c,0),c))
     ordered=[]
     while cells and len(ordered)<LIMIT:
         for c in cells:
