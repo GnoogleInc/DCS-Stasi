@@ -10,7 +10,7 @@ import enemy_air_defence as defence
 class EnemyAirDefence(unittest.TestCase):
     def test_only_catalogued_redfor_pairs_are_used(self):
         expected = {
-            "long": ("s125", "s300ps"),
+            "long": ("s200", "s300ps"),
             "medium": ("kub", "buk_m1"),
             "short": ("osa", "tor_m1"),
             "aaa": ("shilka", "tunguska"),
