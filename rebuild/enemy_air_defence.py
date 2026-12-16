@@ -175,44 +175,57 @@ def candidate_is_clear(*, terrain_ok: bool, runway_clear: bool,
     """Hard safety gate for a complete formation footprint."""
     return all((terrain_ok, runway_clear, parking_clear, footprint_clear, slope_ok))
 
-# Stock DCS Mission Editor type strings cross-checked against the ED
-# extracted unitTypes list and pydcs vehicle IDs. S-200/SA-5 is not listed.
-# A battery is a group: these are its individual component unit types.
+# Actual DCS unit type IDs (the strings required by coalition.addGroup),
+# cross-checked against pydcs/dcs/vehicles.py. These are NOT pydcs Python
+# class names. A battery composition still needs operational validation.
 DCS_UNIT_TYPES = {
-    "s200": {\n        "search_radar": ["P14_SR"],\n        "search_radar_alternate": ["RLS_19J6"],\n        "tracking_radar": ["RPC_5N62V"],\n        "launchers": ["S-200_Launcher"],\n    },\n    "s125": {
-        "search_radar": ["p19_s125_sr"],
-        "tracking_radar": ["snr_s125_tr"],
-        "launchers": ["_5p73_s125_ln"],
+    "s200": {
+        "search_radar": ["P14_SR"],
+        "search_radar_alternate": ["RLS_19J6"],
+        "tracking_radar": ["RPC_5N62V"],
+        "launchers": ["S-200_Launcher"],
     },
     "s300ps": {
-        "command": ["S300PS_54K6_cp"],
-        "search_radar": ["S300PS_64H6E_sr"],
-        "tracking_radar": ["S300PS_40B6M_tr", "S300PS_40B6MD_sr"],
-        "launchers": ["S300PS_5P85C_ln", "S300PS_5P85D_ln"],
+        "command": ["S-300PS 54K6 cp"],
+        "search_radar": ["S-300PS 64H6E sr"],
+        "tracking_radar": ["S-300PS 40B6M tr"],
+        "tracking_radar_alternate": ["S-300PS 5H63C 30H6_tr"],
+        "search_radar_alternate": ["S-300PS 40B6MD sr", "S-300PS 40B6MD sr_19J6"],
+        "launchers": ["S-300PS 5P85C ln", "S-300PS 5P85D ln"],
     },
-    "kub": {
-        "radar": ["Kub_1S91_str"],
-        "launchers": ["Kub_2P25_ln"],
-    },
+    "kub": {"radar": ["Kub 1S91 str"], "launchers": ["Kub 2P25 ln"]},
     "buk_m1": {
-        "search_radar": ["SA11_Buk_SR_9S18M1"],
-        "command": ["SA11_Buk_CC_9S470M1"],
-        "launchers": ["SA11_Buk_LN_9A310M1"],
+        "search_radar": ["SA-11 Buk SR 9S18M1"],
+        "command": ["SA-11 Buk CC 9S470M1"],
+        "launchers": ["SA-11 Buk LN 9A310M1"],
     },
     "osa": {
-        "launchers": ["Osa_9A33_ln"],
-        "reload_vehicle": ["SA8_Osa_LD_9T217"],
+        "launchers": ["Osa 9A33 ln"],
+        "reload_vehicle": ["SA-8 Osa LD 9T217"],
     },
-    "tor_m1": {
-        "launchers": ["Tor_9A331"],
-    },
-    "shilka": {"aaa": ["ZSU234_Shilka"]},
-    "tunguska": {"aaa": ["_2S6_Tunguska"]},
+    "tor_m1": {"launchers": ["Tor 9A331"]},
+    "shilka": {"aaa": ["ZSU-23-4 Shilka"]},
+    "tunguska": {"aaa": ["2S6 Tunguska"]},
+}
+
+EARLY_WARNING_RADARS = {
+    "1L13 EWR": "1L13 EWR",
+    "55G6 EWR": "55G6 EWR",
+    "Dog Ear": "Dog Ear radar",
 }
 
 
 def native_unit_types(system_id: str) -> dict:
-    """Return stock Mission Editor type identifiers for a system."""
+    """Return actual DCS coalition.addGroup type IDs for a system."""
     if system_id not in DCS_UNIT_TYPES:
-        raise ValueError(f"No verified stock DCS unit types for {system_id}")
+        raise ValueError(f"No researched stock DCS unit types for {system_id}")
     return {component: list(types) for component, types in DCS_UNIT_TYPES[system_id].items()}
+
+
+def native_type_ids() -> set[str]:
+    """Flatten all researched type IDs for validation and export."""
+    result = set(EARLY_WARNING_RADARS.values())
+    for components in DCS_UNIT_TYPES.values():
+        for types in components.values():
+            result.update(types)
+    return result
