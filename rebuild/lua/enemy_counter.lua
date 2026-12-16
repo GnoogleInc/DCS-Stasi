@@ -14,7 +14,7 @@ function enemyAir.counterGroupCount()
     for id,r in pairs(enemyAir.counterGroups) do
         local g=Group.getByName(r.name)
         if g and g:isExist() then n=n+1
-        elseif not r.uncertain then enemyAir.counterGroups[id]=nil
+        elseif not r.uncertain or r.failed then enemyAir.counterGroups[id]=nil
         else n=n+1 end
     end
     return n
