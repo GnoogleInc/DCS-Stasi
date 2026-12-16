@@ -38,7 +38,7 @@ def procure(state,seconds,territory,losses,config,reserve_percent):
     # every airbase before considering an outpost or industry.
     order={'airbase':0,'sam':1,'outpost':2,'factory':3,'oil':4}
     counts={kind:sum(SITES[k]['kind']==kind and territory[k]=='red' for k in rows) for kind in order}
-    candidates=[k for k in SITES if territory[k]=='red' and k not in rows and k not in damaged]
+    candidates=[k for k in SITES if SITES[k]['owner']=='red' and territory[k]=='red' and k not in rows and k not in damaged]
     if not candidates:
         return state
     activity=enemy_regions25.scores(state,seconds)
