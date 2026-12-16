@@ -55,22 +55,87 @@ end
     if not friendly then return false end
     for _,p in ipairs(red) do if garrison.inside(s,p) then return false end end
     return true''',b'    return Fleet.territory.uncontested(s,blue,red,garrison.inside)')
+    # Opening neutral sites have no defenders until a paid Red team takes
+    # ownership. Reserve four stable slots, separate from active garrisons.
+    replace(b"""for _,s in ipairs(territoryMap.sites) do
+    if s.owner=="red" then garrison.sites[s.id]={site=s,phase="dormant",units=garrison.profiles[s.kind]} end
+end""",b"""garrison.neutral={}
+for _,s in ipairs(territoryMap.sites) do
+    if s.owner=="red" then garrison.sites[s.id]={site=s,phase="dormant",units=garrison.profiles[s.kind]}
+    elseif s.owner=="neutral" and s.kind~="airbase" then
+        garrison.neutral[s.id]={site=s,phase="dormant",units={"Infantry AK","Infantry AK","Infantry AK","Infantry AK"}}
+    end
+end""")
+    replace(b'        local r=garrison.sites[tonumber(id)]',b'        local r=garrison.sites[tonumber(id)] or garrison.neutral[tonumber(id)]')
+    block(b'function territoryCapture.parse(raw,lost)',b'function territoryCapture.resolveAirbase(s)',b"""function territoryCapture.parse(raw,lost)
+    local out={}
+    if raw=="none" then return out end
+    local parts={}
+    for token in raw:gmatch("[^|]+") do
+        local red=token:sub(1,2)=="r:"
+        local rawId=red and token:sub(3) or token
+        local id=tonumber(rawId)
+        local s=id and territoryCapture.byId[id]
+        if not s or s.openingOwner=="blue" or tostring(id)~=rawId or out[id] or (red and not garrison.neutral[id]) then return nil end
+        local r=garrison.sites[id]
+        local neutral=garrison.neutral[id]
+        if not r and neutral then
+            for i in ipairs(neutral.units) do if lost[id..":"..i] then r=neutral;break end end
+        end
+        if not red and r then for i in ipairs(r.units) do if not lost[id..":"..i] then return nil end end end
+        out[id]=red and "red" or "blue";parts[#parts+1]=token
+    end
+    table.sort(parts)
+    if table.concat(parts,"|")~=raw then return nil end
+    return out
+end
+function territoryCapture.wire()
+    local parts={}
+    for id in pairs(territoryCapture.captured) do parts[#parts+1]=tostring(id) end
+    for id in pairs(territoryCapture.expanded or {}) do parts[#parts+1]="r:"..id end
+    table.sort(parts)
+    return #parts>0 and table.concat(parts,"|") or "none"
+end
+function territoryCapture.restore(ids)
+    territoryCapture.captured={};territoryCapture.expanded={}
+    for id,owner in pairs(ids) do
+        territoryCapture.byId[id].owner=owner
+        if owner=="blue" then territoryCapture.captured[id]=true
+        else territoryCapture.expanded[id]=true end
+        local r=garrison.neutral[id]
+        if r then
+            local used=owner=="red"
+            for i in ipairs(r.units) do if garrison.lost[id..":"..i] then used=true end end
+            if used then garrison.sites[id]=r end
+        end
+    end
+end
+""")
     block(b'function territoryCapture.claim(s)',b'function territoryCapture.poll(players,now,mutate)',b'''function territoryCapture.transfer(s,owner)
     if s.owner==owner then return false end
-    if owner~="blue" and (owner~="red" or s.openingOwner~="red" or s.owner~="blue" or s.kind=="airbase") then return false end
+    if owner~="blue" then
+        if owner~="red" or s.kind=="airbase" then return false end
+        if s.owner=="neutral" then
+            if s.openingOwner~="neutral" or not garrison.neutral[s.id] then return false end
+        elseif s.owner~="blue" or (s.openingOwner~="red" and not garrison.sites[s.id]) then return false end
+    end
     if s.kind=="airbase" then
         local ok,verified=pcall(territoryCapture.native,s,BLUE)
         if not ok or not verified then
             territoryCapture.nativeReady[s.id]=nil;warn("capture native transfer uncertain "..s.name);return false
         end
     end
+    local wasNeutral=s.owner=="neutral"
     s.owner=owner;territoryCapture.captured[s.id]=owner=="blue" and true or nil
+    territoryCapture.expanded=territoryCapture.expanded or {}
+    territoryCapture.expanded[s.id]=owner=="red" and s.openingOwner=="neutral" and true or nil
+    if owner=="red" and garrison.neutral[s.id] and not garrison.sites[s.id] then garrison.sites[s.id]=garrison.neutral[s.id] end
     territoryCapture.hold[s.id]=nil;checkpointRequested=true
     if s.marked then pcall(territoryMap.mark,s) end
-    local action=owner=="blue" and "captured" or "recaptured"
+    local action=owner=="blue" and "captured" or wasNeutral and "expanded" or "recaptured"
     log("territory "..action.." "..debugSession.." "..s.id.." "..s.name)
     if trigger and trigger.action and trigger.action.outTextForCoalition then
-        pcall(trigger.action.outTextForCoalition,BLUE,(owner=="blue" and "Site captured: " or "Site recaptured by Red: ")..s.name,15)
+        pcall(trigger.action.outTextForCoalition,BLUE,(owner=="blue" and "Site captured: " or wasNeutral and "Neutral site taken by Red: " or "Site recaptured by Red: ")..s.name,15)
     end
     return true
 end
