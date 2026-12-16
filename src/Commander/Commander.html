@@ -77,8 +77,9 @@ function renderMap(s){
  const units=s.feed?.units||[], zones=s.zones.filter(z=>Number.isFinite(z.point?.x)&&Number.isFinite(z.point?.z));
  const bases=s.placementMap||[], assets=(s.assets||[]).filter(a=>Number.isFinite(a.point?.x)&&Number.isFinite(a.point?.z));
  const sites=zones.map(z=>({kind:z.airbase?'Airfields':'Territory',label:z.name,side:z.side,x:z.point.x,z:z.point.z}));
- const points=sites.concat(units,assets.map(a=>({kind:'Placed assets',label:a.asset_name||a.type,side:2,x:a.point.x,z:a.point.z})));
- const layers=['Territory','Airfields','Aircraft','Ground','Logistics','Ships','Placed assets','Placement'];
+ const placedKinds=[...new Set(assets.map(a=>'Placed: '+(a.type||'Other')))].sort((a,b)=>a.localeCompare(b,undefined,{numeric:true}));
+ const points=sites.concat(units,assets.map(a=>({kind:'Placed: '+(a.type||'Other'),label:a.asset_name||a.type,side:2,x:a.point.x,z:a.point.z})));
+ const layers=['Territory','Airfields','Aircraft','Ground','Logistics','Ships',...placedKinds,'Placement'];
  let h='<div class="map-tools"><span><strong>'+points.length+'</strong> mapped objects · <strong>'+zones.length+'</strong> campaign areas · <strong>'+bases.length+'</strong> DCS airfields</span><span style="flex:1"></span><button data-map-zoom="out" aria-label="Zoom out">−</button><button data-map-zoom="in" aria-label="Zoom in">+</button><button data-map-zoom="reset">Reset view</button></div>';
  h+='<div class="layers">'+layers.map(k=>'<button data-layer="'+k+'" aria-pressed="'+!hiddenLayers.has(k)+'" class="'+(hiddenLayers.has(k)?'':'active')+'">'+k+' · '+(k==='Placement'?bases.reduce((n,b)=>n+(b.runways?.length||0)+(b.parking?.length||0),0):points.filter(p=>p.kind===k).length)+'</button>').join('')+'</div>';
  h+='<p class="map-meta">Scroll to zoom · drag to pan · '+(s.feed?'Red unit positions updated '+esc(s.feed.age)+'s ago':'Red positions unavailable or stale')+' · DCS airfield geometry '+(Number.isFinite(s.placementMapAge)?esc(s.placementMapAge)+'s old':'not available')+'</p>';
@@ -150,7 +151,7 @@ function renderMap(s){
    if(mapView&&mapView[2]<420)for(const p of b.parking||[]){const px=X(p),py=Y(p);if(px>=mapView[0]&&px<=mapView[0]+mapView[2]&&py>=mapView[1]&&py<=mapView[1]+mapView[3])h+='<circle cx="'+px+'" cy="'+py+'" r="2.1" fill="#e2b774" stroke="#101719" stroke-width=".5"><title>'+esc(b.name)+' · parking '+esc(p.index??'')+'</title></circle>'}
   }
  }
- const shapes={Aircraft:'M0 -6 L5 5 L0 2 L-5 5Z',Ground:'M-2 -2h4v4h-4Z',Logistics:'M0 -4 L4 0 L0 4 L-4 0Z',Ships:'M-5 -2h10l-3 5h-4Z',Airfields:'M-6 -2h4v-4h4v4h4v4h-4v4h-4v-4h-4Z','Placed assets':'M-3 -3h6v6h-6Z'};
+ const shapes={Aircraft:'M0 -6 L5 5 L0 2 L-5 5Z',Ground:'M-2 -2h4v4h-4Z',Logistics:'M0 -4 L4 0 L0 4 L-4 0Z',Ships:'M-5 -2h10l-3 5h-4Z',Airfields:'M-6 -2h4v-4h4v4h4v4h-4v4h-4v-4h-4Z'};
  for(const p of points){
   if(hiddenLayers.has(p.kind))continue;
   const c=color(p.side);
