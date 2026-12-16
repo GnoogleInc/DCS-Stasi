@@ -62,6 +62,8 @@ ADVANCED_FIGHTERS = frozenset(('MiG-29A', 'MiG-29S', 'Su-27', 'J-11A'))
 
 
 # Counts in order: transport, fighter, strike, attack helicopter, bomber, recon.
+# These are preferred force-mix ratios for procurement priority, never maximum
+# fleet sizes. The campaign treasury and model prices are the actual purchase gate.
 RESERVE_TARGETS=((3,10,3,0,0,2),(4,14,5,3,0,2),(6,22,8,4,0,2),
                  (8,30,12,7,3,2),(10,40,17,10,6,2))
 
@@ -184,10 +186,9 @@ def procure(state, seconds, territory, config, settings=None):
     emergency=counts['fighter']==0 and bool(enemy_qrf15.queue(state,territory,seconds))
     def role_budget(role):
         return state['cash']-config.get('cash_reserve',0) if emergency and role=='fighter' else budget
-    # First secure up to three affordable fighters for CAP and game QRF;
-    # then secure one transport and fill the largest
-    # proportional reserve shortfalls. Expensive or missing models must not
-    # stall purchases of other affordable roles.
+    # Prioritise a usable fighter response, then diversify purchases toward
+    # roles with current campaign demand. Preference counts do not cap stock.
+    # Expensive or missing models must not stall other affordable roles.
     priority=('fighter','transport','recon','strike','attack helicopter','bomber')
     eligible=[r for r in priority if r in stage['preferred'] and (targets[r]>0 or settings==default_settings())]
     supported={p['model'] for p in enemy_loadout09.PROFILES.values()}
