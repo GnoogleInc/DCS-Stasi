@@ -701,9 +701,11 @@ function sitePanel(s,hq,sites){
  if(!s)return '';
  const nearby=sites.filter(t=>t.id!==s.id).sort((a,b)=>mapDistance(s,a)-mapDistance(s,b)).slice(0,3);
  const base=stockLocations().find(l=>l.id===s.id&&l.kind==='airbase');
+ const capture=reference?.captureCost,canCapture=Boolean(s.owner==='neutral'&&capture&&state?.groundControl?.enabled&&!networkError&&debugToken&&!groundRequest&&!groundSubmitting);
  return '<div class="tag" style="color:'+siteColors[s.owner]+'">'+esc(s.owner)+' · '+esc(kindNames[s.kind])+'</div><h3>'+esc(s.name)+'</h3>'+
  '<p>'+(s.id===hq?.id?'Headquarters':hq?km(mapDistance(s,hq))+' from HQ':'')+' · '+money((s.kind==='oil'?2:1)*5000)+' / 10 min if owned</p>'+
  '<div class="stock-links"><button id="zoomSite">Zoom to site</button>'+(base?'<button id="baseStock">View stock</button>':'')+'<button id="clearPick">Clear</button></div>'+
+ (s.owner==='neutral'&&capture?'<h4>Capture site</h4><p>Paid temporary transport leaves four persistent game infantry on verified arrival. Ownership still requires an uncontested hold.</p><div class="stock-links"><button id="captureGround" '+(canCapture?'':'disabled')+'>Ground · '+money(capture.ground)+'</button><button id="captureAir" '+(canCapture?'':'disabled')+'>Helicopter · '+money(capture.air)+'</button></div>':'')+
  (s.owner!=='blue'?'<p>Select an existing Blue ground group and use Move selected group to set a destination inside the boundary. Hold the uncontested site for 20 seconds and leave a living ground unit there to retain ownership.</p>':'')+
  '<small>Nearby sites</small>'+nearby.map(t=>'<button class="near" data-near="'+t.id+'"><span style="color:'+siteColors[t.owner]+'">'+mapIcons[t.kind]+' '+esc(t.name)+'</span> '+km(mapDistance(s,t))+'</button>').join('')+'<hr>';
 }
@@ -908,6 +910,7 @@ function mapView(){
  (!selected&&!g?'<h3>Map guide</h3><div class="key">'+Object.entries(kindNames).map(([k,v])=>'<span><b>'+mapIcons[k]+'</b>'+v+'</span>').join('')+'<span><b>⊟</b>Group</span></div><p>Drag to pan. Scroll to zoom. Double-click to zoom in. Select a site or group to inspect it.</p><p>Use Measure and click two points for distance. Esc clears the ruler or exits full map.</p><p>Shading shows approximate ownership. Orange lines separate Blue and Red. Dashed lines border neutral territory. Zoom in for capture boundaries.</p>':'')+
  (mapLayer!=='units'?'<label>Sites · '+visible.length+'<select size="6" id="siteList">'+[...visible].sort((a,b)=>a.name.localeCompare(b.name)).map(s=>option(String(s.id),s.name+' · '+kindNames[s.kind],String(siteSelected))).join('')+'</select></label>':'')+
  (mapLayer!=='sites'?mapDetails(groups,units):'')+
+ '<p>Airfield detail: native runway outlines from zoom 12×; parking terminals from 24×. Taxiway lines and terrain relief are not currently available.</p>'+
  (state?.garrisons?'<p>Garrisons · '+number(state.garrisons.active)+' active or under review · '+number(state.garrisons.cleared)+' cleared</p>':'')+
  (state?.captures?'<p>Capture · '+number(state.captures.armed)+' site(s) with your ground troops · '+number(state.captures.eligible)+' ready · '+(state.captures.hold?number(state.captures.hold)+' s held':'no hold yet')+(state.captures.blocked.length?'<br>Blocked: '+state.captures.blocked.map(b=>'site '+b.id+' '+b.reason.replace('_',' ')).join(' · '):'')+'</p>':'')+
  '<button data-tab="Quick reference">Commander guide</button></aside></div>'+
@@ -944,6 +947,8 @@ function bindMap(){
  click('zoomOut',()=>{mapZoomAt(zoom/1.5);render()});
  click('zoomReset',()=>{followUnit=false;zoom=1;mapCenter=null;render()});
  click('zoomSite',()=>centerSite(siteSelected,32));
+ click('captureGround',()=>postGround({action:'capture',site:Number(siteSelected),mode:'ground'}));
+ click('captureAir',()=>postGround({action:'capture',site:Number(siteSelected),mode:'air'}));
  click('baseStock',()=>{
    const base=stockLocations().find(l=>l.id===siteSelected);
    if(base){inventoryLocation=base.name;inventorySearch='';openSection('Inventory')}

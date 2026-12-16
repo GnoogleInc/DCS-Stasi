@@ -124,7 +124,7 @@ def reference_catalog():
         for aircraft in row['aircraft']:
             ids=mapped['aircraft'].setdefault(aircraft,[])
             if k not in ids: ids.append(k)
-    return {'goods':CONFIG['catalog'],'construction':supply06.reference(),'manualGround':list(ground06.MANUAL.values()),'mapped':mapped,'budget':CONFIG['starting_cash']-CONFIG['cash_reserve'],'weapons':sorted(weapons.values(),key=lambda w:w['label'].casefold()),
+    return {'goods':CONFIG['catalog'],'construction':supply06.reference(),'manualGround':list(ground06.MANUAL.values()),'captureCost':ground06.CAPTURE_COST,'mapped':mapped,'budget':CONFIG['starting_cash']-CONFIG['cash_reserve'],'weapons':sorted(weapons.values(),key=lambda w:w['label'].casefold()),
             'equipment':sorted(equipment,key=lambda w:w['label'].casefold()),
             'compatibility':source['aircraft'],'source':source.get('source','Legacy simulator reference')}
 
@@ -182,7 +182,7 @@ def connection(reader, debug, include_debug=False):
             data['captures']=debug.capture_status(status['session'],lines)
             data['civilianTraffic']=debug.civilian_status(status['session'],lines)
             data['unitMap']=unitmap07.latest(lines,status['session'],data.get('elapsed'),data.get('fogOfWar',True)) if data.get('status')=='recent' and data.get('hook')=='active' and data.get('release')==release.CURRENT else None
-            data['groundControl']=dict(session=status['session'],enabled=bool(status['enabled'] and data['hook']=='active'),last=last if last and last.get('action') in ('place','move','relocate') else None)
+            data['groundControl']=dict(session=status['session'],enabled=bool(status['enabled'] and data['hook']=='active'),last=last if last and last.get('action') in ('place','move','relocate','capture') else None)
             data['recoveryControl']=dict(session=status['session'],enabled=bool(data['unitMap'] and status['enabled'] and data['hook']=='active'),last=last if last and last.get('action') in ('recover','repair') else None)
             territory_view=getattr(debug,'territory_view',(None,None))
             data['airbaseBounds']=debug.airbase_bounds(status['session'],lines) if status['admitted'] else {}

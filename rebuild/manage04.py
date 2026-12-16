@@ -55,6 +55,11 @@ def verify_orders(data):
             cost=sum(economy05.discounted_price(prices[sku],discount)*n for sku,n in o['basket'].items())
             if mass>LIMITS[o['kind']]:
                 raise ValueError('Excess cargo')
+        elif o['action']=='capture':
+            from ground06 import CAPTURE_COST,capture_kind
+            mode,_=capture_kind(o['kind'])
+            if o['basket'] or o['status'] not in ('collected','rejected','review'): raise ValueError('Invalid capture charter status')
+            mass,cost=0,CAPTURE_COST[mode]
         else:
             allowed=('restart','complete','lost','rejected','review') if o['action']=='aircraft' else ('collected','rejected','review')
             if o['basket'] or o['status'] not in allowed:

@@ -43,7 +43,7 @@ def refresh(bridge):
         if bridge.last and bridge.last['id']==key:
             result = bridge.last['result']
             if result=='applied':
-                stage = 'collected' if order['action']=='receipt' else 'dispatched'
+                stage = 'collected' if order['action'] in ('receipt','capture') else 'dispatched'
             else:
                 stage = result
         if key in bridge.flights:
@@ -147,3 +147,24 @@ def prepare(bridge,config,q,key,free=False):
         raise
     return action,kind
 
+
+
+def prepare_capture(bridge,config,q,key):
+    from ground06 import CAPTURE_COST
+    totals=summary(bridge,config)
+    mode=str(q['mode'])
+    site=str(q['site'])
+    territory=getattr(bridge,'territory_view',(None,{}))
+    if territory[0]!=bridge.session or territory[1].get(site)!='neutral':
+        raise RuntimeError('Select a currently neutral site.')
+    cost=CAPTURE_COST[mode]
+    if cost>totals['availableCash']:
+        raise RuntimeError('Insufficient faction funds for this capture charter.')
+    kind='Capture'+('Air' if mode=='air' else 'Ground')+'-'+site
+    if any(o['action']=='capture' and o['kind'].endswith('-'+site) and o['status'] not in FINAL for o in bridge.book['orders']):
+        raise RuntimeError('A capture charter is awaiting confirmation at this site.')
+    bridge.book['orders'].append(dict(id=key,action='capture',status='submitted',kind=kind,basket={},mass=0,cost=cost))
+    try: save(bridge)
+    except OSError:
+        bridge.book['orders'].pop()
+        raise

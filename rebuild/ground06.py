@@ -70,6 +70,21 @@ for key in list(MANUAL):
     if identity in seen: del MANUAL[key]
     else: seen.add(identity)
 
+# Paid game capture charters include a small persistent infantry team.
+# These records are not public manual-purchase items.
+CAPTURE_COST={'ground':5000,'air':15000}
+PACKAGES['capture_team']=[]
+for i in range(1,5):
+    key=f'capture_team__{i}'
+    RECIPES[key]=dict(native=RECIPES['infantry']['native'],points=0,member=i,size=4,parent='capture_team')
+    PACKAGES['capture_team'].append(key)
+
+def capture_kind(kind):
+    m=re.fullmatch(r'Capture(Ground|Air)-(\d+)',kind)
+    if not m or m[2] not in territory06.opening():
+        raise ValueError('Invalid capture charter')
+    return m[1].lower(),m[2]
+
 RECIPES['farp_field']=dict(RECIPES['farp'],id='farp_field',parent='farp_field',points=0)
 PACKAGES['farp_field']=['farp_field']
 # Included native service vehicles: not public purchases or refundable assets.
@@ -304,6 +319,10 @@ def commander_order(q):
     def integer(n,lo,hi):
         if type(n) is not int or not lo<=n<=hi: raise ValueError('Invalid map coordinate or identity')
         return n
+    if action=='capture' and set(q)=={'action','site','mode'}:
+        site=integer(q['site'],1,10000)
+        if q['mode'] not in CAPTURE_COST or str(site) not in territory06.opening(): raise ValueError('Invalid neutral site charter')
+        return action,'C%d:%s'%(site,'A' if q['mode']=='air' else 'G')
     if action=='place' and set(q)=={'action','site','items'}:
         site=integer(q['site'],0,LIMIT)
         items=q['items']

@@ -634,7 +634,7 @@ class DebugBridge:
     def commander_ground(self,q,expected_session):
         from ground06 import commander_order
         action,cargo=commander_order(q)
-        return self._send(expected_session,action,'Map',1,map_cargo=cargo)
+        return self._send(expected_session,action,'Map',1,map_cargo=cargo,capture_order=q if action=='capture' else None)
 
     def purchase(self, q, expected_session, config, free=False):
         return self._send(expected_session,None,None,1,config,q,free=free)
@@ -659,7 +659,7 @@ class DebugBridge:
             raise ValueError('Invalid owned airfield request')
         return self._send(expected_session,'airfield',kind,1,_owned=(request_id,permit,owner))
 
-    def _send(self,expected_session,action,kind,qty,config=None,order=None,free=False,_owned=None,map_cargo=None):
+    def _send(self,expected_session,action,kind,qty,config=None,order=None,free=False,_owned=None,map_cargo=None,capture_order=None):
         with self.lock:
             active=getattr(self,'_dispatch_owner',None)
             if ((active is not None and _owned is None) or
@@ -701,6 +701,9 @@ class DebugBridge:
                 if isinstance(order,dict) and order.get('basket'):
                     warehouse_catalog.require_ready(self.depot,self.depot_unavailable,order['basket'])
                 action,kind=market03.prepare(self,config,order,request_id,free=free)
+            if capture_order is not None:
+                from manage04 import CONFIG
+                market03.prepare_capture(self,CONFIG,capture_order,request_id)
             if action=='reload' and kind=='Arrival':
                 payload=arrival_source()
                 # Bind source to the exact session and request; stale files
@@ -737,7 +740,7 @@ class DebugBridge:
                     finally:
                         tmp.unlink(missing_ok=True)
             except OSError:
-                if config is not None:
+                if config is not None or capture_order is not None:
                     self.book['orders'][-1]['status']='rejected'
                     market03.save(self)
                 raise

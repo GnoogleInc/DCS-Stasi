@@ -822,6 +822,110 @@ function ground.restoreRecords(first,records)
     end
     return out
 end
+-- Paid neutral-site game charters. The temporary vehicle is not a fleet asset.
+-- Only a verified native arrival produces the persistent four-unit team.
+ground.captureJobs={}
+function ground.captureCharter(b,q,now)
+    local s=territoryCapture.byId[q.charter]
+    if not s or s.owner~="neutral" or ground.captureJobs[q.charter] then
+        debugAck(q.request,"rejected","Select an unassigned neutral site");return false
+    end
+    local active=0;for _ in pairs(ground.captureJobs) do active=active+1 end
+    if active>=4 then debugAck(q.request,"rejected","Capture charter capacity reached; wait for an arrival");return false end
+    if #ground.records+4>ground.limit then debugAck(q.request,"rejected","No ground record slots");return false end
+    local rs,ps=garrison.airfield(s)
+    local dest=rs and garrison.position({site=s},1,{},rs,ps)
+    if not dest then debugAck(q.request,"rejected","No suitable game arrival point at this site");return false end
+    local home=b:getPoint()
+    local name="Stasi Blue Capture "..q.charter.." "..q.request:sub(1,12)
+    local unit=name.." 1"
+    local model=q.air and "UH-1H" or ground.recipes.m113.native
+    local info=Unit.getDescByName(model)
+    if not info then debugAck(q.request,"rejected","Charter model unavailable");return false end
+    local ok,result
+    if q.air then
+        -- Hired helicopter is not a player airframe or native warehouse slot.
+        -- Begin as an already airborne charter and land at the game point.
+        local p={x=home.x,y=math.max(home.y or 0,land.getHeight({x=home.x,y=home.z}))+300,z=home.z}
+        local hold={id="WrappedAction",number=1,enabled=true,auto=false,params={action={id="Option",params={name=AI.Option.Air.id.ROE,value=AI.Option.Air.val.ROE.WEAPON_HOLD}}}}
+        local tasks={id="ComboTask",params={tasks={hold}}}
+        local landing={id="ComboTask",params={tasks={hold,{id="Land",number=2,enabled=true,auto=false,params={point={x=dest.x,y=dest.z},durationFlag=true,duration=300}}}}}
+        local speed=55
+        local route={{x=p.x,y=p.z,alt=p.y,alt_type="BARO",speed=speed,type="Turning Point",action="Turning Point",task=tasks},
+            {x=dest.x,y=dest.z,alt=dest.y+300,alt_type="BARO",speed=speed,type="Turning Point",action="Turning Point",task=landing}}
+        ok,result=Fleet.aircraft.spawn(country.id.CJTF_BLUE,Group.Category.HELICOPTER,{name=name,x=p.x,y=p.z,task="Transport",route={points=route},
+            units={{name=unit,type=model,x=p.x,y=p.z,alt=p.y,speed=speed,heading=math.atan2(dest.z-p.z,dest.x-p.x),skill="Excellent",
+                payload={pylons={},fuel=info.fuelMassMax or 500,flare=0,chaff=0,gun=0}}}})
+    else
+        local rec
+        for i=0,3 do
+            local a=i*math.pi/2
+            rec=ground.planPositions(b,{x=home.x+1200*math.cos(a),z=home.z+1200*math.sin(a),radius=60},ground.hq,ground.packages.m113)
+            if rec then break end
+        end
+        if not rec then debugAck(q.request,"rejected","No clear game departure point");return false end
+        local p={x=rec[1].x,z=rec[1].z};p.y=land.getHeight({x=p.x,y=p.z})
+        ok,result=Fleet.ground.spawn(country.id.CJTF_BLUE,name,{{name=unit,type=model,x=p.x,y=p.z,heading=0,skill="Average",playerCanDrive=false}},p,dest,12)
+    end
+    ground.captureJobs[q.charter]={request=q.request,site=q.charter,group=name,name=unit,model=model,air=q.air,dest=dest,started=now,accepted=ok and result~=nil}
+    log("game capture charter "..q.charter.." pending")
+    -- Native addGroup can be asynchronous. Do not charge or query handles here.
+    return true
+end
+function ground.capturePoll(b,now)
+    for id,j in pairs(ground.captureJobs) do
+        local s=territoryCapture.byId[id]
+        if now-j.started>=5 then
+            local checked,u,why,absent,g=pcall(Fleet.aircraft.lookup,j.group,j.name,j.model,BLUE)
+            if not checked then return false end
+            if not j.confirmed then
+                if u then
+                    j.confirmed=true;j.unitId=u:getID();j.groupId=g:getID()
+                    debugAck(j.request,"applied","Capture charter dispatched to "..s.name.."; charge pending save")
+                    log("game capture charter "..id.." travelling")
+                    return true
+                elseif now-j.started>=40 then
+                    debugAck(j.request,j.accepted and absent and "rejected" or "review","Capture charter native launch not verified")
+                    ground.captureJobs[id]=nil
+                    return true
+                end
+            elseif not u or u:getID()~=j.unitId or g:getID()~=j.groupId or u:getLife()<=0 then
+                j.missing=j.missing or now
+                if now-j.missing>=10 then
+                    ground.captureJobs[id]=nil
+                    ground.say("Capture charter "..id.." no longer present")
+                end
+            else
+                j.missing=nil
+                local p=u:getPoint()
+                if j.deployed or not s or s.owner=="red" or now-j.started>14400 then
+                    -- Only retire the same verified, unoccupied temporary group.
+                    -- If airborne, leave it alone until native landing/loss.
+                    if not u:inAir() and Fleet.aircraft.stationary(u,2) and #g:getUnits()==1 then
+                        g:destroy();ground.captureJobs[id]=nil;return true
+                    end
+                elseif garrison.inside(s,p) and distance(p,j.dest)<150^2 and Fleet.aircraft.stationary(u,2) then
+                    if #ground.records+4<=ground.limit then
+                        local rec=ground.planPositions(b,{x=p.x,z=p.z,radius=100,spacing=30},ground.hq,ground.packages.capture_team,true)
+                        local inside=rec~=nil
+                        for _,r in ipairs(rec or {}) do if not garrison.inside(s,r) then inside=false end end
+                        if inside then
+                            local ok=ground.spawn(b,rec,false,true)
+                            if ok then
+                                for _,r in ipairs(rec) do ground.records[r.id]=r end
+                                j.deployed=true;checkpointRequested=true
+                                ground.say("Capture team arrived at "..s.name.."; normal capture rules apply")
+                                g:destroy();ground.captureJobs[id]=nil
+                                return true
+                            end
+                        end
+                    end
+                end
+            end
+        end
+    end
+    return false
+end
 function ground.poll(b,now,mutate)
     -- Construction and control are exclusively Commander requests.
     if #ground.guides>0 and now>=(ground.guideExpiry or 0) then
@@ -839,6 +943,7 @@ function ground.poll(b,now,mutate)
         ground.queue={};return false
     end
     if not mutate then return false end
+    if ground.capturePoll(b,now) then return true end
     local i=1
     while i<=#ground.records do
         local first=ground.records[i]
@@ -868,9 +973,9 @@ function ground.poll(b,now,mutate)
     end
     if #ground.queue==0 then return false end
     local q=table.remove(ground.queue,1)
-    if q.manual or q.move or q.relocate then
+    if q.manual or q.move or q.relocate or q.charter then
         local ok,result=pcall(function()
-            if q.manual then return ground.manualDeploy(b,q) elseif q.relocate then return ground.manualRelocate(b,q) else return ground.manualMove(q) end
+            if q.charter then return ground.captureCharter(b,q,now) elseif q.manual then return ground.manualDeploy(b,q) elseif q.relocate then return ground.manualRelocate(b,q) else return ground.manualMove(q) end
         end)
         if not ok then
             debugAck(q.request,"review","Native map command outcome uncertain; inspect the map before retrying")
@@ -1142,7 +1247,7 @@ end
 function StasiDebug.commanderGround(session,id,action,cargo)
     if not ready or terminal or session~=debugSession or type(id)~="string" or #id~=32 or not id:match("^[a-f0-9]+$") then return "invalid" end
     if debugSeen[id] then return "duplicate" end
-    if type(cargo)~="string" or #cargo>3000 or (action~="place" and action~="move" and action~="relocate") then return "invalid" end
+    if type(cargo)~="string" or #cargo>3000 or (action~="place" and action~="move" and action~="relocate" and action~="capture") then return "invalid" end
     local q={request=id}
     if action=="place" then
         local site,body=cargo:match("^P(%d+);(.+)$")
@@ -1155,6 +1260,10 @@ function StasiDebug.commanderGround(session,id,action,cargo)
             q.items[#q.items+1]={recipe=recipe,x=x,z=z,heading=heading}
         end
         if #q.items==0 then return "invalid" end
+    elseif action=="capture" then
+        local site,mode=cargo:match("^C(%d+):([AG])$")
+        q.charter=tonumber(site);q.air=mode=="A"
+        if not q.charter or not territoryCapture.byId[q.charter] or not mode then return "invalid" end
     elseif action=="relocate" then
         local unit,x,z,h,drive=cargo:match("^R(%d+):(-?%d+):(-?%d+):(%d+):([01])$")
         q.relocate,q.x,q.z,q.heading=tonumber(unit),tonumber(x),tonumber(z),tonumber(h)

@@ -58,7 +58,7 @@ def validate(data):
         raise ValueError('Invalid fleet')
     seen=set()
     for o in data['orders']:
-        if not ID.fullmatch(o['id']) or o['id'] in seen or o['action'] not in ('supplier','receipt','aircraft'):
+        if not ID.fullmatch(o['id']) or o['id'] in seen or o['action'] not in ('supplier','receipt','aircraft','capture'):
             raise ValueError('Invalid order')
         seen.add(o['id'])
         if o['status']=='restart':
@@ -297,7 +297,7 @@ class Campaign(Management,world04.HostWorld):
                         result='rejected'
                     else:
                         continue
-                state=('collected' if o['action']=='receipt' else 'restart') if result=='applied' else result
+                state=('collected' if o['action'] in ('receipt','capture') else 'restart') if result=='applied' else result
             orders.append(dict(o,status=state))
         ground_wire=extra.pop() if len(extra)==7 else None
         if len(extra) in (4,5,6):
