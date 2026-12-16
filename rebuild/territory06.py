@@ -118,7 +118,7 @@ def opening():
 def validate(state):
     start=opening()
     if not isinstance(state,dict) or set(state)!=set(start) or any(
-        owner not in ((start[key],'blue','red') if start[key]=='neutral' else (start[key],'blue')) for key,owner in state.items()):
+        owner not in (('blue',) if start[key]=='blue' else OWNERS) for key,owner in state.items()):
         raise ValueError('Invalid territory ownership transition')
     return state
 
@@ -149,8 +149,23 @@ def captured_ids(state):
     start=opening()
     return sorted(k for k,v in state.items() if v=='blue' and start[k]!='blue')
 
-def capture_wire(state):
-    return '|'.join(sorted(captured_ids(state)+['r:'+k for k in NEUTRAL_FIELDS if state[k]=='red'])) or 'none'
+def capture_wire(state, counterattacks=None):
+    validate(state)
+    start=opening()
+    parts=captured_ids(state)
+    # Legacy r: marks a streamed paid garrison; d: is Red control by
+    # mobile units without an extra garrison entitlement.
+    paid={r['site'] for r in (counterattacks or {}).values()
+          if r.get('kind')=='expand' and r['status']=='spent'
+          and r.get('outcome') in (None,'won')}
+    for k,owner in state.items():
+        if owner==start[k] or owner=='blue':
+            continue
+        if owner=='neutral':
+            parts.append('n:'+k)
+        elif owner=='red':
+            parts.append(('r:' if counterattacks is None or k in paid else 'd:')+k)
+    return '|'.join(sorted(parts)) or 'none'
 
 def from_capture_wire(raw,losses):
     ids=[] if raw=='none' else raw.split('|')
@@ -159,20 +174,16 @@ def from_capture_wire(raw,losses):
         raise ValueError('Invalid capture ledger')
     seen=set()
     for token in ids:
-        red=token.startswith('r:')
-        k=token[2:] if red else token
-        if k in seen or k not in start or start[k]=='blue' or (red and k not in NEUTRAL_FIELDS):
+        prefix,k=token.split(':',1) if ':' in token else ('b',token)
+        if prefix not in ('b','r','d','n') or k in seen or k not in start or start[k]=='blue' or (prefix in ('r','d') and k not in NEUTRAL_FIELDS) or (prefix=='n' and start[k]!='red'):
             raise ValueError('Invalid capture ledger')
         seen.add(k)
-        start[k]='red' if red else 'blue'
+        start[k]={'b':'blue','r':'red','d':'red','n':'neutral'}[prefix]
     validate_capture_losses(start,losses)
     return start
 
-
 def validate_capture_losses(state,losses):
-    lost=set(validate_losses(losses))
-    captured=set(captured_ids(state))
-    expanded={slot.split(':')[0] for slot in lost}&NEUTRAL_FIELDS
-    if any(slot.split(':')[0] in captured and (slot.split(':')[0] not in NEUTRAL_FIELDS or slot.split(':')[0] in expanded) and slot not in lost for slot in GARRISON_SLOTS):
-        raise ValueError('Captured Red site retains defenders')
-    return state
+    # Ownership is determined by the native ground-unit census, not by
+    # whether every historical garrison slot has been destroyed.
+    validate_losses(losses)
+    return validate(state)
