@@ -45,8 +45,10 @@ end
 function enemyAir.deliveryObserve(r,u,now,mutate)
     if not r.delivery or r.returning or r.delivered or not r.airborne or u:inAir() then r.deliveryStopped=nil;return end
     local p,v=u:getPoint(),u:getVelocity()
-    local site=garrison.sites[r.delivery]
-    if not site or site.site.owner~=(r.counterId and "blue" or "red") or not p or not v or distance(p,r.dest)>150^2 or
+    local site=garrison.sites[r.delivery] or garrison.neutral[r.delivery]
+    local req=r.counterId and enemyAir.counterRequests[r.counterId]
+    local expected=req and (req.expansion and "neutral" or "blue") or "red"
+    if not site or site.site.owner~=expected or not p or not v or distance(p,r.dest)>150^2 or
         v.x*v.x+v.y*v.y+v.z*v.z>4 or math.abs(p.y-land.getHeight({x=p.x,y=p.z}))>10 then
         r.deliveryStopped=nil;return
     end
@@ -70,10 +72,10 @@ function enemyAir.deliveryPoll(players,now,mutate)
     local candidates={}
     if enemyAir.counterGroupCount()<4 then
         for id,req in pairs(enemyAir.counterRequests) do
-            local r=garrison.sites[req.site]
+            local r=garrison.sites[req.site] or garrison.neutral[req.site]
             local occupied=false
             for _,g in pairs(enemyAir.counterGroups) do if g.site==req.site then occupied=true;break end end
-            if req.status=="p" and not enemyAir.counterSpent[id] and r and r.site.owner=="blue" and not occupied then
+            if req.status=="p" and not enemyAir.counterSpent[id] and r and r.site.owner==(req.expansion and "neutral" or "blue") and not occupied then
                 candidates[#candidates+1]={site=req.site,counter=id}
             end
         end
@@ -94,7 +96,8 @@ function enemyAir.deliveryPoll(players,now,mutate)
                 available[#available+1]=row
             end
         end
-        local target=garrison.sites[candidate.site].site
+        local record=garrison.sites[candidate.site] or garrison.neutral[candidate.site]
+        local target=record.site
         table.sort(available,function(a,b)
             local sa,sb=territoryCapture.byId[a.base],territoryCapture.byId[b.base]
             local da=sa and distance(sa,target) or math.huge
@@ -103,7 +106,7 @@ function enemyAir.deliveryPoll(players,now,mutate)
             return tonumber(a.id)<tonumber(b.id)
         end)
         for _,row in ipairs(available) do
-            if enemyAir.launchDelivery(row,garrison.sites[candidate.site],now,candidate.counter) then return true end
+            if enemyAir.launchDelivery(row,record,now,candidate.counter) then return true end
         end
     end
     return false
