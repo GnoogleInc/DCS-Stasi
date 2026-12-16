@@ -22,6 +22,14 @@ class EnemyAirDefence(unittest.TestCase):
                 self.assertEqual(item["faction"], "red")
                 self.assertEqual(item["category"], "Air defence")
 
+    def test_stock_native_s200_components_are_recorded(self):
+        components = defence.native_unit_types("s200")
+        self.assertEqual(components["search_radar"], ["P14_SR"])
+        self.assertEqual(components["search_radar_alternate"], ["RLS_19J6"])
+        self.assertEqual(components["tracking_radar"], ["RPC_5N62V"])
+        self.assertEqual(components["launchers"], ["S-200_Launcher"])
+        self.assertEqual(defence.PAIRINGS["long"][0], "s200")
+
     def test_templates_and_local_defence(self):
         expected = {"small": (0, 1), "medium": (1, 2), "large": (1, 3), "huge": (2, 4)}
         for size, (long_count, medium_count) in expected.items():
