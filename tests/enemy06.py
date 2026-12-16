@@ -168,6 +168,15 @@ class EnemyTests(unittest.TestCase):
         bought=enemy06.procure(state,120,territory,CONFIG)
         self.assertIn(bought['airframes'][-1]['model'],enemy06.progression(territory)['unlocked']['fighter'])
 
+    def test_reserve_targets_are_not_aircraft_count_limits(self):
+        cheap=dict(CONFIG,aircraft_prices={model:1 for models in enemy06.ROLE_MODELS.values() for model in models})
+        state=dict(self.enemy,cash=CONFIG['starting_cash'],airframes=[])
+        target=enemy06.progression(self.territory)['target']
+        for minute in range(1, target+5):
+            state=enemy06.procure(state,minute*60,self.territory,cheap)
+        self.assertGreater(len(state['airframes']),target)
+        self.assertEqual(enemy06.validate(state,cheap,(target+5)*60,[]),state)
+
     def test_default_procurement_upgrade(self):
         self.assertEqual(enemy06.validate_settings(enemy06.default_settings(legacy=True)),enemy06.default_settings())
         self.assertEqual(enemy06.progression(self.territory)['target'],18)
