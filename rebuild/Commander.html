@@ -780,6 +780,17 @@ function mapZoneShape(s,xy,scale,active){
  return shape+' fill="'+color+'" fill-opacity="'+(s.owner==='neutral'?'.19':'.13')+'" stroke="'+(active&&s.owner!=='neutral'?'#ffdb82':color)+'" stroke-width="'+(active?2:1)+'" vector-effect="non-scaling-stroke"/>';
 }
 let groundMode='',groundDraft=[],groundRecipe='',groundSite=0,groundHeading=0,groundDestination=null,groundRequest=null,groundMessage='',groundSubmitting=false;
+let groundSystemCategory='',groundSystem='',groundComponentSelections={},groundPlacementQueue=[];
+function placementSystems(){
+ const items=manualItems(),recipes=reference?.construction?.recipes||[];
+ return recipes.filter(r=>(r.faction||'blue')==='blue'||r.faction==='both').map(r=>{
+  const natives=Array.isArray(r.components)?r.components:(r.native?[r.native]:[]),share=Math.floor((r.points||0)/Math.max(1,natives.length)),rem=(r.points||0)%Math.max(1,natives.length),groups=new Map();
+  natives.forEach((native,i)=>{const points=share+(i<rem?1:0),key=native+'|'+points;const row=groups.get(key)||{native,points,count:0};row.count++;groups.set(key,row)});
+  const components=[...groups.values()].map((v,i)=>({...v,key:r.id+'|'+i,item:items.find(x=>x.preset===r.id&&x.native===v.native&&x.points===v.points)||items.find(x=>x.id===r.id&&x.native===v.native)})).filter(v=>v.item);
+  return {...r,components};
+ }).filter(r=>r.components.length);
+}
+
 let charterJob='',charterDraft=null,charterEditIndex=-1;
 function charterRoutes(){return networkError?[]:(state?.captureRoutes||[])}
 function charterCurrent(){return charterRoutes().find(r=>r.job===charterJob)}
@@ -887,27 +898,40 @@ function mapAirDefencePanel(selected){
  '<p>Catalogue preset check only; actual DCS operation and ammunition are not verified. Select individual items and place each on the map.</p></section><hr>';
 }
 function mapGroundPanel(g){
- const items=manualItems(),ctl=state?.groundControl,enabled=!!(ctl?.enabled&&!networkError&&debugToken&&!groundRequest&&!groundSubmitting);
- if(!items.some(v=>v.id===groundRecipe))groundRecipe=items[0]?.id||'';
- const available=items.find(v=>v.id===groundRecipe);
- const hasFire=groundDraft.some(r=>items.find(v=>v.id===r.recipe)?.fireSupport);
+ const items=manualItems(),systems=placementSystems(),ctl=state?.groundControl,enabled=!!(ctl?.enabled&&!networkError&&debugToken&&!groundRequest&&!groundSubmitting);
+ const categories=[...new Set(systems.map(r=>r.category||'Other'))].sort();
+ if(!categories.includes(groundSystemCategory))groundSystemCategory=categories.includes('Air defence')?'Air defence':categories[0]||'';
+ const choices=systems.filter(r=>(r.category||'Other')===groundSystemCategory).sort((a,b)=>a.label.localeCompare(b.label,undefined,{numeric:true}));
+ if(!choices.some(r=>r.id===groundSystem))groundSystem=choices[0]?.id||'';
+ const system=choices.find(r=>r.id===groundSystem),components=system?.components||[];
+ if(system&&(!Array.isArray(groundComponentSelections[system.id])||groundComponentSelections[system.id].length!==components.length))groundComponentSelections[system.id]=components.map(()=>true);
+ const selected=components.filter((c,i)=>groundComponentSelections[system?.id]?.[i]);
+ const queue=selected.flatMap(c=>Array(c.count).fill(c.item.id));
+ const available=items.find(v=>v.id===groundRecipe)||selected[0]?.item;
+ if(available)groundRecipe=available.id;
  const farps=Object.keys(supplyContext()?.sites||{}).filter(k=>k.startsWith('farp:')).map(k=>Number(k.slice(5)));
  const cost=groundDraft.reduce((sum,r)=>sum+(items.find(v=>v.id===r.recipe)?.points||0),0);
- const group=g?.side===2&&g?.category==='ground'&&/^Stasi Blue Ground \d+$/.test(g.name)?Number(g.name.split(' ').pop()):0;
+ const group=g?.side===2&&g?.category==='ground'&&/^Stasi Blue Ground \\d+$/.test(g.name)?Number(g.name.split(' ').pop()):0;
  const selectedUnit=mapUnitRows().find(u=>unitKey(u)===mapUnit);
  const sources=[[0,'Rayak (HQ)'],...farps.map(n=>[n,'FARP #'+n])];
- return '<div class="placement"><h3>Ground commands</h3><p>Choose an item and click its position. Drag draft items or live friendly ground units to adjust their locations.</p>'+
+ const opts=(rows,value,label)=>rows.map(r=>option(r.id,label(r),value)).join('');
+ const blockedFire=selected.some(c=>c.item.fireSupport)&&(selected.length>1||groundDraft.length>0)||groundDraft.some(r=>items.find(v=>v.id===r.recipe)?.fireSupport)&&selected.length>0;
+ return '<div class="placement"><h3>Ground commands</h3><p>Choose an equipment category and system. Its individual DCS components are listed below; selecting them queues one map placement per component.</p>'+
  '<label>Supply source<select id="groundSite">'+sources.map(([k,v])=>option(String(k),v,String(groundSite))).join('')+'</select></label>'+
- '<label>Item type<select id="groundRecipe">'+items.map(r=>option(r.id,r.label+' · '+r.points+' supplies',groundRecipe)).join('')+'</select></label>'+
+ '<label>Item type<select id="groundCategory">'+categories.map(v=>option(v,v,groundSystemCategory)).join('')+'</select></label>'+
+ '<label>System<select id="groundSystem">'+opts(choices,groundSystem,r=>r.label)+'</select></label>'+
+ (components.length?'<div class="component-list"><p><strong>'+esc(system.label)+'</strong> · '+components.reduce((n,c)=>n+c.count,0)+' native unit(s)</p><div class="stock-links"><button id="groundSelectAll">Select all</button><button id="groundSelectNone">Clear</button></div>'+
+ components.map((c,i)=>'<label style="display:flex;gap:8px;align-items:center;margin:8px 0"><input type="checkbox" data-ground-component="'+i+'" '+(groundComponentSelections[system.id][i]?'checked':'')+'><span>'+esc(c.native)+(c.count>1?' × '+c.count:'')+'</span><small> · '+number(c.item.points)+' supplies each</small></label>').join('')+'</div>':'<p>No placeable components are defined for this system.</p>')+
  '<label>Heading (degrees)<input id="groundHeading" type="number" min="0" max="359" step="1" value="'+groundHeading+'"></label>'+
- '<div class="stock-links"><button id="groundPlaceMode" aria-pressed="'+(groundMode==='place')+'" '+(enabled&&available?'':'disabled')+'>'+ (groundMode==='place'?'Finish picking':'Place on map')+'</button><button id="groundMoveMode" '+(enabled&&group?'':'disabled')+'>Move selected group</button><button id="groundUnitMode" '+(enabled&&relocatableUnit(selectedUnit)?'':'disabled')+'>Move selected unit</button></div>'+
- (available?.fireSupport||hasFire?'<p>Fire support units must be deployed individually.</p>':'')+'<p>'+groundDraft.length+' item(s) · '+number(cost)+' supplies</p>'+
+ '<div class="stock-links"><button id="groundPlaceMode" aria-pressed="'+(groundMode==='place')+'" '+(enabled&&queue.length&&!blockedFire?'':'disabled')+'>'+(groundMode==='place'?'Finish picking':'Place selected units on map')+'</button><button id="groundMoveMode" '+(enabled&&group?'':'disabled')+'>Move selected group</button><button id="groundUnitMode" '+(enabled&&relocatableUnit(selectedUnit)?'':'disabled')+'>Move selected unit</button></div>'+
+ (blockedFire?'<p>Fire-support units must be placed individually; clear the current draft or select only that unit.</p>':'')+
+ '<p>'+selected.length+' component type(s) selected · '+queue.length+' map position(s) to pick · '+groundDraft.length+' item(s) drafted · '+number(cost)+' supplies</p>'+
  (groundDraft.length?'<ol>'+groundDraft.map((r,i)=>'<li>'+esc(items.find(v=>v.id===r.recipe)?.label||r.recipe)+' <small>('+r.x+', '+r.z+') · '+r.heading+'°</small> <button data-remove-draft="'+i+'" '+(groundRequest?'disabled':'')+'>Remove</button></li>').join('')+'</ol>':'')+
  '<div class="stock-links"><button id="groundDeploy" '+(enabled&&groundDraft.length?'':'disabled')+'>Deploy group</button><button id="groundClear" '+(groundRequest?'disabled':'')+'>Clear draft</button></div>'+
  (Number.isInteger(groundDestination?.x)?'<p>Destination: '+groundDestination.x+', '+groundDestination.z+'</p>'+
  (groundDestination.unit?'<label>New heading (degrees)<input id="relocationHeading" type="number" min="0" max="359" value="'+groundDestination.heading+'"></label>'+
  '<p>Overlaps are allowed. Exact relocation uses the next saved rehost; native driving does not guarantee final heading.</p><button id="groundRelocateConfirm" '+(enabled?'':'disabled')+'>Stage relocation</button> <button id="groundDriveConfirm" '+(enabled?'':'disabled')+'>Drive now (single mobile unit)</button> <button id="groundCancelMove">Cancel</button>':'<button id="groundMoveConfirm" '+(enabled?'':'disabled')+'>Confirm group move</button>'):'')+
- (groundMode==='place'?'<p>Placement mode: click empty map space; unsuitable terrain or runway positions are rejected; overlaps are allowed.</p>':groundMode==='move'||groundMode==='relocate'?'<p>Click a game-map destination, then confirm.</p>':'')+
+ (groundMode==='place'?'<p>Placement mode: click '+groundPlacementQueue.length+' remaining map position(s) in order. Next: '+esc(items.find(v=>v.id===groundPlacementQueue[0])?.label||groundRecipe)+'.</p>':groundMode==='move'||groundMode==='relocate'?'<p>Click a game-map destination, then confirm.</p>':'')+
  '<p role="status">'+esc(groundMessage||(!enabled?'Wait for the host and empty command queue.':''))+'</p></div><hr>';
 }
 async function postGround(q){
@@ -1045,10 +1069,18 @@ function bindMap(){
  }
  const click=(id,fn)=>{if($(id))$(id).onclick=fn};
  if($('groundSite'))$('groundSite').onchange=e=>{if(groundDraft.length){groundMessage='Clear the draft before changing supply source.';render(true);return}groundSite=Number(e.target.value);render(true)};
- if($('groundRecipe'))$('groundRecipe').onchange=e=>{groundRecipe=e.target.value};
+ if($('groundCategory'))$('groundCategory').onchange=e=>{groundSystemCategory=e.target.value;groundSystem='';groundComponentSelections={};render(true)};
+ if($('groundSystem'))$('groundSystem').onchange=e=>{groundSystem=e.target.value;groundComponentSelections[groundSystem]=(placementSystems().find(r=>r.id===groundSystem)?.components||[]).map(()=>true);render(true)};
+ document.querySelectorAll('[data-ground-component]').forEach(el=>{el.onchange=e=>{const i=Number(e.target.dataset.groundComponent),a=groundComponentSelections[groundSystem]||[];a[i]=e.target.checked;groundComponentSelections[groundSystem]=a;render(true)}});
+ click('groundSelectAll',()=>{groundComponentSelections[groundSystem]=(placementSystems().find(r=>r.id===groundSystem)?.components||[]).map(()=>true);render(true)});
+ click('groundSelectNone',()=>{groundComponentSelections[groundSystem]=(placementSystems().find(r=>r.id===groundSystem)?.components||[]).map(()=>false);render(true)});
  document.querySelectorAll('[data-defence-item]').forEach(el=>{el.onclick=()=>{groundRecipe=el.dataset.defenceItem;groundMode='';render(true)}});
  if($('groundHeading'))$('groundHeading').onchange=e=>{groundHeading=Math.min(359,Math.max(0,Math.round(Number(e.target.value)||0)));e.target.value=groundHeading};
- click('groundPlaceMode',()=>{groundMode=groundMode==='place'?'':'place';measuring=false;followUnit=false;render(true)});
+ click('groundPlaceMode',()=>{
+  if(groundMode==='place'){groundMode='';groundPlacementQueue=[]}
+  else {const systems=placementSystems(),system=systems.find(r=>r.id===groundSystem),selected=(system?.components||[]).filter((c,i)=>groundComponentSelections[groundSystem]?.[i]);groundPlacementQueue=selected.flatMap(c=>Array(c.count).fill(c.item.id));if(!groundPlacementQueue.length)return;groundRecipe=groundPlacementQueue[0];groundMode='place'}
+  measuring=false;followUnit=false;render(true)
+ });
  click('groundUnitMode',()=>{const u=mapUnitRows().find(v=>unitKey(v)===mapUnit);if(relocatableUnit(u)){groundDestination=relocationTarget(u);groundMode='relocate';measuring=false;followUnit=false;render(true)}});
  if($('relocationHeading'))$('relocationHeading').onchange=e=>{if(groundDestination?.unit){groundDestination.heading=Math.max(0,Math.min(359,Math.round(Number(e.target.value)||0)));render(true)}};
  const confirmRelocate=drive=>{if(groundDestination?.unit&&Number.isInteger(groundDestination.x))postGround({action:'relocate',...groundDestination,drive})};
@@ -1156,7 +1188,13 @@ function bindMap(){
      if(groundMode==='place'){
        if(groundDraft.length&&(manualItems().find(v=>v.id===groundRecipe)?.fireSupport||groundDraft.some(r=>manualItems().find(v=>v.id===r.recipe)?.fireSupport)))groundMessage='Deploy fire support individually.';
        else if(groundDraft.length>=24)groundMessage='Group limit: 24 individually placed items.';
-       else groundDraft.push({recipe:groundRecipe,x,z,heading:groundHeading});
+       else {
+        const nextRecipe=groundPlacementQueue[0]||groundRecipe;
+        groundDraft.push({recipe:nextRecipe,x,z,heading:groundHeading});
+        if(groundPlacementQueue.length)groundPlacementQueue.shift();
+        if(groundPlacementQueue.length)groundRecipe=groundPlacementQueue[0];
+        else {groundMode='';groundMessage='All selected components have map positions. Deploy the group when ready.'}
+       }
      }else if(groundMode==='fire_point'){if(fireDraft&&fireDraft.points.length<8)fireDraft.points.push({x,z});groundMode=''}else if(groundMode==='charter_route'){if(charterDraftFresh(charterCurrent())&&charterCanEdit(charterCurrent()))charterDraft.waypoints[charterEditIndex]={x,z};groundMode=''}else if((groundMode==='move'||groundMode==='relocate')&&groundDestination){groundDestination={...groundDestination,x,z};groundMode=''}
      render(true);
    }else if(!moved&&measuring&&e.type==='pointerup'){
