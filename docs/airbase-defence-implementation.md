@@ -13,7 +13,7 @@
 
 `rebuild/enemy_air_defence.py` resolves equipment from the existing
 `src/Commander/GroundCatalogue.json` entries, requiring Redfor faction
-and Air defence category. Native component type references are recorded separately in `DCS_UNIT_TYPES`; they are cross-checked against the pydcs vehicle catalogue and Eagle Dynamics' Mission Editor unit list.
+and Air defence category. Native component type references are recorded separately in `DCS_UNIT_TYPES`. The values are the exact DCS unit type IDs (not Python class names), cross-checked against the pydcs vehicle catalogue generated from DCS export data.
 
 | Role | Old | New |
 |---|---|---|
@@ -81,8 +81,9 @@ losses, and checkpoints those losses. It does not yet know about air-defence
 formations or replace equipment in-place.
 
 The ground catalogue currently labels all eight selected Redfor recipes
-`enemy_integration_pending` and does not provide native DCS unit type IDs or
-complete group compositions. Therefore the planner now exposes
+`enemy_integration_pending`. Exact native DCS type IDs have now been
+researched and recorded, but complete group compositions and live runtime
+behaviour are not yet validated. Therefore the planner exposes
 `runtime_readiness()`, which checks those eight entries and fails closed.
 It must not call `coalition.addGroup` for a selected SAM until each unit type
 and composition has been verified against the DCS runtime.
@@ -103,7 +104,7 @@ garrison without corrupting its loss tokens or capture rules.
 
 ## Native DCS component research
 
-The stock DCS vehicle catalogue identifies the S-200/SA-5 components:
+The stock DCS vehicle catalogue identifies these S-200/SA-5 components:
 - P-14 search radar: `P14_SR`
 - ST-68U search radar: `RLS_19J6`
 - Square Pair tracking radar: `RPC_5N62V`
@@ -114,9 +115,26 @@ with S-125 were incorrect and have been reversed. The component list is a
 reference only; it does not yet mean a complete battery composition or live
 spawn is runtime-ready.
 
-Additional Redfor early-warning radar candidates found in the stock catalogue:
-`1L13 EWR` and `55G6 EWR`. These are recorded as possible base-level
-warning assets, not counted as SAM sites in the airbase templates.
+Additional Redfor early-warning radar unit IDs confirmed in the stock
+catalogue are `1L13 EWR`, `55G6 EWR` and `Dog Ear radar`. These are
+recorded as optional base-level warning assets, not counted as SAM sites in
+the airbase templates.
+
+Other selected-system component IDs now recorded:
+- S-300PS: `S-300PS 54K6 cp`, `S-300PS 64H6E sr`,
+  `S-300PS 40B6M tr`, `S-300PS 5H63C 30H6_tr`,
+  `S-300PS 5P85C ln`, `S-300PS 5P85D ln`.
+- Kub: `Kub 1S91 str`, `Kub 2P25 ln`.
+- Buk-M1: `SA-11 Buk SR 9S18M1`, `SA-11 Buk CC 9S470M1`,
+  `SA-11 Buk LN 9A310M1`.
+- Osa: `Osa 9A33 ln`.
+- Tor-M1: `Tor 9A331`.
+- Shilka: `ZSU-23-4 Shilka`.
+- Tunguska: `2S6 Tunguska`.
+
+The stock type list also contains support and alternative radar variants;
+the mapping records known relevant components, not a mandatory complete
+formation recipe.
 
 Source cross-checks: pydcs' DCS vehicle catalogue and the Eagle Dynamics
 Mission Editor unit-type list. Component IDs still require in-game validation
