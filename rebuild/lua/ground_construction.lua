@@ -825,6 +825,75 @@ end
 -- Paid neutral-site game charters. The temporary vehicle is not a fleet asset.
 -- Only a verified native arrival produces the persistent four-unit team.
 ground.captureJobs={}
+-- Non-combat game charter route, using sampled native simulator terrain.
+function ground.charterRoute(start,dest,via)
+    local nodes={{x=start.x,z=start.z,y=start.y}}
+    if via==nil then
+        local n=math.max(1,math.min(13,math.ceil(math.sqrt(distance(start,dest))/20000)))
+        for i=1,n-1 do nodes[#nodes+1]={x=start.x+(dest.x-start.x)*i/n,z=start.z+(dest.z-start.z)*i/n} end
+    else
+        for _,p in ipairs(via) do nodes[#nodes+1]={x=p.x,z=p.z} end
+    end
+    nodes[#nodes+1]={x=dest.x,z=dest.z,y=dest.y}
+    local cruise=math.max(start.y or 0,dest.y or 0)
+    for i=1,#nodes-1 do
+        local a,b=nodes[i],nodes[i+1]
+        local n=math.max(1,math.min(100,math.ceil(math.sqrt(distance(a,b))/2000)))
+        for k=0,n do
+            local f=k/n
+            local y=land.getHeight({x=a.x+(b.x-a.x)*f,y=a.z+(b.z-a.z)*f})
+            if not finite(y) then return nil end
+            cruise=math.max(cruise,y+300)
+        end
+    end
+    local hold={id="WrappedAction",number=1,enabled=true,auto=false,params={action={id="Option",params={name=AI.Option.Air.id.ROE,value=AI.Option.Air.val.ROE.WEAPON_HOLD}}}}
+    local route={}
+    for i,p in ipairs(nodes) do
+        local tasks={hold}
+        if i==#nodes then tasks[2]={id="Land",number=2,enabled=true,auto=false,params={point={x=dest.x,y=dest.z},durationFlag=true,duration=300}} end
+        p.y=cruise
+        route[i]={x=p.x,y=p.z,alt=p.y,alt_type="BARO",speed=55,type="Turning Point",action="Turning Point",task={id="ComboTask",params={tasks=tasks}}}
+    end
+    return route,nodes
+end
+function ground.editCharterRoute(q)
+    local j=ground.captureJobs[q.routeSite]
+    if not j or not j.air or not j.confirmed or j.deployed or j.request~=q.job or j.revision~=q.revision or j.nextPoint~=q.nextPoint then
+        debugAck(q.request,"rejected","Charter route changed or no longer active; refresh route");return false
+    end
+    local u,_,_,g=Fleet.aircraft.lookup(j.group,j.name,j.model,BLUE)
+    if not u or u:getID()~=j.unitId or g:getID()~=j.groupId or not u:inAir() or distance(u:getPoint(),j.dest)<500^2 then
+        debugAck(q.request,"rejected","Charter unavailable or already landing");return false
+    end
+    local p=u:getPoint()
+    local route,nodes=ground.charterRoute(p,j.dest,q.waypoints)
+    if not route then debugAck(q.request,"rejected","Game terrain route unavailable");return false end
+    route[1].alt=p.y;nodes[1].y=p.y
+    local c=g:getController()
+    if not c or c:setTask({id="Mission",params={route={points=route}}})==false then
+        debugAck(q.request,"rejected","Native flight controller refused route");return false
+    end
+    j.plan=nodes;j.position=p;j.nextPoint=2;j.revision=j.revision+1
+    debugAck(q.request,"applied","Live charter waypoints updated; original landing retained")
+    return true
+end
+function ground.publishCharterRoutes(now)
+    if now<(ground.charterReportAt or 0) then return end
+    ground.charterReportAt=now+5
+    local seconds=campaignOffset+math.floor(now-started)
+    local ids={}
+    local function xyz(p)return table.concat({math.floor(p.x+0.5),math.floor(p.z+0.5),math.floor(p.y or 0)},":") end
+    for id,j in pairs(ground.captureJobs) do
+        if j.air and j.plan and j.position then
+            local nodes={}
+            for _,p in ipairs(j.plan) do nodes[#nodes+1]=xyz(p) end
+            local status=not j.confirmed and "pending" or j.missing and "missing" or j.landing and "landing" or "flying"
+            log("capture route "..debugSession.." "..seconds.." "..id.." "..j.request.." "..j.revision.." "..status.." "..j.nextPoint.." "..xyz(j.position).." "..table.concat(nodes,","))
+            ids[#ids+1]=j.request
+        end
+    end
+    log("capture routes "..debugSession.." "..seconds.." "..(#ids>0 and table.concat(ids,",") or "none"))
+end
 function ground.captureCharter(b,q,now)
     local s=territoryCapture.byId[q.charter]
     if not s or s.owner~="neutral" or ground.captureJobs[q.charter] then
@@ -842,17 +911,16 @@ function ground.captureCharter(b,q,now)
     local model=q.air and "UH-1H" or ground.recipes.m113.native
     local info=Unit.getDescByName(model)
     if not info then debugAck(q.request,"rejected","Charter model unavailable");return false end
-    local ok,result
+    local ok,result,plan,position
     if q.air then
         -- Hired helicopter is not a player airframe or native warehouse slot.
         -- Begin as an already airborne charter and land at the game point.
         local p={x=home.x,y=math.max(home.y or 0,land.getHeight({x=home.x,y=home.z}))+300,z=home.z}
-        local hold={id="WrappedAction",number=1,enabled=true,auto=false,params={action={id="Option",params={name=AI.Option.Air.id.ROE,value=AI.Option.Air.val.ROE.WEAPON_HOLD}}}}
-        local tasks={id="ComboTask",params={tasks={hold}}}
-        local landing={id="ComboTask",params={tasks={hold,{id="Land",number=2,enabled=true,auto=false,params={point={x=dest.x,y=dest.z},durationFlag=true,duration=300}}}}}
+        local route
+        route,plan=ground.charterRoute(p,dest)
+        if not route then debugAck(q.request,"rejected","Game terrain route unavailable");return false end
+        p.y=route[1].alt;position=p
         local speed=55
-        local route={{x=p.x,y=p.z,alt=p.y,alt_type="BARO",speed=speed,type="Turning Point",action="Turning Point",task=tasks},
-            {x=dest.x,y=dest.z,alt=dest.y+300,alt_type="BARO",speed=speed,type="Turning Point",action="Turning Point",task=landing}}
         ok,result=Fleet.aircraft.spawn(country.id.CJTF_BLUE,Group.Category.HELICOPTER,{name=name,x=p.x,y=p.z,task="Transport",route={points=route},
             units={{name=unit,type=model,x=p.x,y=p.z,alt=p.y,speed=speed,heading=math.atan2(dest.z-p.z,dest.x-p.x),skill="Excellent",
                 payload={pylons={},fuel=info.fuelMassMax or 500,flare=0,chaff=0,gun=0}}}})
@@ -867,7 +935,7 @@ function ground.captureCharter(b,q,now)
         local p={x=rec[1].x,z=rec[1].z};p.y=land.getHeight({x=p.x,y=p.z})
         ok,result=Fleet.ground.spawn(country.id.CJTF_BLUE,name,{{name=unit,type=model,x=p.x,y=p.z,heading=0,skill="Average",playerCanDrive=false}},p,dest,12)
     end
-    ground.captureJobs[q.charter]={request=q.request,site=q.charter,group=name,name=unit,model=model,air=q.air,dest=dest,started=now,accepted=ok and result~=nil}
+    ground.captureJobs[q.charter]={request=q.request,site=q.charter,group=name,name=unit,model=model,air=q.air,dest=dest,started=now,accepted=ok and result~=nil,plan=plan,position=position,revision=1,nextPoint=2}
     log("game capture charter "..q.charter.." pending")
     -- Native addGroup can be asynchronous. Do not charge or query handles here.
     return true
@@ -881,6 +949,7 @@ function ground.capturePoll(b,now)
             if not j.confirmed then
                 if u then
                     j.confirmed=true;j.unitId=u:getID();j.groupId=g:getID()
+                    if j.air and j.plan then j.position=u:getPoint() end
                     debugAck(j.request,"applied","Capture charter dispatched to "..s.name.."; charge pending save")
                     log("game capture charter "..id.." travelling")
                     return true
@@ -898,6 +967,10 @@ function ground.capturePoll(b,now)
             else
                 j.missing=nil
                 local p=u:getPoint()
+                if j.air and j.plan then
+                    j.position=p;j.landing=not u:inAir() or distance(p,j.dest)<500^2
+                    while j.nextPoint<#j.plan and distance(p,j.plan[j.nextPoint])<750^2 do j.nextPoint=j.nextPoint+1 end
+                end
                 if j.deployed or not s or s.owner=="red" or now-j.started>14400 then
                     -- Only retire the same verified, unoccupied temporary group.
                     -- If airborne, leave it alone until native landing/loss.
@@ -973,9 +1046,9 @@ function ground.poll(b,now,mutate)
     end
     if #ground.queue==0 then return false end
     local q=table.remove(ground.queue,1)
-    if q.manual or q.move or q.relocate or q.charter then
+    if q.manual or q.move or q.relocate or q.charter or q.routeSite then
         local ok,result=pcall(function()
-            if q.charter then return ground.captureCharter(b,q,now) elseif q.manual then return ground.manualDeploy(b,q) elseif q.relocate then return ground.manualRelocate(b,q) else return ground.manualMove(q) end
+            if q.routeSite then return ground.editCharterRoute(q) elseif q.charter then return ground.captureCharter(b,q,now) elseif q.manual then return ground.manualDeploy(b,q) elseif q.relocate then return ground.manualRelocate(b,q) else return ground.manualMove(q) end
         end)
         if not ok then
             debugAck(q.request,"review","Native map command outcome uncertain; inspect the map before retrying")
@@ -1247,7 +1320,7 @@ end
 function StasiDebug.commanderGround(session,id,action,cargo)
     if not ready or terminal or session~=debugSession or type(id)~="string" or #id~=32 or not id:match("^[a-f0-9]+$") then return "invalid" end
     if debugSeen[id] then return "duplicate" end
-    if type(cargo)~="string" or #cargo>3000 or (action~="place" and action~="move" and action~="relocate" and action~="capture") then return "invalid" end
+    if type(cargo)~="string" or #cargo>3000 or (action~="place" and action~="move" and action~="relocate" and action~="capture" and action~="capture_route") then return "invalid" end
     local q={request=id}
     if action=="place" then
         local site,body=cargo:match("^P(%d+);(.+)$")
@@ -1260,6 +1333,19 @@ function StasiDebug.commanderGround(session,id,action,cargo)
             q.items[#q.items+1]={recipe=recipe,x=x,z=z,heading=heading}
         end
         if #q.items==0 then return "invalid" end
+    elseif action=="capture_route" then
+        local site,job,revision,nextPoint,body=cargo:match("^W(%d+):([a-f0-9]+):(%d+):(%d+);(.+)$")
+        q.routeSite,q.job,q.revision,q.nextPoint=tonumber(site),job,tonumber(revision),tonumber(nextPoint)
+        if not q.routeSite or not territoryCapture.byId[q.routeSite] or #job~=32 or q.revision<1 or q.nextPoint<2 or q.nextPoint>14 then return "invalid" end
+        q.waypoints={}
+        if body~="none" then
+            for row in body:gmatch("[^;]+") do
+                local x,z=row:match("^(-?%d+):(-?%d+)$")
+                x,z=tonumber(x),tonumber(z)
+                if not x or not z or math.abs(x)>1000000 or math.abs(z)>1000000 or #q.waypoints>=12 then return "invalid" end
+                q.waypoints[#q.waypoints+1]={x=x,z=z}
+            end
+        end
     elseif action=="capture" then
         local site,mode=cargo:match("^C(%d+):([AG])$")
         q.charter=tonumber(site);q.air=mode=="A"

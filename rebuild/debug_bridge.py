@@ -580,6 +580,35 @@ class DebugBridge:
                 return dict(active=int(m[2]),cleared=int(m[3]),review=int(m[4]))
         return None
 
+    def capture_routes(self,session,elapsed,lines):
+        if not session or not isinstance(elapsed,(int,float)): return []
+        prefix=re.escape(release.prefix())+rb'capture '
+        index=re.compile(prefix+rb'routes ([a-f0-9]{32}) (\d+) ([a-f0-9,]+|none)\r?$')
+        row=re.compile(prefix+rb'route ([a-f0-9]{32}) (\d+) (\d+) ([a-f0-9]{32}) (\d+) (pending|missing|landing|flying) (\d+) ([-0-9:]+) ([-0-9:,]+)\r?$')
+        def point(raw):
+            x,z,y=map(int,raw.split(b':'))
+            if abs(x)>1000000 or abs(z)>1000000 or not -1000<=y<=30000: raise ValueError()
+            return dict(x=x,z=z,y=y)
+        for i in range(len(lines)-1,-1,-1):
+            m=index.search(lines[i])
+            if not m or m[1].decode()!=session: continue
+            seconds=int(m[2])
+            if not -15<=elapsed-seconds<=30 or m[3]==b'none': return []
+            jobs=m[3].split(b',')
+            if not 1<=len(jobs)<=4 or len(set(jobs))!=len(jobs): return []
+            result={}
+            for line in reversed(lines[max(0,i-100):i]):
+                r=row.search(line)
+                if not r or r[1]!=m[1] or r[2]!=m[2] or r[4] not in jobs or r[4] in result: continue
+                try:
+                    site=int(r[3]); revision=int(r[5]); nxt=int(r[7])
+                    pts=[point(p) for p in r[9].split(b',')]
+                    if str(site) not in territory06.opening() or revision<1 or not 2<=nxt<=len(pts)<=14: return []
+                    result[r[4]]=dict(site=site,job=r[4].decode(),revision=revision,status=r[6].decode(),nextPoint=nxt,position=point(r[8]),waypoints=pts,seconds=seconds)
+                except ValueError: return []
+            return [result[j] for j in jobs] if len(result)==len(jobs) else []
+        return []
+
     def capture_status(self,session,lines=None):
         source=self._read() if lines is None else lines
         status=re.compile(re.escape(release.prefix())+rb'capture status ([a-f0-9]{32}) (\d+) (\d+) (\d+)\r?$')

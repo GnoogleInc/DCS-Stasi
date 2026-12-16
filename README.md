@@ -18,7 +18,8 @@ and save/rehost in that order. Fix failures in these systems before expanding
 the engine or optimising further. No native DCS verification is claimed for
 offline fixtures.
 
-## Current test · Foundation 06a55
+## Current test · Foundation 06a56
+[Live helicopter game charter route editing](docs/native06a56.md).
 [Neutral-site game capture charters and airfield detail](docs/native06a55.md).
 [Commander equipment dragging and saved layout relocation](docs/native06a54.md).
 [Site air defence groups and Commander game preset checks](docs/native06a53.md).

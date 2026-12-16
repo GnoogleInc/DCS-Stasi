@@ -303,6 +303,7 @@ def patch_runtime(raw):
          '        transport.poll(b,now)\n'
          '        ground.pollFarpService(now)\n'
          '        ground.publishMap(now)\n'
+         '        ground.publishCharterRoutes(now)\n'
          '        -- Preserve the normal bridge heartbeat while tests are active.'),
     )
     for before,after in patches:
@@ -319,6 +320,18 @@ def commander_order(q):
     def integer(n,lo,hi):
         if type(n) is not int or not lo<=n<=hi: raise ValueError('Invalid map coordinate or identity')
         return n
+    if action=='capture_route' and set(q)=={'action','site','job','revision','nextPoint','waypoints'}:
+        site=integer(q['site'],1,10000)
+        job=q['job'];revision=integer(q['revision'],1,LIMIT);next_point=integer(q['nextPoint'],2,14)
+        if str(site) not in territory06.opening() or not isinstance(job,str) or not re.fullmatch('[a-f0-9]{32}',job):
+            raise ValueError('Invalid charter identity')
+        points=q['waypoints']
+        if not isinstance(points,list) or len(points)>12: raise ValueError('Invalid waypoint count')
+        rows=[]
+        for point in points:
+            if not isinstance(point,dict) or set(point)!={'x','z'}: raise ValueError('Invalid waypoint')
+            rows.append('%d:%d'%(integer(point['x'],-1000000,1000000),integer(point['z'],-1000000,1000000)))
+        return action,'W%d:%s:%d:%d;%s'%(site,job,revision,next_point,';'.join(rows) or 'none')
     if action=='capture' and set(q)=={'action','site','mode'}:
         site=integer(q['site'],1,10000)
         if q['mode'] not in CAPTURE_COST or str(site) not in territory06.opening(): raise ValueError('Invalid neutral site charter')

@@ -585,3 +585,8 @@ the owner verifies them live; do not promote assumptions to observed facts.
 - Use the same treasury order journal to reserve charter costs, and charge once on verified native dispatch. A successful transport arrival is separate from a paid dispatch or verified capture.
 - Both game charter modes create persistent infantry only after native arrival, then retire the temporary carrier. Normal site capture checks remain unchanged.
 - The simulator-derived airfield map currently contains runway geometry and parking terminals, not taxiway or elevation geometry.
+
+- Live capture charter route edits use the existing native group's Mission task
+  from its current position and retain the final Land task. Publish revision,
+  estimated waypoint progress and live position together; refuse stale edits.
+  Game terrain samples are not verified obstacle clearance. Await live testing.

@@ -715,6 +715,34 @@ function mapZoneShape(s,xy,scale,active){
  return shape+' fill="'+color+'" fill-opacity="'+(s.owner==='neutral'?'.19':'.13')+'" stroke="'+(active&&s.owner!=='neutral'?'#ffdb82':color)+'" stroke-width="'+(active?2:1)+'" vector-effect="non-scaling-stroke"/>';
 }
 let groundMode='',groundDraft=[],groundRecipe='',groundSite=0,groundHeading=0,groundDestination=null,groundRequest=null,groundMessage='',groundSubmitting=false;
+let charterJob='',charterDraft=null,charterEditIndex=-1;
+function charterRoutes(){return networkError?[]:(state?.captureRoutes||[])}
+function charterCurrent(){return charterRoutes().find(r=>r.job===charterJob)}
+function charterCanEdit(r){return !!(r?.status==='flying'&&state?.groundControl?.enabled&&debugToken&&!groundRequest&&!groundSubmitting&&!networkError)}
+function charterDraftFresh(r){return !!(charterDraft&&r&&charterDraft.job===r.job&&charterDraft.revision===r.revision&&charterDraft.nextPoint===r.nextPoint&&charterDraft.session===state?.groundControl?.session)}
+function captureRoutePanel(selected){
+ const routes=charterRoutes();if(!routes.length&&!charterDraft)return '';
+ const r=charterCurrent()||routes.find(v=>v.site===selected?.id)||routes[0];
+ if(!r)return '<h3>Helicopter route</h3><p>Charter no longer active.</p><button id="charterCancel">Clear draft</button><hr>';
+ charterJob=r.job;
+ const fresh=charterDraftFresh(r),editable=charterCanEdit(r),d=charterDraft?.job===r.job?charterDraft:null;
+ const points=d?d.waypoints:r.waypoints.slice(r.nextPoint-1,-1);
+ const dest=r.waypoints.at(-1);
+ return '<h3>Helicopter routes</h3><label>Active charter<select id="charterSelect">'+routes.map(v=>option(v.job,siteCatalogue.find(s=>s.id===v.site)?.name||'Site '+v.site,r.job)).join('')+'</select></label>'+
+ '<p>'+esc(r.status)+' · Route '+r.revision+' · Altitude '+number(r.position.y)+' m · Next waypoint '+r.nextPoint+'/'+r.waypoints.length+'</p>'+
+ '<div class="stock-links"><button id="charterFocus">Locate helicopter</button><button id="charterEdit" '+(editable?'':'disabled')+'>'+(d?'Refresh draft':'Edit waypoints')+'</button></div>'+
+ '<p>Blue dashed line: active route. Gold: draft. Landing point stays fixed. Live position and route refresh every five seconds.</p>'+
+ (d&&!fresh?'<p>Route or progress changed. Refresh the draft before applying.</p>':'')+
+ (points.length?'<ol>'+points.map((p,i)=>'<li>'+number(p.x)+', '+number(p.z)+(d?' <button data-charter-move="'+i+'" '+(editable&&fresh?'':'disabled')+'>Move</button> <button data-charter-remove="'+i+'" '+(editable&&fresh?'':'disabled')+'>Remove</button>':' · '+number(p.y)+' m')+'</li>').join('')+'</ol>':'<p>No intermediate waypoints.</p>')+
+ '<p>Fixed landing: '+number(dest.x)+', '+number(dest.z)+'</p>'+
+ (d?'<div class="stock-links"><button id="charterAdd" '+(editable&&fresh&&points.length<12?'':'disabled')+'>Add waypoint</button><button id="charterApply" '+(editable&&fresh?'':'disabled')+'>Apply live route</button><button id="charterCancel">Cancel</button></div>'+(groundMode==='charter_route'?'<p>Click a waypoint position on the map.</p>':''):'')+'<hr>';
+}
+function charterMapShapes(xy){
+ function path(points,color){
+  return '<polyline points="'+points.map(p=>xy(p.x,p.z).join(',')).join(' ')+'" stroke="'+color+'" stroke-width="2" stroke-dasharray="5 4" vector-effect="non-scaling-stroke" fill="none"/>'+points.map((p,i)=>{const [x,y]=xy(p.x,p.z);return '<circle cx="'+x+'" cy="'+y+'" r="'+(3/zoom)+'" fill="'+color+'"><title>'+(!i?'Live position':i===points.length-1?'Landing':'Waypoint '+i)+'</title></circle>'}).join('');
+ }
+ return charterRoutes().map(r=>path([r.position,...r.waypoints.slice(r.nextPoint-1)],'#69dcf5')+(charterDraftFresh(r)?path([r.position,...charterDraft.waypoints,r.waypoints.at(-1)],'#efcc68'):'')).join('');
+}
 function manualItems(){return reference?.manualGround||[]}
 function relocatableUnit(u){
  const saved=(state?.checkpointInventory?.ground||[]).find(r=>r.id===u?.id);
@@ -805,13 +833,14 @@ async function postGround(q){
  finally{groundSubmitting=false;render(true)}
 }
 function checkGroundResult(next){
+ if(charterDraft&&next?.groundControl?.session!==charterDraft.session){charterDraft=null;charterJob='';if(groundMode==='charter_route')groundMode=''}
  if(!groundRequest)return;
  const ctl=next?.groundControl,last=ctl?.last;
  if(ctl?.session&&ctl.session!==groundRequest.session){groundMessage='Session changed; verify prior request before retrying.';groundRequest=null;groundDraft=[];groundDestination=null;return}
  if(!last||last.id!==groundRequest.id||['submitted','queued'].includes(last.result))return;
  groundMessage=last.detail||last.result;
  if(last.result==='applied'){
-    if(groundRequest.action==='place')groundDraft=[];else groundDestination=null;
+    if(groundRequest.action==='place')groundDraft=[];else if(groundRequest.action==='capture_route')charterDraft=null;else groundDestination=null;
  }
  groundRequest=null;
 }
@@ -902,10 +931,10 @@ function mapView(){
  selector('mapKind','Site type',[['all','All types'],...Object.entries(kindNames)],mapKind)+
  selector('mapOwner','Owner',[['all','All owners'],['blue','Blue'],['red','Red'],['neutral','Neutral']],mapOwner)+
  '<button id="resetFilters">Clear filters</button><button id="expandMap">'+(mapWide?'Exit full map':'Full map')+'</button></div>'+
- '<div class="maplayout"><div class="stage"><svg id="theatre" class="'+(measuring||groundMode?'measuring':'')+'" viewBox="'+mapBox()+'" role="group" aria-label="Syria campaign map"><g pointer-events="none">'+cells+grid+fronts+zones.join('')+mapLayoutShapes(xy,scale)+planned+draftMarks+previewHeading+'</g>'+marks.join('')+objects.join('')+'<g pointer-events="none">'+labels.join('')+measure+'</g></svg>'+
+ '<div class="maplayout"><div class="stage"><svg id="theatre" class="'+(measuring||groundMode?'measuring':'')+'" viewBox="'+mapBox()+'" role="group" aria-label="Syria campaign map"><g pointer-events="none">'+cells+grid+fronts+zones.join('')+mapLayoutShapes(xy,scale)+charterMapShapes(xy)+planned+draftMarks+previewHeading+'</g>'+marks.join('')+objects.join('')+'<g pointer-events="none">'+labels.join('')+measure+'</g></svg>'+
  '<div class="maptools"><button id="zoomOut" aria-label="Zoom out">−</button><button id="zoomIn" aria-label="Zoom in">+</button><button id="zoomReset">Fit</button><button data-hq>HQ</button><button id="mapLabels" aria-pressed="'+showLabels+'">Labels</button><button id="measure" aria-pressed="'+measuring+'">Measure</button></div>'+
  '<div class="north">↑<br>N</div><div class="scale">'+(measuring?distanceText+' · Esc to clear':'Grid '+km(gridKm*1000)+' · '+zoom.toFixed(1)+'×')+'</div></div>'+
- '<aside class="inspector" id="mapInfo">'+mapGroundPanel(g)+mapAirDefencePanel(selected)+sitePanel(selected,hq,sites)+
+ '<aside class="inspector" id="mapInfo">'+mapGroundPanel(g)+mapAirDefencePanel(selected)+sitePanel(selected,hq,sites)+captureRoutePanel(selected)+
  (g?'<div class="stock-links">'+(unit&&live?'<button id="follow" aria-pressed="'+followUnit+'">'+(followUnit?'Stop following':'Follow unit')+'</button>':'')+'<button id="clearPick">Clear selection</button></div>':'')+
  (!selected&&!g?'<h3>Map guide</h3><div class="key">'+Object.entries(kindNames).map(([k,v])=>'<span><b>'+mapIcons[k]+'</b>'+v+'</span>').join('')+'<span><b>⊟</b>Group</span></div><p>Drag to pan. Scroll to zoom. Double-click to zoom in. Select a site or group to inspect it.</p><p>Use Measure and click two points for distance. Esc clears the ruler or exits full map.</p><p>Shading shows approximate ownership. Orange lines separate Blue and Red. Dashed lines border neutral territory. Zoom in for capture boundaries.</p>':'')+
  (mapLayer!=='units'?'<label>Sites · '+visible.length+'<select size="6" id="siteList">'+[...visible].sort((a,b)=>a.name.localeCompare(b.name)).map(s=>option(String(s.id),s.name+' · '+kindNames[s.kind],String(siteSelected))).join('')+'</select></label>':'')+
@@ -947,6 +976,15 @@ function bindMap(){
  click('zoomOut',()=>{mapZoomAt(zoom/1.5);render()});
  click('zoomReset',()=>{followUnit=false;zoom=1;mapCenter=null;render()});
  click('zoomSite',()=>centerSite(siteSelected,32));
+ if($('charterSelect'))$('charterSelect').onchange=e=>{charterJob=e.target.value;charterDraft=null;groundMode='';render(true)};
+ click('charterFocus',()=>{const r=charterCurrent();if(r)focusPoint(r.position,3)});
+ click('charterEdit',()=>{const r=charterCurrent();if(charterCanEdit(r)){charterDraft={job:r.job,site:r.site,revision:r.revision,nextPoint:r.nextPoint,session:state.groundControl.session,waypoints:r.waypoints.slice(r.nextPoint-1,-1).map(({x,z})=>({x,z}))};groundMode='';render(true)}});
+ click('charterCancel',()=>{charterDraft=null;groundMode='';render(true)});
+ function pickCharter(index){charterEditIndex=index;groundMode='charter_route';measuring=false;followUnit=false;render(true)}
+ click('charterAdd',()=>pickCharter(charterDraft.waypoints.length));
+ document.querySelectorAll('[data-charter-move]').forEach(el=>el.onclick=()=>pickCharter(Number(el.dataset.charterMove)));
+ document.querySelectorAll('[data-charter-remove]').forEach(el=>el.onclick=()=>{charterDraft.waypoints.splice(Number(el.dataset.charterRemove),1);groundMode='';render(true)});
+ click('charterApply',()=>{if(charterDraftFresh(charterCurrent())&&charterCanEdit(charterCurrent())){const {session,...draft}=charterDraft;postGround({action:'capture_route',...draft})}});
  click('captureGround',()=>postGround({action:'capture',site:Number(siteSelected),mode:'ground'}));
  click('captureAir',()=>postGround({action:'capture',site:Number(siteSelected),mode:'air'}));
  click('baseStock',()=>{
@@ -1023,7 +1061,7 @@ function bindMap(){
      if(groundMode==='place'){
        if(groundDraft.length>=24)groundMessage='Group limit: 24 individually placed items.';
        else groundDraft.push({recipe:groundRecipe,x,z,heading:groundHeading});
-     }else if((groundMode==='move'||groundMode==='relocate')&&groundDestination){groundDestination={...groundDestination,x,z};groundMode=''}
+     }else if(groundMode==='charter_route'){if(charterDraftFresh(charterCurrent())&&charterCanEdit(charterCurrent()))charterDraft.waypoints[charterEditIndex]={x,z};groundMode=''}else if((groundMode==='move'||groundMode==='relocate')&&groundDestination){groundDestination={...groundDestination,x,z};groundMode=''}
      render(true);
    }else if(!moved&&measuring&&e.type==='pointerup'){
      const p=svgPoint(e);if(ruler.length===2)ruler=[];
@@ -1421,7 +1459,7 @@ async function poll(){
    checkGroundResult(next);state=next;networkError=false;
    if(marketChanged&&['Market','Debug','Orders','Warehouse','Treasury','Inventory','Supplies','Prefabs'].includes(tab)&&!debugBusy&&!busy)render();
    // Ignore changing age when deciding whether to redraw a view; do not reset filters.
-   const signature=JSON.stringify([state.status,state.admitted,state.startup,state.hq,state.depot,state.depotUnavailable,state.airbaseAmmo,state.warehouseCandidates,state.checkpointInventory,state.market?.supplies,state.stock,state.available,state.parked,state.occupied,state.held,state.lost,state.cash,state.territoryReady,state.territory,state.garrisons,tab==='Map'?state.airbaseBounds:null,tab==='Map'?state.airbaseLayouts:null,tab==='Map'?state.groundControl:null,tab==='Map'?state.captures:null,tab==='Map'?state.unitMap:null,tab==='Map'?state.recoveryControl:null,Math.floor((state.elapsed||0)/60)]);
+   const signature=JSON.stringify([state.status,state.admitted,state.startup,state.hq,state.depot,state.depotUnavailable,state.airbaseAmmo,state.warehouseCandidates,state.checkpointInventory,state.market?.supplies,state.stock,state.available,state.parked,state.occupied,state.held,state.lost,state.cash,state.territoryReady,state.territory,state.garrisons,tab==='Map'?state.airbaseBounds:null,tab==='Map'?state.airbaseLayouts:null,tab==='Map'?state.groundControl:null,tab==='Map'?state.captures:null,tab==='Map'?state.captureRoutes:null,tab==='Map'?state.unitMap:null,tab==='Map'?state.recoveryControl:null,Math.floor((state.elapsed||0)/60)]);
    if(signature!==lastSignature){if(!['Market','Debug','Campaign','Enemy'].includes(tab)&&!['inventorySearch','locateUnit'].includes(document.activeElement?.id)&&!(tab==='Map'&&(mapDragging||mapRefundBusy||['mapSearch','mapKind','mapOwner','mapLayer','siteList','mapGroup','mapUnit'].includes(document.activeElement?.id)))){lastSignature=signature;render(true)}}
  }catch{const wasOnline=!networkError;networkError=true;if(wasOnline&&!busy&&!debugBusy&&['Market','Inventory','Warehouse','Overview','Treasury','Orders','Supplies','Prefabs','Ground forces','Map'].includes(tab))render()}
  finally{
