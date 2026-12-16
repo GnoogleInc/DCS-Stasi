@@ -118,7 +118,7 @@ def opening():
 def validate(state):
     start=opening()
     if not isinstance(state,dict) or set(state)!=set(start) or any(
-        owner not in (start[key],'blue') for key,owner in state.items()):
+        owner not in ((start[key],'blue','red') if start[key]=='neutral' else (start[key],'blue')) for key,owner in state.items()):
         raise ValueError('Invalid territory ownership transition')
     return state
 
@@ -131,7 +131,10 @@ def owned_kinds(state):
 
 # Stable game-only garrison slot counts; match foundation.lua profiles.
 GARRISON_COUNTS={kind:len(units) for kind,units in GARRISON_PROFILES.items()}
+EXPANSION_SLOTS=4
+NEUTRAL_FIELDS={str(s['id']) for s in SITES if s['owner']=='neutral' and s['kind']!='airbase'}
 GARRISON_SLOTS={f"{s['id']}:{i}" for s in SITES if s['owner']=='red' for i in range(1,GARRISON_COUNTS[s['kind']]+1)}
+GARRISON_SLOTS.update(f'{k}:{i}' for k in NEUTRAL_FIELDS for i in range(1,EXPANSION_SLOTS+1))
 
 def validate_losses(losses):
     if not isinstance(losses,list) or any(not isinstance(x,str) or x not in GARRISON_SLOTS for x in losses) or losses!=sorted(set(losses)):
@@ -147,21 +150,29 @@ def captured_ids(state):
     return sorted(k for k,v in state.items() if v=='blue' and start[k]!='blue')
 
 def capture_wire(state):
-    return '|'.join(captured_ids(state)) or 'none'
+    return '|'.join(sorted(captured_ids(state)+['r:'+k for k in NEUTRAL_FIELDS if state[k]=='red'])) or 'none'
 
 def from_capture_wire(raw,losses):
     ids=[] if raw=='none' else raw.split('|')
     start=opening()
-    if ids!=sorted(set(ids)) or any(k not in start or start[k]=='blue' for k in ids):
+    if ids!=sorted(set(ids)):
         raise ValueError('Invalid capture ledger')
-    for k in ids:
-        start[k]='blue'
+    seen=set()
+    for token in ids:
+        red=token.startswith('r:')
+        k=token[2:] if red else token
+        if k in seen or k not in start or start[k]=='blue' or (red and k not in NEUTRAL_FIELDS):
+            raise ValueError('Invalid capture ledger')
+        seen.add(k)
+        start[k]='red' if red else 'blue'
     validate_capture_losses(start,losses)
     return start
+
 
 def validate_capture_losses(state,losses):
     lost=set(validate_losses(losses))
     captured=set(captured_ids(state))
-    if any(slot.split(':')[0] in captured and slot not in lost for slot in GARRISON_SLOTS):
+    expanded={slot.split(':')[0] for slot in lost}&NEUTRAL_FIELDS
+    if any(slot.split(':')[0] in captured and (slot.split(':')[0] not in NEUTRAL_FIELDS or slot.split(':')[0] in expanded) and slot not in lost for slot in GARRISON_SLOTS):
         raise ValueError('Captured Red site retains defenders')
     return state
