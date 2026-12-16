@@ -32,6 +32,8 @@ class Departure(unittest.TestCase):
         self.assertIn('units=units',launch)
         self.assertIn('Parking.choose(rows(b),blocks',launch)
         self.assertIn('memberCount=#members',launch)
+        self.assertIn('parking=stands[i].stand.id,',launch)
+        self.assertNotIn('tostring(stands[i].stand.id)',launch)
 
 
 if __name__=='__main__':
