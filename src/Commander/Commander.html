@@ -187,7 +187,7 @@ function renderPlacement(s){
  const selected=placementSelections[recipe?.id]||[];
  const options=(items,value,label)=>items.map(v=>'<option value="'+esc(v)+'" '+(v===value?'selected':'')+'>'+esc(label(v))+'</option>').join('');
  const pretty=v=>String(v).replace(/_/g,' ').replace(/\\s+/g,' ').trim();
- const rows=parts.map((part,i)=>'<tr><td><input type="checkbox" data-placement-part="'+i+'" '+(selected[i]?'checked':'')+' aria-label="Select '+esc(pretty(part))+'"></td><td>'+esc(pretty(part))+(parts.filter(x=>x===part).length>1?' · '+(parts.slice(0,i+1).filter(x=>x===part).length)+' of '+parts.filter(x=>x===part).length:'')+'<br><small>'+esc(part)+'</small></td><td>'+(recipe.components?'Component':'Unit')+'</td></tr>');
+ const rows=parts.map((part,i)=>['<input type="checkbox" data-placement-part="'+i+'" '+(selected[i]?'checked':'')+' aria-label="Select '+esc(pretty(part))+'">',esc(pretty(part))+(parts.filter(x=>x===part).length>1?' · '+(parts.slice(0,i+1).filter(x=>x===part).length)+' of '+parts.filter(x=>x===part).length:'')+'<br><small>'+esc(part)+'</small>',recipe.components?'Component':'Unit']);
  const count=selected.filter(Boolean).length;
  const status=recipe?.status||'';
  return '<h3>Choose a system</h3><p>Select a category, then a complete system. Its individual DCS units are listed below so you can select only the parts you want.</p>'+
