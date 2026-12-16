@@ -82,6 +82,46 @@ function territoryCapture.claim(s) return territoryCapture.transfer(s,"blue") en
             h.last=now
             if now-h.since>=territoryCapture.holdSeconds and not chosen then chosen=s end
         else territoryCapture.hold[s.id]=nil end''',b'''        if Fleet.territory.hold(territoryCapture.hold,s.id,territoryCapture.eligible(s,blue,red),now,territoryCapture.holdSeconds) and not chosen then chosen=s end''')
+    # Publish a current capture snapshot for Commander. The old independent
+    # blocker messages survived after troops left or the site was captured.
+    replace(b'    if not next(players) then territoryCapture.hold={};territoryCapture.reported={};return false end',
+            b'    if not next(players) then\n'
+            b'        territoryCapture.hold={}\n'
+            b'        if territoryCapture.lastReport~="0 0 0" then\n'
+            b'            territoryCapture.lastReport="0 0 0";log("capture status "..debugSession.." 0 0 0")\n'
+            b'        end\n'
+            b'        return false\n'
+            b'    end')
+    block(b'    -- Report the sites Blue ground troops are standing in',b'    if mutate and chosen then return territoryCapture.claim(chosen) end',b'''    local armed,ready,oldest=0,0,0
+    local blockers,signature={},{}
+    for _,s in ipairs(territoryMap.sites) do
+        local why=territoryCapture.reason(s,blue,red)
+        if why then
+            local inside=false
+            for _,p in ipairs(blue) do if garrison.inside(s,p) then inside=true;break end end
+            if inside then
+                if why=="eligible" then
+                    ready=ready+1
+                    local h=territoryCapture.hold[s.id]
+                    if h then oldest=math.max(oldest,math.floor(now-h.since)) end
+                else
+                    armed=armed+1
+                    if #blockers<6 then
+                        blockers[#blockers+1]=s.id.." "..why
+                        signature[#signature+1]=s.id..":"..why
+                    end
+                end
+            end
+        end
+    end
+    local summary=armed.." "..ready.." "..oldest
+    local key=#signature>0 and summary.." "..table.concat(signature,"|") or summary
+    if key~=territoryCapture.lastReport or now>=(territoryCapture.nextStatus or 0) then
+        territoryCapture.lastReport=key;territoryCapture.nextStatus=now+15
+        log("capture status "..debugSession.." "..summary)
+        for _,entry in ipairs(blockers) do log("capture blocked "..debugSession.." "..entry) end
+    end
+''')
     # Player construction and movement orders must not wait behind
     # cosmetic scenery or a continuous stream of distant AI launches.
     ground_poll=b'        if ground.poll(b,now,safe and not busy and now>=pauseSyncUntil) then busy=true end'
