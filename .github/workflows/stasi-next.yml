@@ -8,6 +8,7 @@ on:
       - 'src/Commander/**'
       - 'src/mission/**'
       - 'tests/commander_airbase_map.py'
+      - 'tests/commander_dashboard_syntax.js'
       - 'releases/**'
       - 'tools/check_playable.py'
       - '.github/workflows/stasi-next.yml'
