@@ -728,7 +728,7 @@ function enemyAir.launch(r,now,grant,reconTarget,qrf,strikeTarget)
     for i,entry in ipairs(selected) do
         local unitName=i==1 and name or (name.."-"..i)
         units[#units+1]={name=unitName,type=entry.row.model,skill="High",
-            parking=stands[i].stand.id and tostring(stands[i].stand.id) or nil,
+            parking=stands[i].stand.id,
             x=stands[i].stand.x,y=stands[i].stand.z,alt=stands[i].stand.y,alt_type="BARO",
             speed=stands[i].departure.speed,heading=stands[i].stand.heading,
             callsign=100+((enemyAir.serial*4+i)%900),onboard_num=string.format("%03d",(enemyAir.serial*4+i)%999+1),
