@@ -17,6 +17,7 @@ import player_menus
 import player_economy
 import site_scenery
 import neutral07
+import enemy_air_defence
 import aircraft_manager
 import ground_manager
 from lua_syntax07 import check_numeric_concat
@@ -119,7 +120,7 @@ def stamp(data, slot='', offset=0, liveries=None, fog_of_war=False):
         ground=ground06.fingerprint(), enemy_flights=enemy07.fingerprint(),
         sandbox_economy=sandbox_economy11.fingerprint(),
         civilian_traffic=civilian12.fingerprint(), frontline=frontline21.fingerprint(),
-        ground_manager=ground_manager.fingerprint(), aircraft_manager=aircraft_manager.fingerprint(), player_recovery=recovery26.fingerprint(), player_menus=player_menus.fingerprint(), site_scenery=site_scenery.fingerprint(), opening_policy=territory06.OPENING_POLICY, unit_labels=visibility07.labels_fingerprint(), opening_sites=sorted(territory06.PROMOTED), neutral=neutral07.fingerprint())
+        ground_manager=ground_manager.fingerprint(), aircraft_manager=aircraft_manager.fingerprint(), player_recovery=recovery26.fingerprint(), player_menus=player_menus.fingerprint(), site_scenery=site_scenery.fingerprint(), opening_policy=territory06.OPENING_POLICY, unit_labels=visibility07.labels_fingerprint(), opening_sites=sorted(territory06.PROMOTED), neutral=neutral07.fingerprint(), enemy_air_defence=enemy_air_defence.fingerprint())
     if offset:
         payload['clock_offset']=offset
     if liveries:
