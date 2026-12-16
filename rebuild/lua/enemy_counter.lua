@@ -1,11 +1,15 @@
 -- Native DCS counterattack groups: finite paid scenario units, no free respawn.
 enemyAir.counterRequests={}
 enemyAir.counterSpent={}
+enemyAir.counterResults={}
 enemyAir.counterGroups={}
 enemyAir.counterHolds={}
 function enemyAir.counterWire()
     local parts={}
-    for id in pairs(enemyAir.counterSpent) do parts[#parts+1]=id end
+    for id in pairs(enemyAir.counterSpent) do
+        local result=enemyAir.counterResults[id]
+        parts[#parts+1]=id..(result and ":"..result or "")
+    end
     table.sort(parts)
     return #parts>0 and table.concat(parts,"|") or "none"
 end
@@ -14,7 +18,9 @@ function enemyAir.counterGroupCount()
     for id,r in pairs(enemyAir.counterGroups) do
         local g=Group.getByName(r.name)
         if g and g:isExist() then n=n+1
-        elseif not r.uncertain or r.failed then enemyAir.counterGroups[id]=nil
+        elseif not r.uncertain or r.failed then
+            enemyAir.counterGroups[id]=nil
+            if not enemyAir.counterResults[id] then enemyAir.counterResults[id]="u";checkpointRequested=true end
         else n=n+1 end
     end
     return n
@@ -44,7 +50,7 @@ function enemyAir.counterLand(f,now)
     local record={site=req.site,name=name,uncertain=true,expected=expected,started=now,expansion=req.expansion}
     enemyAir.counterGroups[id]=record
     local ok,g=Fleet.ground.spawn(country.id.CJTF_RED,name,units,placed[2])
-    if not ok or not g then record.failed=true;warn("red counterattack team unverified "..id) end
+    if not ok or not g then record.failed=true;enemyAir.counterResults[id]="u";warn("red counterattack team unverified "..id) end
     return true
 end
 function enemyAir.counterCapturePoll(players,now,mutate)
@@ -64,7 +70,7 @@ function enemyAir.counterCapturePoll(players,now,mutate)
                     if u:isExist() and r.expected[u:getName()] then r.unitIds[u:getName()]=u:getID() end
                 end
                 log("red "..(r.expansion and "expansion" or "counterattack").." team deployed "..id.." site "..r.site)
-            elseif now-r.started>=40 then r.failed=true;warn("red counterattack team unverified "..id) end
+            elseif now-r.started>=40 then r.failed=true;enemyAir.counterResults[id]="u";checkpointRequested=true;warn("red counterattack team unverified "..id) end
         end
         local g=Group.getByName(r.name)
         local points={}
@@ -76,6 +82,7 @@ function enemyAir.counterCapturePoll(players,now,mutate)
         local present=site and Fleet.territory.uncontested(site,points,blue,garrison.inside)
         if Fleet.territory.hold(enemyAir.counterHolds,id,present,now,territoryCapture.holdSeconds) and mutate then
             if territoryCapture.transfer(site,"red") then
+                enemyAir.counterResults[id]="w";checkpointRequested=true
                 enemyAir.counterHolds[id]=nil
                 if r.expansion then
                     -- Adopt the exact delivered team into the persistent
