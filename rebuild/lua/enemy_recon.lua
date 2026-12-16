@@ -58,12 +58,67 @@ function enemyAir.noteUnlocated(entry,now,ownPoint)
     if not ok or not desc or (desc.category~=Unit.Category.AIRPLANE and desc.category~=Unit.Category.HELICOPTER) then return end
     enemyAir.noteLocalAlert(ownPoint,entry.lastTime or now,now,"unlocated-air")
 end
+-- Located observations are retained independently of named campaign zones.
+-- Coordinate samples are native sensor evidence, never an object census.
+enemyAir.tracks={}
+function enemyAir.noteTrack(entry,source,now)
+    local o,p=entry.object,entry.position
+    if not o or not p or type(p.x)~="number" or type(p.z)~="number" or not (math.abs(p.x)<10000000 and math.abs(p.z)<10000000) then return end
+    local observed=math.min(now,entry.lastTime or now)
+    if now-observed>60 then return end
+    local at=campaignOffset+math.floor(observed-started)
+    if at<0 then return end
+    local id=o:getID()
+    if type(id)~="number" or id<0 or id>=1e12 or id~=math.floor(id) then return end
+    local kind="u"
+    if entry.type then
+        local desc=o:getDesc()
+        if desc then
+            if desc.category==Unit.Category.AIRPLANE or desc.category==Unit.Category.HELICOPTER then kind="a"
+            elseif desc.category==Unit.Category.GROUND_UNIT then
+                local attrs=desc.attributes or {}
+                kind=(attrs["Air Defence"] or attrs["SAM elements"] or attrs["AAA"]) and "d" or "g"
+            end
+        end
+    end
+    local site=(kind~="u" and enemyAir.reconSite(p,kind=="a")) or 0
+    if site==0 and kind=="a" then site=enemyAir.reconSite(p,false) or 0 end
+    local prior=enemyAir.tracks[id]
+    if prior and (prior.at>at or (prior.at==at and prior.kind~="u" and kind=="u")) then return end
+    local x,z=math.floor(p.x+0.5),math.floor(p.z+0.5)
+    if math.abs(x)>=10000000 or math.abs(z)>=10000000 then return end
+    local changed=not prior or prior.kind~=kind or prior.site~=site or (prior.x-x)^2+(prior.z-z)^2>500^2
+    enemyAir.tracks[id]={at=at,source=source,kind=kind,site=site,x=x,z=z,visible=entry.visible==true}
+    if changed and now>=(enemyAir.nextTrackCheckpoint or 0) then
+        enemyAir.nextTrackCheckpoint=now+30;checkpointRequested=true
+    end
+end
+function enemyAir.trackRows(now)
+    local at=campaignOffset+math.floor(now-started)
+    local rows={}
+    for id,row in pairs(enemyAir.tracks) do
+        if at-row.at>=1800 then enemyAir.tracks[id]=nil
+        else rows[#rows+1]={id=id,row=row} end
+    end
+    table.sort(rows,function(a,b)if a.row.at~=b.row.at then return a.row.at>b.row.at end return a.id<b.id end)
+    for i=#rows,129,-1 do enemyAir.tracks[rows[i].id]=nil;rows[i]=nil end
+    return rows
+end
+function enemyAir.trackWire()
+    local wire={}
+    for _,item in ipairs(enemyAir.trackRows(timer.getTime())) do
+        local r=item.row
+        wire[#wire+1]=table.concat({item.id,r.source,r.at,r.kind,r.visible and 1 or 0,r.site,r.x,r.z},":")
+    end
+    return #wire>0 and table.concat(wire,"|") or "none"
+end
 -- Shared site-report accumulator for native patrol and loaded surface sensors.
 -- State retains observed counts, not a census. Source 000000000000 is
 -- a surface-network report rather than an owned campaign airframe.
 function enemyAir.aggregateRecon(aggregate,detected,source,now)
     local at=campaignOffset+math.floor(now-started)
     for _,entry in ipairs(detected or {}) do
+        pcall(enemyAir.noteTrack,entry,source,now)
         pcall(function()
             local o=entry.object
             if not entry.type or not entry.position or (entry.lastTime and now-entry.lastTime>60) then return end
@@ -97,6 +152,7 @@ end
 -- One partial scan must not immediately overwrite another source's contacts.
 enemyAir.reconMemory={}
 function enemyAir.commitRecon(aggregate,now)
+    enemyAir.trackRows(now)
     local memory=enemyAir.reconMemory
     local location,total={},0
     for id,known in pairs(memory) do
@@ -169,11 +225,16 @@ function enemyAir.reconScan(now)
             if not u or not u:inAir() or (enemyAir.states[id]~="p" and enemyAir.states[id]~="r" and enemyAir.states[id]~="q" and enemyAir.states[id]~="f") or r.delivery then return end
             local detected=Fleet.intel.detect(u,coalition.side.BLUE)
             if not detected then return end
-            if r.reconSite then
-                local site=territoryCapture.byId[r.reconSite]
+            if r.reconSite and not r.returning then
+                local site=r.dutyTarget or territoryCapture.byId[r.reconSite]
                 local point=u:getPoint()
                 if site and point and distance(point,site)<=6000^2 then
-                    enemyAir.reconObservedVisit[r.reconSite]=now
+                    if r.dutyTracked then r.dutyVerified=true end
+                    if r.reconReview then enemyAir.reviewVisits[r.reconReview]=now
+                    else
+                        enemyAir.reconObservedVisit[r.reconSite]=now
+                        enemyAir.reconVisits[r.reconSite]=now
+                    end
                 end
             end
             for _,entry in ipairs(detected) do

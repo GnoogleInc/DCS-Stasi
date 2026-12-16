@@ -33,9 +33,12 @@ enemyAir.counterFlightOutcome({counterId=id,delivered=false},"l")
 assert(enemyAir.counterSpent[id] and enemyAir.counterResults[id]=="u")
 assert(enemyAir.counterWire()=="900:u")
 -- Separate pending objective requires a real visit when reconnaissance exists.
-enemyAir.counterRequests["1000"]={site=2,status="p"}
+enemyAir.counterRequests["1000"]={site=2,status="p",expansion=false}
 enemyAir.flights={}
 assert(enemyAir.counterStage("1000",enemyAir.counterRequests["1000"],1500)=="awaiting-recon")
 enemyAir.reconObservedVisit[2]=1490
 assert(enemyAir.counterStage("1000",enemyAir.counterRequests["1000"],1500)=="ready")
+assert(StasiDebug.enemyAircraft("session","100:1:UAV:a~none~none~none~none~900:2:p:g|1000:2:p~25:none~30000:15000:100:g")=="accepted")
+assert(#enemyAir.hostReviews==1 and enemyAir.hostReviews[1].x==30000 and enemyAir.hostReviews[1].site==0)
+assert(StasiDebug.enemyAircraft("session","100:1:UAV:a~none~none~none~none~900:2:p:g|1000:2:p~25:none~bad")=="invalid")
 print("Shared game objective stages, transport abort receipts and hold policy passed")

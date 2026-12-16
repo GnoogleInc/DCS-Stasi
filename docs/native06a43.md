@@ -1,0 +1,15 @@
+# Foundation 06a43 — shared game objectives and contact memory
+
+The existing native sensor adapter now feeds a separate bounded contact ledger, including located observations outside named sites. Each record retains a sampled DCS game location, native observation time, category if known, visibility, source and optional site association. Only native positive observations enter the memory. IDs are session-scoped; historical IDs never become target handles after a restart. Up to 128 recent samples are retained for 30 campaign minutes; the existing classified site-report ledger remains intact. Located but unidentified samples may support a reconnaissance review, not classified ground or air-defence reports.
+
+A new shared native objective selector orders combat, reconnaissance and logistics candidates. Baseline CAP remains first; eligible coordinated game-operation support and QRF are prioritised over routine sorties. Recon reviews active game operations first, then fresh off-site reports, then ordinary surveys. Off-site reviews use the last observed game position, deduplicate nearby reviews, and do not certify a visit to a named objective. A small bounded set of saved review coordinates is restored through the existing manifest. The existing delivery scheduler still prioritises paid operations over upgrade deliveries, with the same dispatch/readiness checks. No additional free units, combat slots, paid-request slots, or ownership authority are introduced.
+
+Commander → Intelligence now includes Remembered game contacts and Live objective decisions. The latter shows selected, assigned, deferred, cooldown, no-ready-aircraft and capacity reasons from the native selector. These are selection states, not verified launches or outcomes. The strategic candidate preview remains separate.
+
+Phase one of the AI overhaul: this is not yet a completely unified cross-domain budget allocator, moving ground force simulator, new strike package system, AWACS integration, or strategic-posture engine. Existing paid operation phase logic is retained; further work should build on native game telemetry and these objectives.
+
+## Live test
+
+Start prepared 06a43, join after READY. Have a Red recon drone observe a ground group away from named sites. Check Commander → Intelligence for the remembered contact and off-site review candidate. When a recon aircraft is available, expect a bounded review assignment; otherwise the candidate should show a readiness or capacity blocker. A located observation should not automatically count as occupying a game site. Save, restart, and explicitly load that campaign checkpoint; verify historical contacts and still-fresh review coordinates remain available without reusing native object IDs. Verify ordinary CAP, QRF, paid support and logistics behaviours continue.
+
+Offline fixtures exercise track wire and manifest parsing, history expiry, off-site coordinate review, objective ordering, session boundaries and native Lua assembly. Actual DCS behavior still needs a live test.

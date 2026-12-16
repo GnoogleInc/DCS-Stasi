@@ -9,6 +9,7 @@ import economy05
 import enemy07
 import enemy_ammo08
 import enemy_intel13
+import enemy_tracks
 import enemy_qrf15
 import enemy_upgrade16
 import enemy_counter18
@@ -216,6 +217,12 @@ def procure(state, seconds, territory, config, settings=None):
         r['status']=='pending' for r in state.get('counterattacks',{}).values())
     demand={'fighter':min(.4,air_pressure*.05),'recon':min(.4,active_observations*.08),
             'transport':.3 if deliveries else 0,'strike':min(.3,ground_pressure*.025)}
+    posture=enemy_regions25.strategic_posture(state,seconds,floor)['mode']
+    if posture in ('defensive','recovery'):
+        demand['fighter']+=.2
+        demand['recon']+=.15
+    elif posture in ('expansion','committed') and deliveries:
+        demand['transport']+=.15
     eligible.sort(key=lambda r:(-1 if emergency and r=='fighter' and executable(r) else 0 if r=='fighter' and counts[r]<min(3,targets[r]) and executable(r) else
                                 .5 if r=='transport' and counts[r]==0 and executable(r) else
                                 1 if executable(r) else 2,counts[r]/targets[r]-demand.get(r,0),priority.index(r)))
@@ -252,7 +259,7 @@ def procure(state, seconds, territory, config, settings=None):
             lost=max(losses,sum(v[1] for v in results))
             held=max(holds,sum(v[2] for v in results))
             aborted=sum(v[3] for v in results)
-            penalty=(3*lost+4*held+1.5*aborted)/(3+returned+lost+held+aborted)
+            penalty=(3*lost+4*held+1.5*aborted)/(3+returned+lost+held+aborted)+enemy07.duty_penalty(results)
             return (sum(a['model']==model for a in active)+penalty,models.index(model))
         model=min(affordable,key=model_rank)
         price=config['aircraft_prices'][model]
@@ -266,7 +273,7 @@ def procure(state, seconds, territory, config, settings=None):
     occupied={a['base'] for a in active}
     pool=[b for b in bases if b in occupied] if len(occupied)>=8 else bases
     activity=enemy_regions25.scores(state,seconds)
-    base = min(pool, key=lambda key: enemy_regions25.base_rank(key,active,activity))
+    base = min(pool, key=lambda key: enemy_regions25.base_rank(key,active,activity,role))
     purchase = dict(at=seconds, base=base, model=model, role=role,
                     cost=price, tier=stage['tier'])
     return dict(state, cash=state['cash']-price, airframes=rows+[purchase])
@@ -281,7 +288,7 @@ def policy(config, territory, *, calculate_policy=economy05.site_policy):
 
 def validate(state, config, seconds, losses):
     if (not isinstance(state, dict) or not LEGACY_FIELDS<=set(state)
-            or not set(state)<=FIELDS | {'operations','ammo','adjustment','intel','upgrades','counterattacks','sortieResults'}
+            or not set(state)<=FIELDS | {'operations','ammo','adjustment','intel','upgrades','counterattacks','sortieResults','tracks'}
             or ('airframes' not in state and set(state)!=LEGACY_FIELDS)):
         raise ValueError('Invalid Red treasury')
     earned, carry, cash = (state[k] for k in ('earned', 'carry', 'cash'))
@@ -295,6 +302,7 @@ def validate(state, config, seconds, losses):
     enemy07.validate(state.get('operations',{}),state.get('airframes',[]))
     enemy07.validate_outcomes(state.get('sortieResults',{}),state.get('airframes',[]))
     enemy_intel13.validate(state.get('intel',{}),state.get('airframes',[]),seconds)
+    enemy_tracks.validate(state.get('tracks',{}),state.get('airframes',[]),seconds)
     if (any(type(n) is not int for n in (earned, carry, cash))
             or not 0 <= carry < PERIOD or not 0 <= earned < 10**12
             or not 0 <= cash < 10**12 or cash != economy05.treasury(config, earned, adjustment, spent)):
@@ -363,6 +371,8 @@ def advance(previous, old_seconds, seconds, territory, old_losses, new_losses, c
         state['ammo']=previous['ammo']
     if 'intel' in previous:
         state['intel']=previous['intel']
+    if 'tracks' in previous:
+        state['tracks']=previous['tracks']
     if 'upgrades' in previous:
         state['upgrades']=previous['upgrades']
     if 'counterattacks' in previous:
@@ -435,7 +445,10 @@ def summary(state, seconds, territory, losses, config, settings=None):
                       available=territory[row.get('home',row['base'])]=='red' and str(row['at']) not in ops,
                       status=('Active '+row['role'] if ops.get(str(row['at']))=='f' and row['role'] in ('strike','bomber') else labels[ops.get(str(row['at']),'a')]) if str(row['at']) in ops or territory[row.get('home',row['base'])]=='red' else 'Unavailable — base captured',
                       commitment=commitment_preview(row, stage)) for row in rows]
+    settings=validate_settings(default_settings() if settings is None else settings)
+    floor=max(config.get('cash_reserve',0),config['starting_cash']*settings['reservePercent']//100)
     return dict(cash=state['cash'], earned=state['earned'], rate=policy(config, territory)['rate'],
+                strategicPosture=enemy_regions25.strategic_posture(state,seconds,floor),
                 spent=sum(row['cost'] for row in rows), progression=stage,
                 ammunition=enemy_ammo08.summary(state,territory,config),
                 airframes=airframes, availableAircraft=sum(a['available'] for a in airframes),
@@ -449,10 +462,12 @@ def summary(state, seconds, territory, losses, config, settings=None):
                 survivingDefenders=len(slots - lost), confirmedLosses=len(lost),
                 observations=len(state['observations']),
                 intelligence=enemy_intel13.summary(state.get('intel',{}),seconds),
+                tracks=enemy_tracks.summary(state.get('tracks',{}),seconds),
                 upgrades=enemy_upgrade16.summary(state.get('upgrades',{}),territory),
                 upgradeSpending=enemy_upgrade16.validate(state.get('upgrades',{}),seconds),
                 sortieResults=enemy07.outcome_summary(state.get('sortieResults',{})),
                 counterattacks=enemy_counter18.summary(state.get('counterattacks',{}),territory),
+                counterResults=enemy_counter18.outcome_summary(state.get('counterattacks',{})),
                 counterSpending=enemy_counter18.validate(state.get('counterattacks',{}),seconds),
                 regions=enemy_regions25.summary(state,seconds,territory),
                 candidates=candidates(state, seconds, territory), dispatchEnabled=True)

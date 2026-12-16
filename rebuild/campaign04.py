@@ -9,6 +9,7 @@ import enemy07
 import enemy_ammo08
 import enemy_loadout09
 import enemy_intel13
+import enemy_tracks
 import enemy_upgrade16
 import enemy_counter18
 import territory06
@@ -296,6 +297,7 @@ class Campaign(Management,world04.HostWorld):
         if not set(getattr(self,'garrison_losses',[])).issubset(next_world.get('garrisonLosses',[])):
             raise ValueError('Garrison losses cannot regenerate')
         next_territory=territory06.from_capture_wire(capture_wire,next_world.get('garrisonLosses',[])) if capture_wire is not None else self.territory.copy()
+        flight_wire,track_wire=enemy_tracks.split(flight_wire)
         flight_wire,outcome_wire=enemy07.split_outcomes(flight_wire)
         flight_wire,counter_wire=enemy_counter18.split(flight_wire)
         counter=enemy_counter18.confirm(self.enemy.get('counterattacks',{}),counter_wire,seconds,self.territory,next_territory=next_territory)
@@ -325,6 +327,11 @@ class Campaign(Management,world04.HostWorld):
         intel=enemy_intel13.merge(self.enemy.get('intel',{}),recon_wire,next_enemy['airframes'],seconds)
         if intel:
             next_enemy['intel']=intel
+        tracks=enemy_tracks.merge(self.enemy.get('tracks',{}),track_wire,self.session,next_enemy['airframes'],seconds)
+        if tracks:
+            next_enemy['tracks']=tracks
+        else:
+            next_enemy.pop('tracks',None)
         upgrades=enemy_upgrade16.confirm(self.enemy.get('upgrades',{}),upgrade_wire,seconds)
         if upgrades:
             next_enemy['upgrades']=upgrades

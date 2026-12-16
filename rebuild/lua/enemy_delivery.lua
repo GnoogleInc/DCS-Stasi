@@ -34,7 +34,7 @@ function enemyAir.launchDelivery(r,site,now,counterId)
         callsign=100+enemyAir.serial%900,onboard_num=string.format("%03d",enemyAir.serial%999+1),
         payload={pylons={},fuel=info.desc.fuelMassMax or 2000,flare=0,chaff=0,gun=0}}}}
     return enemyAir.beginSpawn(r,{name=name,group=groupName,departure=mode,departurePoint=stand,waypointPlan=plan,delivery=site.site.id,dest=dest,
-        delivered=false,counterId=counterId},data,Group.Category.HELICOPTER,now)
+        delivered=false,counterId=counterId,dutyTracked=true},data,Group.Category.HELICOPTER,now)
 end
 function enemyAir.deliveryObserve(r,u,now,mutate)
     if not r.delivery or r.returning or r.delivered or not r.airborne or u:inAir() then r.deliveryStopped=nil;return end
@@ -50,7 +50,7 @@ function enemyAir.deliveryObserve(r,u,now,mutate)
         if mutate and enemyAir.counterLand(r,now) then return true end
     elseif now-r.deliveryStopped>=20 and enemyAir.upgrades[r.delivery]=="p" then
         if enemyAir.installUpgrade(r.delivery,false,true) then
-            r.delivered=true;checkpointRequested=true
+            r.delivered=true;r.dutyVerified=true;checkpointRequested=true
             log("red upgrade delivery verified "..r.id.." site "..r.delivery)
         end
     end
@@ -60,9 +60,9 @@ function enemyAir.deliveryPoll(players,now,mutate)
     enemyAir.nextDelivery=now+120
     enemyAir.counterReview(now)
     local _,_,heldDelivery=enemyAir.quarantineCount()
-    if heldDelivery>0 then return false end
-    for _,flight in pairs(enemyAir.flights) do if flight.delivery then return false end end
-    for _,flight in pairs(enemyAir.pendingSpawn) do if flight.delivery then return false end end
+    local airBlock=heldDelivery>0 and "native-unverified" or nil
+    for _,flight in pairs(enemyAir.flights) do if flight.delivery then airBlock=airBlock or "delivery-active";break end end
+    for _,flight in pairs(enemyAir.pendingSpawn) do if flight.delivery then airBlock=airBlock or "delivery-active";break end end
     local candidates={}
     if enemyAir.counterGroupCount()<4 then
         for id,req in pairs(enemyAir.counterRequests) do
@@ -71,7 +71,7 @@ function enemyAir.deliveryPoll(players,now,mutate)
             for _,g in pairs(enemyAir.counterGroups) do if g.site==req.site then occupied=true;break end end
             if req.status=="p" and not enemyAir.counterSpent[id] and r and enemyAir.counterTarget(req,r.site) and not occupied then
                 local phase=enemyAir.counterStage(id,req,now)
-                if phase=="ready" then candidates[#candidates+1]={site=req.site,counter=id}
+                if phase=="ready" then candidates[#candidates+1]={site=req.site,counter=id,kind="delivery",score=90,reason="paid-operation"}
                 elseif phase=="inconclusive" then enemyAir.counterAbort(id,"support attempts exhausted") end
             end
         end
@@ -84,27 +84,42 @@ function enemyAir.deliveryPoll(players,now,mutate)
             (r.phase=="dormant" or r.phase=="active") then sites[#sites+1]=id end
     end
     table.sort(sites)
-    for _,id in ipairs(sites) do candidates[#candidates+1]={site=id} end
+    for _,id in ipairs(sites) do candidates[#candidates+1]={site=id,kind="delivery",score=45,reason="paid-upgrade"} end
+    enemyAir.objectiveOrder(candidates)
+    enemyAir.objectiveNote("logistics",candidates)
     for _,candidate in ipairs(candidates) do
-        local available={}
-        for ident,row in pairs(enemyAir.manifest) do
-            if row.model=="Mi-8MT" and (row.status=="a" or row.status=="t") and (not enemyAir.relocated[ident] or enemyAir.relocated[ident]==row.base) and not enemyAir.states[ident] and not enemyAir.pendingSpawn[ident] and now>=(enemyAir.cooldown[ident] or 0) and now>=(enemyAir.modelRetry[row.model] or 0) then
-                available[#available+1]=row
-            end
+        if candidate.counter and enemyAir.counterGround(candidate.counter,now) then
+            candidate.status="selected";candidate.reason="paid-ground-movement"
+            enemyAir.objectiveNote("logistics",candidates);return true
         end
-        local record=garrison.sites[candidate.site] or garrison.neutral[candidate.site]
-        local target=record.site
-        table.sort(available,function(a,b)
-            local sa,sb=territoryCapture.byId[a.base],territoryCapture.byId[b.base]
-            local da=sa and distance(sa,target) or math.huge
-            local db=sb and distance(sb,target) or math.huge
-            if da~=db then return da<db end
-            return tonumber(a.id)<tonumber(b.id)
-        end)
-        for _,row in ipairs(available) do
-            if enemyAir.launchDelivery(row,record,now,candidate.counter) then return true end
+        if airBlock then
+            candidate.status="blocked";candidate.reason=airBlock
+        else
+            local available={}
+            for ident,row in pairs(enemyAir.manifest) do
+                if row.model=="Mi-8MT" and (row.status=="a" or row.status=="t") and (not enemyAir.relocated[ident] or enemyAir.relocated[ident]==row.base) and not enemyAir.states[ident] and not enemyAir.pendingSpawn[ident] and now>=(enemyAir.cooldown[ident] or 0) and now>=(enemyAir.modelRetry[row.model] or 0) then
+                    available[#available+1]=row
+                end
+            end
+            local record=garrison.sites[candidate.site] or garrison.neutral[candidate.site]
+            local target=record.site
+            table.sort(available,function(a,b)
+                local sa,sb=territoryCapture.byId[a.base],territoryCapture.byId[b.base]
+                local da=sa and distance(sa,target) or math.huge
+                local db=sb and distance(sb,target) or math.huge
+                if da~=db then return da<db end
+                return tonumber(a.id)<tonumber(b.id)
+            end)
+            for _,row in ipairs(available) do
+                if enemyAir.launchDelivery(row,record,now,candidate.counter) then candidate.status="selected";enemyAir.objectiveNote("logistics",candidates);return true end
+            end
+            candidate.status=#available==0 and "no-ready-aircraft" or "native-unavailable"
         end
     end
+    if #candidates==0 and airBlock then
+        candidates[1]={kind="capacity",site=0,score=0,status="blocked",reason=airBlock}
+    end
+    enemyAir.objectiveNote("logistics",candidates)
     return false
 end
 

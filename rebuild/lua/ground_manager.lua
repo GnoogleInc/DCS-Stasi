@@ -1,6 +1,6 @@
 -- Shared game ground, terrain and ownership mechanics.
 Fleet.ground={}
-function Fleet.ground.spawn(nation,name,units,p)
+function Fleet.ground.spawn(nation,name,units,p,destination,speed)
     local ok,g=pcall(function()
         assert(type(name)=="string" and #name>0 and #units>0 and point(p) and finite(p.y),"invalid ground group")
         assert(not Group.getByName(name),"ground group name exists")
@@ -11,10 +11,17 @@ function Fleet.ground.spawn(nation,name,units,p)
             local d=Unit.getDescByName(u.type)
             assert(d and d.category==Unit.Category.GROUND_UNIT and finite(u.x) and finite(u.y),"invalid ground unit")
         end
+        local function waypoint(q,v)
+            return {x=q.x,y=q.z,alt=q.y,alt_type="BARO",speed=v,type="Turning Point",action="Off Road",
+                task={id="ComboTask",params={tasks={}}}}
+        end
+        local route={waypoint(p,0)}
+        if destination then
+            assert(point(destination) and finite(destination.y) and finite(speed) and speed>0 and speed<=15,"invalid ground route")
+            route={waypoint(p,speed),waypoint(destination,speed)}
+        end
         return coalition.addGroup(nation,Group.Category.GROUND,{
-            name=name,task="Ground Nothing",visible=true,hidden=false,units=units,
-            route={points={{x=p.x,y=p.z,alt=p.y,alt_type="BARO",speed=0,type="Turning Point",action="Off Road",
-                task={id="ComboTask",params={tasks={}}}}}}})
+            name=name,task="Ground Nothing",visible=true,hidden=false,units=units,route={points=route}})
     end)
     return ok,g
 end
@@ -105,3 +112,4 @@ function Fleet.territory.hold(holds,id,eligible,now,seconds)
     h.last=now
     return now-h.since>=seconds
 end
+

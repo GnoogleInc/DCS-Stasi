@@ -6,6 +6,7 @@ import enemy_upgrade16
 import enemy_counter18
 import enemy_regions25
 import enemy_intel13
+import enemy_tracks
 import territory06
 from pathlib import Path
 
@@ -16,6 +17,7 @@ RECON_SOURCE=SOURCE.with_name('enemy_recon.lua')
 UPGRADE_SOURCE=SOURCE.with_name('enemy_upgrades.lua')
 DELIVERY_SOURCE=SOURCE.with_name('enemy_delivery.lua')
 COUNTER_SOURCE=SOURCE.with_name('enemy_counter.lua')
+OBJECTIVE_SOURCE=SOURCE.with_name('enemy_objectives.lua')
 STATES={'f','p','r','q','t','l','h'}
 TERMINAL={'l','h'}
 
@@ -93,12 +95,15 @@ def manifest(session,state,territory,grants=None,seconds=None,commitment=None):
                   for row in state.get('airframes',[]))
     targets=enemy_regions25.reconnaissance_targets(state,seconds,territory) if has_recon else []
     defence=enemy_intel13.defence_wire(state.get('intel',{}),seconds) if seconds is not None else 'none'
-    if commitment is not None or defence!='none':
+    reviews=enemy_tracks.review_wire(state.get('tracks',{}),seconds)
+    if commitment is not None or defence!='none' or reviews!='none':
         # Full optional manifest tail; previous short forms remain accepted.
         advanced=commitment['advancedFighters'] if commitment is not None else 0
         if type(advanced) is not int or not 0<=advanced<=100:
             raise ValueError('Invalid fighter commitment')
         wire+='~'+enemy_loadout09.wire(grants or {})+'~'+('|'.join(targets) if targets else 'none')+'~'+enemy_qrf15.wire(qrf)+'~'+enemy_upgrade16.wire(state.get('upgrades',{}))+'~'+enemy_counter18.wire(state.get('counterattacks',{}),state.get('intel',{}),seconds)+'~'+str(advanced)+':'+defence
+        if reviews!='none':
+            wire+='~'+reviews
     elif state.get('counterattacks'):
         wire+='~'+enemy_loadout09.wire(grants or {})+'~'+('|'.join(targets) if has_recon else 'none')+'~'+enemy_qrf15.wire(qrf)+'~'+enemy_upgrade16.wire(state.get('upgrades',{}))+'~'+enemy_counter18.wire(state['counterattacks'],state.get('intel',{}),seconds)
     elif state.get('upgrades'):
@@ -115,7 +120,7 @@ def manifest(session,state,territory,grants=None,seconds=None,commitment=None):
 
 
 def fingerprint():
-    return hashlib.sha256(SOURCE.read_bytes()+PATROL_SOURCE.read_bytes()+WAYPOINT_SOURCE.read_bytes()+RECON_SOURCE.read_bytes()+UPGRADE_SOURCE.read_bytes()+DELIVERY_SOURCE.read_bytes()+COUNTER_SOURCE.read_bytes()+(SOURCE.parent/'airfield_resolver.lua').read_bytes()+enemy_loadout09.source()).hexdigest()
+    return hashlib.sha256(SOURCE.read_bytes()+PATROL_SOURCE.read_bytes()+WAYPOINT_SOURCE.read_bytes()+RECON_SOURCE.read_bytes()+UPGRADE_SOURCE.read_bytes()+DELIVERY_SOURCE.read_bytes()+COUNTER_SOURCE.read_bytes()+OBJECTIVE_SOURCE.read_bytes()+(SOURCE.parent/'airfield_resolver.lua').read_bytes()+enemy_loadout09.source()).hexdigest()
 
 
 def patch_runtime(raw):
@@ -142,7 +147,7 @@ def patch_runtime(raw):
     marker=b'-- __RED_COUNTER_TASKS__'
     if source.count(marker)!=1:
         raise ValueError('Red counterattack runtime anchor changed')
-    source=source.replace(marker,COUNTER_SOURCE.read_bytes())
+    source=source.replace(marker,COUNTER_SOURCE.read_bytes()+b"\n"+OBJECTIVE_SOURCE.read_bytes())
     native_start=raw.index(b'function territoryCapture.native(s,side)')
     native_end=raw.index(b'function territoryCapture.ground(side)',native_start)
     if raw.count(b'function territoryCapture.native(s,side)')!=1 or raw.count(b'function territoryCapture.ground(side)')!=1:
@@ -175,7 +180,10 @@ def patch_runtime(raw):
 # Cumulative receipts within a native mission session. Persist only deltas,
 # so a repeated checkpoint does not count a completed flight twice.
 JOBS=('cap','qrf','strike','recon','delivery')
-OUTCOMES=('returned','lost','held','aborted','contacts')
+OUTCOMES=('returned','lost','held','aborted','contacts','verifiedDuty','assessedDuty')
+
+def counters(v):
+    return v+[0]*(len(OUTCOMES)-len(v))
 
 def split_outcomes(raw):
     if raw is not None and raw.count('~')==5:
@@ -196,9 +204,9 @@ def validate_outcomes(ledger,rows):
         if not isinstance(table,dict): raise ValueError('Invalid Red sortie results')
         for key,v in table.items():
             fields=key.split(':') if isinstance(key,str) else []
-            if len(fields)!=2 or fields[0] not in ids or fields[1] not in JOBS or not isinstance(v,list) or len(v)!=5 or any(type(n) is not int or not 0<=n<10**9 for n in v) or v[4]>sum(v[:4]):
+            if len(fields)!=2 or fields[0] not in ids or fields[1] not in JOBS or not isinstance(v,list) or len(v) not in (5,7) or any(type(n) is not int or not 0<=n<10**9 for n in v) or v[4]>sum(v[:4]) or (len(v)==7 and (not 0<=v[5]<=v[6]<=sum(v[:4]) or (fields[1]=='strike' and v[6]))):
                 raise ValueError('Invalid Red sortie receipt')
-    if any(k not in ledger['totals'] or any(a>b for a,b in zip(v,ledger['totals'][k])) for k,v in ledger['seen'].items()):
+    if any(k not in ledger['totals'] or any(a>b for a,b in zip(counters(v),counters(ledger['totals'][k]))) for k,v in ledger['seen'].items()):
         raise ValueError('Invalid Red sortie totals')
     return ledger
 
@@ -206,24 +214,34 @@ def merge_outcomes(old,raw,session,rows):
     validate_outcomes(old,rows)
     if raw is None:
         return old
-    totals={k:v.copy() for k,v in old.get('totals',{}).items()}
+    totals={k:counters(v) for k,v in old.get('totals',{}).items()}
     seen={}
     if raw!='none':
         for token in raw.split('|'):
             f=token.split(':')
-            if len(f)!=7 or any(not n.isascii() or not n.isdecimal() or len(n)>9 for n in f[2:]):
+            if len(f) not in (7,9) or any(not n.isascii() or not n.isdecimal() or len(n)>9 for n in f[2:]):
                 raise ValueError('Invalid Red sortie counters')
             k=':'.join(f[:2])
             if k in seen: raise ValueError('Duplicate Red sortie counters')
-            seen[k]=list(map(int,f[2:]))
+            seen[k]=counters(list(map(int,f[2:])))
     previous=old.get('seen',{}) if old.get('session')==session else {}
-    if not previous.keys()<=seen.keys() or any(a>b for k,v in previous.items() for a,b in zip(v,seen[k])):
+    if not previous.keys()<=seen.keys() or any(a>b for k,v in previous.items() for a,b in zip(counters(v),seen[k])):
         raise ValueError('Red sortie counters regressed')
     for k,v in seen.items():
-        totals[k]=[t+n-p for t,n,p in zip(totals.get(k,[0]*5),v,previous.get(k,[0]*5))]
+        delta=[n-p for n,p in zip(v,counters(previous.get(k,[0]*7)))]
+        if delta[4]>sum(delta[:4]) or not 0<=delta[5]<=delta[6]<=sum(delta[:4]):
+            raise ValueError('Red sortie milestone delta without matching sortie')
+        totals[k]=[t+d for t,d in zip(totals.get(k,[0]*7),delta)]
     return validate_outcomes(dict(session=session,seen=seen,totals=totals),rows)
 
 def outcome_summary(ledger):
     totals=ledger.get('totals',{})
-    return {job:dict(zip(OUTCOMES,[sum(v[i] for key,v in totals.items() if key.endswith(':'+job)) for i in range(5)])) for job in JOBS}
+    return {job:dict(zip(OUTCOMES,[sum(counters(v)[i] for key,v in totals.items() if key.endswith(':'+job)) for i in range(len(OUTCOMES))])) for job in JOBS}
 
+
+
+def duty_penalty(results):
+    """Small, smoothed game model reliability term; old counts are unassessed."""
+    assessed=sum(counters(v)[6] for v in results)
+    verified=sum(counters(v)[5] for v in results)
+    return .8*(assessed-verified)/(3+assessed)

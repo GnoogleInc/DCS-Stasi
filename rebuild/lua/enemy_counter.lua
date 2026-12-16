@@ -106,8 +106,9 @@ function enemyAir.counterReview(now)
 end
 function enemyAir.reportCounterPlans(now,at)
     for id,req in pairs(enemyAir.counterRequests) do
-        if req.status=="p" then
-            local phase=enemyAir.counterStage(id,req,now)
+        if req.status=="p" or enemyAir.counterGroups[id] then
+            local group=enemyAir.counterGroups[id]
+            local phase=group and group.groundRoute and not group.failed and not enemyAir.counterResults[id] and group.phase or enemyAir.counterStage(id,req,now)
             local outcome=enemyAir.counterSupport[id]
             log("red operation "..debugSession.." "..id.." "..req.site.." "..at.." "..phase.." "..(outcome and outcome.attempts or 0))
         end
@@ -148,33 +149,75 @@ function enemyAir.counterGroupCount()
     end
     return n
 end
-function enemyAir.counterLand(f,now)
-    local id=f.counterId
+-- Both native delivery modes consume exactly one already purchased team.
+function enemyAir.counterDeploy(id,origin,now,placed,roster,dest,speed)
     local req=enemyAir.counterRequests[id]
-    local site=req and (garrison.sites[req.site] or garrison.neutral[req.site])
-    if not req or req.status~="p" or enemyAir.counterSpent[id] or not site or not enemyAir.counterTarget(req,site.site) or enemyAir.counterGroupCount()>=4 then return false end
-    local rs,ps=garrison.airfield(site.site)
+    local target=req and territoryCapture.byId[req.site]
+    if not req or req.status~="p" or enemyAir.counterSpent[id] or not target or not enemyAir.counterTarget(req,target)
+        or enemyAir.counterGroupCount()>=4 then return false end
+    local rs,ps=garrison.airfield(origin.site)
     if not rs then return false end
-    local units,placed={}, {f.dest}
+    local units={}
     local name="STASI-COUNTER-"..debugSession:sub(1,8).."-"..id
     if Group.getByName(name) then return false end
-    local desc=Unit.getDescByName("Infantry AK")
-    if not desc or desc.category~=Unit.Category.GROUND_UNIT then return false end
-    for i=1,4 do
-        local point=garrison.position(site,40+i,placed,rs,ps)
+    local first
+    for i,kind in ipairs(roster) do
+        local desc=Unit.getDescByName(kind)
+        if not desc or desc.category~=Unit.Category.GROUND_UNIT then return false end
+        local point=garrison.position(origin,40+i,placed,rs,ps)
         if not point then return false end
+        first=first or point
         placed[#placed+1]=point
-        units[#units+1]={name=name.."-"..i,type="Infantry AK",x=point.x,y=point.z,heading=0,skill="Average",playerCanDrive=false}
+        units[#units+1]={name=name.."-"..i,type=kind,x=point.x,y=point.z,heading=0,skill="Average",playerCanDrive=false}
     end
-    -- Spend the purchased team once, including ambiguous native outcomes.
-    enemyAir.counterSpent[id]=true;f.delivered=true;checkpointRequested=true
+    enemyAir.counterSpent[id]=true;checkpointRequested=true
     local expected={}
     for _,u in ipairs(units) do expected[u.name]=u.type end
-    local record={site=req.site,name=name,uncertain=true,expected=expected,started=now,expansion=req.expansion}
+    local record={site=req.site,name=name,uncertain=true,expected=expected,started=now,expansion=req.expansion,
+        groundRoute=dest~=nil,phase=dest and "ground-verifying" or nil}
     enemyAir.counterGroups[id]=record
-    local ok,g=Fleet.ground.spawn(country.id.CJTF_RED,name,units,placed[2])
+    local ok,g=Fleet.ground.spawn(country.id.CJTF_RED,name,units,first,dest,speed)
     if not ok or not g then record.failed=true;enemyAir.counterResults[id]="u";warn("red counterattack team unverified "..id) end
     return true
+end
+local infantry={"Infantry AK","Infantry AK","Infantry AK","Infantry AK"}
+function enemyAir.counterLand(f,now)
+    local req=enemyAir.counterRequests[f.counterId]
+    local site=req and (garrison.sites[req.site] or garrison.neutral[req.site])
+    if site and enemyAir.counterDeploy(f.counterId,site,now,{f.dest},infantry) then
+        f.delivered=true
+        local group=enemyAir.counterGroups[f.counterId]
+        if group then group.deliveryFlight=f end
+        return true
+    end
+    return false
+end
+-- Ordinary simulator ground waypoints; DCS handles driving/pathfinding.
+-- Keep expansion infantry identical so successful teams remain adoptable.
+function enemyAir.counterGround(id,now)
+    local req=enemyAir.counterRequests[id]
+    if not req or enemyAir.counterStage(id,req,now)~="ready" then return false end
+    local target=garrison.sites[req.site] or garrison.neutral[req.site]
+    if not target or target.site.kind=="airbase" then return false end
+    local rs,ps=garrison.airfield(target.site)
+    if not rs then return false end
+    local dest=garrison.position(target,60,{},rs,ps)
+    if not dest then return false end
+    local candidates={}
+    local radius=req.expansion and 2000 or 16000
+    for _,origin in pairs(territoryCapture.byId) do
+        if origin.owner=="red" and origin.id~=req.site then
+            local d=distance(origin,target.site)
+            if d<=radius^2 then candidates[#candidates+1]={site=origin,d=d} end
+        end
+    end
+    table.sort(candidates,function(a,b)if a.d~=b.d then return a.d<b.d end;return a.site.id<b.site.id end)
+    for i=1,math.min(3,#candidates) do
+        local origin=candidates[i].site
+        local roster=req.expansion and infantry or {"BTR-80","Ural-375"}
+        if enemyAir.counterDeploy(id,{site=origin},now,{},roster,dest,req.expansion and 2 or 10) then return true end
+    end
+    return false
 end
 function enemyAir.counterCapturePoll(players,now,mutate)
     if not enemyAir.synced or not next(players) then enemyAir.counterHolds={};return false end
@@ -189,6 +232,9 @@ function enemyAir.counterCapturePoll(players,now,mutate)
             local verified=Fleet.ground.verify(r.name,r.expected,coalition.side.RED)
             if verified then
                 r.uncertain=false;r.unitIds={}
+                if r.deliveryFlight then
+                    r.deliveryFlight.dutyVerified=true;r.deliveryFlight=nil
+                end
                 for _,u in pairs(verified:getUnits() or {}) do
                     if u:isExist() and r.expected[u:getName()] then r.unitIds[u:getName()]=u:getID() end
                 end
@@ -206,6 +252,9 @@ function enemyAir.counterCapturePoll(players,now,mutate)
             enemyAir.counterResults[id]="u";checkpointRequested=true
         end
         local present=site and Fleet.territory.uncontested(site,points,blue,garrison.inside)
+        if r.groundRoute then
+            r.phase=r.uncertain and "ground-verifying" or (present and "ground-holding" or "ground-moving")
+        end
         if Fleet.territory.hold(enemyAir.counterHolds,id,present,now,territoryCapture.holdSeconds) and mutate then
             local reserve=garrison.neutral[site.id]
             local adopt=r.expansion and reserve and not garrison.sites[site.id] and garrison.remaining(reserve)==#reserve.units

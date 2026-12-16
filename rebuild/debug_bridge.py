@@ -406,6 +406,27 @@ class DebugBridge:
             return result
         return {}
 
+    def enemy_objectives(self,session,elapsed,lines):
+        if not session or not isinstance(elapsed,(int,float)):
+            return []
+        pattern=re.compile(re.escape(release.prefix())+rb'red objectives ([a-f0-9]{32}) (\d{1,9}) ([^\r\n]{1,4000})\r?$')
+        token=re.compile(rb'(combat|recon|logistics|queue):(cap|qrf|strike|recon|delivery|capacity):(\d{1,6}):(\d{1,3}):([a-z-]{1,40}):([a-z-]{1,50})')
+        sites={s['id'] for s in territory06.SITES}
+        for line in reversed(lines):
+            m=pattern.search(line)
+            if not m or m[1].decode()!=session:
+                continue
+            if not -15<=elapsed-int(m[2])<=30:
+                return []
+            result=[]
+            for raw in ([] if m[3]==b'none' else m[3].split(b'|')):
+                t=token.fullmatch(raw)
+                if not t or len(result)>=32 or int(t[3]) not in sites|{0} or int(t[4])>100:
+                    return []
+                result.append(dict(domain=t[1].decode(),action=t[2].decode(),site=int(t[3]),score=int(t[4]),status=t[5].decode(),reason=t[6].decode()))
+            return result
+        return []
+
     def blue_intelligence(self,session,elapsed,lines):
         if not session or not isinstance(elapsed,(int,float)):
             return None
@@ -493,7 +514,7 @@ class DebugBridge:
         """Current native coordination phase; checkpoints own the outcome."""
         if not session or not isinstance(elapsed,(int,float)):
             return {}
-        pattern=re.compile(re.escape(release.prefix())+rb'red operation ([a-f0-9]{32}) (\d{1,9}) (\d{1,6}) (\d+) (resolved|transport|held-threat|support-active|needs-support|support-cooldown|awaiting-recon|inconclusive|ready) ([0-2])\r?$')
+        pattern=re.compile(re.escape(release.prefix())+rb'red operation ([a-f0-9]{32}) (\d{1,9}) (\d{1,6}) (\d+) (resolved|transport|held-threat|support-active|needs-support|support-cooldown|awaiting-recon|inconclusive|ready|ground-moving|ground-holding|ground-verifying) ([0-2])\r?$')
         result={}
         for line in lines:
             m=pattern.search(line)

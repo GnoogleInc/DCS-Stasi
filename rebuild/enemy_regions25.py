@@ -6,6 +6,7 @@ The coarse regions are UI/game scheduling buckets, not territorial boundaries.
 """
 import territory06
 import enemy_intel13
+import enemy_tracks
 
 SITES={str(s['id']):s for s in territory06.SITES}
 SIZE=100000
@@ -71,6 +72,23 @@ def scores(state,seconds):
     return {k:min(100,v) for k,v in result.items()}
 
 
+def strategic_posture(state, seconds, floor):
+    """Adjust game procurement from existing checkpoint evidence, not player census."""
+    disturbed=sum(0<=seconds-r['seconds']<900 for r in state.get('observations',{}).values())
+    failed=sum(r.get('outcome')=='inconclusive' and 0<=seconds-r.get('resolvedAt',r.get('deployedAt',int(i)))<3600
+               for i,r in state.get('counterattacks',{}).items())
+    pressure_cells=len(pressure(state,seconds))
+    low_cash=state['cash']-floor<20000
+    if low_cash and (failed or disturbed>=2):
+        return dict(mode='recovery',reason='Low discretionary cash after recent campaign setbacks',expansion=False)
+    if disturbed>=2 or pressure_cells>=2:
+        return dict(mode='defensive',reason='Recent reports across multiple sites or regions',expansion=False)
+    if any(r['status']=='pending' for r in state.get('counterattacks',{}).values()):
+        return dict(mode='committed',reason='An existing paid operation is awaiting completion',expansion=True)
+    if not disturbed and not pressure_cells and not failed and not low_cash:
+        return dict(mode='expansion',reason='Quiet recent reports and funds above reserve',expansion=True)
+    return dict(mode='balanced',reason='Retaining ordinary purchase priorities',expansion=True)
+
 def summary(state,seconds,territory):
     activity=scores(state,seconds)
     observed=pressure(state,seconds)
@@ -78,7 +96,7 @@ def summary(state,seconds,territory):
     for key,s in SITES.items():
         cell=region(key)
         row=cells.setdefault(cell,dict(region=label(cell),activity=round(activity.get(cell,0)),
-                                       redSites=0,reserves=0,active=0,
+                                       redSites=0,reserves=0,active=0,fighterReserves=0,reconReserves=0,transportReserves=0,
                                        posture=observed.get(cell,{}).get('posture','quiet'),
                                        pressureSites=observed.get(cell,{}).get('sites',0)))
         if territory.get(key)=='red':
@@ -94,16 +112,22 @@ def summary(state,seconds,territory):
             row['active']+=1
         elif status not in ('l','h'):
             row['reserves']+=1
+            field={'fighter':'fighterReserves','recon':'reconReserves','transport':'transportReserves'}.get(a.get('role'))
+            if field:
+                row[field]+=1
     return sorted((r for r in cells.values() if r['redSites'] or r['activity'] or r['active']),
                   key=lambda r:(-r['activity'],-r['redSites'],r['region']))
 
 
-def base_rank(key,active,activity):
-    # Game allocation only: concentrate a modest reserve at each operating
-    # base, with a small activity adjustment rather than unlimited expansion.
+def base_rank(key,active,activity,role=None):
+    """Spread new paid game aircraft by role as well as total home inventory."""
+    cell=region(key)
     count=sum(a['base']==key for a in active)
-    regional=sum(region(a['base'])==region(key) for a in active)
-    return (count*2+regional*.25-min(2,activity.get(region(key),0)/40),int(key))
+    regional=sum(region(a['base'])==cell for a in active)
+    matching=sum(region(a['base'])==cell and a.get('role')==role for a in active) if role else 0
+    # A bounded game activity bonus breaks near ties; crowded bases and
+    # duplicate role inventory still cost score, avoiding unlimited clustering.
+    return (count*2+regional*.25+matching*.8-min(2,activity.get(cell,0)/40),int(key))
 
 # Abstract campaign importance, not native sensor information.
 SITE_VALUE={'airbase':30,'factory':24,'oil':24,'sam':18,'outpost':12}
@@ -127,6 +151,8 @@ def reconnaissance_targets(state, seconds, territory):
     known={hq}|{k for k in reports if k in SITES}|{k for k in intel if k in SITES}
     pending={r['site'] for r in state.get('counterattacks',{}).values() if r.get('kind')=='expand' and r['status']=='pending'}
     known.update(pending)
+    reviews=enemy_tracks.review_sites(state.get("tracks",{}),seconds)
+    known.update(reviews)
     recent={k for k,v in reports.items() if k in SITES and 0<=seconds-v['seconds']<TTL}
     # Neutral opening locations near a known event merit reconnaissance;
     # the actual current owner of a previously neutral site is not consulted.
@@ -143,6 +169,6 @@ def reconnaissance_targets(state, seconds, territory):
         # spending all recon time on empty or merely old objectives.
         contact=enemy_intel13.fresh({k:intel[k]},seconds).get(k,{}) if k in intel else {}
         threat=min(20,contact.get('air',0)*4)+min(24,contact.get('airDefence',0)*12)
-        return urgency+coverage+threat+importance(k)*.5+(10 if k==hq else 0)+(45 if k in pending else 0)
+        return urgency+coverage+threat+reviews.get(k,0)+importance(k)*.5+(10 if k==hq else 0)+(45 if k in pending else 0)
     return sorted(known,key=lambda k:(-score(k),int(k)))[:13]
 

@@ -515,3 +515,19 @@ the owner verifies them live; do not promote assumptions to observed facts.
 - **Code/API — visible drone location (06a41).** DCS documents `lastTime` and `lastPos` as meaningful only when a detected contact is no longer visible. While native visibility and range are both confirmed, sample the object's game position and use the current scan clock; otherwise use only a valid controller-reported historical position. A bearing-only contact must remain unlocated. Commander now shows the range flag. Mocked drone-to-campaign tests pass; actual DCS sensor flags and reaction still need live verification.
 
 - **Code/API — airfield footprint and neutral map ownership (06a42).** Native runway centers, runway lengths/widths/headings and all valid parking terminals can define a campaign rectangle with a gameplay margin, instead of relying on a radius around an airbase reference point. Share its polygon with capture and Commander; retain catalogue fallback if native data is incomplete. Update existing F10 mark colours in place on transfer and retry missing/stale marks. Native DCS map symbols are separate. Mock geometry, wire and UI checks passed; verify on Syria live.
+
+- **Code/API — game contact memory and objective selection (06a43).** Keep native sensor coordinate samples separate from site counts; a report outside a site may justify a game recon review, but must not fabricate site occupation. Native object IDs are session-local, never restored as target identities. Limit contact history to 128 recent observations and 30 campaign minutes; save observations through the existing checkpoint checksum and restore bounded review coordinates through the manifest. Shared combat, recon and delivery objective ordering retains native readiness and paid-grant checks; diagnostics report candidate status rather than asserting a launch. Offline fixture tests pass; live DCS remains unverified.
+
+- 06a44: ground movement uses the same finite paid operation ledger and native
+  ground group route; arrival is not capture. Keep route/identity verification
+  and uncompromised hold separate from checkpoint payment. Mobile teams are
+  session-local until adopted; don't replay spent operations on rehost.
+
+- 06a45: distinguish a host payment request from a native registering patrol;
+  older airframe IDs do not determine which paid job should launch first.
+  Role-specific reserve counts are useful separately from total home inventory.
+
+- 06a46: verified native game progress is not the same as aircraft recovery
+  or objective victory. Record both independently; legacy data is unknown,
+  not a failed assessment. Start operation retry timing at the observed
+  resolution checkpoint and never refresh it on duplicate receipts.
