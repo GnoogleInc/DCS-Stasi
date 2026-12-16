@@ -412,3 +412,24 @@ are not established as working features.
 Update this document as the owner makes further decisions. Record
 confirmed outcomes in LEARNED.md separately; keep proposals distinct
 from observed behaviour.
+
+## 6. Open-ended force generation and formations
+
+Owner decision D154 removes fixed campaign-side Red aircraft stock and sortie
+ceilings. Former reserve targets guide the purchasing mix but do not stop
+procurement. Actual prices, available treasury, Red-owned bases, native aircraft
+support and confirmed losses still govern what can be fielded. There is no
+artificial concurrent combat or reconnaissance aircraft cap.
+
+For combat missions, group up to four separately purchased aircraft when they
+share a base, model, assignment and paid loadout. Use one native DCS group with
+separate member identities and a shared mission route. If a complete package is
+not yet paid and ready, allow a short assembly window instead of launching the
+first aircraft alone. Remaining aircraft may form later flights.
+
+Red departures use available parking positions first and a verified clear
+runway second. If neither path is available, the aircraft stay in reserve for a
+later attempt. Above-airbase airborne spawning is not a normal or fallback
+departure mode. Native group takeoff, taxi behaviour, tasking, member loss,
+recovery and rehost handling must be validated in DCS before treating this
+behaviour as live-tested.

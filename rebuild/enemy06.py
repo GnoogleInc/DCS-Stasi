@@ -62,6 +62,8 @@ ADVANCED_FIGHTERS = frozenset(('MiG-29A', 'MiG-29S', 'Su-27', 'J-11A'))
 
 
 # Counts in order: transport, fighter, strike, attack helicopter, bomber, recon.
+# These are preferred force-mix ratios for procurement priority, never maximum
+# fleet sizes. The campaign treasury and model prices are the actual purchase gate.
 RESERVE_TARGETS=((3,10,3,0,0,2),(4,14,5,3,0,2),(6,22,8,4,0,2),
                  (8,30,12,7,3,2),(10,40,17,10,6,2))
 
@@ -97,18 +99,14 @@ def validate_settings(settings):
                 or any(type(n) is not int or not 0 <= n <= 100 for n in commitment.values())):
             raise ValueError('Invalid enemy commitment settings')
         normalized.append(dict(tier, commitment=commitment.copy()))
-        total = 0
         for role, row in tier['roles'].items():
             if (not isinstance(row, dict) or set(row) != {'models', 'count'}
-                    or type(row['count']) is not int or not 0 <= row['count'] <= 40
+                    or type(row['count']) is not int or not 0 <= row['count'] < 10**9
                     or not isinstance(row['models'], list)
                     or any(not isinstance(model, str) or model not in ROLE_MODELS[role] for model in row['models'])
                     or len(set(row['models'])) != len(row['models'])
                     or (row['count'] > 0 and not row['models'])):
                 raise ValueError('Invalid enemy role')
-            total += row['count']
-        if total > 100:
-            raise ValueError('Enemy reserve target exceeds 100')
     checked=dict(settings, tiers=normalized)
     # Migrate only untouched old defaults; preserve intentionally customised settings.
     return default_settings() if checked==default_settings(legacy=True) else checked
@@ -178,8 +176,6 @@ def procure(state, seconds, territory, config, settings=None):
     if not bases:
         return state
     active = reserves(state, territory)
-    if len(active) >= stage['target']:
-        return state
     targets = stage['targets']
     counts={r:sum(a['role']==r for a in active) for r in ROLES}
     floor=max(config.get('cash_reserve',0),config['starting_cash']*settings['reservePercent']//100)
@@ -190,12 +186,11 @@ def procure(state, seconds, territory, config, settings=None):
     emergency=counts['fighter']==0 and bool(enemy_qrf15.queue(state,territory,seconds))
     def role_budget(role):
         return state['cash']-config.get('cash_reserve',0) if emergency and role=='fighter' else budget
-    # First secure up to three affordable fighters for CAP and game QRF;
-    # then secure one transport and fill the largest
-    # proportional reserve shortfalls. Expensive or missing models must not
-    # stall purchases of other affordable roles.
+    # Prioritise a usable fighter response, then diversify purchases toward
+    # roles with current campaign demand. Preference counts do not cap stock.
+    # Expensive or missing models must not stall other affordable roles.
     priority=('fighter','transport','recon','strike','attack helicopter','bomber')
-    eligible=[r for r in priority if counts[r]<targets[r] and r in stage['preferred']]
+    eligible=[r for r in priority if r in stage['preferred'] and (targets[r]>0 or settings==default_settings())]
     supported={p['model'] for p in enemy_loadout09.PROFILES.values()}
     live_models=supported|set(UAV_MODELS)|{'Mi-8MT'}
     def options(role):
@@ -223,9 +218,9 @@ def procure(state, seconds, territory, config, settings=None):
         demand['recon']+=.15
     elif posture in ('expansion','committed') and deliveries:
         demand['transport']+=.15
-    eligible.sort(key=lambda r:(-1 if emergency and r=='fighter' and executable(r) else 0 if r=='fighter' and counts[r]<min(3,targets[r]) and executable(r) else
+    eligible.sort(key=lambda r:(-1 if emergency and r=='fighter' and executable(r) else 0 if r=='fighter' and executable(r) else
                                 .5 if r=='transport' and counts[r]==0 and executable(r) else
-                                1 if executable(r) else 2,counts[r]/targets[r]-demand.get(r,0),priority.index(r)))
+                                1 if executable(r) else 2,counts[r]/max(1,targets[r])-demand.get(r,0),priority.index(r)))
     choice=None
     for role in eligible:
         models=options(role)
@@ -260,7 +255,11 @@ def procure(state, seconds, territory, config, settings=None):
             held=max(holds,sum(v[2] for v in results))
             aborted=sum(v[3] for v in results)
             penalty=(3*lost+4*held+1.5*aborted)/(3+returned+lost+held+aborted)+enemy07.duty_penalty(results)
-            return (sum(a['model']==model for a in active)+penalty,models.index(model))
+            # Build a squadron before switching types: compatible airframes
+            # bought for the same role can then launch as a proper flight.
+            same_model=sum(a['model']==model for a in active)
+            squadron_rank=0 if 0<same_model<4 else 1 if same_model==0 else 2
+            return (squadron_rank,penalty,models.index(model))
         model=min(affordable,key=model_rank)
         price=config['aircraft_prices'][model]
         choice=(role,model,price)
@@ -273,7 +272,14 @@ def procure(state, seconds, territory, config, settings=None):
     occupied={a['base'] for a in active}
     pool=[b for b in bases if b in occupied] if len(occupied)>=8 else bases
     activity=enemy_regions25.scores(state,seconds)
-    base = min(pool, key=lambda key: enemy_regions25.base_rank(key,active,activity,role))
+    def squadron_base_rank(key):
+        same_model=sum(a['base']==key and a['model']==model for a in active)
+        if 0<same_model<4:
+            return (-100+same_model,int(key))
+        return enemy_regions25.base_rank(key,active,activity,role)
+    # Keep up to four compatible aircraft together at one operating base,
+    # then spread the next squadron to another Red airfield.
+    base = min(pool, key=squadron_base_rank)
     purchase = dict(at=seconds, base=base, model=model, role=role,
                     cost=price, tier=stage['tier'])
     return dict(state, cash=state['cash']-price, airframes=rows+[purchase])

@@ -28,7 +28,7 @@ Keep the full campaign available. Build a separate small runtime and bring featu
 | 05 Commander | Read-only projection first, then typed, bounded order requests. Keep DCS as the authority for physical handoffs. | Reject wrong session, duplicate, stale and over-budget orders. Confirm one debit per accepted order and one receipt per shipment. |
 | 06 campaign | Add depots, physical suppliers, ground logistics, territory, economy and opposition separately. | Test one feature at a time, then combinations and an extended multiplayer run. Track model time, update costs and memory. |
 
-These are proposed release criteria. They are not observed passes. Preserve the [original requirements](DCS_Antistasi_Master_Development_Plan.txt), including shared ownership, physical deliveries, one movable HQ, finite aircraft and full Syria coverage. Do not connect the legacy browser to the new runtime until their protocol is explicitly versioned.
+These are proposed release criteria. They are not observed passes. Preserve the [original requirements](DCS_Antistasi_Master_Development_Plan.txt), including shared ownership, physical deliveries, one movable HQ, an expandable treasury-funded AI air force without arbitrary fleet caps, and full Syria coverage. Do not connect the legacy browser to the new runtime until their protocol is explicitly versioned.
 
 ## Failure and rollback
 

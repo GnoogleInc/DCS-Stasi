@@ -4,7 +4,6 @@ import enemy_regions25
 import enemy_intel13
 
 TTL=900
-LIMIT=8
 SITES={str(s['id']):s for s in territory06.SITES}
 
 
@@ -43,10 +42,8 @@ def queue(state,territory,seconds):
         groups.setdefault(enemy_regions25.region(row['site']),[]).append(row)
     cells=sorted(groups,key=lambda c:(-groups[c][0]['priority'],-activity.get(c,0),c))
     ordered=[]
-    while cells and len(ordered)<LIMIT:
+    while cells:
         for c in cells:
-            if len(ordered)>=LIMIT:
-                break
             ordered.append(groups[c].pop(0))
         cells=[c for c in cells if groups[c]]
     return ordered

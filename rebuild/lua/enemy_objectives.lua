@@ -55,13 +55,11 @@ function enemyAir.chooseCombatObjective(now,extraOnly)
     if caps==0 then add("cap",0,100,"baseline-coverage",nil,"fighter") end
     local qrf=enemyAir.pickQrf(now)
     if qrf then add("qrf",qrf.site,80,"reported-disturbance",qrf,"fighter") end
-    if strikes==0 then
-        local target=enemyAir.strikeTarget(now)
-        if target and (not extraOnly or target.operationId) then
-            add("strike",target.site.id,target.operationId and 85 or 55,target.operationId and "operation-support" or "eligible-site-report",target,"ground")
-        end
+    local target=enemyAir.strikeTarget(now)
+    if target then
+        add("strike",target.site.id,target.operationId and 85 or 55,target.operationId and "operation-support" or "eligible-site-report",target,"ground")
     end
-    if not extraOnly and caps>0 then add("cap",0,30,"reserve-coverage",nil,"fighter") end
+    if caps>0 then add("cap",0,30,"reserve-coverage",nil,"fighter") end
     enemyAir.objectiveOrder(rows)
     local selected,assignment
     for _,o in ipairs(rows) do
