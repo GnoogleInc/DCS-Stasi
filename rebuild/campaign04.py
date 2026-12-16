@@ -299,10 +299,13 @@ class Campaign(Management,world04.HostWorld):
         enemy_counter18.validate_reversion(self.territory,next_territory,counter)
         counter=enemy_counter18.confirm(counter,None,seconds,next_territory)
         # New territory applies only after the verified checkpoint.
+        calculate_income=getattr(self,'calculate_income',economy05.income)
+        calculate_policy=getattr(self,'calculate_policy',economy05.site_policy)
         next_economy=economy05.advance(self.economy,self.saved_seconds,seconds,orders,CONFIG,self.territory,
-                                       calculate_income=getattr(self,'calculate_income',economy05.income))
+                                       calculate_income=calculate_income,calculate_policy=calculate_policy)
         next_enemy=enemy06.advance(self.enemy,self.saved_seconds,seconds,self.territory,
-                                   getattr(self,'garrison_losses',[]),next_world.get('garrisonLosses',[]),CONFIG)
+                                   getattr(self,'garrison_losses',[]),next_world.get('garrisonLosses',[]),CONFIG,
+                                   calculate_income=calculate_income,calculate_policy=calculate_policy)
         flight_wire,upgrade_wire=enemy_upgrade16.split(flight_wire)
         flight_wire,recon_wire=enemy_intel13.split(flight_wire)
         flight_states,loadout_requests=enemy_loadout09.split(flight_wire)
@@ -546,10 +549,12 @@ class Campaign(Management,world04.HostWorld):
     def watch(self,stop):
         with EconomyWorker() as worker:
             self.calculate_income=worker.income
+            self.calculate_policy=worker.policy
             try:
                 self.watch_loop(stop)
             finally:
                 self.calculate_income=economy05.income
+                self.calculate_policy=economy05.site_policy
 
     def watch_loop(self,stop):
         while True:
