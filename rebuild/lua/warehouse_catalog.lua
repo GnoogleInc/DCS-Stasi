@@ -280,7 +280,7 @@ function depot.parseSnapshot(raw,captured)
             local id=tonumber(key)
             local site=id and territoryCapture.byId[id]
             local stock=wire and depot.parse(wire)
-            if not site or site.kind~="airbase" or not captured[id] or tostring(id)~=key or sites[id] or not stock then return nil end
+            if not site or site.kind~="airbase" or site.openingOwner=="blue" or tostring(id)~=key or sites[id] or not stock then return nil end
             sites[id]={stock=stock,ready=false}
         end
     end
@@ -295,6 +295,10 @@ function depot.snapshot()
     table.sort(ids)
     for _,id in ipairs(ids) do parts[#parts+1]=id..":"..table.concat(depot.secondary[id].stock,":") end
     return table.concat(parts,"|")
+end
+function territoryCapture.onTransfer(id,owner)
+    local entry=depot.secondary[id]
+    if entry and owner~="blue" then entry.ready=false end
 end
 function depot.syncSecondary(now)
     for id in pairs(territoryCapture.captured) do
