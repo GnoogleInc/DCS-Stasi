@@ -20,6 +20,19 @@ class AirbaseDefence(unittest.TestCase):
         for size in airbase_defence.TEMPLATES:
             self.assertEqual(airbase_defence.template_for(size)["short_range_and_aaa"], "integrated")
 
+    def test_redfor_equipment_has_exactly_two_generations_per_role(self):
+        catalogue = airbase_defence.RED_FOR_EQUIPMENT
+        self.assertEqual(set(catalogue), {"long", "medium", "short", "aaa"})
+        for role, generations in catalogue.items():
+            self.assertEqual(set(generations), {"old", "new"})
+            self.assertEqual(generations["old"]["role"], role)
+            self.assertEqual(generations["new"]["role"], role)
+        self.assertEqual(airbase_defence.equipment_for("long", "old")["name"], "SA-5 / S-200")
+        self.assertEqual(airbase_defence.equipment_for("long", "new")["name"], "SA-10 / S-300PS")
+        self.assertEqual(set(airbase_defence.airbase_equipment("new")), set(catalogue))
+        with self.assertRaises(ValueError):
+            airbase_defence.equipment_for("long", "modern")
+
     def test_classification_uses_parking_capacity(self):
         self.assertEqual(airbase_defence.classify_airbase(6, [1800]), "small")
         self.assertEqual(airbase_defence.classify_airbase(12, [2200, 1800]), "medium")
