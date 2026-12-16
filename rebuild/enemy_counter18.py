@@ -19,7 +19,7 @@ def validate(rows,seconds):
         if not isinstance(ident,str) or not ident.isascii() or not ident.isdecimal() or len(ident)>9 or str(int(ident))!=ident:
             raise ValueError('Invalid Red counterattack identity')
         at=int(ident)
-        if not INTERVAL<=at<=seconds or not isinstance(row,dict) or set(row) not in ({'site','status'},{'site','status','kind'}) or row['site'] not in ELIGIBLE or ('kind' in row and (row['kind']!='expand' or row['site'] not in EXPANSION)) or row['status'] not in ('pending','spent'):
+        if not INTERVAL<=at<=seconds or not isinstance(row,dict) or not {'site','status'}<=set(row)<={'site','status','kind','outcome'} or ('outcome' in row and (row['status']!='spent' or row['outcome'] not in ('won','inconclusive','cancelled'))) or row['site'] not in ELIGIBLE or ('kind' in row and (row['kind']!='expand' or row['site'] not in EXPANSION)) or row['status'] not in ('pending','spent'):
             raise ValueError('Invalid Red counterattack record')
         times.append(at)
     times.sort()
@@ -43,6 +43,7 @@ def procure(state,seconds,territory,config,reserve_percent):
     # campaign cooldown and observed-strength policy.
     options=[k for k in ELIGIBLE if territory[k]=='blue' and k in state.get('observations',{})]
     attempts={k:[int(i) for i,r in rows.items() if r['site']==k] for k in ELIGIBLE}
+    penalties={k:sum(0 if r.get('outcome')=='won' else 4 if r.get('outcome')=='cancelled' else 12 for r in rows.values() if r['site']==k) for k in ELIGIBLE}
     options=[k for k in options if seconds-max(attempts[k],default=-1800)>=1800
              and intel.get(k,{}).get('ground',0)<8 and intel.get(k,{}).get('airDefence',0)<2]
     if options:
@@ -50,7 +51,7 @@ def procure(state,seconds,territory,config,reserve_percent):
             age=seconds-state['observations'][k]['seconds']
             report=intel.get(k,{})
             return (enemy_regions25.importance(k)+20*max(0,1-age/1800)
-                    -len(attempts[k])*12-report.get('ground',0)*3-report.get('airDefence',0)*8)
+                    -penalties[k]-report.get('ground',0)*3-report.get('airDefence',0)*8)
         site=min(options,key=lambda k:(-score(k),int(k)))
         rows[str(seconds)]=dict(site=site,status='pending')
     else:
@@ -71,7 +72,7 @@ def procure(state,seconds,territory,config,reserve_percent):
             distance=min(enemy_regions25.nearby(k,r) for r in owned)**.5
             if distance>100000:
                 continue
-            score=enemy_regions25.importance(k)+activity.get(enemy_regions25.region(k),0)*.25-distance/5000-len(attempts[k])*12
+            score=enemy_regions25.importance(k)+activity.get(enemy_regions25.region(k),0)*.25-distance/5000-penalties[k]
             candidates.append((-score,int(k),k))
         if not candidates:
             return state
@@ -92,19 +93,29 @@ def split(raw):
     return tuple(raw.rsplit('~',1))
 
 
-def confirm(rows,raw,seconds,territory):
+def confirm(rows,raw,seconds,territory,*,next_territory=None):
     result={k:v.copy() for k,v in rows.items()}
     if raw is not None and raw!='none':
         seen=set()
-        for ident in raw.split('|'):
-            if ident not in result or ident in seen:
+        for token in raw.split('|'):
+            fields=token.split(':')
+            ident=fields[0]
+            if len(fields)>2 or ident not in result or ident in seen or (len(fields)==2 and fields[1] not in ('w','u')):
                 raise ValueError('Unpaid or duplicate counterattack receipt')
             seen.add(ident)
-            result[ident]['status']='spent'
-    # Requests whose site already changed hands cannot dispatch again.
-    for row in result.values():
-        if territory[row['site']]!=('neutral' if row.get('kind')=='expand' else 'blue'):
+            row=result[ident]
             row['status']='spent'
+            if len(fields)==2 and fields[1]=='w' and row.get('outcome')!='won':
+                if (next_territory or territory)[row['site']]!='red':
+                    raise ValueError('Red objective receipt without ownership')
+                row['outcome']='won'
+            elif len(fields)==2 and fields[1]=='u' and row.get('outcome')!='won':
+                row['outcome']='inconclusive'
+    # A pending purchase cannot dispatch after its objective changes hands.
+    for row in result.values():
+        if row['status']=='pending' and territory[row['site']]!=('neutral' if row.get('kind')=='expand' else 'blue'):
+            row['status']='spent'
+            row['outcome']='cancelled'
     validate(result,seconds)
     return result
 
@@ -135,5 +146,5 @@ def validate_ownership(territory,rows,losses):
 
 def summary(rows,territory):
     return [dict(id=i,site=r['site'],name=SITES[r['site']]['name'],cost=COST,kind=r.get('kind','recapture'),
-                 status=('Expanded' if r.get('kind')=='expand' else 'Recaptured') if territory[r['site']]=='red' else 'Awaiting transport' if r['status']=='pending' else 'Force deployed / request spent')
+                 status=('Expanded' if r.get('kind')=='expand' else 'Recaptured') if r.get('outcome')=='won' else 'Cancelled' if r.get('outcome')=='cancelled' else 'Inconclusive' if r.get('outcome')=='inconclusive' else 'Awaiting transport' if r['status']=='pending' else 'Force deployed / result unknown')
             for i,r in sorted(rows.items(),key=lambda item:-int(item[0]))[:30]]
