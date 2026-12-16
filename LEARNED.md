@@ -571,3 +571,7 @@ the owner verifies them live; do not promote assumptions to observed facts.
   launch on the runway; do not silently replace it with an airborne unit.
 - Use numeric parking identifiers consistent with the existing Blue parking
   format; do not assume a successful addGroup call proves a unit exists.
+
+### Foundation 06a53 — Site grouping
+- DCS does not provide a verified non-destructive native append operation through the current integration. Preserve existing live groups and consolidate surviving construction records only during normal restoration.
+- Check simulator catalogue preset completeness separately for each native group, not by summing incompatible separate groups. Do not represent a complete catalogue preset as verified native operation.

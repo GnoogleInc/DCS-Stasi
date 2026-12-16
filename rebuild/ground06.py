@@ -42,6 +42,12 @@ for r in RULES['recipes']:
 # Public Commander items are individual units, never automatically arranged
 # packages. Components retain a proportional game supply price.
 MANUAL={}
+AIR_DEFENCE=set()
+for entry in RULES['recipes']:
+    if entry['category']=='Air defence' and entry.get('faction','blue') in ('blue','both'):
+        prefix=entry['id']
+        AIR_DEFENCE.update(k for k in RECIPES if k==prefix or (k.startswith(prefix+'__') and not RECIPES[k].get('ammo_supplier')) or (k.startswith(prefix+'_supply__') and not RECIPES[k].get('ammo_supplier')))
+
 for entry in RULES['recipes']:
     if entry.get('faction','blue') not in ('blue','both'):
         continue
@@ -55,7 +61,8 @@ for entry in RULES['recipes']:
             points=share+(i<=rem)
             RECIPES[name]=dict(native=native,points=points,member=1,size=1,parent=name)
             PACKAGES[name]=[name];BUILD[name]=name
-            MANUAL[name]=dict(id=name,label=entry['label']+' / '+native,native=native,points=points,category=entry['category'])
+            MANUAL[name]=dict(id=name,label=entry['label']+' / '+native,native=native,points=points,category=entry['category'],preset=key)
+            if entry['category']=='Air defence': AIR_DEFENCE.add(name)
 # Deduplicate repeated models (e.g. infantry squad) at the same unit price.
 seen=set()
 for key in list(MANUAL):
@@ -230,7 +237,7 @@ def runtime():
     recipes='{'+','.join('['+json.dumps(k)+']={native='+json.dumps(r['native'])+
                         ',points='+str(r['points'])+',member='+str(r['member'])+
                         ',size='+str(r['size'])+',parent='+json.dumps(r['parent'])+
-                        ',sharedAmmo='+str(bool(r.get('shared_ammo'))).lower()+
+                        ',airDefence='+str(k in AIR_DEFENCE).lower()+',sharedAmmo='+str(bool(r.get('shared_ammo'))).lower()+
                         ',staticFarp='+str(bool(r.get('static_farp'))).lower()+
                         ',farpSupport='+str(bool(r.get('farp_support'))).lower()+',serviceRole='+str(r.get('service_role',0))+'}'
                         for k,r in sorted(RECIPES.items()))+'}'

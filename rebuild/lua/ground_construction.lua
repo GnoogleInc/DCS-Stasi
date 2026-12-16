@@ -223,12 +223,15 @@ function ground.spawn(b,records,restore,fieldCargo)
     if #records==1 and ground.recipes[records[1].recipe].staticFarp then
         return ground.spawnFarp(b,records[1],restore)
     end
-    local name=ground.name(records[1].id)
+    local first=records[1]
+    local airDefence=ground.recipes[first.recipe].airDefence
+    local name=airDefence and ("Stasi Blue Air Defence "..first.site.." "..first.id) or ground.name(first.id)
     local units,placed,expected={},{},{}
     if Group.getByName(name) then ground.blocked=true;return false,"group identity already exists" end
     for _,r in ipairs(records) do
         if r.alive then
             local recipe=ground.recipes[r.recipe]
+            if airDefence and (not recipe.airDefence or r.site~=first.site) then return false,"invalid site air defence group" end
             local desc=Unit.getDescByName(recipe.native)
             if not desc or desc.category~=Unit.Category.GROUND_UNIT then return false,"model unavailable" end
             local p={x=r.x,y=0,z=r.z}
@@ -784,6 +787,23 @@ function ground.editDraft(id,text)
     draft.q.spacing=spacing;draft.q.radius=radius;draft.q.heading=heading
     ground.say("Plan "..id.." settings: spacing "..spacing.." m, search "..radius.." m, heading "..heading.." degrees")
 end
+-- Collect only unspawned surviving air-defence records. Rehost restores a
+-- single native group per supply site without deleting live groups or merging
+-- damage/ammo in an active session. Ordinary groups use their original batches.
+function ground.restoreRecords(first,records)
+    if ground.recipes[first.recipe].airDefence then
+        local out={}
+        for _,r in ipairs(ground.records) do
+            if r.alive and not r.spawned and r.site==first.site and ground.recipes[r.recipe].airDefence then out[#out+1]=r end
+        end
+        return out
+    end
+    local out={}
+    for _,r in ipairs(records) do
+        if not ground.recipes[r.recipe].airDefence and not r.spawned then out[#out+1]=r end
+    end
+    return out
+end
 function ground.poll(b,now,mutate)
     -- Construction and control are exclusively Commander requests.
     if #ground.guides>0 and now>=(ground.guideExpiry or 0) then
@@ -809,11 +829,12 @@ function ground.poll(b,now,mutate)
         for j=1,count do
             local r=ground.records[i+j-1]
             records[j]=r
-            if r.alive and not r.spawned then missing=true end
+            if r.alive and not r.spawned then missing=missing or r end
         end
         if missing then
             if now>=(first.retry or 0) then
-                local ok,why=ground.spawn(b,records,true)
+                local restore=ground.restoreRecords(missing,records)
+                local ok,why=ground.spawn(b,restore,true)
                 if not ok then first.retry=now+30;ground.say("Restore "..first.id..": "..why) end
                 return true
             end
@@ -1001,11 +1022,17 @@ function ground.manualDeploy(b,q)
         local item=q.items[1]
         if ground.buildFieldFarp then return ground.buildFieldFarp(b,{x=item.x,z=item.z,heading=item.heading,recipe="farp",request=q.request}) end
     end
+    local defenceDraft=nil
     for i,item in ipairs(q.items) do
         local recipe=ground.recipes[item.recipe]
         if not recipe or not ground.manual[item.recipe] or (recipe.staticFarp and (#q.items~=1 or site~=ground.hq)) then
             debugAck(q.request,"rejected","Invalid individual item");return false
         end
+        local isDefence=recipe.airDefence==true
+        if defenceDraft~=nil and defenceDraft~=isDefence then
+            debugAck(q.request,"rejected","Deploy air defence separately from other ground equipment");return false
+        end
+        defenceDraft=isDefence
         if recipe.farpSupport then
             if site==ground.hq or services[item.recipe] then debugAck(q.request,"rejected","One included service item per FARP");return false end
             services[item.recipe]=true
@@ -1029,13 +1056,13 @@ function ground.manualDeploy(b,q)
     if not ok then debugAck(q.request,ground.blocked and "review" or "rejected",reason);return true end
     for _,r in ipairs(records) do ground.records[r.id]=r end
     checkpointRequested=true
-    debugAck(q.request,"applied","Placed "..#records.." selected items")
+    debugAck(q.request,"applied","Placed "..#records.." selected items"..(defenceDraft and "; site air defence; separate batches consolidate on next rehost" or ""))
     return true
 end
 function ground.manualMove(q)
     local r=ground.records[q.move]
     local group=r and Group.getByName(ground.name(q.move))
-    if not group or not group:isExist() or ground.recipes[r.recipe].staticFarp then
+    if not group or not group:isExist() or ground.recipes[r.recipe].staticFarp or ground.recipes[r.recipe].airDefence then
         debugAck(q.request,"rejected","Group is unavailable");return false
     end
     local surface=land.getSurfaceType({x=q.x,y=q.z})
@@ -1102,7 +1129,7 @@ function StasiDebug.recoverFromMap(session,id,kind,action)
     if not n or n~=math.floor(n) or n<1 or n>ground.limit then return "invalid" end
     debugSeen[id]=true
     local r=ground.records[n]
-    if ground.blocked or #ground.queue>=8 or not r or (grouped and (ground.recipes[r.recipe].member~=1 or ground.recordCount(r)==0)) or
+    if ground.blocked or #ground.queue>=8 or not r or (grouped and (ground.recipes[r.recipe].airDefence or ground.recipes[r.recipe].member~=1 or ground.recordCount(r)==0)) or
         (not grouped and (not r.alive or not r.spawned)) then
         debugAck(id,"rejected","Equipment not available for recovery");return "limit"
     end

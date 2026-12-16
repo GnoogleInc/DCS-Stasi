@@ -714,6 +714,48 @@ function mapZoneShape(s,xy,scale,active){
 }
 let groundMode='',groundDraft=[],groundRecipe='',groundSite=0,groundHeading=0,groundDestination=null,groundRequest=null,groundMessage='',groundSubmitting=false;
 function manualItems(){return reference?.manualGround||[]}
+// Game catalogue recipe check only. A complete preset is not proof of native
+// activation, ammunition or actual readiness. Different native groups cannot
+// satisfy each other's checklist, even when shown under one site.
+function airDefenceChecklist(units,recipes){
+ const counts=new Map(); for(const u of units)counts.set(u.type,(counts.get(u.type)||0)+1);
+ return recipes.filter(r=>r.category==='Air defence'&&Array.isArray(r.components)&&r.components.some(t=>counts.has(t))).map(r=>{
+  const required=new Map();for(const t of r.components)required.set(t,(required.get(t)||0)+1);
+  const missing=[...required].map(([type,n])=>({type,count:Math.max(0,n-(counts.get(type)||0))})).filter(v=>v.count);
+  return {id:r.id,label:r.label,missing};
+ });
+}
+function mapAirDefencePanel(selected){
+ const items=manualItems(),recipes=reference?.construction?.recipes||[];
+ const live=!networkError&&state?.status==='recent'&&state?.hook==='active'&&state?.unitMap;
+ const hq=siteCatalogue.find(s=>s.name==='RAYAK');
+ const sourceId=groundSite?1000+Number(groundSite):hq?.id;
+ const red=selected?.owner==='red';
+ if(red&&state?.fogOfWar)return '';
+ const site=red?selected.id:sourceId;
+ if(!site)return '';
+ const name=red?selected.name:groundSite?'FARP #'+groundSite:'Rayak';
+ const prefix=red?'Stasi Red '+site+' ':'Stasi Blue Air Defence '+site+' ';
+ const models=new Set(recipes.filter(r=>r.category==='Air defence').flatMap(r=>r.components||[r.native]));
+ const groups=live?mapGroups((live.units||[]).filter(u=>u.category==='ground'&&u.side===(red?1:2)&&u.group.startsWith(prefix)&&models.has(u.type))):[];
+ const draft=red?[]:groundDraft.map(r=>items.find(i=>i.id===r.recipe)).filter(i=>i?.category==='Air defence').map(i=>({type:i.native}));
+ const view=(title,units)=>{
+  const checks=airDefenceChecklist(units,recipes.filter(r=>red?r.faction!=='blue':r.faction!=='red'));
+  const rows=checks.map(r=>{
+   if(!r.missing.length)return [esc(r.label),'<span class="live">Preset complete</span>'];
+   const missing=r.missing.map(m=>{
+    const item=!red&&items.find(i=>i.native===m.type&&i.category==='Air defence'&&i.preset===r.id);
+    return esc(m.type)+' × '+m.count+(item?' · '+number(item.points)+' supplies <button data-defence-item="'+esc(item.id)+'">Select</button>':'');
+   }).join('; ');
+   return [esc(r.label),missing];
+  });
+  return '<h4>'+esc(title)+'</h4><p>'+units.length+' observed or selected equipment item(s)</p>'+(rows.length?'<div class="tablewrap"><table><thead><tr><th>Game preset</th><th>Missing from this group</th></tr></thead><tbody>'+rows.map(r=>'<tr><td>'+r[0]+'</td><td>'+r[1]+'</td></tr>').join('')+'</tbody></table></div>':'<p>No multi-component catalogue preset identified.</p>');
+ };
+ return '<section class="placement"><h3>Air defence · '+esc(name)+'</h3>'+
+ (!live?'<p>Awaiting live unit report; readiness unknown.</p>':groups.length?'<p>'+groups.length+' native group(s). '+(groups.length>1&&!red?'Separate placement batches consolidate on the next save/rehost.':'')+(live.limited?' Census capped; missing items may be unreported.':'')+'</p>'+groups.map((g,i)=>view('Native group '+(i+1),g.units)).join(''):'<p>No matching live group reported.</p>')+
+ (draft.length?view('Unsubmitted placement draft',draft):'')+
+ '<p>Catalogue preset check only; actual DCS operation and ammunition are not verified. Select individual items and place each on the map.</p></section><hr>';
+}
 function mapGroundPanel(g){
  const items=manualItems(),ctl=state?.groundControl,enabled=!!(ctl?.enabled&&!networkError&&debugToken&&!groundRequest&&!groundSubmitting);
  if(!items.some(v=>v.id===groundRecipe))groundRecipe=items[0]?.id||'';
@@ -842,7 +884,7 @@ function mapView(){
  '<div class="maplayout"><div class="stage"><svg id="theatre" class="'+(measuring||groundMode?'measuring':'')+'" viewBox="'+mapBox()+'" role="group" aria-label="Syria campaign map"><g pointer-events="none">'+cells+grid+fronts+zones.join('')+mapLayoutShapes(xy,scale)+draftMarks+'</g>'+marks.join('')+objects.join('')+'<g pointer-events="none">'+labels.join('')+measure+'</g></svg>'+
  '<div class="maptools"><button id="zoomOut" aria-label="Zoom out">−</button><button id="zoomIn" aria-label="Zoom in">+</button><button id="zoomReset">Fit</button><button data-hq>HQ</button><button id="mapLabels" aria-pressed="'+showLabels+'">Labels</button><button id="measure" aria-pressed="'+measuring+'">Measure</button></div>'+
  '<div class="north">↑<br>N</div><div class="scale">'+(measuring?distanceText+' · Esc to clear':'Grid '+km(gridKm*1000)+' · '+zoom.toFixed(1)+'×')+'</div></div>'+
- '<aside class="inspector" id="mapInfo">'+mapGroundPanel(g)+sitePanel(selected,hq,sites)+
+ '<aside class="inspector" id="mapInfo">'+mapGroundPanel(g)+mapAirDefencePanel(selected)+sitePanel(selected,hq,sites)+
  (g?'<div class="stock-links">'+(unit&&live?'<button id="follow" aria-pressed="'+followUnit+'">'+(followUnit?'Stop following':'Follow unit')+'</button>':'')+'<button id="clearPick">Clear selection</button></div>':'')+
  (!selected&&!g?'<h3>Map guide</h3><div class="key">'+Object.entries(kindNames).map(([k,v])=>'<span><b>'+mapIcons[k]+'</b>'+v+'</span>').join('')+'<span><b>⊟</b>Group</span></div><p>Drag to pan. Scroll to zoom. Double-click to zoom in. Select a site or group to inspect it.</p><p>Use Measure and click two points for distance. Esc clears the ruler or exits full map.</p><p>Shading shows approximate ownership. Orange lines separate Blue and Red. Dashed lines border neutral territory. Zoom in for capture boundaries.</p>':'')+
  (mapLayer!=='units'?'<label>Sites · '+visible.length+'<select size="6" id="siteList">'+[...visible].sort((a,b)=>a.name.localeCompare(b.name)).map(s=>option(String(s.id),s.name+' · '+kindNames[s.kind],String(siteSelected))).join('')+'</select></label>':'')+
@@ -863,8 +905,9 @@ function bindMap(){
    clearPick();siteSelected=s.id;focusPoint(s,min);
  }
  const click=(id,fn)=>{if($(id))$(id).onclick=fn};
- if($('groundSite'))$('groundSite').onchange=e=>{if(groundDraft.length){groundMessage='Clear the draft before changing supply source.';render(true);return}groundSite=Number(e.target.value)};
+ if($('groundSite'))$('groundSite').onchange=e=>{if(groundDraft.length){groundMessage='Clear the draft before changing supply source.';render(true);return}groundSite=Number(e.target.value);render(true)};
  if($('groundRecipe'))$('groundRecipe').onchange=e=>{groundRecipe=e.target.value};
+ document.querySelectorAll('[data-defence-item]').forEach(el=>{el.onclick=()=>{groundRecipe=el.dataset.defenceItem;groundMode='';render(true)}});
  if($('groundHeading'))$('groundHeading').onchange=e=>{groundHeading=Math.min(359,Math.max(0,Math.round(Number(e.target.value)||0)));e.target.value=groundHeading};
  click('groundPlaceMode',()=>{groundMode=groundMode==='place'?'':'place';measuring=false;followUnit=false;render(true)});
  click('groundMoveMode',()=>{const g=mapGroups(mapUnitRows()).find(v=>v.key===mapGroup);if(g){groundDestination={group:Number(g.name.split(' ').pop())};groundMode='move';measuring=false;followUnit=false;render(true)}});
