@@ -168,7 +168,10 @@ def main():
                 k+" ["+", ".join(v)+"]" for k,v in debug.arrival_liveries.items()) or "none found; using DCS defaults"))
             server.RequestHandlerClass=handler(reader,debug)
             with installed_debug_hook(debug), autosave(debug):
-                return run_server(server,args,debug.campaign.ready_path or "Check Commander for recovery",reader)
+                campaign=debug.campaign
+                if campaign.world_error and not campaign.blocked:
+                    raise RuntimeError(campaign.world_error)
+                return run_server(server,args,campaign.ready_path,reader)
 
 def run_server(server,args,mission,reader):
     thread = threading.Thread(target=server.serve_forever, daemon=True)
@@ -177,7 +180,12 @@ def run_server(server,args,mission,reader):
         url = f"http://127.0.0.1:{server.server_port}"
         report(f"Commander: {url}")
         report(f"Reading: {args.log}")
-        report(f"Host this mission in multiplayer: {mission}")
+        if mission:
+            report(f"Host this mission in multiplayer: {mission}")
+            report("Mission SHA-256: "+hashlib.sha256(mission.read_bytes()).hexdigest())
+            report("Select Blue Observer, unpause and wait for Campaign READY before choosing an aircraft.")
+        else:
+            report("Select a campaign in Commander for recovery, then host the file under Next host.")
         print("Keep this window open. Commander will stop when DCS exits.", flush=True)
         dcs = None
         try:
