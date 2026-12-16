@@ -225,7 +225,7 @@ class Campaign(Management,world04.HostWorld):
         ammo,manifest=inventory05.restore(data)
         credit=supply06.construction_credit(self.supplies,self.ground)
         wire+=';'+';'.join(world04.wire(data)+[ammo+'/'+str(credit)+'/'+ground06.wire(self.ground)+'~'+transport07.wire(self.transfers),manifest])
-        wire+=';'+territory06.loss_wire(data)+';'+territory06.capture_wire(self.territory)
+        wire+=';'+territory06.loss_wire(data)+';'+territory06.capture_wire(self.territory,data.get("enemy",{}).get("counterattacks",{}))
         wire+=';%d:0'%self.economy['carry']
         with self.b.lock:
             self.defeat_file.unlink(missing_ok=True)
