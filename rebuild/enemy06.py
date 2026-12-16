@@ -97,18 +97,14 @@ def validate_settings(settings):
                 or any(type(n) is not int or not 0 <= n <= 100 for n in commitment.values())):
             raise ValueError('Invalid enemy commitment settings')
         normalized.append(dict(tier, commitment=commitment.copy()))
-        total = 0
         for role, row in tier['roles'].items():
             if (not isinstance(row, dict) or set(row) != {'models', 'count'}
-                    or type(row['count']) is not int or not 0 <= row['count'] <= 40
+                    or type(row['count']) is not int or not 0 <= row['count'] < 10**9
                     or not isinstance(row['models'], list)
                     or any(not isinstance(model, str) or model not in ROLE_MODELS[role] for model in row['models'])
                     or len(set(row['models'])) != len(row['models'])
                     or (row['count'] > 0 and not row['models'])):
                 raise ValueError('Invalid enemy role')
-            total += row['count']
-        if total > 100:
-            raise ValueError('Enemy reserve target exceeds 100')
     checked=dict(settings, tiers=normalized)
     # Migrate only untouched old defaults; preserve intentionally customised settings.
     return default_settings() if checked==default_settings(legacy=True) else checked
@@ -178,8 +174,6 @@ def procure(state, seconds, territory, config, settings=None):
     if not bases:
         return state
     active = reserves(state, territory)
-    if len(active) >= stage['target']:
-        return state
     targets = stage['targets']
     counts={r:sum(a['role']==r for a in active) for r in ROLES}
     floor=max(config.get('cash_reserve',0),config['starting_cash']*settings['reservePercent']//100)
@@ -195,7 +189,7 @@ def procure(state, seconds, territory, config, settings=None):
     # proportional reserve shortfalls. Expensive or missing models must not
     # stall purchases of other affordable roles.
     priority=('fighter','transport','recon','strike','attack helicopter','bomber')
-    eligible=[r for r in priority if counts[r]<targets[r] and r in stage['preferred']]
+    eligible=[r for r in priority if r in stage['preferred'] and (targets[r]>0 or settings==default_settings())]
     supported={p['model'] for p in enemy_loadout09.PROFILES.values()}
     live_models=supported|set(UAV_MODELS)|{'Mi-8MT'}
     def options(role):
@@ -223,9 +217,9 @@ def procure(state, seconds, territory, config, settings=None):
         demand['recon']+=.15
     elif posture in ('expansion','committed') and deliveries:
         demand['transport']+=.15
-    eligible.sort(key=lambda r:(-1 if emergency and r=='fighter' and executable(r) else 0 if r=='fighter' and counts[r]<min(3,targets[r]) and executable(r) else
+    eligible.sort(key=lambda r:(-1 if emergency and r=='fighter' and executable(r) else 0 if r=='fighter' and executable(r) else
                                 .5 if r=='transport' and counts[r]==0 and executable(r) else
-                                1 if executable(r) else 2,counts[r]/targets[r]-demand.get(r,0),priority.index(r)))
+                                1 if executable(r) else 2,counts[r]/max(1,targets[r])-demand.get(r,0),priority.index(r)))
     choice=None
     for role in eligible:
         models=options(role)
