@@ -17,3 +17,10 @@ Inventory combines native Rayak ammunition, available aircraft, incoming orders 
 Left-hand friendly airbase selector plus All locations aggregate view. Single list: general supplies first (unknown until implemented), aircraft, ammunition, then any pending legacy crates. Names left; in-stock and ordered quantities right. Hide empty catalogue rows; pending-only items remain visible. Individual airbase view includes known overall stock per item. Current native inventory and delivery coverage is Rayak only: totals are explicitly partial when other friendly sites are owned; unknown locations are not zero. No change to backend, orders or saves.
 
 Inventory always displays three numeric columns: In stock, Ordered, Total stock. Total stock is the current reported quantity across all locations, excluding pending deliveries. Unreported locations show unknown local values and retain known global stock; aggregate coverage remains explicitly partial where needed.
+
+
+## Native DCS map and placement reference
+
+Commander now includes campaign trigger-zone geometry (circle radii and polygon vertices), plus a separately refreshed native DCS airfield layer. The native layer reads airbase coalition and category, runway centre/course/length/width, and parking-stand positions from DCS. Blue CTLD assets are plotted when their live object position can be resolved. Airfield geometry is sampled every 60 seconds; the existing red-unit feed remains on its own 12-second refresh. The map supports wheel zoom, zoom buttons and reset while retaining the current view across ordinary data refreshes.
+
+These overlays improve situational awareness but are not a terrain-clearance verdict. A campaign boundary is not necessarily buildable ground. Runway and parking geometry are real DCS observations; final placement still needs a point-specific native check for surface, slope, object clearance and the selected object's footprint. No placement or mission state is changed by this map feed. Live DCS verification is still required.
