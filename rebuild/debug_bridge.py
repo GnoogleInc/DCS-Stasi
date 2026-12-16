@@ -6,6 +6,7 @@ import release
 import inventory05
 import warehouse_catalog
 import territory06
+import ground06
 import unitmap07
 import os
 import re
@@ -579,6 +580,36 @@ class DebugBridge:
             if m and m[1].decode()==session:
                 return dict(active=int(m[2]),cleared=int(m[3]),review=int(m[4]))
         return None
+
+    def fire_orders(self,session,elapsed,lines):
+        if not session or not isinstance(elapsed,(int,float)): return {}
+        prefix=re.escape(release.prefix())+rb'fire '
+        index=re.compile(prefix+rb'orders ([a-f0-9]{32}) (\d+) ([0-9,]+|none)\r?$')
+        row=re.compile(prefix+rb'order ([a-f0-9]{32}) (\d+) (\d+) ([-0-9:,]+)\r?$')
+        for i in range(len(lines)-1,-1,-1):
+            m=index.search(lines[i])
+            if not m or m[1].decode()!=session: continue
+            if not -15<=elapsed-int(m[2])<=30 or m[3]==b'none': return {}
+            ids=m[3].split(b',')
+            if len(ids)>ground06.LIMIT or len(ids)!=len(set(ids)): return {}
+            result={}
+            for line in reversed(lines[max(0,i-ground06.LIMIT-10):i]):
+                r=row.search(line)
+                if not r or r[1]!=m[1] or r[2]!=m[2] or r[3] not in ids: continue
+                try:
+                    unit=int(r[3])
+                    if not 1<=unit<=ground06.LIMIT: return {}
+                    if unit in result: continue
+                    pts=[]
+                    for token in r[4].split(b','):
+                        x,z=map(int,token.split(b':'))
+                        if abs(x)>1000000 or abs(z)>1000000: return {}
+                        pts.append(dict(x=x,z=z))
+                    if not 1<=len(pts)<=8: return {}
+                    result[unit]=pts
+                except ValueError: return {}
+            return result if len(result)==len(ids) else {}
+        return {}
 
     def capture_routes(self,session,elapsed,lines):
         if not session or not isinstance(elapsed,(int,float)): return []

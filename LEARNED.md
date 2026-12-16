@@ -590,3 +590,8 @@ the owner verifies them live; do not promote assumptions to observed facts.
   from its current position and retain the final Land task. Publish revision,
   estimated waypoint progress and live position together; refuse stale edits.
   Game terrain samples are not verified obstacle clearance. Await live testing.
+
+- Player game fire-support units use dedicated single-unit groups to avoid
+  replacing unrelated units' native tasks. Commander reports assigned game
+  points, not verified firing results; native ammunition and task execution
+  remain DCS-controlled. Live validation still required.

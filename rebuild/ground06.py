@@ -53,7 +53,7 @@ for entry in RULES['recipes']:
         continue
     key=entry['id']
     if 'native' in entry:
-        MANUAL[key]=dict(id=key,label=entry['label'],native=entry['native'],points=entry['points'],category=entry['category'])
+        MANUAL[key]=dict(id=key,label=entry['label'],native=entry['native'],points=entry['points'],category=entry['category'],fireSupport=bool(entry.get('fire_support')))
     elif entry.get('components'):
         share,rem=divmod(entry['points'],len(entry['components']))
         for i,native in enumerate(entry['components'],1):
@@ -264,7 +264,7 @@ def runtime():
                         ',points='+str(r['points'])+',member='+str(r['member'])+
                         ',size='+str(r['size'])+',parent='+json.dumps(r['parent'])+
                         ',airDefence='+str(k in AIR_DEFENCE).lower()+',sharedAmmo='+str(bool(r.get('shared_ammo'))).lower()+
-                        ',staticFarp='+str(bool(r.get('static_farp'))).lower()+
+                        ',fireSupport='+str(bool(r.get('fire_support'))).lower()+',staticFarp='+str(bool(r.get('static_farp'))).lower()+
                         ',farpSupport='+str(bool(r.get('farp_support'))).lower()+',serviceRole='+str(r.get('service_role',0))+'}'
                         for k,r in sorted(RECIPES.items()))+'}'
     packages='{'+','.join('['+json.dumps(k)+']={'+','.join(json.dumps(x) for x in ids)+'}'
@@ -304,6 +304,7 @@ def patch_runtime(raw):
          '        ground.pollFarpService(now)\n'
          '        ground.publishMap(now)\n'
          '        ground.publishCharterRoutes(now)\n'
+         '        ground.publishFireOrders(now)\n'
          '        -- Preserve the normal bridge heartbeat while tests are active.'),
     )
     for before,after in patches:
@@ -320,6 +321,15 @@ def commander_order(q):
     def integer(n,lo,hi):
         if type(n) is not int or not lo<=n<=hi: raise ValueError('Invalid map coordinate or identity')
         return n
+    if action=='fire_order' and set(q)=={'action','unit','points'}:
+        unit=integer(q['unit'],1,LIMIT)
+        points=q['points']
+        if not isinstance(points,list) or len(points)>8: raise ValueError('Invalid game fire order')
+        rows=[]
+        for point in points:
+            if not isinstance(point,dict) or set(point)!={'x','z'}: raise ValueError('Invalid game map position')
+            rows.append('%d:%d'%(integer(point['x'],-1000000,1000000),integer(point['z'],-1000000,1000000)))
+        return action,'F%d;%s'%(unit,';'.join(rows) or 'none')
     if action=='capture_route' and set(q)=={'action','site','job','revision','nextPoint','waypoints'}:
         site=integer(q['site'],1,10000)
         job=q['job'];revision=integer(q['revision'],1,LIMIT);next_point=integer(q['nextPoint'],2,14)

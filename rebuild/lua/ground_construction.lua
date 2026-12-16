@@ -1046,9 +1046,9 @@ function ground.poll(b,now,mutate)
     end
     if #ground.queue==0 then return false end
     local q=table.remove(ground.queue,1)
-    if q.manual or q.move or q.relocate or q.charter or q.routeSite then
+    if q.manual or q.move or q.relocate or q.charter or q.routeSite or q.fireUnit then
         local ok,result=pcall(function()
-            if q.routeSite then return ground.editCharterRoute(q) elseif q.charter then return ground.captureCharter(b,q,now) elseif q.manual then return ground.manualDeploy(b,q) elseif q.relocate then return ground.manualRelocate(b,q) else return ground.manualMove(q) end
+            if q.fireUnit then return ground.fireOrder(q) elseif q.routeSite then return ground.editCharterRoute(q) elseif q.charter then return ground.captureCharter(b,q,now) elseif q.manual then return ground.manualDeploy(b,q) elseif q.relocate then return ground.manualRelocate(b,q) else return ground.manualMove(q) end
         end)
         if not ok then
             debugAck(q.request,"review","Native map command outcome uncertain; inspect the map before retrying")
@@ -1224,6 +1224,9 @@ function ground.manualDeploy(b,q)
         if not recipe or not ground.manual[item.recipe] or (recipe.staticFarp and (#q.items~=1 or site~=ground.hq)) then
             debugAck(q.request,"rejected","Invalid individual item");return false
         end
+        if recipe.fireSupport and #q.items~=1 then
+            debugAck(q.request,"rejected","Place each game fire support unit individually");return false
+        end
         local isDefence=recipe.airDefence==true
         if defenceDraft~=nil and defenceDraft~=isDefence then
             debugAck(q.request,"rejected","Deploy air defence separately from other ground equipment");return false
@@ -1255,6 +1258,57 @@ function ground.manualDeploy(b,q)
     debugAck(q.request,"applied","Placed "..#records.." selected items"..(defenceDraft and "; site air defence; separate batches consolidate on next rehost" or ""))
     return true
 end
+ground.fireOrders={}
+function ground.fireOrder(q)
+    local r=ground.records[q.fireUnit]
+    local recipe=r and ground.recipes[r.recipe]
+    local u=r and Unit.getByName(ground.name(r.id).." 1")
+    if not recipe or not recipe.fireSupport or not r.alive or not r.spawned or r.recovering
+        or not u or not u:isExist() or u:getLife()<=0 or u:getCoalition()~=BLUE or u:getTypeName()~=recipe.native
+        or (u.getPlayerName and u:getPlayerName()) then
+        debugAck(q.request,"rejected","Select a live player-owned game fire support unit");return false
+    end
+    local g=u:getGroup()
+    local c=g and g:isExist() and #g:getUnits()==1 and g:getController()
+    if not c then debugAck(q.request,"rejected","Dedicated native game group unavailable");return false end
+    if #q.firePoints==0 then
+        if c:resetTask()==false then debugAck(q.request,"rejected","Native game order could not be cancelled");return false end
+        ground.fireOrders[r.id]=nil
+        debugAck(q.request,"applied","Game fire order cancelled");return true
+    end
+    local ammo=u:getAmmo()
+    local count=0
+    for _,a in pairs(ammo or {}) do count=count+(a.count or 0) end
+    if count<1 then debugAck(q.request,"rejected","No native game ammunition remaining");return false end
+    local tasks={}
+    for i,p in ipairs(q.firePoints) do
+        tasks[i]={id="FireAtPoint",number=i,enabled=true,auto=false,params={point={x=p.x,y=p.z},expendQty=1,expendQtyEnabled=true}}
+    end
+    if c:setTask({id="ComboTask",params={tasks=tasks}})==false then
+        debugAck(q.request,"rejected","Native game task refused");return false
+    end
+    ground.fireOrders[r.id]={points=q.firePoints,request=q.request}
+    debugAck(q.request,"applied","Assigned "..#tasks.." game firing point(s); native AI controls actual shots")
+    return true
+end
+function ground.publishFireOrders(now)
+    if now<(ground.fireReportAt or 0) then return end
+    ground.fireReportAt=now+5
+    local seconds=campaignOffset+math.floor(now-started)
+    local prefix=debugSession.." "..seconds.." "
+    local ids={}
+    for id,order in pairs(ground.fireOrders) do
+        local r=ground.records[id]
+        if not r or not r.alive or not r.spawned then ground.fireOrders[id]=nil
+        else
+            local pts={}
+            for _,p in ipairs(order.points) do pts[#pts+1]=p.x..":"..p.z end
+            log("fire order "..prefix..id.." "..table.concat(pts,","))
+            ids[#ids+1]=id
+        end
+    end
+    log("fire orders "..prefix..(#ids>0 and table.concat(ids,",") or "none"))
+end
 function ground.manualMove(q)
     local r=ground.records[q.move]
     local group=r and Group.getByName(ground.name(q.move))
@@ -1281,6 +1335,7 @@ function ground.manualMove(q)
     if not controller or controller:setTask({id="Mission",params={route={points=points}}})==false then
         debugAck(q.request,"rejected","Native movement not accepted");return false
     end
+    ground.fireOrders[q.move]=nil
     debugAck(q.request,"applied","Group destination assigned")
     return true
 end
@@ -1309,7 +1364,7 @@ function ground.manualRelocate(b,q)
         for _,v in ipairs({p,{x=q.x,z=q.z}}) do route[#route+1]={x=v.x,y=v.z,speed=8,type="Turning Point",action="Off Road",task={id="ComboTask",params={tasks={}}}} end
         local c=g:getController()
         if not c or c:setTask({id="Mission",params={route={points=route}}})==false then debugAck(q.request,"rejected","Native movement unavailable");return false end
-        r.relocation=nil;checkpointRequested=true
+        r.relocation=nil;ground.fireOrders[r.id]=nil;checkpointRequested=true
         debugAck(q.request,"applied","Native drive assigned; final heading and arrival depend on DCS");return true
     end
     r.relocation={x=q.x,z=q.z,heading=math.floor(q.heading*math.pi/180*1000+0.5)}
@@ -1320,7 +1375,7 @@ end
 function StasiDebug.commanderGround(session,id,action,cargo)
     if not ready or terminal or session~=debugSession or type(id)~="string" or #id~=32 or not id:match("^[a-f0-9]+$") then return "invalid" end
     if debugSeen[id] then return "duplicate" end
-    if type(cargo)~="string" or #cargo>3000 or (action~="place" and action~="move" and action~="relocate" and action~="capture" and action~="capture_route") then return "invalid" end
+    if type(cargo)~="string" or #cargo>3000 or (action~="place" and action~="move" and action~="relocate" and action~="capture" and action~="capture_route" and action~="fire_order") then return "invalid" end
     local q={request=id}
     if action=="place" then
         local site,body=cargo:match("^P(%d+);(.+)$")
@@ -1333,6 +1388,19 @@ function StasiDebug.commanderGround(session,id,action,cargo)
             q.items[#q.items+1]={recipe=recipe,x=x,z=z,heading=heading}
         end
         if #q.items==0 then return "invalid" end
+    elseif action=="fire_order" then
+        local unit,body=cargo:match("^F(%d+);(.+)$")
+        q.fireUnit=tonumber(unit);q.firePoints={}
+        if not q.fireUnit or q.fireUnit<1 or q.fireUnit>ground.limit then return "invalid" end
+        if body~="none" then
+            for row in body:gmatch("[^;]+") do
+                local x,z=row:match("^(-?%d+):(-?%d+)$")
+                x,z=tonumber(x),tonumber(z)
+                if not x or not z or math.abs(x)>1000000 or math.abs(z)>1000000 or #q.firePoints>=8 then return "invalid" end
+                q.firePoints[#q.firePoints+1]={x=x,z=z}
+            end
+            if #q.firePoints==0 then return "invalid" end
+        end
     elseif action=="capture_route" then
         local site,job,revision,nextPoint,body=cargo:match("^W(%d+):([a-f0-9]+):(%d+):(%d+);(.+)$")
         q.routeSite,q.job,q.revision,q.nextPoint=tonumber(site),job,tonumber(revision),tonumber(nextPoint)

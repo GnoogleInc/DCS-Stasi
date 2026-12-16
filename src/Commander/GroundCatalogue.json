@@ -14,6 +14,46 @@
   },
   "recipes": [
     {
+      "id": "scud",
+      "label": "Scud-B",
+      "category": "Fire support",
+      "points": 1200,
+      "status": "single_unit_runtime_candidate",
+      "faction": "blue",
+      "native": "Scud_B",
+      "fire_support": true
+    },
+    {
+      "id": "rocket_m270",
+      "label": "M270 MLRS",
+      "category": "Fire support",
+      "points": 800,
+      "status": "single_unit_runtime_candidate",
+      "faction": "blue",
+      "native": "MLRS",
+      "fire_support": true
+    },
+    {
+      "id": "rocket_grad",
+      "label": "BM-21 Grad",
+      "category": "Fire support",
+      "points": 400,
+      "status": "single_unit_runtime_candidate",
+      "faction": "blue",
+      "native": "Grad-URAL",
+      "fire_support": true
+    },
+    {
+      "id": "artillery_m109",
+      "label": "M109 Paladin",
+      "category": "Fire support",
+      "points": 300,
+      "status": "single_unit_runtime_candidate",
+      "faction": "blue",
+      "native": "M-109",
+      "fire_support": true
+    },
+    {
       "id": "infantry",
       "label": "Infantry",
       "category": "Infantry",
@@ -722,3 +762,4 @@
     }
   }
 }
+
