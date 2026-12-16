@@ -20,7 +20,7 @@ _RED_AIR_DEFENCE = {
 # Old/new pairings are intentionally restricted to stock Redfor entries already
 # represented in the project's DCS ground catalogue.
 PAIRINGS = {
-    "long": ("s200", "s300ps"),
+    "long": ("s125", "s300ps"),
     "medium": ("kub", "buk_m1"),
     "short": ("osa", "tor_m1"),
     "aaa": ("shilka", "tunguska"),
@@ -179,6 +179,7 @@ def candidate_is_clear(*, terrain_ok: bool, runway_clear: bool,
 # S-200/SA-5 is intentionally absent: no stock DCS ground-unit type was found.
 # Keep component types explicit; a battery is a group, not one unit type.
 DCS_UNIT_TYPES = {
+    "s125": {"search_radar": ["p19_s125_sr"], "tracking_radar": ["snr_s125_tr"], "launchers": ["_5p73_s125_ln"]},
     "s300ps": {
         "command": ["S300PS_54K6_cp"],
         "search_radar": ["S300PS_64H6E_sr"],
