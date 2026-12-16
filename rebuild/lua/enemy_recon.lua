@@ -2,6 +2,11 @@
 -- No coalition player roster or global object census is used by this module.
 enemyAir.intel={}
 enemyAir.nextRecon=0
+enemyAir.localDefence={}
+function enemyAir.hasDefence(id,at)
+    local stamp=math.max(enemyAir.localDefence[id] or -1800,(enemyAir.hostDefence or {})[id] or -1800)
+    return at>=stamp and at-stamp<1800
+end
 function enemyAir.reconWire()
     local parts={}
     for site,row in pairs(enemyAir.intel) do
@@ -91,7 +96,11 @@ function enemyAir.commitRecon(aggregate,now)
             if contact.air then row.air=math.min(100,row.air+1)
             else
                 row.ground=math.min(100,row.ground+1)
-                if contact.defence then row.airDefence=math.min(100,row.airDefence+1) end
+                if contact.defence then
+                    row.airDefence=math.min(100,row.airDefence+1)
+                    local observed=campaignOffset+math.floor(contact.at-started)
+                    enemyAir.localDefence[site]=math.max(enemyAir.localDefence[site] or 0,observed)
+                end
                 if contact.group and not row.groundGroup then row.groundGroup=contact.group;row.groundGroupId=contact.groupId end
             end
         end

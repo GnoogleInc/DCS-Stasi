@@ -77,7 +77,7 @@ def recovered_rows(previous,raw,territory):
     return rows
 
 
-def manifest(session,state,territory,grants=None,seconds=None):
+def manifest(session,state,territory,grants=None,seconds=None,commitment=None):
     rows=[]
     for row in state.get('airframes',[]):
         key=str(row['at'])
@@ -91,7 +91,14 @@ def manifest(session,state,territory,grants=None,seconds=None):
     has_recon=any(row['role']=='recon' and state.get('operations',{}).get(str(row['at'])) not in ('l','h')
                   for row in state.get('airframes',[]))
     targets=enemy_regions25.reconnaissance_targets(state,seconds,territory) if has_recon else []
-    if state.get('counterattacks'):
+    defence=enemy_intel13.defence_wire(state.get('intel',{}),seconds) if seconds is not None else 'none'
+    if commitment is not None or defence!='none':
+        # Full optional manifest tail; previous short forms remain accepted.
+        advanced=commitment['advancedFighters'] if commitment is not None else 0
+        if type(advanced) is not int or not 0<=advanced<=100:
+            raise ValueError('Invalid fighter commitment')
+        wire+='~'+enemy_loadout09.wire(grants or {})+'~'+('|'.join(targets) if targets else 'none')+'~'+enemy_qrf15.wire(qrf)+'~'+enemy_upgrade16.wire(state.get('upgrades',{}))+'~'+enemy_counter18.wire(state.get('counterattacks',{}))+'~'+str(advanced)+':'+defence
+    elif state.get('counterattacks'):
         wire+='~'+enemy_loadout09.wire(grants or {})+'~'+('|'.join(targets) if has_recon else 'none')+'~'+enemy_qrf15.wire(qrf)+'~'+enemy_upgrade16.wire(state.get('upgrades',{}))+'~'+enemy_counter18.wire(state['counterattacks'])
     elif state.get('upgrades'):
         wire+='~'+enemy_loadout09.wire(grants or {})+'~'+('|'.join(targets) if has_recon else 'none')+'~'+enemy_qrf15.wire(qrf)+'~'+enemy_upgrade16.wire(state['upgrades'])
@@ -218,3 +225,4 @@ def merge_outcomes(old,raw,session,rows):
 def outcome_summary(ledger):
     totals=ledger.get('totals',{})
     return {job:dict(zip(OUTCOMES,[sum(v[i] for key,v in totals.items() if key.endswith(':'+job)) for i in range(5)])) for job in JOBS}
+

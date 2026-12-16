@@ -5,6 +5,7 @@ No player position census, no new save format, no synthetic combat outcomes.
 The coarse regions are UI/game scheduling buckets, not territorial boundaries.
 """
 import territory06
+import enemy_intel13
 
 SITES={str(s['id']):s for s in territory06.SITES}
 SIZE=100000
@@ -22,32 +23,64 @@ def label(cell):
     return f'R{cell[0]+1}-{cell[1]+1}'
 
 
+def pressure(state,seconds):
+    """Classify the remembered game report pattern, not hidden enemy intent."""
+    if seconds is None:
+        return {}
+    cells={}
+    def note(key,first,last):
+        if key not in SITES or not 0<=seconds-last<900:
+            return
+        row=cells.setdefault(region(key),dict(sites=set(),first=last,last=last))
+        row['sites'].add(key)
+        row['first']=min(row['first'],max(seconds-900,first))
+        row['last']=max(row['last'],last)
+    for key,row in state.get('observations',{}).items():
+        note(key,row.get('first',row['seconds']),row['seconds'])
+    for key,row in state.get('intel',{}).items():
+        for kind in ('air','ground'):
+            item=enemy_intel13.contact(row,seconds,kind,900)
+            if item:
+                note(key,item['first'],item['last'])
+    return {k:dict(posture='sustained' if v['last']-v['first']>=120 else 'new',
+                   sites=len(v['sites']),first=v['first'],last=v['last'])
+            for k,v in cells.items()}
+
+
 def scores(state,seconds):
     if seconds is None:
         return {}
     result={}
     # Recent confirmed game events attract attention; old events fade out.
-    # Cap contributions so a single large garrison does not dominate forever.
     for key,row in state.get('observations',{}).items():
         age=seconds-row['seconds']
         if key in SITES and 0<=age<TTL:
             cell=region(key)
             result[cell]=result.get(cell,0)+(12+min(24,row['losses']*3))*(1-age/TTL)
     for key,row in state.get('intel',{}).items():
-        age=seconds-row['seconds']
-        if key in SITES and 0<=age<TTL:
+        if key not in SITES:
+            continue
+        score=0
+        for kind,weight in (('air',2),('ground',1)):
+            contact=enemy_intel13.contact(row,seconds,kind)
+            if contact:
+                score+=weight*contact['count']*(1-(seconds-contact['last'])/TTL)
+        if score:
             cell=region(key)
-            result[cell]=result.get(cell,0)+min(20,2*row['air']+row['ground'])*(1-age/TTL)
+            result[cell]=result.get(cell,0)+min(20,score)
     return {k:min(100,v) for k,v in result.items()}
 
 
 def summary(state,seconds,territory):
     activity=scores(state,seconds)
+    observed=pressure(state,seconds)
     cells={}
     for key,s in SITES.items():
         cell=region(key)
         row=cells.setdefault(cell,dict(region=label(cell),activity=round(activity.get(cell,0)),
-                                       redSites=0,reserves=0,active=0))
+                                       redSites=0,reserves=0,active=0,
+                                       posture=observed.get(cell,{}).get('posture','quiet'),
+                                       pressureSites=observed.get(cell,{}).get('sites',0)))
         if territory.get(key)=='red':
             row['redSites']+=1
     ops=state.get('operations',{})
@@ -108,8 +141,8 @@ def reconnaissance_targets(state, seconds, territory):
         coverage=min(TTL,max(0,age))/TTL*30
         # Revisit locations with current reports of danger rather than
         # spending all recon time on empty or merely old objectives.
-        contact=intel.get(k,{})
-        pressure=max(0,1-age/TTL)*(min(20,contact.get('air',0)*4)+min(24,contact.get('airDefence',0)*12))
-        return urgency+coverage+pressure+importance(k)*.5+(10 if k==hq else 0)+(45 if k in pending else 0)
+        contact=enemy_intel13.fresh({k:intel[k]},seconds).get(k,{}) if k in intel else {}
+        threat=min(20,contact.get('air',0)*4)+min(24,contact.get('airDefence',0)*12)
+        return urgency+coverage+threat+importance(k)*.5+(10 if k==hq else 0)+(45 if k in pending else 0)
     return sorted(known,key=lambda k:(-score(k),int(k)))[:13]
 

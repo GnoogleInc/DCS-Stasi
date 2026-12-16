@@ -5,6 +5,7 @@ installation until the mission confirms it. Never regenerate destroyed slots.
 """
 import territory06
 import enemy_regions25
+import enemy_intel13
 
 SITES={str(s['id']):s for s in territory06.SITES}
 COST=20000
@@ -42,10 +43,11 @@ def procure(state,seconds,territory,losses,config,reserve_percent):
     if not candidates:
         return state
     activity=enemy_regions25.scores(state,seconds)
+    remembered=enemy_intel13.fresh(state.get('intel',{}),seconds)
     def score(k):
         # Stronger game defences where action has actually been observed;
         # diminishing returns prevent all the upgrades going to one category.
-        report=state.get('intel',{}).get(k,{})
+        report=remembered.get(k,{})
         age=seconds-report.get('seconds',-1800)
         pressure=0 if not 0<=age<1800 else min(30,report.get('air',0)*5+report.get('ground',0)*3)*(1-age/1800)
         return (activity.get(enemy_regions25.region(k),0)+pressure

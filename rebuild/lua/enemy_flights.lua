@@ -132,6 +132,7 @@ end
 function StasiDebug.enemyAircraft(session,wire)
     if not ready or terminal or session~=debugSession or type(wire)~="string" or #wire>=131072 then return "unavailable" end
     local incoming,grants,targets,qrf,upgrades,counter={},{},{},{},{},{}
+    local advanced,defence=0,{}
     local split=wire:find("~",1,true)
     if split then
         local tail=wire:sub(split+1)
@@ -148,6 +149,22 @@ function StasiDebug.enemyAircraft(session,wire)
                     local extraCounter=upgradeWire:find("~",1,true)
                     if extraCounter then
                         local counterWire=upgradeWire:sub(extraCounter+1);upgradeWire=upgradeWire:sub(1,extraCounter-1)
+                        local policySplit=counterWire:find("~",1,true)
+                        if policySplit then
+                            local policy=counterWire:sub(policySplit+1);counterWire=counterWire:sub(1,policySplit-1)
+                            local value,known=policy:match("^(%d+):([^~]+)$")
+                            advanced=tonumber(value)
+                            if not advanced or advanced>100 then return "invalid" end
+                            if known~="none" then
+                                for record in known:gmatch("[^|]+") do
+                                    local raw,stamp=record:match("^(%d+):(%d+)$")
+                                    local id,at=tonumber(raw),tonumber(stamp)
+                                    if not id or not territoryCapture.byId[id] or not at or at>=1000000000 or defence[id] then return "invalid" end
+                                    defence[id]=at
+                                end
+                            end
+                        end
+                        if counterWire=="none" then counterWire="" end
                         for token in counterWire:gmatch("[^|]+") do
                             local id,raw,status=token:match("^(%d+):(%d+):([ps])$")
                             local expansion=false
@@ -170,10 +187,12 @@ function StasiDebug.enemyAircraft(session,wire)
                 local seen={}
                 for token in qrfWire:gmatch("[^|]+") do
                     local raw,stamp=token:match("^(%d+):(%d+)$")
+                    local sustained=false
+                    if not raw then raw,stamp=token:match("^(%d+):(%d+):s$");sustained=true end
                     local id,at=tonumber(raw),tonumber(stamp)
                     local site=id and territoryCapture.byId[id]
                     if not site or site.openingOwner=="blue" or not at or at>=1000000000 or seen[id] or #qrf>=8 then return "invalid" end
-                    seen[id]=true;qrf[#qrf+1]={site=id,at=at}
+                    seen[id]=true;qrf[#qrf+1]={site=id,at=at,sustained=sustained}
                 end
             end
             if targetWire=="none" then targetWire="" end
@@ -224,6 +243,7 @@ function StasiDebug.enemyAircraft(session,wire)
         local old=enemyAir.grants[id]
         if not old or old.nonce~=grant.nonce then enemyAir.next=math.min(enemyAir.next,timer.getTime());break end
     end
+    enemyAir.hostDefence=defence;enemyAir.advancedPercent=advanced
     enemyAir.manifest=incoming;enemyAir.grants=grants;enemyAir.reconTargets=targets;enemyAir.qrfQueue=qrf;enemyAir.synced=true
     return "accepted"
 end
@@ -673,7 +693,7 @@ function enemyAir.qrfCandidates(now)
             if site and site.owner=="red" then
                 local row=enemyAir.intel[request.site]
                 local stamp=row and row.air>0 and row.seconds or request.at
-                local new={site=request.site,at=math.max(request.at,stamp)}
+                local new={site=request.site,at=math.max(request.at,stamp),sustained=request.sustained}
                 result[#result+1]=new;seen[request.site]=true
             end
         end
@@ -685,31 +705,55 @@ function enemyAir.qrfCandidates(now)
 end
 -- Quiet campaign: original two combat slots. Separate active game regions
 -- permit up to two extra QRF slots without removing baseline CAP coverage.
+function enemyAir.regionKey(id)
+    local site=territoryCapture.byId[id]
+    if not site then return nil end
+    if not enemyAir.regionOrigin then
+        local x,z=site.x,site.z
+        for _,other in pairs(territoryCapture.byId) do x=math.min(x,other.x);z=math.min(z,other.z) end
+        enemyAir.regionOrigin={x=x,z=z}
+    end
+    return math.floor((site.x-enemyAir.regionOrigin.x)/100000)..":"..math.floor((site.z-enemyAir.regionOrigin.z)/100000)
+end
 function enemyAir.combatLimit(now)
     local cells,count={},0
     for _,request in ipairs(enemyAir.qrfCandidates(now)) do
-        local site=territoryCapture.byId[request.site]
-        local key=math.floor(site.x/100000)..":"..math.floor(site.z/100000)
-        if not cells[key] then cells[key]=true;count=count+1 end
+        local key=enemyAir.regionKey(request.site)
+        if key and not cells[key] then cells[key]=true;count=count+1 end
     end
     return 2+math.min(2,math.max(0,count-1))
 end
 function enemyAir.pickQrf(now,skip,wanted)
     local at=campaignOffset+math.floor(now-started)
+    local occupied,regions={},{}
+    local function reserve(id)
+        if not id then return end
+        occupied[id]=true
+        local cell=enemyAir.regionKey(id)
+        if cell then regions[cell]=true end
+    end
+    for _,flight in pairs(enemyAir.flights) do
+        if not flight.returning and not flight.retiring then reserve(flight.qrf) end
+    end
+    for _,flight in pairs(enemyAir.pendingSpawn) do reserve(flight.qrf) end
+    for id,job in pairs(enemyAir.assignments) do
+        if id~=skip and enemyAir.requests[id] and job.kind=="qrf" then reserve(job.site) end
+    end
+    local fallback
     for _,request in ipairs(enemyAir.qrfCandidates(now)) do
         local site=territoryCapture.byId[request.site]
-        local occupied=false
-        for _,flight in pairs(enemyAir.flights) do
-            if flight.qrf==request.site then occupied=true;break end
-        end
-        for _,flight in pairs(enemyAir.pendingSpawn) do if flight.qrf==request.site then occupied=true;break end end
-        for id,job in pairs(enemyAir.assignments) do
-            if id~=skip and enemyAir.requests[id] and job.kind=="qrf" and job.site==request.site then occupied=true;break end
-        end
-        if (not wanted or request.site==wanted) and site and site.owner=="red" and not occupied and at>=request.at and at-request.at<900
+        if (not wanted or request.site==wanted) and site and site.owner=="red" and not occupied[request.site]
+            and at>=request.at and at-request.at<900
             and (enemyAir.qrfServed[request.site] or -1)<request.at
-            and now>=(enemyAir.qrfCooldown[request.site] or 0) then return request end
+            and now>=(enemyAir.qrfCooldown[request.site] or 0) then
+            -- Respond to an uncovered region before reinforcing one already
+            -- served. Additional same-region response requires sustained
+            -- evidence, or validation of an already paid assignment.
+            if not regions[enemyAir.regionKey(request.site)] or wanted then return request end
+            if request.sustained and not fallback then fallback=request end
+        end
     end
+    return fallback
 end
 -- Reuse a spare airborne game patrol rather than launching another aircraft.
 -- One CAP remains on its original assignment; only a verified controller is retasked.
@@ -820,7 +864,7 @@ function enemyAir.strikeTarget(now,skip,wanted)
         local site=territoryCapture.byId[id]
         if (not wanted or id==wanted) and site and site.owner=="blue" and not assigned[id] and row.groundGroup and at>=row.seconds and at-row.seconds<900
             and (enemyAir.strikeServed[id] or -1)<row.seconds and now>=(enemyAir.strikeCooldown[id] or 0)
-            and (row.airDefence or 0)==0 and (row.air or 0)<3 then
+            and (row.airDefence or 0)==0 and not enemyAir.hasDefence(id,at) and (row.air or 0)<3 then
             local ok,valid=pcall(function()
                 local g=Group.getByName(row.groundGroup)
                 return g and g:isExist() and g:getID()==row.groundGroupId and g:getCoalition()==coalition.side.BLUE
@@ -865,8 +909,11 @@ function enemyAir.coverage(skip)
     end
     return caps,strikes,bases
 end
-function enemyAir.pickAircraft(role,now,site,capBases)
-    local best,bestRank,bestAge
+function enemyAir.pickAircraft(role,now,site,capBases,response)
+    local best,bestRank,bestAge,bestPreference
+    local advanced={["MiG-29A"]=true,["MiG-29S"]=true,["Su-27"]=true,["J-11A"]=true}
+    local wantAdvanced=response and response.sustained and
+        ((tonumber(response.site)+(enemyAir.requestSerial or 0)*37)%100)<(enemyAir.advancedPercent or 0)
     local dest=site and territoryCapture.byId[site]
     for id,r in pairs(enemyAir.manifest) do
         local kind=enemyAir.drones[r.model] and "recon" or enemyAir.modelRole(r.model)
@@ -875,8 +922,9 @@ function enemyAir.pickAircraft(role,now,site,capBases)
             local base=territoryCapture.byId[r.base]
             local rank=dest and base and distance(dest,base) or (capBases and capBases[r.base] and 1 or 0)
             local age=enemyAir.lastSortie[id] or -1
-            if not best or rank<bestRank or (rank==bestRank and (age<bestAge or (age==bestAge and tonumber(id)<tonumber(best.id)))) then
-                best,bestRank,bestAge=r,rank,age
+            local preference=role=="fighter" and ((advanced[r.model]==true)==(wantAdvanced==true)) and 0 or role=="fighter" and 1 or 0
+            if not best or preference<bestPreference or (preference==bestPreference and (rank<bestRank or (rank==bestRank and (age<bestAge or (age==bestAge and tonumber(id)<tonumber(best.id)))))) then
+                best,bestRank,bestAge,bestPreference=r,rank,age,preference
             end
         end
     end
@@ -891,7 +939,7 @@ function enemyAir.planRequest(now,extraOnly)
     end
     local qrf=enemyAir.pickQrf(now)
     if qrf then
-        r=enemyAir.pickAircraft("fighter",now,qrf.site)
+        r=enemyAir.pickAircraft("fighter",now,qrf.site,nil,qrf)
         if r then return r,{kind="qrf",site=qrf.site} end
     end
     -- Extra slots are responses to reported regional activity, not a

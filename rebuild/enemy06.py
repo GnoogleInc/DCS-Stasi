@@ -244,9 +244,13 @@ def procure(state, seconds, territory, config, settings=None):
             holds=sum(operations.get(str(a['at']))=='h' for a in history)
             ids={str(a['at']) for a in history}
             results=[v for k,v in state.get('sortieResults',{}).get('totals',{}).items() if k.split(':')[0] in ids]
+            # Actual sortie outcomes, not simply ownership or a contact count.
+            # Keep the estimate smoothed so one bad flight cannot ban a type.
             returned=sum(v[0] for v in results)
+            lost=max(losses,sum(v[1] for v in results))
+            held=max(holds,sum(v[2] for v in results))
             aborted=sum(v[3] for v in results)
-            penalty=(2*losses+3*holds+.5*aborted)/(len(history)+3+returned)
+            penalty=(3*lost+4*held+1.5*aborted)/(3+returned+lost+held+aborted)
             return (sum(a['model']==model for a in active)+penalty,models.index(model))
         model=min(affordable,key=model_rank)
         price=config['aircraft_prices'][model]
@@ -302,7 +306,8 @@ def validate(state, config, seconds, losses):
         counts[key] = counts.get(key, 0) + 1
     for key, row in observations.items():
         if (key not in RED or not isinstance(row, dict)
-                or set(row) != {'seconds', 'losses'}
+                or set(row) not in ({'seconds', 'losses'},{'seconds','losses','first'})
+                or ('first' in row and (type(row['first']) is not int or not 0<=row['first']<=row['seconds']))
                 or type(row['seconds']) is not int or not 0 <= row['seconds'] <= seconds
                 or type(row['losses']) is not int or not 1 <= row['losses'] <= counts.get(key, 0)):
             raise ValueError('Invalid Red observation')
@@ -333,8 +338,13 @@ def advance(previous, old_seconds, seconds, territory, old_losses, new_losses, c
                                      policy(config, territory, calculate_policy=calculate_policy)['rate'])
     observations = {k: v.copy() for k, v in previous['observations'].items()}
     for key in sorted({token.split(':')[0] for token in new - old}):
+        previous_report=observations.get(key)
+        first=(previous_report.get('first',previous_report['seconds'])
+               if previous_report and seconds-previous_report['seconds']<900 else seconds)
         observations[key] = dict(seconds=seconds,
                                  losses=sum(token.startswith(key + ':') for token in new))
+        if first<seconds:
+            observations[key]['first']=first
     rows = [r.copy() for r in previous.get('airframes', [])]
     spent = sum(r['cost'] for r in rows)
     spent += enemy_ammo08.validate(previous.get('ammo',enemy_ammo08.empty()),rows,config,old_seconds)

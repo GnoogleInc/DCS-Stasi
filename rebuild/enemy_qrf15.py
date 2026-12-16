@@ -1,6 +1,7 @@
 """Game-only reactive air sortie queue from verified own-site losses."""
 import territory06
 import enemy_regions25
+import enemy_intel13
 
 TTL=900
 LIMIT=8
@@ -13,24 +14,27 @@ def queue(state,territory,seconds):
     result=[]
     observations=state.get('observations',{})
     intel=state.get('intel',{})
+    regions=enemy_regions25.pressure(state,seconds)
     for key in observations.keys()|intel.keys():
         if key not in SITES or territory.get(key)!='red':
             continue
         row=observations.get(key,{})
         contact=intel.get(key,{})
         loss_age=seconds-row.get('seconds',-TTL)
-        air_age=seconds-contact.get('seconds',-TTL)
+        evidence=enemy_intel13.contact(contact,seconds,'air',TTL)
+        air_age=seconds-evidence['last'] if evidence else TTL
         losses=row.get('losses',0) if 0<=loss_age<TTL else 0
-        air=contact.get('air',0) if 0<=air_age<TTL else 0
+        air=evidence['count'] if evidence else 0
         if not (losses or air):
             continue
         at=max(row.get('seconds',-1) if losses else -1,
-               contact.get('seconds',-1) if air else -1)
+               evidence['last'] if air else -1)
         priority=(min(air,8)*8*(1-air_age/TTL) if air else 0)
         priority+=(min(losses,12)*3*(1-loss_age/TTL) if losses else 0)
-        priority+=enemy_regions25.importance(key)*.5
+        posture=regions.get(enemy_regions25.region(key),{}).get('posture','new')
+        priority+=enemy_regions25.importance(key)*.5+(8 if posture=='sustained' else 0)
         result.append(dict(site=key,seconds=at,losses=losses,air=air,
-                           name=SITES[key]['name'],age=seconds-at,priority=round(priority,1)))
+                           name=SITES[key]['name'],age=seconds-at,priority=round(priority,1),posture=posture))
     # Round-robin between active game regions, with greatest reported pressure first
     # within each region. One cluster cannot occupy the entire reaction list.
     activity=enemy_regions25.scores(state,seconds)
@@ -49,4 +53,5 @@ def queue(state,territory,seconds):
 
 
 def wire(rows):
-    return '|'.join(f"{r['site']}:{r['seconds']}" for r in rows) or 'none'
+    return '|'.join(f"{r['site']}:{r['seconds']}"+(":s" if r.get("posture")=="sustained" else "") for r in rows) or 'none'
+
