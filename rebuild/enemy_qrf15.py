@@ -4,7 +4,6 @@ import enemy_regions25
 import enemy_intel13
 
 TTL=900
-LIMIT=None
 SITES={str(s['id']):s for s in territory06.SITES}
 
 
