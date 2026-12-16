@@ -1,4 +1,4 @@
-"""Persistent, positive-only observations from native DCS Red patrol sensors."""
+"""Persistent, positive-only observations from native DCS Red aircraft and surface sensors."""
 import re
 import territory06
 
@@ -18,7 +18,7 @@ def validate(intel,airframes,seconds):
         if not isinstance(row,dict) or set(row)!=FIELDS:
             raise ValueError('Invalid Red reconnaissance row')
         ident=row['airframe']
-        if not isinstance(ident,str) or (ident!=SURFACE_SOURCE and (ident not in known or known[ident]['role'] not in ('fighter','recon'))):
+        if not isinstance(ident,str) or (ident!=SURFACE_SOURCE and (ident not in known or known[ident]['role'] not in ('fighter','recon','strike','bomber'))):
             raise ValueError('Unknown Red reconnaissance source')
         if type(row['seconds']) is not int or not (0 if ident==SURFACE_SOURCE else known[ident]['at'])<=row['seconds']<=seconds:
             raise ValueError('Invalid reconnaissance clock')

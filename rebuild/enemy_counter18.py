@@ -45,7 +45,7 @@ def procure(state,seconds,territory,config,reserve_percent):
     attempts={k:[int(i) for i,r in rows.items() if r['site']==k] for k in ELIGIBLE}
     penalties={k:sum(0 if r.get('outcome')=='won' else 4 if r.get('outcome')=='cancelled' else 12 for r in rows.values() if r['site']==k) for k in ELIGIBLE}
     options=[k for k in options if seconds-max(attempts[k],default=-1800)>=1800
-             and intel.get(k,{}).get('ground',0)<8 and intel.get(k,{}).get('airDefence',0)<2]
+             and intel.get(k,{}).get('ground',0)<8 and intel.get(k,{}).get('airDefence',0)==0]
     if options:
         def score(k):
             age=seconds-state['observations'][k]['seconds']
@@ -136,3 +136,4 @@ def summary(rows,territory):
     return [dict(id=i,site=r['site'],name=SITES[r['site']]['name'],cost=COST,kind=r.get('kind','recapture'),
                  status=('Expanded' if r.get('kind')=='expand' else 'Recaptured') if r.get('outcome')=='won' else 'Cancelled' if r.get('outcome')=='cancelled' else 'Inconclusive' if r.get('outcome')=='inconclusive' else 'Awaiting transport' if r['status']=='pending' else 'Force deployed / result unknown')
             for i,r in sorted(rows.items(),key=lambda item:-int(item[0]))[:30]]
+

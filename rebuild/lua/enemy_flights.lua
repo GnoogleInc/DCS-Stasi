@@ -648,9 +648,55 @@ function enemyAir.launch(r,now,grant,reconTarget,qrf,strikeTarget)
     end
     return enemyAir.beginSpawn(r,record,data,Group.Category.AIRPLANE,now)
 end
+-- Combine verified host memory with newer native positive air reports.
+-- This does not query Blue ground truth or wait for the next autosave.
+function enemyAir.qrfCandidates(now)
+    local at=campaignOffset+math.floor(now-started)
+    local result,seen={},{}
+    local fresh={}
+    for id,row in pairs(enemyAir.intel) do
+        local site=territoryCapture.byId[id]
+        if site and site.owner=="red" and row.air>0 and at>=row.seconds and at-row.seconds<900 then
+            fresh[#fresh+1]={site=id,at=row.seconds,air=row.air}
+        end
+    end
+    table.sort(fresh,function(a,b)
+        if a.air~=b.air then return a.air>b.air end
+        if a.at~=b.at then return a.at>b.at end
+        return a.site<b.site
+    end)
+    -- Retain the host's regional round-robin ordering. New native reports
+    -- can enter directly until the host has incorporated them.
+    for _,request in ipairs(enemyAir.qrfQueue) do
+        if at>=request.at and at-request.at<900 then
+            local site=territoryCapture.byId[request.site]
+            if site and site.owner=="red" then
+                local row=enemyAir.intel[request.site]
+                local stamp=row and row.air>0 and row.seconds or request.at
+                local new={site=request.site,at=math.max(request.at,stamp)}
+                result[#result+1]=new;seen[request.site]=true
+            end
+        end
+    end
+    for _,request in ipairs(fresh) do
+        if not seen[request.site] then result[#result+1]=request;seen[request.site]=true end
+    end
+    return result
+end
+-- Quiet campaign: original two combat slots. Separate active game regions
+-- permit up to two extra QRF slots without removing baseline CAP coverage.
+function enemyAir.combatLimit(now)
+    local cells,count={},0
+    for _,request in ipairs(enemyAir.qrfCandidates(now)) do
+        local site=territoryCapture.byId[request.site]
+        local key=math.floor(site.x/100000)..":"..math.floor(site.z/100000)
+        if not cells[key] then cells[key]=true;count=count+1 end
+    end
+    return 2+math.min(2,math.max(0,count-1))
+end
 function enemyAir.pickQrf(now,skip,wanted)
     local at=campaignOffset+math.floor(now-started)
-    for _,request in ipairs(enemyAir.qrfQueue) do
+    for _,request in ipairs(enemyAir.qrfCandidates(now)) do
         local site=territoryCapture.byId[request.site]
         local occupied=false
         for _,flight in pairs(enemyAir.flights) do
@@ -774,7 +820,7 @@ function enemyAir.strikeTarget(now,skip,wanted)
         local site=territoryCapture.byId[id]
         if (not wanted or id==wanted) and site and site.owner=="blue" and not assigned[id] and row.groundGroup and at>=row.seconds and at-row.seconds<900
             and (enemyAir.strikeServed[id] or -1)<row.seconds and now>=(enemyAir.strikeCooldown[id] or 0)
-            and (row.airDefence or 0)<2 and (row.air or 0)<3 then
+            and (row.airDefence or 0)==0 and (row.air or 0)<3 then
             local ok,valid=pcall(function()
                 local g=Group.getByName(row.groundGroup)
                 return g and g:isExist() and g:getID()==row.groundGroupId and g:getCoalition()==coalition.side.BLUE
@@ -836,7 +882,7 @@ function enemyAir.pickAircraft(role,now,site,capBases)
     end
     return best
 end
-function enemyAir.planRequest(now)
+function enemyAir.planRequest(now,extraOnly)
     local caps,strikes,bases=enemyAir.coverage()
     local r
     if caps==0 then
@@ -848,6 +894,9 @@ function enemyAir.planRequest(now)
         r=enemyAir.pickAircraft("fighter",now,qrf.site)
         if r then return r,{kind="qrf",site=qrf.site} end
     end
+    -- Extra slots are responses to reported regional activity, not a
+    -- standing increase in the number of quiet patrols or ground sorties.
+    if extraOnly then return end
     if strikes==0 then
         local target=enemyAir.strikeTarget(now)
         if target then
@@ -884,7 +933,10 @@ function enemyAir.tryRecon(now)
     for _,id in ipairs(enemyAir.reconTargets) do
         local site=territoryCapture.byId[id]
         local visit=enemyAir.reconVisits[id] or -1
-        if site and not assigned[id] and (not best or visit<bestVisit) then best,bestVisit=site,visit end
+        if site and not assigned[id] then
+            if visit<0 or now-visit>=600 then best,bestVisit=site,visit;break end
+            if not best or visit<bestVisit then best,bestVisit=site,visit end
+        end
     end
     if best then
         local r=enemyAir.pickAircraft("recon",now,best.id)
@@ -946,7 +998,8 @@ function enemyAir.poll(players,now,mutate)
         end
         -- Use reservations in a stable order. Unavailable objectives release
         -- their slot, allowing other aircraft to take a different job.
-        if n<2 then
+        local combatLimit=enemyAir.combatLimit(now)
+        if n<combatLimit then
             for _,id in ipairs(ids) do
                 local job=enemyAir.assignments[id]
                 local row=enemyAir.manifest[id]
@@ -955,21 +1008,25 @@ function enemyAir.poll(players,now,mutate)
                     local qrf,target
                     if job.kind=="qrf" then
                         qrf=enemyAir.pickQrf(now,id,job.site)
-                        if not qrf then job={kind="cap",site=row.base};enemyAir.assignments[id]=job end
+                        if not qrf then
+                            if n>=2 then enemyAir.releaseRequest(id,now);pending=pending-1;job=nil
+                            else job={kind="cap",site=row.base};enemyAir.assignments[id]=job end
+                        end
                     elseif job.kind=="strike" then
                         target=enemyAir.strikeTarget(now,id,job.site)
                         if not target then enemyAir.releaseRequest(id,now);pending=pending-1;job=nil end
                     end
-                    if job and grant and enemyAir.requests[id]==grant.nonce then
+                    if job and grant and (n<2 or job.kind=="qrf" or (job.kind=="cap" and enemyAir.coverage(id)==0))
+                        and enemyAir.requests[id]==grant.nonce then
                         if enemyAir.launch(row,now,grant,nil,qrf,target) then return true end
                     end
                 end
             end
         end
-        -- Account for pending native launches and outstanding paid requests
-        -- together; two jobs cannot consume the same combat slot.
-        while n+pending<2 do
-            local row,job=enemyAir.planRequest(now)
+        -- Count pending native launches and paid requests together. Extra
+        -- slots are limited to reported pressure, and drain naturally.
+        while n+pending<combatLimit and pending<2 do
+            local row,job=enemyAir.planRequest(now,n+pending>=2)
             if not row then break end
             enemyAir.requestSerial=enemyAir.requestSerial+1
             enemyAir.requests[row.id]=tostring(enemyAir.requestSerial)
@@ -1032,3 +1089,4 @@ world.addEventHandler({onEvent=function(_,e)
         end
     end
 end})
+

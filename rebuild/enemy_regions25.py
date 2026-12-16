@@ -106,5 +106,10 @@ def reconnaissance_targets(state, seconds, territory):
         age=seconds-intel.get(k,{}).get('seconds',-TTL)
         urgency=max(0,1-obs_age/TTL)*40
         coverage=min(TTL,max(0,age))/TTL*30
-        return urgency+coverage+importance(k)*.5+(10 if k==hq else 0)+(45 if k in pending else 0)
+        # Revisit locations with current reports of danger rather than
+        # spending all recon time on empty or merely old objectives.
+        contact=intel.get(k,{})
+        pressure=max(0,1-age/TTL)*(min(20,contact.get('air',0)*4)+min(24,contact.get('airDefence',0)*12))
+        return urgency+coverage+pressure+importance(k)*.5+(10 if k==hq else 0)+(45 if k in pending else 0)
     return sorted(known,key=lambda k:(-score(k),int(k)))[:13]
+

@@ -96,6 +96,43 @@ def procure(state,seconds,territory,config,reserve_percent):
     if seconds<1 or (ledger['lastBuy'] and seconds-ledger['lastBuy']<BUY_INTERVAL):
         return state
     goods=prices(config)
+    # Exceptional reserve spending should make at least one already-owned
+    # fighter usable, not buy a full stockpile while the game is under pressure.
+    import enemy_qrf15
+    import enemy_loadout09 as loadout
+    if enemy_qrf15.queue(state,territory,seconds):
+        emergency=[]
+        armed=False
+        for aircraft in state.get('airframes',[]):
+            base=aircraft.get('home',aircraft['base'])
+            op=state.get('operations',{}).get(str(aircraft['at']))
+            if aircraft['role']!='fighter' or territory.get(base)!='red' or op in ('l','h'):
+                continue
+            if op in ('p','q'):
+                armed=True
+                break
+            allowed=compatible(aircraft['model'],config)
+            for profile in loadout.PROFILES.values():
+                sku=profile['sku']
+                if profile['model']!=aircraft['model'] or loadout.role(profile)!='fighter' or sku not in allowed:
+                    continue
+                old=ledger['bases'].get(base,{}).get(sku,{'bought':0,'issued':0})
+                need=max(0,loadout.count(profile)-stock(old))
+                if not need:
+                    armed=True
+                    break
+                cost=need*goods[sku]['price']
+                if old['bought']+need<=MAX_COUNT and state['cash']-cost>=config.get('cash_reserve',0):
+                    emergency.append((cost,int(base),sku,need))
+            if armed:
+                break
+        if not armed and emergency:
+            cost,base,sku,need=min(emergency)
+            next_ledger=deepcopy(ledger)
+            row=next_ledger['bases'].setdefault(str(base),{}).setdefault(sku,dict(bought=0,issued=0))
+            row['bought']+=need
+            next_ledger['lastBuy']=seconds
+            return dict(state,ammo=next_ledger,cash=state['cash']-cost)
     demand={}
     for aircraft in state.get('airframes',[]):
         base=aircraft.get('home',aircraft['base'])
@@ -193,3 +230,4 @@ def summary(state,territory,config):
                 issued=sum(r['issued'] for r in rows),
                 inaccessible=sum(r['stock'] for r in rows if not r['available']),
                 rows=rows,lastBuy=ledger['lastBuy'],nativeEnabled=True)
+

@@ -45,7 +45,10 @@ def procure(state,seconds,territory,losses,config,reserve_percent):
     def score(k):
         # Stronger game defences where action has actually been observed;
         # diminishing returns prevent all the upgrades going to one category.
-        return (activity.get(enemy_regions25.region(k),0)
+        report=state.get('intel',{}).get(k,{})
+        age=seconds-report.get('seconds',-1800)
+        pressure=0 if not 0<=age<1800 else min(30,report.get('air',0)*5+report.get('ground',0)*3)*(1-age/1800)
+        return (activity.get(enemy_regions25.region(k),0)+pressure
                 +enemy_regions25.importance(k)-counts[SITES[k]['kind']]*12)
     site=min(candidates,key=lambda k:(-score(k),order[SITES[k]['kind']],int(k)))
     return dict(state,cash=state['cash']-COST,upgrades={**rows,site:dict(at=seconds,status='pending')})
@@ -80,3 +83,4 @@ def summary(rows,territory):
     return [dict(site=k,name=SITES[k]['name'],at=r['at'],cost=COST,
                  status='Base captured' if territory[k]!='red' else 'Installed' if r['status']=='applied' else 'Awaiting safe installation / delivery')
             for k,r in sorted(rows.items(),key=lambda item:item[1]['at'])]
+

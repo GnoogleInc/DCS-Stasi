@@ -183,6 +183,12 @@ def procure(state, seconds, territory, config, settings=None):
     counts={r:sum(a['role']==r for a in active) for r in ROLES}
     floor=max(config.get('cash_reserve',0),config['starting_cash']*settings['reservePercent']//100)
     budget=state['cash']-floor
+    # Spend the configurable Red reserve only for the agreed exceptional
+    # case: active hostile reports and no operational fighter left.
+    # Explicitly disabled fighter procurement remains disabled.
+    emergency=counts['fighter']==0 and bool(enemy_qrf15.queue(state,territory,seconds))
+    def role_budget(role):
+        return state['cash']-config.get('cash_reserve',0) if emergency and role=='fighter' else budget
     # First secure one transport and one fighter; then fill the largest
     # proportional reserve shortfalls. Expensive or missing models must not
     # stall purchases of other affordable roles.
@@ -199,7 +205,7 @@ def procure(state, seconds, territory, config, settings=None):
         return preferred
     def executable(role):
         return any(m in live_models and type(config.get('aircraft_prices',{}).get(m)) is int
-                   and 0<config['aircraft_prices'][m]<=budget for m in options(role))
+                   and 0<config['aircraft_prices'][m]<=role_budget(role) for m in options(role))
     # Adapt purchases to recent in-game evidence and outstanding work.
     reports=enemy_intel13.fresh(state.get('intel',{}),seconds)
     active_observations=sum(0<=seconds-r['seconds']<1800 for r in state.get('observations',{}).values())
@@ -209,13 +215,13 @@ def procure(state, seconds, territory, config, settings=None):
         r['status']=='pending' for r in state.get('counterattacks',{}).values())
     demand={'fighter':min(.4,air_pressure*.05),'recon':min(.4,active_observations*.08),
             'transport':.3 if deliveries else 0,'strike':min(.3,ground_pressure*.025)}
-    eligible.sort(key=lambda r:(0 if r in ('transport','fighter') and counts[r]==0 and executable(r) else
+    eligible.sort(key=lambda r:(-1 if emergency and r=='fighter' and executable(r) else 0 if r in ('transport','fighter') and counts[r]==0 and executable(r) else
                                 1 if executable(r) else 2,counts[r]/targets[r]-demand.get(r,0),priority.index(r)))
     choice=None
     for role in eligible:
         models=options(role)
         affordable=[k for k in models if type(config.get('aircraft_prices',{}).get(k)) is int
-                    and 0<config['aircraft_prices'][k]<=budget]
+                    and 0<config['aircraft_prices'][k]<=role_budget(role)]
         affordable=[k for k in affordable if k in live_models]
         if not affordable:
             continue
@@ -389,11 +395,11 @@ def candidates(state, seconds, territory):
     for key,report in enemy_intel13.fresh(state.get('intel',{}),seconds).items():
         freshness=1-(seconds-report['seconds'])/enemy_intel13.TTL
         if report['air']:
-            add('review air activity',key,30+40*freshness,'Native patrol reported hostile aircraft')
+            add('review air activity',key,30+40*freshness,'Native sensors reported hostile aircraft near this objective')
         if report['ground']:
-            add('review ground activity',key,30+35*freshness,'Native patrol reported hostile ground units; strength incomplete')
+            add('review ground activity',key,30+35*freshness,'Native sensors reported hostile ground units; strength incomplete')
         if report['airDefence']:
-            add('review air defence contact',key,35+35*freshness,'Native patrol identified air defence; no automatic attack')
+            add('review air defence contact',key,35+35*freshness,'Native sensors identified air defence; ground response holds pending a safer game opportunity')
     return sorted(rows, key=lambda row: (-row['score'], row['action'], row['site']))[:12]
 
 
@@ -438,3 +444,4 @@ def summary(state, seconds, territory, losses, config, settings=None):
                 counterSpending=enemy_counter18.validate(state.get('counterattacks',{}),seconds),
                 regions=enemy_regions25.summary(state,seconds,territory),
                 candidates=candidates(state, seconds, territory), dispatchEnabled=True)
+
