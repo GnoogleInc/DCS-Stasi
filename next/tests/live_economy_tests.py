@@ -33,16 +33,18 @@ with EconomyWorker(exe) as worker:
         kinds = tuple(rng.choices(('airbase','factory','oil','outpost','sam'),k=rng.randrange(1,202)))
         orders = [dict(action='aircraft',status='complete',cost=1234)] if n%2 else []
         expected = economy05.advance(state,seconds,end,orders,config,kinds)
-        actual = economy05.advance(state,seconds,end,orders,config,kinds,calculate_income=worker.income)
+        actual = economy05.advance(state,seconds,end,orders,config,kinds,calculate_income=worker.income,calculate_policy=worker.policy)
         check(actual == expected)
-        check(worker.client is not None and worker.revision==n+1)
+        check(worker.client is not None and worker.revision==2*(n+1))
         if n==0: pid=worker.client.pid
         check(worker.client.pid==pid)
         state,seconds=actual,end
+    check(worker.policy(iter(('factory','oil','airbase')),100)=={'rate':400,'factory_discount':10})
+    check(economy05.site_policy(iter(('factory','oil','airbase')),100)=={'rate':400,'factory_discount':10})
     # Losing the external calculation must not lose the campaign checkpoint.
     child = worker.client._child
     child.kill();child.wait(timeout=2)
-    check(economy05.advance(state,seconds,seconds+600,[],config,('oil',),calculate_income=worker.income)==
+    check(economy05.advance(state,seconds,seconds+600,[],config,('oil',),calculate_income=worker.income,calculate_policy=worker.policy)==
           economy05.advance(state,seconds,seconds+600,[],config,('oil',)))
     check(worker.client is None and worker.executable is None)
     check(worker.income(state,seconds,seconds+1,100)==economy05.income(state,seconds,seconds+1,100))
