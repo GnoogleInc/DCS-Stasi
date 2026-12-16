@@ -236,7 +236,11 @@ def procure(state, seconds, territory, config, settings=None):
             history=[a for a in rows if a['model']==model]
             losses=sum(operations.get(str(a['at']))=='l' for a in history)
             holds=sum(operations.get(str(a['at']))=='h' for a in history)
-            penalty=(2*losses+3*holds)/(len(history)+3)
+            ids={str(a['at']) for a in history}
+            results=[v for k,v in state.get('sortieResults',{}).get('totals',{}).items() if k.split(':')[0] in ids]
+            returned=sum(v[0] for v in results)
+            aborted=sum(v[3] for v in results)
+            penalty=(2*losses+3*holds+.5*aborted)/(len(history)+3+returned)
             return (sum(a['model']==model for a in active)+penalty,models.index(model))
         model=min(affordable,key=model_rank)
         price=config['aircraft_prices'][model]
@@ -265,7 +269,7 @@ def policy(config, territory, *, calculate_policy=economy05.site_policy):
 
 def validate(state, config, seconds, losses):
     if (not isinstance(state, dict) or not LEGACY_FIELDS<=set(state)
-            or not set(state)<=FIELDS | {'operations','ammo','adjustment','intel','upgrades','counterattacks'}
+            or not set(state)<=FIELDS | {'operations','ammo','adjustment','intel','upgrades','counterattacks','sortieResults'}
             or ('airframes' not in state and set(state)!=LEGACY_FIELDS)):
         raise ValueError('Invalid Red treasury')
     earned, carry, cash = (state[k] for k in ('earned', 'carry', 'cash'))
@@ -277,6 +281,7 @@ def validate(state, config, seconds, losses):
     if type(adjustment) is not int or not -10**12<adjustment<10**12:
         raise ValueError('Invalid Red treasury adjustment')
     enemy07.validate(state.get('operations',{}),state.get('airframes',[]))
+    enemy07.validate_outcomes(state.get('sortieResults',{}),state.get('airframes',[]))
     enemy_intel13.validate(state.get('intel',{}),state.get('airframes',[]),seconds)
     if (any(type(n) is not int for n in (earned, carry, cash))
             or not 0 <= carry < PERIOD or not 0 <= earned < 10**12
@@ -344,6 +349,8 @@ def advance(previous, old_seconds, seconds, territory, old_losses, new_losses, c
         state['upgrades']=previous['upgrades']
     if 'counterattacks' in previous:
         state['counterattacks']=previous['counterattacks']
+    if 'sortieResults' in previous:
+        state['sortieResults']=previous['sortieResults']
     return validate(state, config, seconds, new_losses)
 
 
@@ -426,6 +433,7 @@ def summary(state, seconds, territory, losses, config, settings=None):
                 intelligence=enemy_intel13.summary(state.get('intel',{}),seconds),
                 upgrades=enemy_upgrade16.summary(state.get('upgrades',{}),territory),
                 upgradeSpending=enemy_upgrade16.validate(state.get('upgrades',{}),seconds),
+                sortieResults=enemy07.outcome_summary(state.get('sortieResults',{})),
                 counterattacks=enemy_counter18.summary(state.get('counterattacks',{}),territory),
                 counterSpending=enemy_counter18.validate(state.get('counterattacks',{}),seconds),
                 regions=enemy_regions25.summary(state,seconds,territory),
