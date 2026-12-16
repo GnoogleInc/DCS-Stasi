@@ -431,14 +431,13 @@ function enemyAir.observeSpawn(now,mutate)
                 -- airborne start that fails still gets one ground attempt
                 -- without cycling between modes forever.
                 local nextMode
-                if r.departure=="parking" then nextMode=2
-                elseif r.departure=="runway" then nextMode=r.groundFallback and nil or 3
-                elseif r.departure=="air" then nextMode=r.groundFallback and nil or 1 end
+                local floor=enemyAir.departureFloor[id] or enemyAir.departureDefault
+                if r.departure=="air" and floor==3 then nextMode=1
+                elseif r.departure=="parking" then nextMode=2 end
                 if nextMode and r.addAccepted and not r.everPresent and ok and absent
                     and r.absentSince and now-r.absentSince>=20 and (r.absentChecks or 0)>=3 then
                     enemyAir.pendingSpawn[id]=nil
                     enemyAir.departureFloor[id]=nextMode
-                    if r.departure=="air" then r.groundFallback=true end
                     enemyAir.cooldown[id]=now+10
                     log("Red spawn absent; fallback "..id.." next mode "..nextMode)
                     checkpointRequested=true
