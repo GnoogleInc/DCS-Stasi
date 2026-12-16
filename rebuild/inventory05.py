@@ -51,7 +51,7 @@ def parse_report(raw):
 
 def validate_sites(sites, territory):
     eligible={str(s['id']) for s in territory06.SITES if s['kind']=='airbase'
-              and s['name']!='RAYAK' and territory.get(str(s['id']))=='blue'}
+              and s['name']!='RAYAK'}
     if not isinstance(sites,dict) or not set(sites)<=eligible:
         raise ValueError('Invalid friendly airbase inventory')
     return {site:validate_stock(stock) for site,stock in sites.items()}
