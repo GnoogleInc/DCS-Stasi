@@ -42,7 +42,12 @@ def procure(state,seconds,territory,losses,config,reserve_percent):
     if not candidates:
         return state
     activity=enemy_regions25.scores(state,seconds)
-    site=min(candidates,key=lambda k:(counts[SITES[k]['kind']],-activity.get(enemy_regions25.region(k),0),order[SITES[k]['kind']],int(k)))
+    def score(k):
+        # Stronger game defences where action has actually been observed;
+        # diminishing returns prevent all the upgrades going to one category.
+        return (activity.get(enemy_regions25.region(k),0)
+                +enemy_regions25.importance(k)-counts[SITES[k]['kind']]*12)
+    site=min(candidates,key=lambda k:(-score(k),order[SITES[k]['kind']],int(k)))
     return dict(state,cash=state['cash']-COST,upgrades={**rows,site:dict(at=seconds,status='pending')})
 
 
