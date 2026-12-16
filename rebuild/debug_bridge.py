@@ -398,7 +398,7 @@ class DebugBridge:
     def enemy_live_flights(self,session,elapsed,lines):
         if not session or not isinstance(elapsed,(int,float)):
             return {}
-        pattern=re.compile(re.escape(release.prefix())+rb'red live flight ([a-f0-9]{32}) (\d{1,12}) (airborne|departing|landed|retiring) (\d+) (\d+) (-?\d+)\r?$')
+        pattern=re.compile(re.escape(release.prefix())+rb'red live flight ([a-f0-9]{32}) (\d{1,12}) (airborne|returning|departing|landed|retiring) (\d+) (\d+) (-?\d+)\r?$')
         result={}
         for line in lines:
             m=pattern.search(line)
