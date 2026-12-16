@@ -163,3 +163,58 @@ def patch_runtime(raw):
             raise ValueError('Red aircraft runtime anchor changed')
         raw=raw.replace(old,new)
     return raw
+
+# Cumulative receipts within a native mission session. Persist only deltas,
+# so a repeated checkpoint does not count a completed flight twice.
+JOBS=('cap','qrf','strike','recon','delivery')
+OUTCOMES=('returned','lost','held','aborted','contacts')
+
+def split_outcomes(raw):
+    if raw is not None and raw.count('~')==5:
+        return tuple(raw.rsplit('~',1))
+    return raw,None
+
+def validate_outcomes(ledger,rows):
+    if not ledger:
+        if ledger!={}: raise ValueError('Invalid Red sortie results')
+        return ledger
+    ids={str(r['at']) for r in rows}
+    if not isinstance(ledger,dict) or set(ledger)!={'session','seen','totals'}:
+        raise ValueError('Invalid Red sortie results')
+    session=ledger['session']
+    if not isinstance(session,str) or len(session)!=32 or any(c not in '0123456789abcdef' for c in session):
+        raise ValueError('Invalid Red sortie session')
+    for table in (ledger['seen'],ledger['totals']):
+        if not isinstance(table,dict): raise ValueError('Invalid Red sortie results')
+        for key,v in table.items():
+            fields=key.split(':') if isinstance(key,str) else []
+            if len(fields)!=2 or fields[0] not in ids or fields[1] not in JOBS or not isinstance(v,list) or len(v)!=5 or any(type(n) is not int or not 0<=n<10**9 for n in v) or v[4]>sum(v[:4]):
+                raise ValueError('Invalid Red sortie receipt')
+    if any(k not in ledger['totals'] or any(a>b for a,b in zip(v,ledger['totals'][k])) for k,v in ledger['seen'].items()):
+        raise ValueError('Invalid Red sortie totals')
+    return ledger
+
+def merge_outcomes(old,raw,session,rows):
+    validate_outcomes(old,rows)
+    if raw is None:
+        return old
+    totals={k:v.copy() for k,v in old.get('totals',{}).items()}
+    seen={}
+    if raw!='none':
+        for token in raw.split('|'):
+            f=token.split(':')
+            if len(f)!=7 or any(not n.isascii() or not n.isdecimal() or len(n)>9 for n in f[2:]):
+                raise ValueError('Invalid Red sortie counters')
+            k=':'.join(f[:2])
+            if k in seen: raise ValueError('Duplicate Red sortie counters')
+            seen[k]=list(map(int,f[2:]))
+    previous=old.get('seen',{}) if old.get('session')==session else {}
+    if not previous.keys()<=seen.keys() or any(a>b for k,v in previous.items() for a,b in zip(v,seen[k])):
+        raise ValueError('Red sortie counters regressed')
+    for k,v in seen.items():
+        totals[k]=[t+n-p for t,n,p in zip(totals.get(k,[0]*5),v,previous.get(k,[0]*5))]
+    return validate_outcomes(dict(session=session,seen=seen,totals=totals),rows)
+
+def outcome_summary(ledger):
+    totals=ledger.get('totals',{})
+    return {job:dict(zip(OUTCOMES,[sum(v[i] for key,v in totals.items() if key.endswith(':'+job)) for i in range(5)])) for job in JOBS}
