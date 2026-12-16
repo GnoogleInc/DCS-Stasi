@@ -22,7 +22,7 @@ and Air defence category. Native component type references are recorded separate
 | Short-range | Osa (SA-8) | Tor-M1 (SA-15) |
 | AAA / close defence | ZSU-23-4 Shilka | Tunguska (SA-19) |
 
-These IDs are the project's existing Redfor catalogue IDs: `s125`,
+These IDs are the project's existing Redfor catalogue IDs: `s200`,
 `s300ps`, `kub`, `buk_m1`, `osa`, `tor_m1`, `shilka`, and
 `tunguska`. No Bluefor or non-catalogued system is returned by the planner.
 
