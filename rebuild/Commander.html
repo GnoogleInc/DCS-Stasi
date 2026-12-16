@@ -713,7 +713,7 @@ function sitePanel(s,hq,sites){
  return '<div class="tag" style="color:'+siteColors[s.owner]+'">'+esc(s.owner)+' · '+esc(kindNames[s.kind])+'</div><h3>'+esc(s.name)+'</h3>'+
  '<p>'+(s.id===hq?.id?'Headquarters':hq?km(mapDistance(s,hq))+' from HQ':'')+' · '+money((s.kind==='oil'?2:1)*5000)+' / 10 min if owned</p>'+
  '<div class="stock-links"><button id="zoomSite">Zoom to site</button>'+(base?'<button id="baseStock">View stock</button>':'')+'<button id="clearPick">Clear</button></div>'+
- (s.owner!=='blue'?'<p>In DCS, place a Blue F10 marker inside the boundary with <code>capture</code> (120 supplies) or <code>capture 12</code> to reuse vehicle #12. Hold the cleared site for 20 seconds.</p>':'')+
+ (s.owner!=='blue'?'<p>In DCS, place a Blue F10 marker inside the boundary with <code>capture</code> (120 supplies) or <code>capture 12</code> to reuse vehicle #12. Hold the uncontested site for 20 seconds and leave a living ground unit there to retain ownership.</p>':'')+
  '<small>Nearby sites</small>'+nearby.map(t=>'<button class="near" data-near="'+t.id+'"><span style="color:'+siteColors[t.owner]+'">'+mapIcons[t.kind]+' '+esc(t.name)+'</span> '+km(mapDistance(s,t))+'</button>').join('')+'<hr>';
 }
 function mapView(){
@@ -1174,7 +1174,7 @@ function prefabView(){
 function quickReference(){
  const commands=rows=>'<div class="command-list">'+rows.map(([command,detail])=>'<div><code>'+esc(command)+'</code><span>'+esc(detail)+'</span></div>').join('')+'</div>';
  return '<div class="guide"><p class="notice">Wait for Campaign READY. On the DCS F10 map, place a Blue coalition marker and enter one command. Close the editor and watch the in-game reply. Command markers clear automatically, even if refused. Use a fresh marker to retry.</p>'+
- '<h3>Capture a site</h3><p>Place the marker on open ground or a road inside the target boundary. The vehicle drives to your marker. Blue must hold the site for 20 seconds with its garrison cleared and no Red ground units inside.</p>'+
+ '<h3>Capture a site</h3><p>Place the marker on open ground or a road inside the target boundary. The vehicle drives to your marker. Either side must hold an uncontested site for 20 seconds. Leave a living ground unit inside to retain ownership. If the last occupying ground unit leaves or dies, the site becomes neutral. Buildings and aircraft do not hold territory. Rayak is the fixed HQ.</p>'+
  commands([['capture','Spend 120 Rayak supplies to dispatch a new M113. Each new marker orders another vehicle.'],['capture 12','Redirect your unoccupied M113 #12 at no extra cost. Find its ID in Ground forces.']])+
  '<p>Track progress on Map. If the vehicle gets stuck, choose another point inside the site and reuse its ID. After rehosting, reissue unfinished routes by ID.</p>'+
  '<h3>Build and recover</h3><p>Replace the example IDs and recipe names below. Ground forces → Construction lists costs and placement commands.</p>'+
