@@ -296,8 +296,9 @@ class Campaign(Management,world04.HostWorld):
         if not set(getattr(self,'garrison_losses',[])).issubset(next_world.get('garrisonLosses',[])):
             raise ValueError('Garrison losses cannot regenerate')
         next_territory=territory06.from_capture_wire(capture_wire,next_world.get('garrisonLosses',[])) if capture_wire is not None else self.territory.copy()
+        flight_wire,outcome_wire=enemy07.split_outcomes(flight_wire)
         flight_wire,counter_wire=enemy_counter18.split(flight_wire)
-        counter=enemy_counter18.confirm(self.enemy.get('counterattacks',{}),counter_wire,seconds,self.territory)
+        counter=enemy_counter18.confirm(self.enemy.get('counterattacks',{}),counter_wire,seconds,self.territory,next_territory=next_territory)
         enemy_counter18.validate_reversion(self.territory,next_territory,counter,next_world.get('garrisonLosses',[]))
         counter=enemy_counter18.confirm(counter,None,seconds,next_territory)
         enemy_counter18.validate_ownership(next_territory,counter,next_world.get('garrisonLosses',[]))
@@ -314,6 +315,9 @@ class Campaign(Management,world04.HostWorld):
         flight_states,loadout_requests=enemy_loadout09.split(flight_wire)
         operations=enemy07.advance(self.enemy,flight_states)
         next_enemy['airframes']=enemy07.recovered_rows(self.enemy,flight_states,self.territory)
+        results=enemy07.merge_outcomes(self.enemy.get('sortieResults',{}),outcome_wire,self.session,next_enemy['airframes'])
+        if results:
+            next_enemy['sortieResults']=results
         if operations:
             next_enemy['operations']=operations
         else:
