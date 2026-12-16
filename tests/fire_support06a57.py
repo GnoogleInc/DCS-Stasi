@@ -4,9 +4,12 @@ from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'rebuild'))
 import ground06 as g,release
 from debug_bridge import DebugBridge
-for k in ('scud','rocket_m270','rocket_grad','artillery_m109'):
+for k in ('scud','iskander'):
     assert g.MANUAL[k]['fireSupport'] and g.RECIPES[k]['points']>0
     assert g.PACKAGES[k]==[k]
+assert g.MANUAL['iskander']['native']=='CHAP_9K720_HE'
+for k in ('rocket_m270','rocket_grad','artillery_m109'):
+    assert k not in g.MANUAL and k not in g.RECIPES
 q=dict(action='fire_order',unit=1,points=[dict(x=123,z=-456)])
 assert g.commander_order(q)==('fire_order','F1;123:-456')
 assert g.commander_order(dict(q,points=[]))==('fire_order','F1;none')
