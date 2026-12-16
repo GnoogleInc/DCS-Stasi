@@ -179,7 +179,7 @@ def candidate_is_clear(*, terrain_ok: bool, runway_clear: bool,
 # extracted unitTypes list and pydcs vehicle IDs. S-200/SA-5 is not listed.
 # A battery is a group: these are its individual component unit types.
 DCS_UNIT_TYPES = {
-    "s125": {
+    "s200": {\n        "search_radar": ["P14_SR"],\n        "search_radar_alternate": ["RLS_19J6"],\n        "tracking_radar": ["RPC_5N62V"],\n        "launchers": ["S-200_Launcher"],\n    },\n    "s125": {
         "search_radar": ["p19_s125_sr"],
         "tracking_radar": ["snr_s125_tr"],
         "launchers": ["_5p73_s125_ln"],
