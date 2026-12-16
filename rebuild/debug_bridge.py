@@ -381,6 +381,31 @@ class DebugBridge:
                 return dict(seconds=seconds,pending=pending,verified=verified,airborne=airborne,missing=missing)
         return None
 
+    def airbase_bounds(self, session, lines):
+        """Native simulator game-zone geometry; never reuse another session."""
+        if not session:
+            return {}
+        pattern=re.compile(re.escape(release.prefix())+rb'airbase bounds ([a-f0-9]{32}) ([^\r\n]{1,16000})\r?$')
+        sites={s['id']:s for s in territory06.SITES if s['kind']=='airbase'}
+        for line in reversed(lines):
+            m=pattern.search(line)
+            if not m or m[1].decode()!=session:
+                continue
+            result={}
+            for raw in ([] if m[2]==b'none' else m[2].split(b'|')):
+                if not re.fullmatch(rb'-?\d+(?::-?\d+){11}',raw):
+                    return {}
+                ident,x,z,r,*coords=map(int,raw.split(b':'))
+                site=sites.get(ident)
+                if not site or ident in result or not 0<r<12000 or (x-site['x'])**2+(z-site['z'])**2>12000**2:
+                    return {}
+                vertices=[coords[i:i+2] for i in range(0,8,2)]
+                if len(set(map(tuple,vertices)))!=4 or any((a-x)**2+(b-z)**2>(r+1)**2 for a,b in vertices):
+                    return {}
+                result[ident]=dict(x=x,z=z,radius=r,shape=2,vertices=vertices)
+            return result
+        return {}
+
     def blue_intelligence(self,session,elapsed,lines):
         if not session or not isinstance(elapsed,(int,float)):
             return None
@@ -400,7 +425,7 @@ class DebugBridge:
         if not session or not isinstance(elapsed,(int,float)):
             return None
         pattern=re.compile(re.escape(release.prefix())+rb'red intel ([a-f0-9]{32}) ((?:[0-9]+ ){9})([^\r\n]{1,24000})\r?$')
-        token=re.compile(rb'(\d+):(\d+):([01]):([01]):([A-Za-z0-9_.-]{1,64}):([A-Za-z0-9_.-]{1,64}):(-?\d+|-):(-?\d+|-)')
+        token=re.compile(rb'(\d+):(\d+):([01]):([01]):([A-Za-z0-9_.-]{1,64}):([A-Za-z0-9_.-]{1,64}):(-?\d+|-):(-?\d+|-)(?::([01]))?')
         for line in reversed(lines):
             m=pattern.search(line)
             if not m or m[1].decode()!=session:
@@ -423,7 +448,8 @@ class DebugBridge:
                     return None
                 contacts.append(dict(id=ident,age=age,visible=bool(visible),identified=bool(known),
                     type=t[5].decode() if known and t[5]!=b'-' else None,
-                    source=t[6].decode() if t[6]!=b'-' else None,x=x,z=z))
+                    source=t[6].decode() if t[6]!=b'-' else None,x=x,z=z,
+                    ranged=None if t[9] is None else t[9]==b'1'))
             if len(contacts)!=min(total,100):
                 return None
             return dict(seconds=at,observers=observers,checked=checked,available=available,

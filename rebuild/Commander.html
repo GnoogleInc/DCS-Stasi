@@ -600,8 +600,12 @@ function treasury(){
 }
 let siteCatalogue=[],siteFrontEdges=[],mapError='',mapKind='all',mapOwner='all',mapSearch='',mapCenter=null,mapLayer='both',mapGroup='',mapUnit='',mapRefundBusy=false,mapRefundMessage='',mapDragging=false;
 const MAP_MAX_ZOOM=256;
-const siteColors={blue:'#63c7ff',red:'#ff8979',neutral:'#cad1cd'};
+const siteColors={blue:'#63c7ff',red:'#ff8979',neutral:'#a3a3a3'};
 const kindNames={airbase:'Airbase',outpost:'Outpost',sam:'SAM site',oil:'Oil field',factory:'Factory'};
+function mapSiteGeometry(s){
+ const bounds=!networkError&&state?.admitted?state.airbaseBounds?.[s.id]:null;
+ return bounds?{...s,...bounds}:s;
+}
 function mapTransform(){
  const xs=siteCatalogue.map(s=>s.x),zs=siteCatalogue.map(s=>s.z),xmin=Math.min(...xs)-15000,xmax=Math.max(...xs)+15000,zmin=Math.min(...zs)-15000,zmax=Math.max(...zs)+15000;
  const scale=Math.min(470/(zmax-zmin),480/(xmax-xmin));
@@ -681,7 +685,7 @@ function clearPick(){
 }
 function focusBase(s){
  resetFilters();clearPick();measuring=false;ruler=[];
- if(s){siteSelected=s.id;mapCenter=mapTransform().xy(s.x,s.z);zoom=8}
+ if(s){s=mapSiteGeometry(s);siteSelected=s.id;mapCenter=mapTransform().xy(s.x,s.z);zoom=8}
  openSection('Map');
 }
 // Intersect nearest-site half planes once. Ownership can change without rebuilding geometry.
@@ -716,10 +720,15 @@ function sitePanel(s,hq,sites){
  (s.owner!=='blue'?'<p>In DCS, place a Blue F10 marker inside the boundary with <code>capture</code> (120 supplies) or <code>capture 12</code> to reuse vehicle #12. Hold the uncontested site for 20 seconds and leave a living ground unit there to retain ownership.</p>':'')+
  '<small>Nearby sites</small>'+nearby.map(t=>'<button class="near" data-near="'+t.id+'"><span style="color:'+siteColors[t.owner]+'">'+mapIcons[t.kind]+' '+esc(t.name)+'</span> '+km(mapDistance(s,t))+'</button>').join('')+'<hr>';
 }
+function mapZoneShape(s,xy,scale,active){
+ const [x,y]=xy(s.x,s.z),color=siteColors[s.owner];
+ const shape=s.shape===2?'<polygon points="'+s.vertices.map(p=>xy(p[0],p[1]).join(',')).join(' ')+'"':'<circle cx="'+x+'" cy="'+y+'" r="'+s.radius*scale+'"';
+ return shape+' fill="'+color+'" fill-opacity="'+(s.owner==='neutral'?'.19':'.13')+'" stroke="'+(active&&s.owner!=='neutral'?'#ffdb82':color)+'" stroke-width="'+(active?2:1)+'" vector-effect="non-scaling-stroke"/>';
+}
 function mapView(){
  if(!siteCatalogue.length)return '<p>'+esc(mapError||'Loading the Syria site catalogue…')+'</p>';
  const live=!networkError&&state?.status==='recent'&&state?.hook==='active'&&state?.unitMap;
- const sites=siteCatalogue.map(s=>({...s,owner:(state?.territoryReady||state?.status==='preview')&&state.territory?.[s.id]||s.owner}));
+ const sites=siteCatalogue.map(s=>({...mapSiteGeometry(s),owner:(state?.territoryReady||state?.status==='preview')&&state.territory?.[s.id]||s.owner}));
  const hq=headquarters(),term=mapSearch.trim().toLowerCase(),match=v=>String(v).toLowerCase().includes(term);
  const visible=mapLayer==='units'?[]:sites.filter(s=>(mapKind==='all'||s.kind===mapKind)&&(mapOwner==='all'||s.owner===mapOwner)&&match(s.name));
  const selected=visible.find(s=>s.id===siteSelected);
@@ -750,8 +759,7 @@ function mapView(){
    const [x,y]=xy(s.x,s.z),color=siteColors[s.owner],active=s.id===selected?.id;
    if(!near(x,y))continue;
    if(active||zoom>=5){
-     const shape=s.shape===2?'<polygon points="'+s.vertices.map(p=>xy(p[0],p[1]).join(',')).join(' ')+'"':'<circle cx="'+x+'" cy="'+y+'" r="'+s.radius*scale+'"';
-     zones.push(shape+' fill="'+color+'" fill-opacity=".13" stroke="'+(active?'#ffdb82':color)+'" stroke-width="'+(active?2:1)+'" vector-effect="non-scaling-stroke"/>');
+     zones.push(mapZoneShape(s,xy,scale,active));
    }
    const large=priority(s)>1||zoom>=3||term||visible.length<=15;
    const icon=large?'<text y="4" text-anchor="middle" font-size="13" fill="'+color+'" stroke="#0c141e" stroke-width="2" paint-order="stroke">'+mapIcons[s.kind]+'</text>':'<path d="'+smallIcons[s.kind]+'" fill-rule="evenodd" fill="'+color+'" stroke="#121e2b" stroke-width=".6"/>';
@@ -803,7 +811,7 @@ function bindMap(){
    mapCenter=mapTransform().xy(p.x,p.z);zoom=Math.max(zoom,min);render();
  }
  function centerSite(id,min=3){
-   const s=siteCatalogue.find(v=>v.id===Number(id));if(!s)return;
+   const site=siteCatalogue.find(v=>v.id===Number(id));if(!site)return;const s=mapSiteGeometry(site);
    clearPick();siteSelected=s.id;focusPoint(s,min);
  }
  const click=(id,fn)=>{if($(id))$(id).onclick=fn};
@@ -1111,9 +1119,9 @@ function intelligenceView(){
  ['Loaded observers',number(r.observers)],['Scanned / responding',number(r.checked)+' / '+number(r.available)],
  ['Recent contacts',number(r.contacts)],['Located',number(r.located)],['Identified',number(r.identified)],
  ['Targeted launches reported',number(r.shots)],['Hits reported',number(r.hits)]])+
- '<p>Native scan at '+playtime(r.seconds)+'. Up to 32 loaded Red units per scan; recent contacts expire after 60 seconds. '+(r.contacts>100?'Showing newest 100 contacts. ':'')+'Locations are last known DCS map coordinates, not current object positions.</p>'+
- table(['Contact','Type if identified','Reporting Red unit','Age','Visible','Known X / Z (m)'],r.rows.map(x=>[
- '#'+x.id,x.type||'Unknown',x.source||'Unknown',playtime(x.age+Math.max(0,(state.elapsed||r.seconds)-r.seconds)),x.visible?'Yes':'No',x.x==null?'Unknown':number(x.x)+' / '+number(x.z)])):
+ '<p>Native scan at '+playtime(r.seconds)+'. Up to 32 loaded Red units per scan; recent contacts expire after 60 seconds. '+(r.contacts>100?'Showing newest 100 contacts. ':'')+'Locations are sampled DCS map coordinates from current visible, ranged contacts or last-known sensor positions. Bearing-only contacts remain unlocated.</p>'+
+ table(['Contact','Type if identified','Reporting Red unit','Age','Visible','Range known','Known X / Z (m)'],r.rows.map(x=>[
+ '#'+x.id,x.type||'Unknown',x.source||'Unknown',playtime(x.age+Math.max(0,(state.elapsed||r.seconds)-r.seconds)),x.visible?'Yes':'No',x.ranged==null?'—':x.ranged?'Yes':'No',x.x==null?'Unknown':number(x.x)+' / '+number(x.z)])):
  '<p>No recent Red native sensor report. Wait for mission admission and an unpaused scan; this does not mean Red knows nothing.</p>')+
  '<h3>Reports available to the campaign AI</h3><p>Saved aircraft and surface sensor site observations, not the live sensor census. Air reports describe activity around the defensive game objective, not exact positions at the site. Positive identified contacts only. Each category has an independent age: a new air report does not clear remembered ground or air defence. An empty or stale observation is not proof of a clear site.</p>'+
  (e?table(['Site','Latest source','Air / age','Ground / age','Air defence / age','Latest report age','Status'],(e.intelligence||[]).map(x=>[x.name,x.airframe==='000000000000'?'Surface network':'Airframe #'+x.airframe,number(x.air)+' / '+reportAge(x,'air'),number(x.ground)+' / '+reportAge(x,'ground'),number(x.airDefence)+' / '+reportAge(x,'airDefence'),playtime(x.age+Math.max(0,(state.elapsed||e.seconds)-e.seconds)),x.fresh&&((state.elapsed||e.seconds)-e.seconds+x.age)<1800?'Recent':'Stale'])):'<p>Waiting for a verified campaign checkpoint.</p>')+
@@ -1277,7 +1285,7 @@ async function poll(){
    state=next;networkError=false;
    if(marketChanged&&['Market','Debug','Orders','Warehouse','Treasury','Inventory','Supplies','Prefabs'].includes(tab)&&!debugBusy&&!busy)render();
    // Ignore changing age when deciding whether to redraw a view; do not reset filters.
-   const signature=JSON.stringify([state.status,state.admitted,state.startup,state.hq,state.depot,state.depotUnavailable,state.airbaseAmmo,state.warehouseCandidates,state.checkpointInventory,state.market?.supplies,state.stock,state.available,state.parked,state.occupied,state.held,state.lost,state.cash,state.territoryReady,state.territory,state.garrisons,tab==='Map'?state.captures:null,tab==='Map'?state.unitMap:null,tab==='Map'?state.recoveryControl:null,Math.floor((state.elapsed||0)/60)]);
+   const signature=JSON.stringify([state.status,state.admitted,state.startup,state.hq,state.depot,state.depotUnavailable,state.airbaseAmmo,state.warehouseCandidates,state.checkpointInventory,state.market?.supplies,state.stock,state.available,state.parked,state.occupied,state.held,state.lost,state.cash,state.territoryReady,state.territory,state.garrisons,tab==='Map'?state.airbaseBounds:null,tab==='Map'?state.captures:null,tab==='Map'?state.unitMap:null,tab==='Map'?state.recoveryControl:null,Math.floor((state.elapsed||0)/60)]);
    if(signature!==lastSignature){if(!['Market','Debug','Campaign','Enemy'].includes(tab)&&!['inventorySearch','locateUnit'].includes(document.activeElement?.id)&&!(tab==='Map'&&(mapDragging||mapRefundBusy||['mapSearch','mapKind','mapOwner','mapLayer','siteList','mapGroup','mapUnit'].includes(document.activeElement?.id)))){lastSignature=signature;render(true)}}
  }catch{const wasOnline=!networkError;networkError=true;if(wasOnline&&!busy&&!debugBusy&&['Market','Inventory','Warehouse','Overview','Treasury','Orders','Supplies','Prefabs','Ground forces','Map'].includes(tab))render()}
  finally{

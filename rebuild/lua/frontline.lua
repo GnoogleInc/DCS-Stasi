@@ -10,6 +10,17 @@ end
 function territoryMap.frontPoll(now)
     if now<territoryMap.frontNext then return end
     territoryMap.frontNext=now+5
+    if territoryMap.publishBounds then territoryMap.publishBounds(now) end
+    -- Retry missing or stale zone markup without blocking the rest of the map.
+    if territoryMap.started and territoryMap.index>#territoryMap.sites then
+        local retried=0
+        for _,site in ipairs(territoryMap.sites) do
+            if not site.marked or site.markedOwner~=site.owner then
+                pcall(territoryMap.mark,site);retried=retried+1
+                if retried>=8 then break end
+            end
+        end
+    end
     local changed=0
     for i,e in ipairs(territoryMap.frontEdges) do
         local kind=territoryMap.frontKind(territoryCapture.byId[e[1]],territoryCapture.byId[e[2]])
@@ -35,3 +46,4 @@ function territoryMap.frontPoll(now)
         end
     end
 end
+

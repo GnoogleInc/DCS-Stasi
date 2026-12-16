@@ -1,8 +1,13 @@
 -- Shared native sensor adapter. Coalition knowledge is never populated
 -- from the host's unrestricted object census.
 Fleet.intel={contacts={},nextBlue=0,cursor=0,incoming={},ownHits={}}
--- A native object handle is only a correlation key, not permission to
--- inspect its true location. Use the controller's last known position.
+-- DCS only defines lastTime/lastPos when visible is false. For a current,
+-- ranged native observation, sample the game's object position once; never
+-- query a concealed or bearing-only object's position.
+function Fleet.intel.validPosition(p)
+    return type(p)=="table" and type(p.x)=="number" and type(p.z)=="number"
+        and math.abs(p.x)<10000000 and math.abs(p.z)<10000000
+end
 function Fleet.intel.detect(u,targetSide)
     local result={}
     local ok,c,raw=pcall(function()
@@ -21,10 +26,17 @@ function Fleet.intel.detect(u,targetSide)
                 if good and type(detected)=="boolean" then
                     if not detected then return end
                     r.visible=visible==true;r.type=identified==true;r.distance=ranged==true
-                    if type(lastTime)=="number" and lastTime==lastTime then r.lastTime=lastTime end
-                    if r.distance and type(pos)=="table" and type(pos.x)=="number" and type(pos.z)=="number"
-                        and math.abs(pos.x)<10000000 and math.abs(pos.z)<10000000 then r.position=pos end
+                    if not r.visible then
+                        if type(lastTime)=="number" and lastTime==lastTime then r.lastTime=lastTime end
+                        if r.distance and Fleet.intel.validPosition(pos) then r.position=pos end
+                    end
                 end
+            end
+            if r.visible and r.distance then
+                -- The native controller has already confirmed both current
+                -- visibility and range. lastPos is undefined in this case.
+                local good,point=pcall(function()return o:getPoint()end)
+                if good and Fleet.intel.validPosition(point) then r.position=point end
             end
             if r.type and o.getTypeName then r.label=o:getTypeName() end
             return r
@@ -39,11 +51,12 @@ function Fleet.intel.note(side,entry,now,observer)
     local id=entry.object:getID()
     local prior=store[id]
     local at=entry.lastTime and math.min(now,entry.lastTime) or now
-    if now-at>60 or (prior and prior.at>at) then return end
+    if now-at>60 or (prior and (prior.at>at or
+        (prior.at==at and prior.located and not entry.position))) then return end
     if not prior and (store.count or 0)>=512 then return end
     if not prior then store.count=(store.count or 0)+1 end
     store[id]={at=at,located=entry.position~=nil,identified=entry.type==true,
-        visible=entry.visible==true,position=entry.position,label=entry.label,observer=observer}
+        visible=entry.visible==true,ranged=entry.distance==true,position=entry.position,label=entry.label,observer=observer}
 end
 function Fleet.intel.summary(side,now)
     local store=Fleet.intel.contacts[side] or {}
@@ -193,7 +206,7 @@ function Fleet.intel.pollRed(now,session,elapsed,reportSurface)
             local item=records[i];local r=item.row
             wire[#wire+1]=table.concat({item.id,math.max(0,math.floor(now-r.at)),r.visible and 1 or 0,
                 r.identified and 1 or 0,label(r.label),label(r.observer),
-                r.located and math.floor(r.position.x) or "-",r.located and math.floor(r.position.z) or "-"},":")
+                r.located and math.floor(r.position.x) or "-",r.located and math.floor(r.position.z) or "-",r.ranged and 1 or 0},":")
         end
         log(string.format("red intel %s %d %d %d %d %d %d %d %d %d %s",session,elapsed,#observers,checked,available,
             total,located,identified,incoming.shots or 0,incoming.hits or 0,#wire>0 and table.concat(wire,"|") or "none"))

@@ -140,9 +140,9 @@ local nextRamp=started+5
 local warned={}
 local retryAt={}
 local lastRampReport=""
-local function log(s) env.info("[STASI-06a40] "..s) end
+local function log(s) env.info("[STASI-06a42] "..s) end
 local function warn(s)
-    if not warned[s] then warned[s]=true;env.warning("[STASI-06a40] "..s) end
+    if not warned[s] then warned[s]=true;env.warning("[STASI-06a42] "..s) end
 end
 -- Generated from sites06.json; legacy Crossfire circle/quad rendering.
 local territoryMap={sites={
@@ -349,25 +349,37 @@ local territoryMap={sites={
 {id=2028,name="R6",kind="outpost",owner="red",x=36534.803597172,z=-218494.52178039,radius=1000,vertices={}}
 },index=1}
 function territoryMap.mark(s)
-    local colors={blue={0.25,0.55,1,0.9},red={1,0.30,0.30,0.9},neutral={0.6,0.6,0.6,0.75}}
+    local colors={blue={0.25,0.55,1,0.9},red={1,0.30,0.30,0.9},neutral={0.60,0.60,0.60,0.95}}
     local p={x=s.x,y=0,z=s.z}
     local c=colors[s.owner]
-    local fill={c[1],c[2],c[3],0.12}
+    local fill={c[1],c[2],c[3],s.owner=="neutral" and 0.19 or 0.12}
     local id=700000+s.id*2
-    if s.marked then trigger.action.removeMark(id);trigger.action.removeMark(id+1) end
+    if s.marked and s.markedOwner==s.owner then return end
+    if s.marked then
+        -- Ownership changes do not change geometry. Prefer native in-place
+        -- recolouring to avoid stale shapes after removing/reusing markup IDs.
+        local ok=pcall(function()
+            trigger.action.setMarkupColor(id,c)
+            trigger.action.setMarkupColorFill(id,fill)
+            trigger.action.setMarkupColor(id+1,c)
+        end)
+        if ok then s.markedOwner=s.owner;return end
+        trigger.action.removeMark(id);trigger.action.removeMark(id+1)
+        s.marked=false
+    end
     if #s.vertices==4 then
         trigger.action.quadToAll(BLUE,id,s.vertices[4],s.vertices[3],s.vertices[2],s.vertices[1],c,fill,1,true)
     else
         trigger.action.circleToAll(BLUE,id,p,s.radius,c,fill,1,true)
     end
     trigger.action.textToAll(BLUE,id+1,p,c,{0,0,0,0.55},11,true,s.name.." / "..s.kind)
-    s.marked=true
+    s.marked=true;s.markedOwner=s.owner
 end
 function territoryMap.draw(_,now)
     for i=territoryMap.index,math.min(#territoryMap.sites,territoryMap.index+7) do
         local s=territoryMap.sites[i]
         local ok,err=pcall(territoryMap.mark,s)
-        if not ok then warn("territory map disabled: "..tostring(err));return nil end
+        if not ok then warn("territory map mark deferred: "..tostring(err)) end
         territoryMap.index=i+1
     end
     if territoryMap.index<=#territoryMap.sites then return now+0.25 end
@@ -377,6 +389,7 @@ end
 function territoryMap.start()
     if territoryMap.started then return end
     territoryMap.started=true
+    if territoryMap.prepareAirbases then territoryMap.prepareAirbases() end
     timer.scheduleFunction(territoryMap.draw,{},timer.getTime()+1)
 end
 
@@ -677,7 +690,7 @@ local function status(event)
     local parts={}
     for k,n in pairs(stock) do parts[#parts+1]=k..":"..n end
     table.sort(parts)
-    local line=string.format("[STASI-06a40] elapsed=%.1f %s Rayak | stock=%s | occupied=%d | parked=%d | held=%d | lost=%d",
+    local line=string.format("[STASI-06a42] elapsed=%.1f %s Rayak | stock=%s | occupied=%d | parked=%d | held=%d | lost=%d",
         (terminalTime or timer.getTime()-started+campaignOffset),event,table.concat(parts,","),sum.occupied,sum.parked,sum.held,sum.lost)
     env.info(line);return line
 end

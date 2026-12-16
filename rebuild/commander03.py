@@ -200,6 +200,7 @@ def connection(reader, debug, include_debug=False):
             data['unitMap']=unitmap07.latest(lines,status['session'],data.get('elapsed'),data.get('fogOfWar',True)) if data.get('status')=='recent' and data.get('hook')=='active' and data.get('release')==release.CURRENT else None
             data['recoveryControl']=dict(session=status['session'],enabled=bool(data['unitMap'] and status['enabled'] and data['hook']=='active'),last=last if last and last.get('action') in ('recover','repair') else None)
             territory_view=getattr(debug,'territory_view',(None,None))
+            data['airbaseBounds']=debug.airbase_bounds(status['session'],lines) if status['admitted'] else {}
             data['territoryReady']=bool(status['admitted'] and status['session'] and territory_view[0]==status['session'])
             if data['territoryReady']:
                 data['territory']=territory_view[1].copy()
