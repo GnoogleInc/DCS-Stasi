@@ -442,18 +442,18 @@ class DebugBridge:
         status=re.compile(re.escape(release.prefix())+rb'capture status ([a-f0-9]{32}) (\d+) (\d+) (\d+)\r?$')
         blocked=re.compile(re.escape(release.prefix())+rb'capture blocked ([a-f0-9]{32}) (\d+) ([a-z_]+=\d+)\r?$')
         found=None
-        for line in reversed(source):
+        seen={}
+        # The mission emits a full bounded blocker snapshot after each status.
+        for line in source:
             m=status.search(line)
             if m and m[1].decode()==session:
                 found=dict(armed=int(m[2]),eligible=int(m[3]),hold=int(m[4]),blocked=[])
-                break
+                seen={}
+            b=blocked.search(line)
+            if found is not None and b and b[1].decode()==session:
+                seen[int(b[2])]=b[3].decode()
         if found is None:
             return None
-        seen={}
-        for line in source:
-            b=blocked.search(line)
-            if b and b[1].decode()==session:
-                seen[int(b[2])]=b[3].decode()
         found['blocked']=[dict(id=site,reason=seen[site]) for site in sorted(seen)[:6]]
         return found
 
