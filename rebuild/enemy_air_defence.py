@@ -128,3 +128,49 @@ def fingerprint() -> str:
     digest.update(Path(__file__).read_bytes())
     digest.update(CATALOGUE_PATH.read_bytes())
     return digest.hexdigest()
+
+def runtime_readiness() -> dict:
+    """Report whether every selected system has a verified native spawn model.
+
+    Catalogue labels/IDs are not DCS unit type names. The current catalogue
+    marks these recipes enemy_integration_pending and omits native type IDs;
+    do not attempt a live spawn until those are supplied and verified.
+    """
+    missing = []
+    for role, pair in PAIRINGS.items():
+        for generation, unit_id in zip(("old", "new"), pair):
+            row = _catalogue_item(unit_id)
+            if row.get("status") != "runtime_ready" or not row.get("native"):
+                missing.append({
+                    "role": role,
+                    "generation": generation,
+                    "id": unit_id,
+                    "reason": "native DCS unit type/group composition not verified",
+                })
+    return {"ready": not missing, "missing": missing}
+
+
+def classify_airbase(parking_count: int, runway_lengths: list[float]) -> str:
+    """Classify using parking capacity; runway data must be present and valid."""
+    import math
+    if type(parking_count) is not int or parking_count < 0:
+        raise ValueError("Invalid parking count")
+    if not isinstance(runway_lengths, (list, tuple)) or not runway_lengths:
+        raise ValueError("Runway geometry unavailable")
+    if any(type(n) not in (int, float) or not math.isfinite(n) or n <= 0
+           for n in runway_lengths):
+        raise ValueError("Invalid runway geometry")
+    if parking_count <= 8:
+        return "small"
+    if parking_count <= 16:
+        return "medium"
+    if parking_count <= 28:
+        return "large"
+    return "huge"
+
+
+def candidate_is_clear(*, terrain_ok: bool, runway_clear: bool,
+                       parking_clear: bool, footprint_clear: bool,
+                       slope_ok: bool) -> bool:
+    """Hard safety gate for a complete formation footprint."""
+    return all((terrain_ok, runway_clear, parking_clear, footprint_clear, slope_ok))
