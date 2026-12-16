@@ -87,6 +87,8 @@ def validate(data):
         world04.valid_world(data)
     if data['version']==5:
         territory06.validate_capture_losses(data['territory'],data['world'].get('garrisonLosses',[]))
+    if data['version']==5:
+        enemy_counter18.validate_ownership(data['territory'],data.get('enemy',{}).get('counterattacks',{}),data['world'].get('garrisonLosses',[]))
     if 'enemy' in data:
         enemy06.validate(data['enemy'],CONFIG,data['seconds'],data.get('world',{}).get('garrisonLosses',[]))
     return data
@@ -296,8 +298,9 @@ class Campaign(Management,world04.HostWorld):
         next_territory=territory06.from_capture_wire(capture_wire,next_world.get('garrisonLosses',[])) if capture_wire is not None else self.territory.copy()
         flight_wire,counter_wire=enemy_counter18.split(flight_wire)
         counter=enemy_counter18.confirm(self.enemy.get('counterattacks',{}),counter_wire,seconds,self.territory)
-        enemy_counter18.validate_reversion(self.territory,next_territory,counter)
+        enemy_counter18.validate_reversion(self.territory,next_territory,counter,next_world.get('garrisonLosses',[]))
         counter=enemy_counter18.confirm(counter,None,seconds,next_territory)
+        enemy_counter18.validate_ownership(next_territory,counter,next_world.get('garrisonLosses',[]))
         # New territory applies only after the verified checkpoint.
         calculate_income=getattr(self,'calculate_income',economy05.income)
         calculate_policy=getattr(self,'calculate_policy',economy05.site_policy)
