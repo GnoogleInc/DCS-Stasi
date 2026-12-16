@@ -1,6 +1,6 @@
 -- Native DCS flights; prepaid and verified aircraft can conduct local CAP.
 local enemyAir={manifest={},states={},flights={},cooldown={},next=0,serial=0,synced=false,quarantine={},pendingSpawn={},modelRetry={},
-    requests={},grants={},requestStarted={},requestSerial=0,profiles=__RED_LOADOUT_PROFILES__,reconTargets={},reconCursor=0,qrfQueue={},qrfServed={},qrfCooldown={},
+    requests={},grants={},requestStarted={},requestSerial=0,profiles=__RED_LOADOUT_PROFILES__,reconTargets={},reconCursor=0,qrfQueue={},qrfServed={},qrfCooldown={},strikeServed={},strikeCooldown={},
     drones={['RQ-1A Predator']=true,['MQ-9 Reaper']=true,['WingLoong-I']=true}}
 -- __RED_PATROL_TASKS__
 -- __RED_RECON_TASKS__
@@ -407,6 +407,8 @@ function enemyAir.observeSpawn(now,mutate)
                 enemyAir.pendingSpawn[id]=nil
                 enemyAir.flights[id]=r
                 if r.strikeSite then
+                    enemyAir.strikeServed[r.strikeSite]=r.strikeAt
+                    enemyAir.strikeCooldown[r.strikeSite]=now+600
                     enemyAir.lastGroundRole=enemyAir.lastGroundRole or {}
                     enemyAir.lastGroundRole[enemyAir.modelRole(r.model)]=now
                 end
@@ -523,7 +525,7 @@ function enemyAir.launch(r,now,grant,reconTarget,qrf,strikeTarget)
         payload={pylons=pylons,fuel=info.desc.fuelMassMax or 2000,flare=0,chaff=0,gun=0}}}}
     local record={name=name,group=groupName,departure=mode,departurePoint=stand,recon=reconTarget~=nil,reconSite=reconTarget and reconTarget.id,
         qrf=qrf and qrf.site,qrfAt=qrf and qrf.at,
-        strikeSite=strikeTarget and strikeTarget.site.id,cleanRecon=reconTarget~=nil and grant==nil,
+        strikeSite=strikeTarget and strikeTarget.site.id,strikeAt=strikeTarget and strikeTarget.seconds,cleanRecon=reconTarget~=nil and grant==nil,
         expectedMissiles=profile and profile.category=="missile" and profile.count or nil,
         expectedBombs=profile and profile.category=="bomb" and profile.count or nil}
     if grant then
@@ -547,6 +549,60 @@ function enemyAir.pickQrf(now)
             and (enemyAir.qrfServed[request.site] or -1)<request.at
             and now>=(enemyAir.qrfCooldown[request.site] or 0) then return request end
     end
+end
+-- Reuse a spare airborne game patrol rather than launching another aircraft.
+-- One CAP remains on its original assignment; only a verified controller is retasked.
+function enemyAir.retaskQrf(now)
+    local request=enemyAir.pickQrf(now)
+    if not request or now<(enemyAir.nextRetask or 0) then return false end
+    enemyAir.nextRetask=now+30
+    local site=territoryCapture.byId[request.site]
+    local count,best,bestDistance=0,nil,nil
+    for id,r in pairs(enemyAir.flights) do
+        if enemyAir.states[id]=="p" and not r.retiring then
+            local u=enemyAir.unit(r)
+            if u and u:inAir() then count=count+1 end
+            local fuel=u and u:getFuel()
+            if u and u:inAir() and finite(fuel) and fuel>0.35 then
+                local armed=false
+                for _,entry in pairs(u:getAmmo() or {}) do
+                    if entry.desc and entry.desc.category==Weapon.Category.MISSILE and (entry.count or 0)>0 then armed=true end
+                end
+                local p=u:getPoint()
+                local home=enemyAir.home(r)
+                if armed and p and home then
+                    local d=distance(p,site)
+                    if not bestDistance or d<bestDistance or (d==bestDistance and tonumber(id)<tonumber(best.id)) then
+                        best,bestDistance=r,d
+                    end
+                end
+            end
+        end
+    end
+    if count<2 or not best then return false end
+    local u=enemyAir.unit(best)
+    local home=enemyAir.home(best)
+    local g=u and u:getGroup()
+    local controller=g and g:getController()
+    if not controller or not home then return false end
+    local p,h=u:getPoint(),home:getPoint()
+    local altitude=math.max(p.y,land.getHeight({x=site.x,y=site.z})+1500)
+    for i=0,20 do
+        local t=i/20
+        altitude=math.max(altitude,land.getHeight({x=p.x+(site.x-p.x)*t,y=p.z+(site.z-p.z)*t})+1000)
+    end
+    local start,patrol,finish=enemyAir.patrolTasks(true,site.x,site.z,altitude,130)
+    local route={
+        {type="Turning Point",action="Turning Point",x=p.x,y=p.z,alt=p.y,alt_type="BARO",speed=130,task=start},
+        {type="Turning Point",action="Turning Point",x=site.x,y=site.z,alt=altitude,alt_type="BARO",speed=130,task=patrol},
+        {type="Land",action="Landing",airdromeId=home:getID(),x=h.x,y=h.z,alt=h.y,alt_type="BARO",speed=90,task=finish}}
+    if controller:setTask({id="Mission",params={route={points=route}}})==false then return false end
+    best.qrf=request.site;best.qrfAt=request.at
+    enemyAir.qrfServed[request.site]=request.at
+    enemyAir.qrfCooldown[request.site]=now+600
+    enemyAir.change(best.id,"q")
+    log("Red airborne patrol reassigned "..best.id.." site "..request.site)
+    return true
 end
 -- Report native presence separately from the durable operations ledger.
 function enemyAir.reportPresence(now)
@@ -581,13 +637,17 @@ function enemyAir.strikeTarget(now)
     local best
     for id,row in pairs(enemyAir.intel) do
         local site=territoryCapture.byId[id]
-        if site and site.owner=="blue" and not assigned[id] and row.groundGroup and at>=row.seconds and at-row.seconds<900 then
+        if site and site.owner=="blue" and not assigned[id] and row.groundGroup and at>=row.seconds and at-row.seconds<900
+            and (enemyAir.strikeServed[id] or -1)<row.seconds and now>=(enemyAir.strikeCooldown[id] or 0)
+            and (row.airDefence or 0)<2 and (row.air or 0)<3 then
             local ok,valid=pcall(function()
                 local g=Group.getByName(row.groundGroup)
                 return g and g:isExist() and g:getID()==row.groundGroupId and g:getCoalition()==coalition.side.BLUE
             end)
-            if ok and valid and (not best or row.seconds>best.seconds or (row.seconds==best.seconds and id<best.site.id)) then
-                best={site=site,groupId=row.groundGroupId,seconds=row.seconds}
+            local score=math.min(8,row.ground or 0)*5+(900-(at-row.seconds))/90
+                - (row.airDefence or 0)*12-(row.air or 0)*6
+            if ok and valid and (not best or score>best.score or (score==best.score and id<best.site.id)) then
+                best={site=site,groupId=row.groundGroupId,seconds=row.seconds,score=score}
             end
         end
     end
@@ -603,7 +663,9 @@ function enemyAir.poll(players,now,mutate)
         if enemyAir.observeSpawn(now,mutate) then return true end
         enemyAir.reconScan(now)
         if enemyAir.observe(now,mutate) then return true end
-        if not mutate or not enemyAir.startupPublished or now<enemyAir.next then return false end
+        if not mutate or not enemyAir.startupPublished then return false end
+        if enemyAir.retaskQrf(now) then return true end
+        if now<enemyAir.next then return false end
         local n,drones=enemyAir.quarantineCount()
         local pending=0
         for _,flight in pairs(enemyAir.flights) do if flight.recon then drones=drones+1 elseif not flight.delivery then n=n+1 end end
@@ -623,26 +685,44 @@ function enemyAir.poll(players,now,mutate)
         local ids={}
         for id in pairs(enemyAir.manifest) do ids[#ids+1]=id end
         local target=enemyAir.strikeTarget(now)
-        local groundActive=false
-        for _,flight in pairs(enemyAir.flights) do if flight.strikeSite then groundActive=true end end
-        for _,flight in pairs(enemyAir.pendingSpawn) do if flight.strikeSite then groundActive=true end end
+        local qrf=enemyAir.pickQrf(now)
+        local groundActive,capActive=false,false
+        local function countRole(flight)
+            if flight.strikeSite then groundActive=true end
+            if not flight.recon and not flight.delivery and not flight.strikeSite and not flight.qrf then capActive=true end
+        end
+        for _,flight in pairs(enemyAir.flights) do countRole(flight) end
+        for _,flight in pairs(enemyAir.pendingSpawn) do countRole(flight) end
         local function priority(id)
-            if enemyAir.grants[id] and enemyAir.requests[id]==enemyAir.grants[id].nonce then return 0 end
             local role=enemyAir.modelRole(enemyAir.manifest[id].model)
-            if target and not groundActive and (role=="strike" or role=="bomber") then return 1 end
-            return 2
+            local granted=enemyAir.grants[id] and enemyAir.requests[id]==enemyAir.grants[id].nonce
+            -- Keep a CAP slot available, then respond to live game reports.
+            -- Grants remain useful but never outrank the missing defensive role.
+            if not capActive and role=="fighter" then return granted and 0 or 1 end
+            if qrf and role=="fighter" then return granted and 2 or 3 end
+            if target and not groundActive and (role=="strike" or role=="bomber") then return granted and 4 or 5 end
+            if granted then return 6 end
+            return 7
+        end
+        local function siteDistance(row)
+            local role=enemyAir.modelRole(row.model)
+            local dest=role=="fighter" and qrf and capActive and territoryCapture.byId[qrf.site]
+                or ((role=="strike" or role=="bomber") and target and target.site)
+            local home=territoryCapture.byId[row.base]
+            return dest and home and distance(home,dest) or 0
         end
         table.sort(ids,function(a,b)
             local x,y=priority(a),priority(b)
             if x~=y then return x<y end
-            if x==1 then
-                local last=enemyAir.lastGroundRole or {}
-                local ra,rb=enemyAir.modelRole(enemyAir.manifest[a].model),enemyAir.modelRole(enemyAir.manifest[b].model)
-                local la,lb=last[ra] or -1,last[rb] or -1
-                if la~=lb then return la<lb end
-            end
+            local da,db=siteDistance(enemyAir.manifest[a]),siteDistance(enemyAir.manifest[b])
+            if da~=db then return da<db end
             return tonumber(a)<tonumber(b)
         end)
+        local fighterPending=false
+        for id in pairs(enemyAir.requests) do
+            local row=enemyAir.manifest[id]
+            if row and enemyAir.modelRole(row.model)=="fighter" then fighterPending=true end
+        end
         for _,id in ipairs(ids) do
             local r=enemyAir.manifest[id]
             if (r.status=="a" or r.status=="f" or r.status=="p" or r.status=="r" or r.status=="q") and not enemyAir.states[id] and not enemyAir.pendingSpawn[id] and now>=(enemyAir.cooldown[id] or 0) and now>=(enemyAir.modelRetry[r.model] or 0) then
@@ -667,14 +747,16 @@ function enemyAir.poll(players,now,mutate)
                     local grant=enemyAir.grants[id]
                     local groundRole=enemyAir.modelRole(r.model)~="fighter"
                     if grant and enemyAir.requests[id]==grant.nonce then
-                        if not groundRole or (target and not groundActive) then
-                            if enemyAir.launch(r,now,grant,nil,not groundRole and enemyAir.pickQrf(now) or nil,groundRole and target or nil) then return true end
+                        if not groundRole or (target and not groundActive and (capActive or not fighterPending)) then
+                            if enemyAir.launch(r,now,grant,nil,not groundRole and capActive and qrf or nil,groundRole and target or nil) then return true end
                         end
-                    elseif not enemyAir.requests[id] and n+pending<2 and (not groundRole or (target and not groundActive)) then
+                    elseif not enemyAir.requests[id] and n+pending<2 and
+                        (not groundRole or (target and not groundActive and (capActive or not fighterPending))) then
                         enemyAir.requestSerial=enemyAir.requestSerial+1
                         enemyAir.requests[id]=tostring(enemyAir.requestSerial)
                         enemyAir.requestStarted[id]=now
                         checkpointRequested=true;pending=pending+1
+                        if not groundRole then fighterPending=true end
                     end
                 end
             end
