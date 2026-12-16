@@ -174,3 +174,49 @@ def candidate_is_clear(*, terrain_ok: bool, runway_clear: bool,
                        slope_ok: bool) -> bool:
     """Hard safety gate for a complete formation footprint."""
     return all((terrain_ok, runway_clear, parking_clear, footprint_clear, slope_ok))
+
+# Stock DCS Mission Editor type strings found in the DCS unit database/list.
+# S-200/SA-5 is intentionally absent: no stock DCS ground-unit type was found.
+# Keep component types explicit; a battery is a group, not one unit type.
+DCS_UNIT_TYPES = {
+    "s300ps": {
+        "command": ["S300PS_54K6_cp"],
+        "search_radar": ["S300PS_64H6E_sr"],
+        "tracking_radar": ["S300PS_40B6M_tr", "S300PS_40B6MD_sr"],
+        "launchers": ["S300PS_5P85C_ln", "S300PS_5P85D_ln"],
+    },
+    "kub": {
+        "radar": ["Kub_1S91_str"],
+        "launchers": ["Kub_2P25_ln"],
+    },
+    "buk_m1": {
+        "search_radar": ["SA11_Buk_SR_9S18M1"],
+        "command": ["SA11_Buk_CC_9S470M1"],
+        "launchers": ["SA11_Buk_LN_9A310M1"],
+    },
+    "osa": {
+        "launchers": ["Osa_9A33_ln"],
+        "reload_vehicle": ["SA8_Osa_LD_9T217"],
+    },
+    "tor_m1": {
+        "launchers": ["Tor_9A331"],
+    },
+    "shilka": {
+        "aaa": ["ZSU234_Shilka"],
+    },
+    "tunguska": {
+        "aaa": ["_2S6_Tunguska"],
+    },
+    "s125": {
+        "search_radar": ["p19_s125_sr"],
+        "tracking_radar": ["snr_s125_tr"],
+        "launchers": ["_5p73_s125_ln"],
+    },
+}
+
+
+def native_unit_types(system_id: str) -> dict:
+    """Return verified stock Mission Editor type identifiers for a system."""
+    if system_id not in DCS_UNIT_TYPES:
+        raise ValueError(f"No verified stock DCS unit types for {system_id}")
+    return {component: list(types) for component, types in DCS_UNIT_TYPES[system_id].items()}
