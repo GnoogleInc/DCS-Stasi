@@ -760,7 +760,7 @@ class DebugBridge:
             if config is not None:
                 if self.reader.snapshot().get('release') != release.CURRENT:
                     raise RuntimeError('Host Foundation '+release.CURRENT+' for Market orders.')
-                if isinstance(order,dict) and order.get('basket'):
+                if isinstance(order,dict) and order.get('basket') and order.get('kind')!='Supplies':
                     warehouse_catalog.require_ready(self.depot,self.depot_unavailable,order['basket'])
                 action,kind=market03.prepare(self,config,order,request_id,free=free)
             if capture_order is not None:

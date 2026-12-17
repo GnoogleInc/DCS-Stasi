@@ -623,3 +623,8 @@ A DCS group has one controller. Apply group task changes once and keep the
 individual purchased identities separate. Do not remove a group until every
 surviving member is independently verified on the ground. Native testing is
 still required for this new paired departure path.
+
+### 06a67 — virtual supply points
+Supply points do not need DCS warehouse ammunition entries or cargo aircraft.
+An immediate mission receipt followed by the existing checkpoint credits the
+HQ ledger and republishes the construction budget, without a freight flight.

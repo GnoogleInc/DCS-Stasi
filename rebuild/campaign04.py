@@ -58,7 +58,7 @@ def validate(data):
         raise ValueError('Invalid fleet')
     seen=set()
     for o in data['orders']:
-        if not ID.fullmatch(o['id']) or o['id'] in seen or o['action'] not in ('supplier','receipt','aircraft','capture'):
+        if not ID.fullmatch(o['id']) or o['id'] in seen or o['action'] not in ('supplier','receipt','aircraft','capture','supplies'):
             raise ValueError('Invalid order')
         seen.add(o['id'])
         if o['status']=='restart':
@@ -66,7 +66,7 @@ def validate(data):
                 raise ValueError('Invalid interrupted delivery')
         elif o['status'] not in FINAL:
             raise ValueError('Invalid order state')
-        if type(o['cost']) is not int or o['cost']<0 or (o['cost']==0 and (data['version']<5 or o['action'] not in ('aircraft','supplier'))) or not isinstance(o['basket'],dict):
+        if type(o['cost']) is not int or o['cost']<0 or (o['cost']==0 and (data['version']<5 or o['action'] not in ('aircraft','supplier','supplies'))) or not isinstance(o['basket'],dict):
             raise ValueError('Invalid manifest')
     verify_orders(data)
     if data["version"]>=3:
@@ -401,7 +401,7 @@ class Campaign(Management,world04.HostWorld):
             self.b.territory_view=(self.session,next_territory.copy())
             self.b.economy_view=(self.session,next_economy.copy(),orders,seconds)
             self.b.saved_receipts=(self.session,{o['id']:o['kind'] for o in orders
-                                  if o['action'] in ('supplier','aircraft') and o['status']=='complete'})
+                                  if o['action'] in ('supplier','aircraft','supplies') and o['status']=='complete'})
             self.garrison_losses=next_world.get('garrisonLosses',[])
             self.baseline={o['id']:o['status'] for o in orders}
             self.b.saved_orders=(self.session,self.baseline.copy())

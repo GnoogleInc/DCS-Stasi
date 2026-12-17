@@ -140,9 +140,9 @@ local nextRamp=started+5
 local warned={}
 local retryAt={}
 local lastRampReport=""
-local function log(s) env.info("[STASI-06a66] "..s) end
+local function log(s) env.info("[STASI-06a67] "..s) end
 local function warn(s)
-    if not warned[s] then warned[s]=true;env.warning("[STASI-06a66] "..s) end
+    if not warned[s] then warned[s]=true;env.warning("[STASI-06a67] "..s) end
 end
 -- Generated from sites06.json; legacy Crossfire circle/quad rendering.
 local territoryMap={sites={
@@ -690,7 +690,7 @@ local function status(event)
     local parts={}
     for k,n in pairs(stock) do parts[#parts+1]=k..":"..n end
     table.sort(parts)
-    local line=string.format("[STASI-06a66] elapsed=%.1f %s Rayak | stock=%s | occupied=%d | parked=%d | held=%d | lost=%d",
+    local line=string.format("[STASI-06a67] elapsed=%.1f %s Rayak | stock=%s | occupied=%d | parked=%d | held=%d | lost=%d",
         (terminalTime or timer.getTime()-started+campaignOffset),event,table.concat(parts,","),sum.occupied,sum.parked,sum.held,sum.lost)
     env.info(line);return line
 end
@@ -1244,6 +1244,17 @@ function StasiDebug.submit(session,id,action,kind,quantity,manifest)
     if session~=debugSession or type(id)~="string" or #id~=32 or not id:match("^[a-f0-9]+$") then return "wrong session" end
     if terminal then return "invalid" end
     if debugSeen[id] then return "duplicate" end
+    -- General supplies are campaign points, not a native warehouse payload.
+    -- Confirm the purchase immediately; the checkpoint publishes the new build budget.
+    if action=="supplies" then
+        local n=type(kind)=="string" and tonumber(kind:match("^Supplies%-(%d+)$"))
+        if not n or n<1 or n>10000 or quantity~=1 or (manifest and manifest~="") then return "invalid" end
+        debugSeen[id]=true
+        debugAck(id,"applied","Instant HQ supply purchase")
+        outcomes[id]="complete"
+        log("debug flight session="..debugSession.." id="..id.." type="..kind.." state=complete")
+        return "queued"
+    end
     -- Legacy diagnostic fixtures are offline only; use real Market orders.
     if action=="airfield" then return landingTests.control(id,kind,quantity,manifest) end
     if type(kind)~="string" or #kind<1 or #kind>80 or not kind:match("^[%w _/%-%.]+$") or

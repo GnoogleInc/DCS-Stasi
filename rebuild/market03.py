@@ -89,39 +89,28 @@ def prepare(bridge,config,q,key,free=False):
         raise ValueError('Bad manifest')
     totals=summary(bridge,config)
     if type(q['revision']) is not int or q['revision']!=totals['revision']:
-        raise RuntimeError('Orders changed. Refresh the Market.')
+        raise RuntimeError('Orders changed. Refresh the map.')
     discount=0 if free else totals['factory_discount']
     if 'discount' in q and (type(q['discount']) is not int or q['discount']!=discount):
-        raise RuntimeError('Factory ownership changed. Refresh the Market quote.')
+        raise RuntimeError('Factory ownership changed. Refresh the map quote.')
     kind,items=q['kind'],q['basket']
     if not isinstance(kind,str) or not isinstance(items,dict):
         raise ValueError('Invalid model or cargo')
     mass=0
-    if items:
-        if kind not in LIMITS:
-            raise ValueError('Invalid carrier')
-        action='supplier'
-        freight_prices.check_catalog(config)
-        warehouse_catalog.validate_catalog(config)
-        cost=0
-        for sku,n in items.items():
-            c=config['catalog'].get(sku)
-            if not c or type(n) is not int or n<1:
-                raise ValueError('Invalid cargo')
-            if c['kind']=='weapon':
-                raise ValueError('Aircraft ammunition is unlimited; weapons are charged when loaded or rearmed.')
-            if c['kind']=='part' and not free:
-                raise ValueError('Legacy component purchases replaced by general supplies')
-            mass+=c['mass']*n
-        cost=sum(economy05.discounted_price(freight_prices.prices(freight_prices.CURRENT)[sku],discount)*n for sku,n in items.items())
-        if mass>LIMITS[kind]:
-            raise ValueError('Over capacity')
-        if supply06.SKU in items:
-            view=totals['supplies']
-            if view is None:
-                raise RuntimeError('Wait for the verified campaign supply ledger.')
-            if items[supply06.SKU]>view['free']:
-                raise RuntimeError('Insufficient HQ storage after pending supply deliveries.')
+    if kind=='Supplies':
+        if set(items)!={supply06.SKU} or type(items[supply06.SKU]) is not int or items[supply06.SKU]<1:
+            raise ValueError('Invalid supply quantity')
+        view=totals['supplies']
+        if view is None:
+            raise RuntimeError('Wait for the verified HQ supply ledger.')
+        n=items[supply06.SKU]
+        if n>view['free']:
+            raise RuntimeError('Insufficient HQ storage.')
+        action='supplies'
+        kind='Supplies-'+str(n)
+        cost=economy05.discounted_price(config['catalog'][supply06.SKU]['price'],discount)*n
+    elif items:
+        raise ValueError('Cargo purchases are disabled. Buy general supplies directly at HQ on the map.')
     else:
         action='aircraft'
         cost=config['aircraft_prices'].get(kind)

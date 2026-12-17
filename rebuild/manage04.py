@@ -37,7 +37,7 @@ def verify_orders(data):
             fields.add('price_version')
         discount=o.get('discount',0)
         if 'discount' in o:
-            if data['version']!=5 or o['action'] not in ('supplier','aircraft') or type(discount) is not int or discount!=10:
+            if data['version']!=5 or o['action'] not in ('supplier','aircraft','supplies') or type(discount) is not int or discount!=10:
                 raise ValueError('Invalid order discount')
             fields.add('discount')
         if set(o)!=fields or type(o['mass']) is not int:
@@ -55,6 +55,11 @@ def verify_orders(data):
             cost=sum(economy05.discounted_price(prices[sku],discount)*n for sku,n in o['basket'].items())
             if mass>LIMITS[o['kind']]:
                 raise ValueError('Excess cargo')
+        elif o['action']=='supplies':
+            n=o['basket'].get('supplies')
+            if set(o['basket'])!={'supplies'} or type(n) is not int or not 1<=n<=10000 or o['kind']!='Supplies-'+str(n) or o['status'] not in ('complete','rejected'):
+                raise ValueError('Invalid instant supply receipt')
+            mass,cost=0,economy05.discounted_price(CONFIG['catalog']['supplies']['price'],discount)*n
         elif o['action']=='capture':
             from ground06 import CAPTURE_COST,capture_kind
             mode,_=capture_kind(o['kind'])
@@ -69,7 +74,7 @@ def verify_orders(data):
             mass,cost=0,economy05.discounted_price(CONFIG['aircraft_prices'][o['kind']],discount)
         # The authenticated debug market can issue valid catalogued deliveries
         # at zero cost. Keep all model, manifest, mass and state checks intact.
-        if data['version']==5 and o['action'] in ('aircraft','supplier') and type(o['cost']) is int and o['cost']==0:
+        if data['version']==5 and o['action'] in ('aircraft','supplier','supplies') and type(o['cost']) is int and o['cost']==0:
             cost=0
         if (cost,mass)!=(o['cost'],o['mass']):
             raise ValueError('Incorrect order total')

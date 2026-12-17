@@ -1,5 +1,5 @@
 """Persistent player supplies. Pure checkpoint accounting, no simulated spawn.
-Native supplier receipts are the sole source of purchased supply credit.
+Verified purchase receipts are the source of purchased supply credit.
 """
 import json
 from pathlib import Path
@@ -21,7 +21,7 @@ def capacity(site):
 
 
 def quantity(order):
-    return order['basket'].get(SKU,0) if order['action']=='supplier' else 0
+    return order['basket'].get(SKU,0) if order['action'] in ('supplier','supplies') else 0
 
 
 def received(orders):
@@ -132,3 +132,4 @@ def reference():
     return dict(version=RULES['version'],recipes=RULES['recipes'],
                 capacity=RULES['capacity'],price=RULES['point_price'],
                 mass=RULES['point_mass'],opening=OPENING)
+
