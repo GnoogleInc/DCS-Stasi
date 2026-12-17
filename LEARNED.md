@@ -606,3 +606,8 @@ the owner verifies them live; do not promote assumptions to observed facts.
   Native capacity and active assignment coverage are different counts; returned
   aircraft still occupy native capacity until recovery. Prevent concurrent
   duplicate jobs across transport modes and deduplicate overlapping survey IDs.
+
+- **06a64 varied sites:** derive the per-site opening roster once for host
+  loss/replacement counts and generated native Lua. Sensor persistence applies
+  to the whole native group and has a potentially substantial simulation cost;
+  native DCS detection and interception remain simulator-controlled.

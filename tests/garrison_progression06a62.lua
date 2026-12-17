@@ -16,3 +16,10 @@ assert(r.units[1]=="NEW-A" and r.units[2]=="NEW-B" and r.units[3]=="FIXED" and r
 assert(not garrison.rosterDue(r,3600))
 assert(#r.units==4)
 print("Timed DCS roster progression and paid source inheritance passed")
+
+-- A surviving sensor keeps its DCS group persistent; historical losses do not.
+garrison.lost={}
+garrison.radarModels={["NEW-A"]=true}
+assert(garrison.hasLiveRadar(r))
+garrison.lost["1:1"]=true;garrison.lost["1:4"]=true
+assert(not garrison.hasLiveRadar(r))

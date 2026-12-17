@@ -66,8 +66,22 @@ GROUND_PROFILES={
 OLDER_GROUND={"T-72B":"T-55","BMP-3":"BMP-1","BMP-2":"BTR-80"}
 MODERNIZATION_SECONDS_PER_PERCENT=360
 
-def packages(kind):
-    return list(enemy_air_defence.defence_packages(kind))+[
+SMALL_SITE_ROLES={
+    "Light": ("aaa",),
+    "Moderate": ("short","aaa"),
+    "Heavy": ("short","short","aaa"),
+    "Fortified": ("short","short","aaa","aaa"),
+}
+
+def difficulty(site):
+    if site['kind'] not in ('outpost','oil','factory'):
+        return 'Major' if site['kind']=='airbase' else 'Dedicated'
+    roll=int.from_bytes(hashlib.sha256(f"game-difficulty:{site['id']}".encode()).digest()[:4],"big")%100
+    return 'Light' if roll<20 else 'Moderate' if roll<60 else 'Heavy' if roll<90 else 'Fortified'
+
+def packages(kind,site=None):
+    roles=SMALL_SITE_ROLES.get(difficulty(site)) if site is not None else None
+    return list(enemy_air_defence.defence_packages(kind,roles))+[
         ((OLDER_GROUND.get(model,model),),(model,)) for model in GROUND_PROFILES[kind]]
 
 GARRISON_PROFILES={
@@ -81,30 +95,51 @@ def modernization_percent(seconds):
 def modernization_plan(site):
     # Same threshold for every native component of a game defence package.
     rows=[]
-    for i,(old,new) in enumerate(packages(site['kind'])):
+    for i,(old,new) in enumerate(packages(site['kind'],site)):
         threshold=1+int.from_bytes(hashlib.sha256(f"{site['id']}:{i}".encode()).digest()[:4],"big")%100
         rows.extend((new_model,threshold if old_model!=new_model else 0)
                     for old_model,new_model in zip(old,new))
     return rows
 
+def opening_roster(site):
+    return [model for old,_ in packages(site['kind'],site) for model in old]
+
 def garrison_roster(site,seconds):
     percent=modernization_percent(seconds)
-    base=GARRISON_PROFILES[site['kind']]
+    base=opening_roster(site)
     plan=modernization_plan(site)
     return [modern if threshold and threshold<=percent else old
             for old,(modern,threshold) in zip(base,plan)]
+
+def radar_models():
+    ad=enemy_air_defence
+    result=set(ad.EARLY_WARNING_RADARS.values())
+    for role,(old,new) in ad.PAIRINGS.items():
+        for system in (old,new):
+            for component,models in ad.native_unit_types(system).items():
+                if 'radar' in component or component in ('search_radar','tracking_radar') or role in ('short','aaa'):
+                    result.update(models)
+            if system=='buk_m1':
+                result.update(ad.native_unit_types(system)['launchers'])
+    return sorted(result)
 
 def modernization_wire():
     # Generated once into the native runtime: the host and Lua share exact
     # thresholds/model IDs, avoiding cross-language hash divergence.
     parts=[]
+    openings=[]
     for site in SITES:
         if site['owner']!='red':
             continue
         rows=','.join("{"+json.dumps(model)+","+str(threshold)+"}" for model,threshold in modernization_plan(site))
         parts.append(f"[{site['id']}]={{"+rows+"}")
+        models=','.join(json.dumps(model) for model in opening_roster(site))
+        openings.append(f"[{site['id']}]={{"+models+"}")
     return ("garrison.modernizationSeconds="+str(MODERNIZATION_SECONDS_PER_PERCENT)+"\n"+
-            "garrison.modernization={"+",".join(parts)+"}\n").encode('ascii')
+            "garrison.modernization={"+",".join(parts)+"}\n"+
+            "garrison.siteOpening={"+",".join(openings)+"}\n"+
+            "garrison.radarModels={"+",".join("["+json.dumps(model)+"]=true" for model in radar_models())+"}\n"+
+            "for id,models in pairs(garrison.siteOpening) do local r=garrison.sites[id]; if r then r.units=models end end\n").encode('ascii')
 
 PROMOTED=frozenset(["1968","1969","1972","741","746","747","870","871"])
 
@@ -159,7 +194,7 @@ def migrate_opening(data):
         kind=s['kind']
         previous_count=3 if kind=='outpost' and previous<3 else len(PREVIOUS_PROFILES[kind])
         if owners.get(key)=='blue' or all(f'{key}:{i}' in losses for i in range(1,previous_count+1)):
-            losses.update(f'{key}:{i}' for i in range(1,GARRISON_COUNTS[kind]+1))
+            losses.update(f'{key}:{i}' for i in range(1,len(opening_roster(s))+1))
     world['garrisonLosses']=sorted(losses)
     return dict(data,territory=owners,world=world,opening_policy=OPENING_POLICY)
 
@@ -184,7 +219,7 @@ def owned_kinds(state):
 GARRISON_COUNTS={kind:len(units) for kind,units in GARRISON_PROFILES.items()}
 EXPANSION_SLOTS=4
 NEUTRAL_FIELDS={str(s['id']) for s in SITES if s['owner']=='neutral' and s['kind']!='airbase'}
-GARRISON_SLOTS={f"{s['id']}:{i}" for s in SITES if s['owner']=='red' for i in range(1,GARRISON_COUNTS[s['kind']]+1)}
+GARRISON_SLOTS={f"{s['id']}:{i}" for s in SITES if s['owner']=='red' for i in range(1,len(opening_roster(s))+1)}
 GARRISON_SLOTS.update(f'{k}:{i}' for k in NEUTRAL_FIELDS for i in range(1,EXPANSION_SLOTS+1))
 
 def validate_losses(losses):

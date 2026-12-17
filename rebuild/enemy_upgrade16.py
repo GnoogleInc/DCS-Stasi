@@ -8,7 +8,7 @@ MAX_SLOTS=256
 
 
 def baseline(key):
-    return territory06.GARRISON_COUNTS[SITES[key]['kind']]
+    return len(territory06.opening_roster(SITES[key]))
 
 
 def validate(rows,seconds,losses=None):

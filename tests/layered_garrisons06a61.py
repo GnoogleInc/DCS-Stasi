@@ -45,16 +45,32 @@ class LayeredGarrisons(unittest.TestCase):
             if site['owner']!='red':
                 continue
             plan=territory06.modernization_plan(site)
-            initial=territory06.GARRISON_PROFILES[site['kind']]
+            initial=territory06.opening_roster(site)
             self.assertEqual(territory06.garrison_roster(site,0),initial)
             for elapsed in range(0,36001,360):
                 models=territory06.garrison_roster(site,elapsed)
                 cursor=0
-                for old,new in territory06.packages(site['kind']):
+                for old,new in territory06.packages(site['kind'],site):
                     count=len(old)
                     self.assertIn(tuple(models[cursor:cursor+count]),(old,new))
                     cursor+=count
             self.assertEqual(territory06.garrison_roster(site,36000),[row[0] for row in plan])
+
+    def test_smaller_difficulty_changes_only_game_defence_packages(self):
+        seen=set()
+        for site in territory06.SITES:
+            if site['owner']!='red' or site['kind'] not in ('outpost','oil','factory'):
+                continue
+            label=territory06.difficulty(site)
+            seen.add(label)
+            opening=territory06.opening_roster(site)
+            ground_count=len(territory06.GROUND_PROFILES[site['kind']])
+            self.assertEqual(len(opening),ground_count+len(territory06.SMALL_SITE_ROLES[label]))
+            self.assertEqual(enemy_upgrade16.baseline(str(site['id'])),len(opening))
+            self.assertIn(f"{site['id']}:{len(opening)}",territory06.GARRISON_SLOTS)
+            self.assertNotIn(f"{site['id']}:{len(opening)+1}",territory06.GARRISON_SLOTS)
+            self.assertTrue(set(opening).intersection(territory06.radar_models()))
+        self.assertEqual(seen,set(territory06.SMALL_SITE_ROLES))
 
     def test_profiles_are_present_in_generated_native_runtime(self):
         root=Path(__file__).resolve().parents[1]
@@ -64,7 +80,9 @@ class LayeredGarrisons(unittest.TestCase):
             self.assertEqual(raw.count(expected),1)
         self.assertIn(b'local ok,g=Fleet.ground.spawn(country.id.CJTF_RED,name,units,p)',raw)
         self.assertIn(b'local range=(r.site.kind=="sam" or r.site.kind=="airbase") and 100000 or 30000',raw)
-        self.assertIn(b'nearestD<30000^2 and farthest',raw)
+        self.assertIn(b'local persistent=garrison.hasLiveRadar(r)',raw)
+        self.assertIn(b'if not persistent and d>(range+20000)^2 then',raw)
+        self.assertNotIn(b'if nearest and active<garrison.limit then',raw)
         self.assertIn(b'heading=p.heading or 0,skill="Excellent"',raw)
         self.assertIn(b'garrison.modernizationSeconds=360',raw)
         self.assertIn(b'garrison.refreshRoster(r,campaignOffset+math.floor(now-started))',raw)

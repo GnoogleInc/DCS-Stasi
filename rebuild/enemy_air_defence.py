@@ -242,7 +242,7 @@ OPENING_SYSTEMS = {
 }
 
 
-def defence_packages(kind: str) -> tuple[tuple[tuple[str, ...], tuple[str, ...]], ...]:
+def defence_packages(kind: str, roles=None) -> tuple[tuple[tuple[str, ...], tuple[str, ...]], ...]:
     """Return (older, newer) equal-size native game equipment packages."""
     recipes = {
         "s200": ("search_radar", "search_radar_alternate", "tracking_radar", "launchers", "launchers"),
@@ -259,7 +259,7 @@ def defence_packages(kind: str) -> tuple[tuple[tuple[str, ...], tuple[str, ...]]
         components=native_unit_types(system)
         return tuple(components[part][0] for part in recipes[system])
     result=[]
-    for role in OPENING_SYSTEMS[kind]:
+    for role in (OPENING_SYSTEMS[kind] if roles is None else roles):
         if role=="warning":
             result.append(((EARLY_WARNING_RADARS["1L13 EWR"],),(EARLY_WARNING_RADARS["55G6 EWR"],)))
         else:

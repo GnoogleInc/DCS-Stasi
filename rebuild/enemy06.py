@@ -472,7 +472,7 @@ def summary(state, seconds, territory, losses, config, settings=None):
                     eligible+=1
                     modern+=threshold<=target
         garrison_inventory[key]=dict(models=current,remaining=sum(current.values()),
-                                     opening=len(profile),modern=modern,eligible=eligible)
+                                     opening=len(profile),modern=modern,eligible=eligible,difficulty=territory06.difficulty(site))
     rows = state.get('airframes', [])
     stage = progression(territory, settings)
     ops=state.get('operations',{})
