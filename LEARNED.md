@@ -636,3 +636,9 @@ slots, keeping dedicated sensors separate from the outer and local groups.
 Use current mission observations for multiplayer spectator enforcement;
 the host's confirmed weapon counter prevents charging the same approved
 loadout when the next budget arrives.
+
+### 06a69 — live map editing
+Polling should update the game data without replacing active controls or
+the SVG holding a pointer capture. Keep marker refresh separate from the
+editor and defer a full redraw until editing is finished. Use delegated
+marker events so newly refreshed units remain selectable.

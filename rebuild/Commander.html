@@ -174,7 +174,7 @@ const views={};
 const parentTab=name=>tabs.find(t=>views[t]?.some(([k])=>k===name))||name;
 function openSection(name){
  if(!tabs.includes(parentTab(name)))return;
- if(name!=='Map'){mapWide=false;mapDragging=false}
+ if(name!=='Map'){mapWide=false;mapDragging=false;mapPointer=null}
  tab=name;nav();header();render();
  window.scrollTo(0,0);
 }
@@ -541,6 +541,29 @@ async function refundMapUnit(action='recover',grouped=false){
  finally{mapRefundBusy=false;render()}
 }
 let mapWide=false, measuring=false, ruler=[], followUnit=false, showLabels=true, mapCells=null;
+let mapPointer=null,mapPointerUntil=0,mapLiveMarkup='',mapRouteMarkup='',mapRefreshRequired=false,mapSession='';
+function mapGestureBusy(){
+ return mapDragging||mapPointer!==null||Date.now()<mapPointerUntil;
+}
+function mapControlFocused(){
+ return !!document.activeElement?.closest?.('#mapInfo,.mapbar,.maptools,#theatre');
+}
+function mapEditing(){
+ return !!(groundMode||groundDraft.length||groundPlacementQueue.length||groundDestination||charterDraft||fireDraft||measuring||groundRequest||groundSubmitting||mapRefundBusy||busy);
+}
+function mapHoldRefresh(){
+ return mapGestureBusy()||mapControlFocused()||mapEditing()||!!document.querySelector('#mapInfo:hover,.mapbar:hover,.maptools:hover');
+}
+document.addEventListener('pointerdown',e=>{
+ if(tab==='Map'&&e.target?.closest?.('#body'))mapPointer=e.pointerId;
+},true);
+function endMapPointer(e){
+ if(mapPointer===e.pointerId){mapPointer=null;mapPointerUntil=Date.now()+250}
+}
+document.addEventListener('pointerup',endMapPointer,true);
+document.addEventListener('pointercancel',endMapPointer,true);
+globalThis.addEventListener?.('blur',()=>{mapPointer=null;mapDragging=false});
+
 const smallIcons={outpost:'M0 -3.6L3.6 0 0 3.6 -3.6 0Z',factory:'M-3 -3H3V3H-3ZM-1 -1V1H1V-1Z',oil:'M0 -4Q6 3 0 3Q-6 3 0 -4Z',sam:'M0 -4L3.7 3H-3.7Z'};
 const mapIcons={airbase:'✈',factory:'▥',outpost:'◆',oil:'●',sam:'▲'};
 const mapDistance=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
@@ -786,8 +809,9 @@ function mapAirDefencePanel(selected){
  (draft.length?view('Unsubmitted placement draft',draft):'')+
  '<p>Catalogue preset check only; actual DCS operation and ammunition are not verified. Select individual items and place each on the map.</p></section><hr>';
 }
+function groundCanSubmit(){return !!(state?.groundControl?.enabled&&!networkError&&debugToken&&!groundRequest&&!groundSubmitting)}
 function mapGroundPanel(g){
- const items=manualItems(),systems=placementSystems(),ctl=state?.groundControl,enabled=!!(ctl?.enabled&&!networkError&&debugToken&&!groundRequest&&!groundSubmitting);
+ const items=manualItems(),systems=placementSystems(),enabled=groundCanSubmit();
  const categories=[...new Set(systems.map(r=>r.category||'Other'))].sort();
  if(!categories.includes(groundSystemCategory))groundSystemCategory=categories.includes('Air defence')?'Air defence':categories[0]||'';
  const choices=systems.filter(r=>(r.category||'Other')===groundSystemCategory).sort((a,b)=>a.label.localeCompare(b.label,undefined,{numeric:true}));
@@ -812,7 +836,7 @@ function mapGroundPanel(g){
  (components.length?'<div class="component-list"><p><strong>'+esc(system.label)+'</strong> · '+components.reduce((n,c)=>n+c.count,0)+' native unit(s)</p><div class="stock-links"><button id="groundSelectAll">Select all</button><button id="groundSelectNone">Clear</button></div>'+
  components.map((c,i)=>'<label style="display:flex;gap:8px;align-items:center;margin:8px 0"><input type="checkbox" data-ground-component="'+i+'" '+(groundComponentSelections[system.id][i]?'checked':'')+'><span>'+esc(c.native)+(c.count>1?' × '+c.count:'')+'</span><small> · '+number(c.item.points)+' supplies each</small></label>').join('')+'</div>':'<p>No placeable components are defined for this system.</p>')+
  '<label>Heading (degrees)<input id="groundHeading" type="number" min="0" max="359" step="1" value="'+groundHeading+'"></label>'+
- '<div class="stock-links"><button id="groundPlaceMode" aria-pressed="'+(groundMode==='place')+'" '+(enabled&&queue.length&&!blockedFire?'':'disabled')+'>'+(groundMode==='place'?'Finish picking':'Place selected units on map')+'</button><button id="groundMoveMode" '+(enabled&&group?'':'disabled')+'>Move selected group</button><button id="groundUnitMode" '+(enabled&&relocatableUnit(selectedUnit)?'':'disabled')+'>Move selected unit</button></div>'+
+ '<div class="stock-links"><button id="groundPlaceMode" aria-pressed="'+(groundMode==='place')+'" '+(!groundRequest&&!groundSubmitting&&(groundMode==='place'||queue.length&&!blockedFire)?'':'disabled')+'>'+(groundMode==='place'?'Finish picking':'Place selected units on map')+'</button><button id="groundMoveMode" '+(enabled&&group?'':'disabled')+'>Move selected group</button><button id="groundUnitMode" '+(enabled&&relocatableUnit(selectedUnit)?'':'disabled')+'>Move selected unit</button></div>'+
  (blockedFire?'<p>Fire-support units must be placed individually; clear the current draft or select only that unit.</p>':'')+
  '<p>'+selected.length+' component type(s) selected · '+queue.length+' map position(s) to pick · '+groundDraft.length+' item(s) drafted · '+number(cost)+' supplies</p>'+
  (groundDraft.length?'<ol>'+groundDraft.map((r,i)=>'<li>'+esc(items.find(v=>v.id===r.recipe)?.label||r.recipe)+' <small>('+r.x+', '+r.z+') · '+r.heading+'°</small> <button data-remove-draft="'+i+'" '+(groundRequest?'disabled':'')+'>Remove</button></li>').join('')+'</ol>':'')+
@@ -821,11 +845,11 @@ function mapGroundPanel(g){
  (groundDestination.unit?'<label>New heading (degrees)<input id="relocationHeading" type="number" min="0" max="359" value="'+groundDestination.heading+'"></label>'+
  '<p>Overlaps are allowed. Exact relocation uses the next saved rehost; native driving does not guarantee final heading.</p><button id="groundRelocateConfirm" '+(enabled?'':'disabled')+'>Stage relocation</button> <button id="groundDriveConfirm" '+(enabled?'':'disabled')+'>Drive now (single mobile unit)</button> <button id="groundCancelMove">Cancel</button>':'<button id="groundMoveConfirm" '+(enabled?'':'disabled')+'>Confirm group move</button>'):'')+
  (groundMode==='place'?'<p>Placement mode: click '+groundPlacementQueue.length+' remaining map position(s) in order. Next: '+esc(items.find(v=>v.id===groundPlacementQueue[0])?.label||groundRecipe)+'.</p>':groundMode==='move'||groundMode==='relocate'?'<p>Click a game-map destination, then confirm.</p>':'')+
- '<p role="status">'+esc(groundMessage||(!enabled?'Wait for the host and empty command queue.':''))+'</p></div><hr>';
+ '<p id="groundStatus" role="status">'+esc(groundMessage||(!enabled?'Wait for the host and empty command queue.':''))+'</p></div><hr>';
 }
 async function postGround(q){
  const ctl=state?.groundControl;
- if(!ctl?.enabled||groundRequest||groundSubmitting||networkError)return;
+ if(!groundCanSubmit()){groundMessage='Wait for the host and empty command queue. Your draft is retained.';render(true);return;}
  groundSubmitting=true;groundMessage='Sending request…';render(true);
  try{
     const r=await fetch('/api/ground',{method:'POST',headers:{'Content-Type':'application/json','X-Stasi-Debug':debugToken,'X-Stasi-Session':ctl.session},body:JSON.stringify(q)});
@@ -837,15 +861,22 @@ async function postGround(q){
  finally{groundSubmitting=false;render(true)}
 }
 function checkGroundResult(next){
- if(charterDraft&&next?.groundControl?.session!==charterDraft.session){charterDraft=null;charterJob='';if(groundMode==='charter_route')groundMode=''}
- if(fireDraft&&fireDraft.session!==next?.groundControl?.session){fireDraft=null;if(groundMode==='fire_point')groundMode=''}
+ const session=next?.groundControl?.session;
+ if(session&&mapSession&&session!==mapSession){
+  groundMode='';groundDraft=[];groundPlacementQueue=[];groundDestination=null;charterDraft=null;charterJob='';fireDraft=null;
+  groundMessage='Campaign session changed. Previous placement draft cleared.';
+  mapRefreshRequired=true;
+ }
+ if(session)mapSession=session;
+ if(charterDraft&&session&&session!==charterDraft.session){charterDraft=null;charterJob='';if(groundMode==='charter_route')groundMode=''}
+ if(fireDraft&&session&&fireDraft.session!==session){fireDraft=null;if(groundMode==='fire_point')groundMode=''}
  if(!groundRequest)return;
  const ctl=next?.groundControl,last=ctl?.last;
  if(ctl?.session&&ctl.session!==groundRequest.session){groundMessage='Session changed; verify prior request before retrying.';groundRequest=null;groundDraft=[];groundDestination=null;return}
  if(!last||last.id!==groundRequest.id||['submitted','queued'].includes(last.result))return;
  groundMessage=last.detail||last.result;
  if(last.result==='applied'){
-    if(groundRequest.action==='place')groundDraft=[];else if(groundRequest.action==='capture_route')charterDraft=null;else if(groundRequest.action==='fire_order')fireDraft=null;else groundDestination=null;
+    if(groundRequest.action==='place'){groundDraft=[];groundPlacementQueue=[];groundMode=''}else if(groundRequest.action==='capture_route')charterDraft=null;else if(groundRequest.action==='fire_order')fireDraft=null;else groundDestination=null;
  }
  groundRequest=null;
 }
@@ -863,14 +894,61 @@ function mapLayoutShapes(xy,scale){
  }
  return shapes.join('');
 }
+function mapFilteredUnits(){
+ const term=mapSearch.trim().toLowerCase();
+ return mapLayer==='sites'?[]:mapUnitRows().filter(u=>(mapOwner==='all'||['neutral','red','blue'][u.side]===mapOwner)&&[u.group,u.name,u.type,u.id?'#'+u.id:''].some(v=>String(v).toLowerCase().includes(term)));
+}
+const mapSelectionRing='<path d="M-10 -4V-10H-4M4 -10H10V-4M-10 4V10H-4M4 10H10V4" fill="none" stroke="#ffdb82" stroke-width="1.7"/>';
+function mapLiveObjects(units,groups,g,unit,xy){
+ const center=mapCenter||[400,260],objects=[];
+ function marker(r,key,type,active,label){
+   const [x,y]=xy(r.x,r.z);
+   if(Math.abs(y-center[1])*zoom>=550||Math.abs(x-center[0])*zoom>=1200)return;
+   const color=siteColors[['neutral','red','blue'][r.side]]||siteColors.neutral;
+   const symbol=type==='mapunit'?'<circle r="4" fill="'+color+'" stroke="#101923"/>':'<rect x="-5" y="-4" width="10" height="8" fill="#0c1721" stroke="'+color+'" stroke-width="1.6"/><path d="M-3 0H3" stroke="'+color+'"/>';
+   objects.push('<g role="button" tabindex="0" class="map-site" aria-label="'+esc(label)+'" transform="translate('+x+' '+y+') scale('+(1/zoom)+')" data-'+type+'="'+esc(key)+'"><title>'+esc(label)+'</title>'+symbol+(active?mapSelectionRing:'')+'</g>');
+ }
+ for(const row of groups)if(zoom<16&&row.key!==g?.key)marker(row,row.key,'mapgroup',false,row.name+' · '+row.units.length+' units');
+ for(const u of units)if(zoom>=16||groupKey(u)===g?.key)marker(u,unitKey(u),'mapunit',u===unit,u.type+' · '+u.name);
+ return objects.join('');
+}
+function mapLiveStatus(units,groups){
+ const live=!networkError&&state?.status==='recent'&&state?.hook==='active'&&state?.unitMap;
+ return (networkError?'Disconnected':state?.territoryReady?'Campaign ownership':'Opening preview')+' · '+(live?units.length+' units / '+groups.length+' groups'+(live.limited?' · capped':''):'Saved units only')+(state?.fogOfWar?' · Enemy units hidden':'');
+}
+function refreshMapLiveLayer(){
+ const layer=$('mapLiveUnits'),status=$('mapLiveStatus');
+ if(!layer||!siteCatalogue.length)return;
+ const units=mapFilteredUnits(),groups=mapGroups(units);
+ if(status){const statusText=mapLiveStatus(units,groups);if(status.textContent!==statusText)status.textContent=statusText}
+ // Do not detach a marker that owns a pointer or keyboard focus.
+ if(mapGestureBusy()||document.activeElement?.closest?.('#mapLiveUnits'))return;
+ const markup=mapLiveObjects(units,groups,groups.find(r=>r.key===mapGroup),units.find(u=>unitKey(u)===mapUnit),mapTransform().xy);
+ if(markup!==mapLiveMarkup){layer.innerHTML=markup;mapLiveMarkup=markup}
+ const routes=$('mapLiveRoutes');
+ if(routes){const xy=mapTransform().xy,routeMarkup=charterMapShapes(xy)+fireMapShapes(xy);if(routeMarkup!==mapRouteMarkup){routes.innerHTML=routeMarkup;mapRouteMarkup=routeMarkup}}
+ const apply=$('charterApply');if(apply)apply.disabled=!charterDraftFresh(charterCurrent())||!charterCanEdit(charterCurrent());
+ const deploy=$('groundDeploy'),message=$('groundStatus');
+ if(deploy)deploy.disabled=!groundCanSubmit()||!groundDraft.length;
+ if(message){const text=groundMessage||(!groundCanSubmit()?'Wait for the host and empty command queue.':'');if(message.textContent!==text)message.textContent=text}
+}
+function refreshMapFromPoll(signature,force=false){
+ if(force)mapRefreshRequired=true;
+ if(signature===lastSignature&&!mapRefreshRequired)return;
+ if(mapRefreshRequired&&!mapGestureBusy()&&!mapControlFocused()&&!groundSubmitting&&!busy){
+   mapRefreshRequired=false;lastSignature=signature;render(true);return;
+ }
+ if(mapHoldRefresh()){refreshMapLiveLayer();return}
+ lastSignature=signature;render(true);
+}
 function mapView(){
  if(!siteCatalogue.length)return '<p>'+esc(mapError||'Loading the Syria site catalogue…')+'</p>';
  const live=!networkError&&state?.status==='recent'&&state?.hook==='active'&&state?.unitMap;
  const sites=currentMapSites();
- const hq=headquarters(),term=mapSearch.trim().toLowerCase(),match=v=>String(v).toLowerCase().includes(term);
+ const hq=headquarters(),term=mapSearch.trim().toLowerCase();
  const visible=sites.filter(mapSiteMatches);
  const selected=visible.find(s=>s.id===siteSelected);
- const units=mapLayer==='sites'?[]:mapUnitRows().filter(u=>(mapOwner==='all'||['neutral','red','blue'][u.side]===mapOwner)&&[u.group,u.name,u.type,u.id?'#'+u.id:''].some(match));
+ const units=mapFilteredUnits();
  const groups=mapGroups(units),g=groups.find(r=>r.key===mapGroup),unit=units.find(u=>unitKey(u)===mapUnit);
  const {scale,xy}=mapTransform();
  if(followUnit&&unit)mapCenter=xy(unit.x,unit.z);
@@ -911,15 +989,8 @@ function mapView(){
      }
    }
  }
- const objects=[];
- function marker(r,key,type,active,label){
-   const [x,y]=xy(r.x,r.z);if(!near(x,y))return;
-   const color=siteColors[['neutral','red','blue'][r.side]]||siteColors.neutral;
-   const symbol=type==='mapunit'?'<circle r="4" fill="'+color+'" stroke="#101923"/>':'<rect x="-5" y="-4" width="10" height="8" fill="#0c1721" stroke="'+color+'" stroke-width="1.6"/><path d="M-3 0H3" stroke="'+color+'"/>';
-   objects.push('<g role="button" tabindex="0" class="map-site" aria-label="'+esc(label)+'" transform="'+transform(x,y)+'" data-'+type+'="'+esc(key)+'"><title>'+esc(label)+'</title>'+symbol+(active?ring:'')+'</g>');
- }
- for(const row of groups)if(zoom<16&&row.key!==g?.key)marker(row,row.key,'mapgroup',false,row.name+' · '+row.units.length+' units');
- for(const u of units)if(zoom>=16||groupKey(u)===g?.key)marker(u,unitKey(u),'mapunit',u===unit,u.type+' · '+u.name);
+ const objects=mapLiveObjects(units,groups,g,unit,xy);mapLiveMarkup=objects;
+ const routes=charterMapShapes(xy)+fireMapShapes(xy);mapRouteMarkup=routes;
  const draftMarks=groundDraft.map((r,i)=>{const [x,y]=xy(r.x,r.z);return '<g transform="'+transform(x,y)+'" pointer-events="all" cursor="move" data-draft-index="'+i+'"><circle r="6" fill="#e4c585" stroke="#18242c"/><text x="9" y="4" font-size="10" fill="#fff">'+(i+1)+'</text></g>'}).join('')+(Number.isInteger(groundDestination?.x)?(()=>{const [x,y]=xy(groundDestination.x,groundDestination.z);return '<circle cx="'+x+'" cy="'+y+'" r="'+(7/zoom)+'" fill="none" stroke="#efcc68" stroke-width="'+(2/zoom)+'"/>'})():'');
  const planned=(state?.checkpointInventory?.ground||[]).filter(r=>r.alive&&r.relocation).map(r=>{
    const [x,y]=xy(r.relocation.x,r.relocation.z),[a,b]=xy(r.x,r.z);
@@ -936,7 +1007,7 @@ function mapView(){
  selector('mapKind','Site type',[['all','All types'],...Object.entries(kindNames)],mapKind)+
  selector('mapOwner','Owner',[['all','All owners'],['blue','Blue'],['red','Red'],['neutral','Neutral']],mapOwner)+
  '<button id="resetFilters">Clear filters</button><button id="expandMap">'+(mapWide?'Exit full map':'Full map')+'</button></div>'+
- '<div class="maplayout"><div class="stage"><svg id="theatre" class="'+(measuring||groundMode?'measuring':'')+'" viewBox="'+mapBox()+'" role="group" aria-label="Syria campaign map"><g pointer-events="none">'+cells+grid+fronts+zones.join('')+mapLayoutShapes(xy,scale)+charterMapShapes(xy)+fireMapShapes(xy)+planned+draftMarks+previewHeading+'</g>'+marks.join('')+objects.join('')+'<g pointer-events="none">'+labels.join('')+measure+'</g></svg>'+
+ '<div class="maplayout"><div class="stage"><svg id="theatre" class="'+(measuring||groundMode?'measuring':'')+'" viewBox="'+mapBox()+'" role="group" aria-label="Syria campaign map"><g pointer-events="none">'+cells+grid+fronts+zones.join('')+mapLayoutShapes(xy,scale)+planned+'</g><g id="mapLiveRoutes" pointer-events="none">'+routes+'</g>'+marks.join('')+'<g id="mapLiveUnits">'+objects+'</g><g pointer-events="none">'+labels.join('')+measure+draftMarks+previewHeading+'</g></svg>'+
  '<div class="maptools"><button id="zoomOut" aria-label="Zoom out">−</button><button id="zoomIn" aria-label="Zoom in">+</button><button id="zoomReset">Fit</button><button data-hq>HQ</button><button id="mapLabels" aria-pressed="'+showLabels+'">Labels</button><button id="measure" aria-pressed="'+measuring+'">Measure</button></div>'+
  '<div class="north">↑<br>N</div><div class="scale">'+(measuring?distanceText+' · Esc to clear':'Grid '+km(gridKm*1000)+' · '+zoom.toFixed(1)+'×')+'</div></div>'+
  '<aside class="inspector" id="mapInfo">'+sitePanel(selected,hq,sites)+farpPanel(g,hq)+(g&&!farpSite(g)?mapDetails(groups,units):'')+firePanel(g)+captureRoutePanel(selected)+mapGroundPanel(g)+mapAirDefencePanel(selected)+
@@ -944,7 +1015,7 @@ function mapView(){
  (!selected&&!g?'<h3>Map guide</h3><div class="key">'+Object.entries(kindNames).map(([k,v])=>'<span><b>'+mapIcons[k]+'</b>'+v+'</span>').join('')+'<span><b>⊟</b>Group</span></div><p>Drag to pan. Scroll to zoom. Double-click to zoom in. Select a site or group to inspect it.</p><p>Use Measure and click two points for distance. Esc clears the ruler or exits full map.</p><p>Shading shows approximate ownership. Orange lines separate Blue and Red. Dashed lines border neutral territory. Zoom in for capture boundaries.</p>':'')+
  '<p>Airfield detail: native runway outlines from zoom 12×; parking terminals from 24×. Taxiway lines and terrain relief are not currently available.</p>'+
  '<button data-tab="Quick reference">Commander guide</button></aside></div>'+
- '<div class="mapstrip"><span>'+legend+'</span><span>'+(networkError?'Disconnected':state?.territoryReady?'Campaign ownership':'Opening preview')+' · '+(live?units.length+' units / '+groups.length+' groups'+(live.limited?' · capped':''):'Saved units only')+(state?.fogOfWar?' · Enemy units hidden':'')+'</span></div>';
+ '<div class="mapstrip"><span>'+legend+'</span><span id="mapLiveStatus">'+mapLiveStatus(units,groups)+'</span></div>';
 }
 function bindMap(){
  if(!siteCatalogue.length)return;
@@ -981,9 +1052,9 @@ function bindMap(){
  click('groundDeploy',()=>postGround({action:'place',site:groundSite,items:groundDraft.map(r=>({...r}))}));
  click('groundMoveConfirm',()=>{if(Number.isInteger(groundDestination?.x))postGround({action:'move',...groundDestination})});
  document.querySelectorAll('[data-remove-draft]').forEach(el=>el.onclick=()=>{groundDraft.splice(Number(el.dataset.removeDraft),1);render(true)});
- click('zoomIn',()=>{mapZoomAt(zoom*1.5);render()});
- click('zoomOut',()=>{mapZoomAt(zoom/1.5);render()});
- click('zoomReset',()=>{followUnit=false;zoom=1;mapCenter=null;render()});
+ click('zoomIn',()=>{mapZoomAt(zoom*1.5);render(true)});
+ click('zoomOut',()=>{mapZoomAt(zoom/1.5);render(true)});
+ click('zoomReset',()=>{followUnit=false;zoom=1;mapCenter=null;render(true)});
  click('zoomSite',()=>centerSite(siteSelected,32));
  if($('charterSelect'))$('charterSelect').onchange=e=>{charterJob=e.target.value;charterDraft=null;groundMode='';render(true)};
  click('charterFocus',()=>{const r=charterCurrent();if(r)focusPoint(r.position,3)});
@@ -1045,7 +1116,7 @@ function bindMap(){
    const p=svgPoint(e);followUnit=false;mapZoomAt(zoom*factor,[p.x,p.y]);render(true)
  }
  svg.addEventListener('wheel',e=>{e.preventDefault();if(!mapDragging)zoomHere(e,Math.exp(-Math.max(-160,Math.min(160,e.deltaY))*.005))},{passive:false});
- svg.ondblclick=e=>{if(!measuring)zoomHere(e,2)};
+ svg.ondblclick=e=>{if(!mapEditing())zoomHere(e,2)};
  let drag=null;
  svg.addEventListener('pointerdown',e=>{
    if(e.button!==0||drag)return;
@@ -1070,7 +1141,7 @@ function bindMap(){
  const finish=e=>{
    if(!drag||drag.id!==e.pointerId)return;
    const current=drag,moved=drag.moved;drag=null;mapDragging=false;
-   if(current.marker){
+   if(current.marker&&(moved||current.unit||!groundMode||e.type!=='pointerup')){
      if(moved&&e.type==='pointerup'){
        const p=svgPoint(e),{scale,xy}=mapTransform(),zero=xy(0,0),x=Math.round((zero[1]-p.y)/scale),z=Math.round((p.x-zero[0])/scale);
        if(current.unit){siteSelected=false;mapUnit=unitKey(current.unit);mapGroup=groupKey(current.unit);groundDestination={...relocationTarget(current.unit),x,z};groundMode='';followUnit=false}
@@ -1102,7 +1173,7 @@ function bindMap(){
      const p=svgPoint(e),{scale,xy}=mapTransform(),zero=xy(0,0),pos={x:(zero[1]-p.y)/scale,z:(p.x-zero[0])/scale};
      const site=currentMapSites().filter(s=>mapSiteMatches(s)&&insideSite(s,pos)).sort((a,b)=>mapDistance(a,pos)-mapDistance(b,pos))[0];
      if(site){clearPick();siteSelected=site.id;render()}
-   }else if(moved)render(true)
+   }else if(moved||e.type!=='pointerup')render(true)
  };
  for(const type of ['pointerup','pointercancel','lostpointercapture'])svg.addEventListener(type,finish);
  function selectGroup(key){
@@ -1113,12 +1184,15 @@ function bindMap(){
    const u=mapUnitRows().find(r=>unitKey(r)===key);
    if(u){clearPick();mapGroup=groupKey(u);mapUnit=key;focusPoint(u,48)}
  }
- for(const [key,fn] of [['site',centerSite],['mapgroup',selectGroup],['mapunit',selectUnit]]){
-   document.querySelectorAll('[data-'+key+']').forEach(el=>{
-     el.onclick=()=>{if(!measuring&&!groundMode)fn(el.dataset[key])};
-     el.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();el.onclick()}}
-   })
+ const markerActions={site:centerSite,mapgroup:selectGroup,mapunit:selectUnit};
+ function selectMarker(e){
+   if(measuring||groundMode)return;
+   const marker=e.target.closest('[data-site],[data-mapgroup],[data-mapunit]');
+   if(!marker)return;
+   for(const [key,fn] of Object.entries(markerActions))if(marker.dataset[key]!==undefined){fn(marker.dataset[key]);break}
  }
+ svg.addEventListener('click',selectMarker);
+ svg.addEventListener('keydown',e=>{if((e.key==='Enter'||e.key===' ')&&e.target.closest('.map-site')){e.preventDefault();selectMarker(e)}});
  click('mapRefund',()=>refundMapUnit('recover'));
  click('mapRepair',()=>refundMapUnit('repair'));
  click('mapRefundGroup',()=>refundMapUnit('recover',true));
@@ -1126,8 +1200,8 @@ function bindMap(){
 }
 document.addEventListener('keydown',e=>{
  if(tab!=='Map'||e.key!=='Escape')return;
- if(measuring){measuring=false;ruler=[]}else if(mapWide)mapWide=false;else clearPick();
- render()
+ if(measuring){measuring=false;ruler=[]}else if(groundMode){groundMode='';groundPlacementQueue=[]}else if(mapWide)mapWide=false;else clearPick();
+ render(true)
 });
 const debugToken=document.querySelector('meta[name="stasi-debug-token"]').content;
 let debugState=null,debugModel='Su-25T',debugQty=1,debugSupplier='C-130J-30',debugBusy=false,debugError='';
@@ -1477,12 +1551,17 @@ async function poll(){
    const marketChanged=networkError||state?.admitted!==next.admitted||JSON.stringify(state?.depotUnavailable)!==JSON.stringify(next.depotUnavailable)||(!state?.depot||state.depot==='blocked')!==(!next.depot||next.depot==='blocked')||JSON.stringify(state?.market)!==JSON.stringify(next.market)||JSON.stringify(state?.depot)!==JSON.stringify(next.depot);
    if(next.recoveryControl?.last&&next.recoveryControl.last.result!=='submitted'&&next.recoveryControl.last.result!=='queued')mapRefundMessage='';
    if(wantDebug&&!debugBusy)debugState=next.debug||null;
-   checkGroundResult(next);state=next;networkError=false;
+   const pendingGround=!!groundRequest;checkGroundResult(next);state=next;networkError=false;
    if(marketChanged&&['Market','Debug','Orders','Warehouse','Treasury','Inventory','Supplies','Prefabs'].includes(tab)&&!debugBusy&&!busy)render();
    // Ignore changing age when deciding whether to redraw a view; do not reset filters.
    const signature=JSON.stringify([state.status,state.admitted,state.startup,state.hq,state.depot,state.depotUnavailable,state.airbaseAmmo,state.warehouseCandidates,state.checkpointInventory,state.market?.supplies,tab==='Map'?state.market?.orders:null,tab==='Map'&&state.fogOfWar===false?state.enemy?.airframes:null,tab==='Map'&&state.fogOfWar===false?state.enemy?.garrisonInventory:null,state.stock,state.available,state.parked,state.occupied,state.held,state.lost,state.cash,state.territoryReady,state.territory,state.garrisons,tab==='Map'?state.airbaseBounds:null,tab==='Map'?state.airbaseLayouts:null,tab==='Map'?state.groundControl:null,tab==='Map'?state.captures:null,tab==='Map'?state.captureRoutes:null,tab==='Map'?state.fireOrders:null,tab==='Map'?state.unitMap:null,tab==='Map'?state.recoveryControl:null,Math.floor((state.elapsed||0)/60)]);
-   if(signature!==lastSignature){if(!['Market','Debug','Campaign','Enemy'].includes(tab)&&!['inventorySearch','locateUnit'].includes(document.activeElement?.id)&&!(tab==='Map'&&(mapDragging||mapRefundBusy||busy||['mapSearch','mapKind','mapOwner','mapLayer','supplyBuyAmount','airSearch','airModel','airAmount'].includes(document.activeElement?.id)))){lastSignature=signature;render(true)}}
- }catch{const wasOnline=!networkError;networkError=true;if(wasOnline&&!busy&&!debugBusy&&['Market','Inventory','Warehouse','Overview','Treasury','Orders','Supplies','Prefabs','Ground forces','Map'].includes(tab))render()}
+   if(tab==='Map')refreshMapFromPoll(signature,pendingGround&&!groundRequest);
+   else if(signature!==lastSignature&&!['Market','Debug','Campaign','Enemy'].includes(tab)&&document.activeElement?.id!=='locateUnit'){lastSignature=signature;render(true)}
+ }catch{
+  const wasOnline=!networkError;networkError=true;lastSignature='';
+  if(tab==='Map'){if(mapHoldRefresh())refreshMapLiveLayer();else if(wasOnline)render(true)}
+  else if(wasOnline&&!busy&&!debugBusy&&['Overview','Treasury','Ground forces'].includes(tab))render();
+ }
  finally{
   if(tab==='Debug'&&!debugBusy){if(networkError)debugState={enabled:false,message:'Debug status unavailable'};reportDebug()}
   if(tab==='Enemy')drawEnemy();
@@ -1494,7 +1573,7 @@ async function loadReferences(){
  try{catalog=await get('/api/catalog');if(!Array.isArray(catalog))catalog=[]}catch{catalog=[]}
  try{reference=await get('/api/reference')}catch{referenceError=true}
  try{const c=await get('/api/sites');if(!Array.isArray(c.sites))throw Error('Invalid catalogue');siteCatalogue=c.sites;siteFrontEdges=Array.isArray(c.frontEdges)?c.frontEdges:[]}catch{mapError='Site catalogue unavailable'}
- if(['Market','Debug','Warehouse','Map','Inventory','Overview','Supplies','Prefabs','Orders','Ground forces'].includes(tab))render();
+ if(tab==='Map'&&$('theatre')&&mapHoldRefresh())refreshMapLiveLayer();else if(['Debug','Map','Overview','Treasury','Ground forces'].includes(tab))render(true);
 }
 nav();header();render();loadReferences();poll();
 </script>
