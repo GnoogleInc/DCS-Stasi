@@ -805,9 +805,9 @@ function mapAirDefencePanel(selected){
   return '<h4>'+esc(title)+'</h4><p>'+units.length+' observed or selected equipment item(s)</p>'+(rows.length?'<div class="tablewrap"><table><thead><tr><th>Game preset</th><th>Missing from this group</th></tr></thead><tbody>'+rows.map(r=>'<tr><td>'+r[0]+'</td><td>'+r[1]+'</td></tr>').join('')+'</tbody></table></div>':'<p>No multi-component catalogue preset identified.</p>');
  };
  return '<section class="placement"><h3>Air defence · '+esc(name)+'</h3>'+
- (!live?'<p>Awaiting live unit report; readiness unknown.</p>':groups.length?'<p>'+groups.length+' native group(s). '+(groups.length>1&&!red?'Separate placement batches consolidate on the next save/rehost.':'')+(live.limited?' Census capped; missing items may be unreported.':'')+'</p>'+groups.map((g,i)=>view('Native group '+(i+1),g.units)).join(''):'<p>No matching live group reported.</p>')+
- (draft.length?view('Unsubmitted placement draft',draft):'')+
- '<p>Catalogue preset check only; actual DCS operation and ammunition are not verified. Select individual items and place each on the map.</p></section><hr>';
+ (!live?'<p>Awaiting live unit report; readiness unknown.</p>':groups.length?'<p>'+groups.length+' native group(s). '+(groups.length>1&&!red?'Some equipment awaits consolidation on the next save/rehost. Live expansion will not rebuild damaged, occupied or expended units.':'')+(live.limited?' Census capped; missing items may be unreported.':'')+'</p>'+groups.map((g,i)=>view('Native group '+(i+1),g.units)).join(''):'<p>No matching live group reported.</p>')+
+ (draft.length?view(groups.length?'Projected site group after expansion':'Unsubmitted placement draft',[...groups.flatMap(g=>g.units),...draft]):'')+
+ '<p>Select and place each component individually. New items join the existing native site group when it is safe to rebuild; otherwise they consolidate on saved rehost. Preset checklist only; actual DCS operation is not verified.</p></section><hr>';
 }
 function groundCanSubmit(){return !!(state?.groundControl?.enabled&&!networkError&&debugToken&&!groundRequest&&!groundSubmitting)}
 function mapGroundPanel(g){

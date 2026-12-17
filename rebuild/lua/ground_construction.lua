@@ -227,7 +227,79 @@ function ground.observeFarp(r)
         r.alive=false;r.health=0;r.relocation=nil;checkpointRequested=true
     end
 end
-function ground.spawn(b,records,restore,fieldCargo)
+-- DCS has no native append operation. Record the full native ammunition
+-- signature at creation, never infer that an unknown count is unspent.
+function ground.ammoSignature(u)
+    local ok,signature=pcall(function()
+        local ammo=u:getAmmo()
+        if ammo==nil then return "none" end
+        if type(ammo)~="table" then return nil end
+        local rows={}
+        for _,a in pairs(ammo) do
+            if type(a.count)~="number" or type(a.desc)~="table" then return nil end
+            rows[#rows+1]=tostring(a.desc.typeName or a.desc.displayName or a.desc.category or "unknown")..":"..a.count
+        end
+        table.sort(rows)
+        return table.concat(rows,"|")
+    end)
+    return ok and signature or nil
+end
+-- Only our surviving stationary site objects may be rebuilt. The observed
+-- unit IDs and native group membership must match exactly. Leave damaged or
+-- expended game objects untouched; normal rehost remains the fallback.
+function ground.siteMerge(site)
+    local merge={records={},groups={},units={}}
+    for _,r in ipairs(ground.records) do
+        if r.site==site and r.alive and ground.recipes[r.recipe].airDefence then
+            local name=ground.name(r.id).." 1"
+            local u=Unit.getByName(name)
+            if not r.spawned or r.recovering or not u or not u:isExist() or u:getLife()<=0 or u:getCoalition()~=BLUE or u:getTypeName()~=ground.recipes[r.recipe].native then
+                return nil,"existing site equipment not verified"
+            end
+            local v=u:getVelocity()
+            if r.health~=10000 or u:getLife()<u:getLife0() or not v or v.x*v.x+v.y*v.y+v.z*v.z>1 or (u.getPlayerName and u:getPlayerName()) then
+                return nil,"existing site equipment is damaged, occupied or moving"
+            end
+            local ammo=ground.ammoSignature(u)
+            if r.spawnAmmo==nil or ammo==nil or ammo~=r.spawnAmmo then return nil,"existing site ammunition not full or unverified" end
+            local g=u:getGroup()
+            local groupName=g and g:isExist() and g:getName()
+            if not groupName or groupName:sub(1,#("Stasi Blue Air Defence "..site.." "))~="Stasi Blue Air Defence "..site.." " then return nil,"unexpected native site group" end
+            local p=u:getPoint();local forward=u:getPosition().x
+            local angle=(math.atan2(forward.z,forward.x)+2*math.pi)%(2*math.pi)
+            if not point(p) or not finite(angle) then return nil,"existing site position unavailable" end
+            local unit={name=name,type=ground.recipes[r.recipe].native,x=p.x,y=p.z,heading=angle,skill="Average",playerCanDrive=false}
+            local old=merge.groups[groupName]
+            if not old then old={group=g,units={},expected={},p=p};merge.groups[groupName]=old end
+            old.units[#old.units+1]=unit;old.expected[name]=unit.type
+            merge.records[#merge.records+1]=r;merge.units[name]={unit=unit,p=p}
+        end
+    end
+    for name,old in pairs(merge.groups) do
+        if not Fleet.ground.verify(name,old.expected,BLUE) then return nil,"site group contains unverified members" end
+    end
+    return merge
+end
+function ground.rollbackMerge(merge)
+    local restored=true
+    for name,old in pairs(merge.groups) do
+        if not Fleet.ground.verify(name,old.expected,BLUE) then
+            if not Group.getByName(name) then Fleet.ground.spawn(country.id.CJTF_BLUE,name,old.units,old.p) end
+            if not Fleet.ground.verify(name,old.expected,BLUE) then restored=false end
+        end
+    end
+    if not restored then
+        -- Preserve the saved ownership and damage record; do not let a
+        -- failed native replacement look like combat losses to ground.observe.
+        for _,r in ipairs(merge.records) do
+            local u=Unit.getByName(ground.name(r.id).." 1")
+            if not u or not u:isExist() then r.spawned=false end
+        end
+        ground.blocked=true
+    end
+    return restored
+end
+function ground.spawn(b,records,restore,fieldCargo,merge)
     if #records==1 and ground.recipes[records[1].recipe].staticFarp then
         return ground.spawnFarp(b,records[1],restore)
     end
@@ -235,45 +307,63 @@ function ground.spawn(b,records,restore,fieldCargo)
     local airDefence=ground.recipes[first.recipe].airDefence
     local name=airDefence and ("Stasi Blue Air Defence "..first.site.." "..first.id) or ground.name(first.id)
     local units,placed,expected={},{},{}
-    if Group.getByName(name) then ground.blocked=true;return false,"group identity already exists" end
+    if Group.getByName(name) and not (merge and merge.groups[name]) then ground.blocked=true;return false,"group identity already exists" end
     for _,r in ipairs(records) do
         if r.alive then
             local recipe=ground.recipes[r.recipe]
             if airDefence and (not recipe.airDefence or r.site~=first.site) then return false,"invalid site air defence group" end
             local desc=Unit.getDescByName(recipe.native)
             if not desc or desc.category~=Unit.Category.GROUND_UNIT then return false,"model unavailable" end
-            local chosen=r.relocation or r
-            local p={x=chosen.x,y=0,z=chosen.z}
-            local allowOverlap=(r.manualGroup~=nil and not recipe.farpSupport) or r.relocation~=nil
-            if not ground.sitePosition(b,p,desc,restore,r.site,recipe.farpSupport,fieldCargo,allowOverlap) then return false,"placement unavailable for "..recipe.native.."; choose suitable flat ground away from roads and runway/parking surfaces" end
-            local rad=footprint(desc,10)
-            for _,q in ipairs(placed) do
-                if not allowOverlap and not q.allowOverlap and distance(p,q)<(rad+q.rad+4)^2 then return false,"overlapping component footprints" end
-            end
-            p.rad=rad;p.allowOverlap=allowOverlap;placed[#placed+1]=p
             local unit=ground.name(r.id).." 1"
-            if Unit.getByName(unit) then ground.blocked=true;return false,"unit identity already exists" end
-            units[#units+1]={name=unit,type=recipe.native,x=chosen.x,y=chosen.z,heading=chosen.heading/1000,skill="Average",playerCanDrive=false}
+            local old=merge and merge.units[unit]
+            if old then
+                -- Exact existing native coordinates, not a new arrangement.
+                units[#units+1]=old.unit;placed[#placed+1]={x=old.p.x,y=old.p.y,z=old.p.z,rad=footprint(desc,10),allowOverlap=true}
+            else
+                local chosen=r.relocation or r
+                local p={x=chosen.x,y=0,z=chosen.z}
+                local allowOverlap=(r.manualGroup~=nil and not recipe.farpSupport) or r.relocation~=nil
+                if not ground.sitePosition(b,p,desc,restore,r.site,recipe.farpSupport,fieldCargo,allowOverlap) then return false,"placement unavailable for "..recipe.native.."; choose suitable flat ground away from roads and runway/parking surfaces" end
+                local rad=footprint(desc,10)
+                for _,q in ipairs(placed) do
+                    if not allowOverlap and not q.allowOverlap and distance(p,q)<(rad+q.rad+4)^2 then return false,"overlapping component footprints" end
+                end
+                p.rad=rad;p.allowOverlap=allowOverlap;placed[#placed+1]=p
+                if Unit.getByName(unit) then ground.blocked=true;return false,"unit identity already exists" end
+                units[#units+1]={name=unit,type=recipe.native,x=chosen.x,y=chosen.z,heading=chosen.heading/1000,skill="Average",playerCanDrive=false}
+            end
             expected[unit]=recipe.native
         end
     end
     if #units==0 then return true end
+    -- All positions and IDs were checked before touching any previous group.
+    if merge then
+        for groupName,old in pairs(merge.groups) do
+            local ok=pcall(function()old.group:destroy()end)
+            if not ok or Group.getByName(groupName) then
+                local restored=ground.rollbackMerge(merge)
+                return false,restored and "Existing groups left intact; try expansion again" or "Native regroup uncertain; save and rehost"
+            end
+        end
+    end
     local p=placed[1]
     local ok,g=Fleet.ground.spawn(country.id.CJTF_BLUE,name,units,p)
     local valid=ok and g and Fleet.ground.verify(name,expected,BLUE)
-    local check=true
-    if not check or not valid then
-        ground.blocked=true
+    if not valid then
         pcall(function()
             local partial=Group.getByName(name) or (ok and g)
             if partial and partial:isExist() then partial:destroy() end
         end)
+        if merge and ground.rollbackMerge(merge) then return false,"Expansion failed; previous site groups restored" end
+        ground.blocked=true
         return false,"native group spawn uncertain; construction paused"
     end
     for _,r in ipairs(records) do
         if r.alive then
             r.spawned=true
-            if r.relocation then
+            local unit=ground.name(r.id).." 1"
+            if airDefence then r.spawnAmmo=ground.ammoSignature(Unit.getByName(unit)) end
+            if r.relocation and not (merge and merge.units[unit]) then
                 r.x=r.relocation.x;r.z=r.relocation.z;r.heading=r.relocation.heading;r.relocation=nil
                 checkpointRequested=true
             end
@@ -1251,11 +1341,22 @@ function ground.manualDeploy(b,q)
     end
     -- Spawn uses exact coordinates and validates every object. No search,
     -- automatic displacement, generated support units or preset package.
-    local ok,reason=ground.spawn(b,records,false)
+    local merged,waiting=nil,nil
+    local toSpawn=records
+    if defenceDraft then
+        local merge,reason=ground.siteMerge(site)
+        if merge and #merge.records>0 then
+            merged=merge;toSpawn={}
+            for _,r in ipairs(merge.records) do toSpawn[#toSpawn+1]=r end
+            for _,r in ipairs(records) do toSpawn[#toSpawn+1]=r end
+        elseif not merge then waiting=reason end
+    end
+    local ok,reason=ground.spawn(b,toSpawn,false,false,merged)
     if not ok then debugAck(q.request,ground.blocked and "review" or "rejected",reason);return true end
     for _,r in ipairs(records) do ground.records[r.id]=r end
     checkpointRequested=true
-    debugAck(q.request,"applied","Placed "..#records.." selected items"..(defenceDraft and "; site air defence; separate batches consolidate on next rehost" or ""))
+    local detail=waiting and "; separate group until save/rehost: "..waiting or defenceDraft and "; expanded shared site group" or ""
+    debugAck(q.request,"applied","Placed "..#records.." selected items"..detail)
     return true
 end
 ground.fireOrders={}
