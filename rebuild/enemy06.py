@@ -25,54 +25,55 @@ LEGACY_FIELDS = {'earned', 'carry', 'cash', 'observations'}
 FIELDS = LEGACY_FIELDS | {'airframes'}
 BUY_INTERVAL = 60
 # Campaign balancing only. These are existing shared-market model IDs.
-# Thresholds count Blue territory beyond its opening headquarters.
-TIERS = (
-    (0, 'Local defence', {'fighter': ('MiG-21Bis',), 'strike': ('L-39ZA',),
-                          'transport': ('Mi-8MT',)}),
-    (5, 'Regional response', {'fighter': ('MiG-21Bis',), 'strike': ('Su-25',),
-                              'transport': ('Mi-8MT',), 'attack helicopter': ('Mi-24P',)}),
-    (15, 'Escalation', {'fighter': ('MiG-29A',), 'strike': ('Su-25T',),
-                        'transport': ('Mi-8MT',), 'attack helicopter': ('Mi-24P',)}),
-    (30, 'Major conflict', {'fighter': ('Su-27', 'MiG-29S'), 'strike': ('Su-25T',),
-                            'transport': ('Mi-8MT',), 'attack helicopter': ('Ka-50',),
-                            'bomber': ('Tu-95MS',)}),
-    (50, 'Full-scale war', {'fighter': ('J-11A', 'Su-27', 'MiG-29S'), 'strike': ('Su-25T',),
-                             'transport': ('Mi-8MT',), 'attack helicopter': ('Ka-50',),
-                             'bomber': ('Tu-95MS', 'Tu-160', 'Tu-22M3')}),
-)
-ROLE_SEQUENCE = ('transport', 'fighter', 'strike', 'fighter',
-                 'attack helicopter', 'fighter', 'strike', 'transport',
-                 'fighter', 'attack helicopter', 'fighter', 'strike',
-                 'fighter', 'transport', 'attack helicopter', 'bomber',
-                 'fighter', 'strike', 'bomber', 'transport')
+# A fixed opening game inventory; no ownership-based equipment unlocks.
+TIERS = ((0, 'Full strength', {'fighter': ('J-11A', 'Su-27', 'MiG-29S'),
+    'strike': ('Su-25T',), 'transport': ('Mi-8MT',),
+    'bomber': ('Tu-95MS', 'Tu-160'), 'recon': ('RQ-1A Predator', 'MQ-9 Reaper')}),)
+ROLE_SEQUENCE = ('transport', 'fighter', 'strike', 'attack helicopter', 'bomber')
 AIRBASES = {key for key, site in SITES.items() if site['kind'] == 'airbase'
             and site['owner'] == 'red'}
 
 
 UAV_MODELS=('RQ-1A Predator','MQ-9 Reaper','WingLoong-I')
 ROLES = tuple(dict.fromkeys(ROLE_SEQUENCE))+('recon',)
-ROLE_MODELS = {role: tuple(dict.fromkeys(model for _, _, choices in TIERS
-                                         for model in choices.get(role, ())))
-               for role in ROLES}
-ROLE_MODELS['recon']=UAV_MODELS
+ROLE_MODELS = {
+    'transport': ('Mi-8MT',),
+    'fighter': ('J-11A', 'Su-27', 'MiG-29S', 'MiG-29A', 'MiG-21Bis'),
+    'strike': ('Su-25T', 'Su-25', 'L-39ZA'),
+    'attack helicopter': ('Ka-50', 'Mi-24P'),
+    'bomber': ('Tu-95MS', 'Tu-160', 'Tu-22M3'),
+    'recon': UAV_MODELS,
+}
 MIN_INTERVAL = 60
-COMMITMENT = ((10, 65, 0), (25, 75, 5), (45, 85, 15), (70, 95, 40), (90, 100, 80))
+COMMITMENT = ((100, 100, 100),)
 COMMITMENT_KEYS = ('advancedFighters', 'advancedWeapons', 'bombers')
 ADVANCED_FIGHTERS = frozenset(('MiG-29A', 'MiG-29S', 'Su-27', 'J-11A'))
+RESERVE_TARGETS = ((3, 12, 5, 0, 2, 2),)
 
 
-# Counts in order: transport, fighter, strike, attack helicopter, bomber, recon.
-RESERVE_TARGETS=((3,10,3,0,0,2),(4,14,5,3,0,2),(6,22,8,4,0,2),
-                 (8,30,12,7,3,2),(10,40,17,10,6,2))
+def default_settings():
+    return dict(buyInterval=BUY_INTERVAL, reservePercent=25,
+                tiers=[dict(threshold=0, commitment=dict(zip(COMMITMENT_KEYS, COMMITMENT[0])),
+                            roles={role: dict(models=list(TIERS[0][2].get(role, ())),
+                                             count=RESERVE_TARGETS[0][i])
+                                   for i, role in enumerate(ROLES)})])
 
-def default_settings(legacy=False):
-    return dict(buyInterval=300 if legacy else BUY_INTERVAL, reservePercent=25,
-                tiers=[dict(threshold=threshold, commitment=dict(zip(COMMITMENT_KEYS, COMMITMENT[i])), roles={
-                    role: dict(models=(list(dict.fromkeys(models.get(role, ()) + ('MiG-29A', 'Su-27', 'MiG-29S', 'J-11A')))
-                                      if role == 'fighter' else list(UAV_MODELS) if role=='recon' else list(models.get(role, ()))),
-                               count=((1 if i==0 else 2) if role=='recon' else ROLE_SEQUENCE[:4*(i+1)].count(role)) if legacy else RESERVE_TARGETS[i][ROLES.index(role)])
-                    for role in ROLES})
-                       for i, (threshold, _, models) in enumerate(TIERS)])
+
+def opening_airframes(config):
+    """Free initial inventory, with stable IDs distinct from paid purchases."""
+    rows=[]
+    bases=sorted(AIRBASES, key=int)
+    supported={p['model'] for p in enemy_loadout09.PROFILES.values()}|set(UAV_MODELS)|{'Mi-8MT'}
+    prices=config.get('aircraft_prices', {})
+    for role, count in zip(ROLES, RESERVE_TARGETS[0]):
+        models=[m for m in TIERS[0][2].get(role, ()) if m in supported and prices.get(m,0)>0]
+        if not models:
+            continue
+        for i in range(count):
+            ident=len(rows)+1
+            rows.append(dict(at=ident,base=bases[(ident-1)%min(8,len(bases))],
+                             model=models[i%len(models)],role=role,cost=0,tier=1,opening=True))
+    return rows
 
 
 def validate_settings(settings):
@@ -84,15 +85,13 @@ def validate_settings(settings):
     previous = -1
     normalized = []
     for i, tier in enumerate(settings['tiers']):
-        if isinstance(tier,dict) and isinstance(tier.get('roles'),dict) and set(tier['roles'])==set(ROLES)-{'recon'}:
-            tier=dict(tier,roles=dict(tier['roles'],recon=dict(models=list(UAV_MODELS),count=1 if i==0 else 2)))
-        if (not isinstance(tier, dict) or set(tier) not in ({'threshold', 'roles'}, {'threshold', 'roles', 'commitment'})
+        if (not isinstance(tier, dict) or set(tier) != {'threshold', 'roles', 'commitment'}
                 or type(tier['threshold']) is not int or not previous < tier['threshold'] <= 200
                 or (i == 0 and tier['threshold'] != 0)
                 or not isinstance(tier['roles'], dict) or set(tier['roles']) != set(ROLES)):
             raise ValueError('Invalid enemy tier')
         previous = tier['threshold']
-        commitment = tier.get('commitment', dict(zip(COMMITMENT_KEYS, COMMITMENT[i])))
+        commitment = tier['commitment']
         if (not isinstance(commitment, dict) or set(commitment) != set(COMMITMENT_KEYS)
                 or any(type(n) is not int or not 0 <= n <= 100 for n in commitment.values())):
             raise ValueError('Invalid enemy commitment settings')
@@ -110,8 +109,7 @@ def validate_settings(settings):
         if total > 100:
             raise ValueError('Enemy reserve target exceeds 100')
     checked=dict(settings, tiers=normalized)
-    # Migrate only untouched old defaults; preserve intentionally customised settings.
-    return default_settings() if checked==default_settings(legacy=True) else checked
+    return checked
 
 
 def progression(territory, settings=None):
@@ -137,11 +135,21 @@ def validate_airframes(rows, config, seconds):
     if not isinstance(rows, list):
         raise ValueError('Invalid Red airframe ledger')
     total, previous = 0, -MIN_INTERVAL
+    opening=opening_airframes(config)
+    free_count=0
     for row in rows:
+        if isinstance(row,dict) and row.get('opening') is True:
+            if free_count>=len(opening) or previous!=-MIN_INTERVAL:
+                raise ValueError('Invalid opening aircraft inventory')
+            expected=opening[free_count]
+            if {k:v for k,v in row.items() if k!='home'}!=expected or row.get('home',row['base']) not in AIRBASES:
+                raise ValueError('Invalid opening aircraft record')
+            free_count+=1
+            continue
         if (not isinstance(row, dict)
                 or set(row) not in ({'at', 'base', 'model', 'role', 'cost', 'tier'}, {'at', 'base', 'model', 'role', 'cost', 'tier', 'home'})
                 or type(row['at']) is not int or not 0 <= row['at'] <= seconds
-                or row['at'] - previous < MIN_INTERVAL or row['base'] not in AIRBASES or row.get('home',row['base']) not in AIRBASES
+                or row['at'] <= free_count or row['at'] - previous < MIN_INTERVAL or row['base'] not in AIRBASES or row.get('home',row['base']) not in AIRBASES
                 or type(row['tier']) is not int or not 1 <= row['tier'] <= len(TIERS)):
             raise ValueError('Invalid Red airframe record')
         # Historical purchases are checked against the stable role catalogue,
@@ -152,6 +160,8 @@ def validate_airframes(rows, config, seconds):
             raise ValueError('Invalid Red aircraft purchase')
         total += row['cost']
         previous = row['at']
+    if free_count and free_count != len(opening):
+        raise ValueError('Incomplete opening aircraft inventory')
     return total
 
 
@@ -172,7 +182,8 @@ def procure(state, seconds, territory, config, settings=None):
     stage = progression(territory, settings)
     interval = settings['buyInterval']
     rows = state.get('airframes', [])
-    if seconds<1 or (rows and seconds - rows[-1]['at'] < interval):
+    paid=[r for r in rows if not r.get('opening')]
+    if seconds<1 or (paid and seconds-paid[-1]['at']<interval) or (rows and rows[-1].get('opening') and seconds<interval):
         return state
     bases = sorted(key for key in AIRBASES if territory[key] == 'red')
     if not bases:
@@ -240,9 +251,6 @@ def procure(state, seconds, territory, config, settings=None):
             advanced=sum(a['model'] in ADVANCED_FIGHTERS for a in active if a['role']=='fighter')
             want_advanced=100*advanced<stage['commitment']['advancedFighters']*(counts[role]+1)
             preferred=[k for k in affordable if (k in ADVANCED_FIGHTERS)==want_advanced]
-            # Opening fighter should be the simple baseline when available.
-            if not counts[role]:
-                preferred=[k for k in affordable if k not in ADVANCED_FIGHTERS] or preferred
             affordable=preferred or affordable
         # Use verified simulator outcomes when selecting replacement models.
         # A small sample does not permanently rule out a type.
@@ -294,7 +302,7 @@ def validate(state, config, seconds, losses):
     earned, carry, cash = (state[k] for k in ('earned', 'carry', 'cash'))
     spent = validate_airframes(state.get('airframes', []), config, seconds)
     spent += enemy_ammo08.validate(state.get('ammo',enemy_ammo08.empty()),state.get('airframes',[]),config,seconds)
-    spent += enemy_upgrade16.validate(state.get('upgrades',{}),seconds)
+    spent += enemy_upgrade16.validate(state.get('upgrades',{}),seconds,losses)
     spent += enemy_counter18.validate(state.get('counterattacks',{}),seconds)
     adjustment=state.get('adjustment',0)
     if type(adjustment) is not int or not -10**12<adjustment<10**12:
@@ -333,7 +341,8 @@ def initial(data, config):
                     airframes=[r.copy() for r in state.get('airframes', [])])
     # No retroactive Red earnings or artificial recent activity on old saves.
     return dict(earned=0, carry=data.get('economy', {}).get('carry', 0),
-                cash=config['starting_cash'], observations={}, airframes=[])
+                cash=config['starting_cash'], observations={},
+                airframes=opening_airframes(config) if data.get('fleet')=='new' else [])
 
 
 def advance(previous, old_seconds, seconds, territory, old_losses, new_losses, config, *,
@@ -437,6 +446,9 @@ def commitment_preview(row, stage):
 def summary(state, seconds, territory, losses, config, settings=None):
     lost = set(losses)
     slots = {token for token in SLOTS if territory[token.split(':')[0]] == 'red'}
+    for key,row in state.get('upgrades',{}).items():
+        if territory[key]=='red':
+            slots.update(f'{key}:{enemy_upgrade16.baseline(key)+i+1}' for i in range(row['applied']))
     rows = state.get('airframes', [])
     stage = progression(territory, settings)
     ops=state.get('operations',{})

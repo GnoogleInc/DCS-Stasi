@@ -1,70 +1,83 @@
-"""Paid single-tier defensive garrison upgrades for the DCS campaign.
-
-Existing stable garrison slots are retained. A paid purchase is not an
-installation until the mission confirms it. Never regenerate destroyed slots.
-"""
+"""Paid replacement of lost game garrison slots; historical casualties stay lost."""
 import territory06
-import enemy_regions25
-import enemy_intel13
 
 SITES={str(s['id']):s for s in territory06.SITES}
 COST=20000
-INTERVAL=900
+INTERVAL=120
+MAX_SLOTS=256
 
 
-def validate(rows,seconds):
+def baseline(key):
+    return territory06.GARRISON_COUNTS[SITES[key]['kind']]
+
+
+def validate(rows,seconds,losses=None):
     if not isinstance(rows,dict) or len(rows)>len(SITES):
-        raise ValueError('Invalid Red defence upgrades')
+        raise ValueError('Invalid Red replacement ledger')
+    times=[]
     for key,row in rows.items():
-        if key not in SITES or SITES[key]['owner']!='red' or not isinstance(row,dict) or set(row)!={'at','status'}:
-            raise ValueError('Invalid Red defence upgrade site')
-        if type(row['at']) is not int or not INTERVAL<=row['at']<=seconds or row['status'] not in ('pending','applied'):
-            raise ValueError('Invalid Red defence upgrade state')
-    times=sorted(row['at'] for row in rows.values())
-    if any(b-a<INTERVAL for a,b in zip(times,times[1:])):
-        raise ValueError('Red defence upgrade purchase interval violated')
-    return COST*len(rows)
+        if key not in SITES or SITES[key]['owner']!='red' or not isinstance(row,dict) or set(row)!={'history','applied','status'}:
+            raise ValueError('Invalid Red replacement site')
+        history=row['history']
+        if not isinstance(history,list) or not history or len(history)+baseline(key)>MAX_SLOTS:
+            raise ValueError('Invalid Red replacement history')
+        count=row['applied']
+        if type(count) is not int or count not in (len(history),len(history)-1) or row['status']!=('applied' if count==len(history) else 'pending'):
+            raise ValueError('Invalid Red replacement status')
+        seen=set()
+        for i,purchase in enumerate(history):
+            if not isinstance(purchase,dict) or set(purchase)!={'at','source'}:
+                raise ValueError('Invalid Red replacement purchase')
+            at,source=purchase['at'],purchase['source']
+            if type(at) is not int or not INTERVAL<=at<=seconds or type(source) is not int or not 1<=source<=baseline(key)+i or source in seen:
+                raise ValueError('Invalid Red replacement purchase')
+            if losses is not None and f'{key}:{source}' not in losses:
+                raise ValueError('Replacement without confirmed casualty')
+            times.append(at);seen.add(source)
+    if any(b-a<INTERVAL for a,b in zip(sorted(times),sorted(times)[1:])):
+        raise ValueError('Red replacement interval violated')
+    if losses is not None:
+        for token in losses:
+            if token in territory06.GARRISON_SLOTS:
+                continue
+            key,slot=token.split(':')
+            if int(slot)>baseline(key)+len(rows.get(key,{}).get('history',[])):
+                raise ValueError('Unpaid garrison slot')
+    return COST*len(times)
 
 
 def procure(state,seconds,territory,losses,config,reserve_percent):
     rows=state.get('upgrades',{})
-    validate(rows,seconds)
-    if seconds<INTERVAL or (rows and seconds-max(r['at'] for r in rows.values())<INTERVAL):
-        return state
+    validate(rows,seconds,losses)
+    last=max((p['at'] for r in rows.values() for p in r['history']),default=0)
     floor=max(config.get('cash_reserve',0),config['starting_cash']*reserve_percent//100)
-    if state['cash']-COST<floor or any(r['status']=='pending' and territory[k]=='red' for k,r in rows.items()):
+    if seconds-last<INTERVAL or state['cash']-COST<floor:
         return state
-    damaged={slot.split(':')[0] for slot in losses}
-    # Spread purchases across game site categories rather than upgrading
-    # every airbase before considering an outpost or industry.
-    order={'airbase':0,'sam':1,'outpost':2,'factory':3,'oil':4}
-    counts={kind:sum(SITES[k]['kind']==kind and territory[k]=='red' for k in rows) for kind in order}
-    candidates=[k for k in SITES if SITES[k]['owner']=='red' and territory[k]=='red' and k not in rows and k not in damaged]
-    if not candidates:
+    choices=[]
+    for token in losses:
+        key,index=token.split(':');index=int(index)
+        if SITES[key]['owner']!='red' or territory[key]!='red':
+            continue
+        row=rows.get(key,{'history':[],'applied':0,'status':'applied'})
+        if row['status']=='pending' or baseline(key)+len(row['history'])>=MAX_SLOTS or any(p['source']==index for p in row['history']):
+            continue
+        choices.append((len(row['history']),int(key),index,key,row))
+    if not choices:
         return state
-    activity=enemy_regions25.scores(state,seconds)
-    remembered=enemy_intel13.fresh(state.get('intel',{}),seconds)
-    def score(k):
-        # Stronger game defences where action has actually been observed;
-        # diminishing returns prevent all the upgrades going to one category.
-        report=remembered.get(k,{})
-        age=seconds-report.get('seconds',-1800)
-        pressure=0 if not 0<=age<1800 else min(30,report.get('air',0)*5+report.get('ground',0)*3)*(1-age/1800)
-        return (activity.get(enemy_regions25.region(k),0)+pressure
-                +enemy_regions25.importance(k)-counts[SITES[k]['kind']]*12)
-    site=min(candidates,key=lambda k:(-score(k),order[SITES[k]['kind']],int(k)))
-    return dict(state,cash=state['cash']-COST,upgrades={**rows,site:dict(at=seconds,status='pending')})
+    _,_,index,key,row=min(choices)
+    replacement=dict(row,history=row['history']+[dict(at=seconds,source=index)],status='pending')
+    return dict(state,cash=state['cash']-COST,upgrades={**rows,key:replacement})
 
 
 def wire(rows):
-    return '|'.join(k+':'+('a' if r['status']=='applied' else 'p') for k,r in sorted(rows.items())) or 'none'
+    return '|'.join(k+':'+str(r['applied'])+':'+','.join(str(p['source']) for p in r['history']) for k,r in sorted(rows.items())) or 'none'
 
 
 def split(raw):
     if raw is None or raw.count('~')<3:
         return raw,None
     if raw.count('~')!=3:
-        raise ValueError('Invalid defence upgrade checkpoint')
+        raise ValueError('Invalid defence replacement checkpoint')
     return tuple(raw.rsplit('~',1))
 
 
@@ -72,17 +85,21 @@ def confirm(rows,raw,seconds):
     result={k:v.copy() for k,v in rows.items()}
     if raw is not None and raw!='none':
         seen=set()
-        for key in raw.split('|'):
-            if key not in result or key in seen:
-                raise ValueError('Unpaid or repeated defence upgrade acknowledgement')
+        for token in raw.split('|'):
+            key,count=token.split(':')
+            if key not in result or key in seen or not count.isdecimal():
+                raise ValueError('Invalid defence replacement acknowledgement')
+            row=result[key];count=int(count)
+            if not row['applied']<=count<=len(row['history']):
+                raise ValueError('Unpaid defence replacement acknowledgement')
+            row['applied']=count
+            row['status']='applied' if count==len(row['history']) else 'pending'
             seen.add(key)
-            result[key]['status']='applied'
     validate(result,seconds)
     return result
 
 
 def summary(rows,territory):
-    return [dict(site=k,name=SITES[k]['name'],at=r['at'],cost=COST,
-                 status='Base captured' if territory[k]!='red' else 'Installed' if r['status']=='applied' else 'Awaiting safe installation / delivery')
-            for k,r in sorted(rows.items(),key=lambda item:item[1]['at'])]
-
+    return [dict(site=k,name=SITES[k]['name'],at=r['history'][-1]['at'],cost=COST*len(r['history']),
+                 status='Base captured' if territory[k]!='red' else f"{r['applied']} replacements installed" if r['status']=='applied' else 'Awaiting safe replacement / delivery')
+            for k,r in sorted(rows.items(),key=lambda item:item[1]['history'][-1]['at'])]

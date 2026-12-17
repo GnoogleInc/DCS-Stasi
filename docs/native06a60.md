@@ -1,0 +1,9 @@
+# Foundation 06a60 — opening inventory and replacements
+
+Fresh campaign only. Red starts with 24 owned aircraft: 12 fighters, five strike aircraft, three transports, two bombers and two reconnaissance UAVs. Opening ownership is free; new purchases use the shared market price. Aircraft inventories are not a promise that all 24 will spawn simultaneously. Existing native dispatch limits, parking checks and paid ammunition grants still apply. Territory capture changes income and usable bases, not the equipment policy.
+
+The default replacement target equals the opening fleet. Host-only Commander settings may change targets, selected supported aircraft, reserve and purchase interval. Ground sites start with stronger existing DCS catalogue profiles. The prior one-off purchase-to-upgrade system is now a paid casualty replacement ledger. It charges 20,000 campaign currency per ground slot, at most once per 120 campaign seconds globally, and installs only on unloaded sites. A new slot copies the lost model; casualties remain recorded, including subsequent losses of replacement slots. A site near players or Blue territory may require the existing helicopter delivery mechanism. A captured site cannot receive replacements. Ground replacement history is capped at 256 slots per site; the cap is a development bound.
+
+The opening aircraft allocation and ground price are balancing defaults, not live-tested values. Weapons are still purchased on actual issued loads, including the first sortie. The broader long/medium-range layered airbase defence roster has not been completed in this increment.
+
+Offline: Python and Lua fixture checks, Commander UI fixture, prepared mission generation and generated Lua syntax. Live DCS verification remains outstanding, particularly ground installation/streaming, parking and first-flight readiness.

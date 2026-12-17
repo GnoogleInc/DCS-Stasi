@@ -11,24 +11,28 @@ class Upgrades(unittest.TestCase):
         territory=territory06.opening()
         config=dict(starting_cash=250000,cash_reserve=0)
         state=dict(cash=250000)
-        self.assertEqual(up.procure(state,899,territory,[],config,25),state)
-        bought=up.procure(state,900,territory,[],config,25)
+        losses=[sorted(territory06.GARRISON_SLOTS & {k+':1' for k in up.SITES if up.SITES[k]['owner']=='red'})[0]]
+        site=losses[0].split(':')[0]
+        self.assertEqual(up.procure(state,120,territory,[],config,25),state)
+        bought=up.procure(state,120,territory,losses,config,25)
         self.assertEqual(bought['cash'],230000)
-        site=next(iter(bought['upgrades']))
-        self.assertEqual(up.wire(bought['upgrades']),site+':p')
-        self.assertEqual(up.procure(bought,1800,territory,[],config,25),bought)
-        confirmed=up.confirm(bought['upgrades'],site,901)
-        self.assertEqual(up.wire(confirmed),site+':a')
-        self.assertEqual(up.validate(confirmed,901),20000)
-        self.assertEqual(up.confirm(confirmed,'none',902),confirmed)
-        second=up.procure(dict(bought,upgrades=confirmed),1800,territory,[],config,25)
-        other=next(k for k in second['upgrades'] if k!=site)
-        self.assertNotEqual(up.SITES[site]['kind'],up.SITES[other]['kind'])
+        self.assertEqual(up.wire(bought['upgrades']),site+':0:1')
+        self.assertEqual(up.procure(bought,240,territory,losses,config,25),bought)
+        confirmed=up.confirm(bought['upgrades'],site+':1',121)
+        self.assertEqual(up.wire(confirmed),site+':1:1')
+        self.assertEqual(up.validate(confirmed,121,losses),20000)
+        self.assertEqual(up.confirm(confirmed,'none',122),confirmed)
+        losses=sorted(losses+[site+':'+str(up.baseline(site)+1)])
+        second=up.procure(dict(bought,upgrades=confirmed),240,territory,losses,config,25)
+        self.assertEqual(second['cash'],210000)
+        self.assertEqual(up.validate(second['upgrades'],240,losses),40000)
         with self.assertRaises(ValueError):
-            up.confirm({},site,901)
+            up.confirm({},site+':1',121)
         self.assertEqual(up.split('none~none~none~'+site),('none~none~none',site))
         self.assertEqual(up.split('none~none~none'),('none~none~none',None))
 
 
+
 if __name__=='__main__':
     unittest.main()
+

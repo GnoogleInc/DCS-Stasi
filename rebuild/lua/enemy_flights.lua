@@ -147,6 +147,7 @@ end
 function StasiDebug.enemyAircraft(session,wire)
     if not ready or terminal or session~=debugSession or type(wire)~="string" or #wire>=131072 then return "unavailable" end
     local incoming,grants,targets,qrf,upgrades,counter={},{},{},{},{},{}
+    local replacementSources,replacementConfirmed={},{}
     local reviews={}
     local _,separators=wire:gsub("~","")
     if separators==7 then
@@ -208,10 +209,14 @@ function StasiDebug.enemyAircraft(session,wire)
                     end
                     if upgradeWire=="none" then upgradeWire="" end
                     for token in upgradeWire:gmatch("[^|]+") do
-                        local raw,status=token:match("^(%d+):([ap])$")
-                        local id=tonumber(raw)
+                        local raw,confirmed,sourceWire=token:match("^(%d+):(%d+):([%d,]+)$")
+                        local id=tonumber(raw);confirmed=tonumber(confirmed)
                         if not id or not garrison.sites[id] or upgrades[id] then return "invalid" end
-                        upgrades[id]=status
+                        local sources={}
+                        for n in sourceWire:gmatch("%d+") do sources[#sources+1]=tonumber(n) end
+                        if confirmed>#sources or confirmed<#sources-1 then return "invalid" end
+                        upgrades[id]=confirmed==#sources and "a" or "p"
+                        replacementSources[id]=sources;replacementConfirmed[id]=confirmed
                     end
                 end
                 if qrfWire=="none" then qrfWire="" end
@@ -263,8 +268,10 @@ function StasiDebug.enemyAircraft(session,wire)
     enemyAir.counterRequests=counter
     for id,r in pairs(counter) do if r.status=="s" then enemyAir.counterSpent[id]=true end end
     enemyAir.upgrades=upgrades
-    for id,status in pairs(upgrades) do
-        if status=="a" and not enemyAir.upgradeApplied[id] then enemyAir.installUpgrade(id,true) end
+    enemyAir.upgradeSources=replacementSources
+    enemyAir.upgradeConfirmed=replacementConfirmed
+    for id,count in pairs(replacementConfirmed) do
+        if count>(enemyAir.upgradeApplied[id] or 0) and not enemyAir.installUpgrade(id,true) then return "invalid" end
     end
     -- Wake the bounded dispatcher when new stock or a new paid grant arrives.
     for id,row in pairs(incoming) do

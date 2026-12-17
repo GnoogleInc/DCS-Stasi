@@ -52,11 +52,11 @@ PREVIOUS_PROFILES={
     "sam": ["Strela-10M3","ZSU-23-4 Shilka","Infantry AK","Infantry AK"],
 }
 GARRISON_PROFILES={
-    "airbase": ["BTR-80","BTR-80","Infantry AK","Infantry AK","ZSU-23-4 Shilka","BTR-80","BTR-80","BMP-2","BMP-2","ZSU-23-4 Shilka","Strela-10M3","Strela-10M3","Ural-375","Ural-375","Infantry AK","Infantry AK","Infantry AK","Infantry AK","Infantry AK","Infantry AK","Infantry AK","Infantry AK","Infantry AK","Infantry AK"],
-    "outpost": ["BTR-80","Infantry AK","Infantry AK","BTR-80","Infantry AK","Infantry AK","Infantry AK","Infantry AK","Infantry AK","Infantry AK","ZSU-23-4 Shilka","Ural-375","Strela-10M3","Infantry AK"],
-    "oil": ["Ural-375","Infantry AK","Infantry AK","BTR-80","BTR-80","ZSU-23-4 Shilka","Strela-10M3","Ural-375","Infantry AK","Infantry AK","Infantry AK","Infantry AK","Infantry AK","Infantry AK"],
-    "factory": ["BTR-80","Ural-375","Infantry AK","Infantry AK","BTR-80","BTR-80","BMP-2","ZSU-23-4 Shilka","Strela-10M3","Ural-375","Infantry AK","Infantry AK","Infantry AK","Infantry AK","Infantry AK","Infantry AK","Infantry AK","Infantry AK"],
-    "sam": ["Strela-10M3","ZSU-23-4 Shilka","Infantry AK","Infantry AK","Strela-10M3","ZSU-23-4 Shilka","BTR-80","BTR-80","Ural-375","Ural-375","Infantry AK","Infantry AK","Infantry AK","Infantry AK","Infantry AK","Infantry AK"],
+    "airbase": ["BMP-2","BMP-2","Infantry AK","Infantry AK","ZSU-23-4 Shilka","BMP-2","BMP-2","BMP-2","BMP-2","ZSU-23-4 Shilka","Tor 9A331","Tor 9A331","Ural-375","Ural-375","Infantry AK","Infantry AK","Infantry AK","Infantry AK","Infantry AK","Infantry AK","Infantry AK","Infantry AK","Infantry AK","Infantry AK"],
+    "outpost": ["BMP-2","Infantry AK","Infantry AK","BMP-2","Infantry AK","Infantry AK","Infantry AK","Infantry AK","Infantry AK","Infantry AK","ZSU-23-4 Shilka","Ural-375","Tor 9A331","Infantry AK"],
+    "oil": ["Ural-375","Infantry AK","Infantry AK","BMP-2","BMP-2","ZSU-23-4 Shilka","Tor 9A331","Ural-375","Infantry AK","Infantry AK","Infantry AK","Infantry AK","Infantry AK","Infantry AK"],
+    "factory": ["BMP-2","Ural-375","Infantry AK","Infantry AK","BMP-2","BMP-2","BMP-2","ZSU-23-4 Shilka","Tor 9A331","Ural-375","Infantry AK","Infantry AK","Infantry AK","Infantry AK","Infantry AK","Infantry AK","Infantry AK","Infantry AK"],
+    "sam": ["Tor 9A331","ZSU-23-4 Shilka","Infantry AK","Infantry AK","Tor 9A331","ZSU-23-4 Shilka","BMP-2","BMP-2","Ural-375","Ural-375","Infantry AK","Infantry AK","Infantry AK","Infantry AK","Infantry AK","Infantry AK"],
 }
 PROMOTED=frozenset(["1968","1969","1972","741","746","747","870","871"])
 
@@ -137,7 +137,15 @@ GARRISON_SLOTS={f"{s['id']}:{i}" for s in SITES if s['owner']=='red' for i in ra
 GARRISON_SLOTS.update(f'{k}:{i}' for k in NEUTRAL_FIELDS for i in range(1,EXPANSION_SLOTS+1))
 
 def validate_losses(losses):
-    if not isinstance(losses,list) or any(not isinstance(x,str) or x not in GARRISON_SLOTS for x in losses) or losses!=sorted(set(losses)):
+    red={str(s['id']) for s in SITES if s['owner']=='red'}
+    def valid(token):
+        if not isinstance(token,str):
+            return False
+        if token in GARRISON_SLOTS:
+            return True
+        key,sep,index=token.partition(':')
+        return key in red and sep==':' and index.isascii() and index.isdecimal() and 1<=int(index)<=256 and str(int(index))==index
+    if not isinstance(losses,list) or any(not valid(x) for x in losses) or losses!=sorted(set(losses)):
         raise ValueError('Invalid garrison loss ledger')
     return losses
 
@@ -187,3 +195,4 @@ def validate_capture_losses(state,losses):
     # whether every historical garrison slot has been destroyed.
     validate_losses(losses)
     return validate(state)
+

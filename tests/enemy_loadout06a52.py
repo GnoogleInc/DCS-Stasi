@@ -10,7 +10,7 @@ config=dict(starting_cash=10000,cash_reserve=1000,catalog={
     'r60':dict(kind='weapon',item='weapons.missiles.R-60',price=700)})
 state=dict(cash=10000,airframes=[dict(at=300,base=base,model='MiG-21Bis',role='fighter')])
 commitment=enemy06.default_settings()['tiers'][0]['commitment']
-assert commitment['advancedWeapons']==65
+assert commitment['advancedWeapons']==100
 paid,grants=loadout.authorize(state,{'300':'1'},{},territory,config,commitment={'advancedWeapons':100},seconds=60)
 assert grants['300']['profile']=='r60' and paid['cash']==8600
 paid,grants=loadout.authorize(dict(state,cash=1900),{'300':'1'},{},territory,config,commitment={'advancedWeapons':100},seconds=60)

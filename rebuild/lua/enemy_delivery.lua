@@ -82,8 +82,8 @@ function enemyAir.deliveryPoll(players,now,mutate)
     local sites={}
     for id,status in pairs(enemyAir.upgrades) do
         local r=garrison.sites[id]
-        if status=="p" and not enemyAir.upgradeApplied[id] and r and r.site.owner=="red" and
-            (r.phase=="dormant" or r.phase=="active") then sites[#sites+1]=id end
+        if status=="p" and (enemyAir.upgradeApplied[id] or 0)<#enemyAir.upgradeSources[id] and r and r.site.owner=="red" and
+            (r.phase=="dormant" or r.phase=="cleared") then sites[#sites+1]=id end
     end
     table.sort(sites)
     for _,id in ipairs(sites) do candidates[#candidates+1]={site=id,kind="delivery",score=45,reason="paid-upgrade"} end

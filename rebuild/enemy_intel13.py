@@ -22,7 +22,7 @@ def validate(intel,airframes,seconds):
         ident=row['airframe']
         if not isinstance(ident,str) or (ident!=SURFACE_SOURCE and (ident not in known or known[ident]['role'] not in ('fighter','recon','strike','bomber','transport'))):
             raise ValueError('Unknown Red reconnaissance source')
-        if type(row['seconds']) is not int or not (0 if ident==SURFACE_SOURCE else known[ident]['at'])<=row['seconds']<=seconds:
+        if type(row['seconds']) is not int or not (0 if ident==SURFACE_SOURCE or known[ident].get('opening') else known[ident]['at'])<=row['seconds']<=seconds:
             raise ValueError('Invalid reconnaissance clock')
         if any(type(row[k]) is not int or not 0<=row[k]<=MAX_CONTACTS for k in ('air','ground','airDefence')):
             raise ValueError('Invalid reconnaissance counts')

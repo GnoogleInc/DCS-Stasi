@@ -595,3 +595,5 @@ the owner verifies them live; do not promote assumptions to observed facts.
   replacing unrelated units' native tasks. Commander reports assigned game
   points, not verified firing results; native ammunition and task execution
   remain DCS-controlled. Live validation still required.
+
+- **06a60 opening fleet:** opening aircraft IDs are ledger identities, not purchase timestamps. They may be present at campaign second zero; use an explicit opening flag and zero cost. A paid ground replacement should get a distinct slot rather than clearing a historical loss token, otherwise rehost can resurrect previously destroyed units.
