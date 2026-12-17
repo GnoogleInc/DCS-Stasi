@@ -644,3 +644,5 @@ editor and defer a full redraw until editing is finished. Use delegated
 marker events so newly refreshed units remain selectable.
 
 - Aircraft progression: pass active campaign seconds into procurement, manifest and paid loadout authorization; otherwise each subsystem sees the opening policy. Sparse game presets must reuse existing store identifiers, and the host must debit precisely the granted basket. Full preset does not imply filling every native pylon.
+
+- Dedicated hosting: select an isolated `-w` Saved Games profile before constructing Reader, DebugBridge and autosave. The prepared MIZ path must be written to that profile's `serverSettings.lua` before DCS starts. Game and Commander credentials are separate and LAN-only access remains opt-in for the original client launcher. No MissionScripting.lua change is needed by the current hook-based bridge.

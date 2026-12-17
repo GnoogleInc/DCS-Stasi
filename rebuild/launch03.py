@@ -20,6 +20,7 @@ import secrets
 from http.server import ThreadingHTTPServer
 
 import release
+import dedicated_host
 from economy_worker import prepare_worker
 import liveries07
 from commander03 import Reader, default_log, handler, CONFIG, private_ipv4
@@ -145,8 +146,21 @@ def lan_binding(value):
     if value is None:
         return '127.0.0.1',None
     if value=='auto':
-        addresses=list(dict.fromkeys(row[4][0] for row in socket.getaddrinfo(
-            socket.gethostname(),None,socket.AF_INET) if private_ipv4(row[4][0])))
+        addresses=[]
+        # UDP connect only selects a local route; it does not send a packet.
+        # Prefer the default-route interface over randomly ordered adapters.
+        try:
+            with socket.socket(socket.AF_INET,socket.SOCK_DGRAM) as route:
+                route.connect(('192.0.2.1',9))
+                candidate=route.getsockname()[0]
+                if private_ipv4(candidate): addresses.append(candidate)
+        except OSError:
+            pass
+        try:
+            candidates=socket.getaddrinfo(socket.gethostname(),None,socket.AF_INET)
+            addresses=list(dict.fromkeys(addresses+[row[4][0] for row in candidates if private_ipv4(row[4][0])]))
+        except OSError:
+            pass
         if not addresses:
             raise RuntimeError('No private IPv4 address found. Connect to your LAN or use --lan ADDRESS.')
         value=addresses[0]
@@ -159,8 +173,14 @@ def lan_binding(value):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--dcs", type=Path, default=DEFAULT_DCS)
-    parser.add_argument("--log", type=Path, default=default_log())
+    parser.add_argument("--dcs", type=Path, help="DCS executable or installation folder (dedicated mode)")
+    parser.add_argument("--log", type=Path, help="Override the normal client log path (not used in dedicated mode)")
+    parser.add_argument("--dedicated", action="store_true", help="Launch a headless Stasi server and automatically host the prepared mission")
+    parser.add_argument("--profile", default=dedicated_host.PROFILE, help="Separate Saved Games name for dedicated mode")
+    parser.add_argument("--game-port", type=int, default=dedicated_host.SERVER_PORT)
+    parser.add_argument("--server-name", default="Stasi Syria")
+    parser.add_argument("--max-players", type=int, default=8)
+    parser.add_argument("--local-only", action="store_true", help="Bind Commander and the game to loopback only (dedicated mode)")
     parser.add_argument("--port", type=int, default=8765)
     parser.add_argument("--lan", nargs="?", const="auto", metavar="ADDRESS", help="Allow private LAN access with temporary browser credentials. Optionally specify the host IPv4 address.")
     parser.add_argument("--fog-of-war", action="store_true", help="Normal campaign: native F10 fog of war. Default is unrestricted development visibility.")
@@ -169,14 +189,34 @@ def main():
         raise RuntimeError("This launcher is intended for Windows.")
     if sys.version_info < (3, 9):
         raise RuntimeError("Python 3.9 or newer is required.")
-    if not args.dcs.is_file() and args.dcs == DEFAULT_DCS:
-        args.dcs = DEFAULT_DCS.parent.parent / "bin" / "DCS.exe"
+    if args.dedicated:
+        if args.log is not None:
+            parser.error('--dedicated selects its own log via --profile; do not pass --log')
+        if args.local_only and args.lan is not None:
+            parser.error('--local-only and --lan cannot be combined')
+        args.profile=dedicated_host.profile_name(args.profile)
+        profile=default_log().parent.parent.parent/args.profile
+        args.log=profile/'Logs'/'dcs.log'
+        if not args.local_only and args.lan is None:
+            args.lan='auto'
+        if args.game_port==args.port or args.port==dedicated_host.WEB_PORT or args.game_port==dedicated_host.WEB_PORT:
+            parser.error('Game, Commander and DCS Web GUI ports must be different')
+        if not 1<=args.game_port<=65535 or not 1<=args.max_players<=64:
+            parser.error('Invalid game port or player count')
+    else:
+        args.log=args.log or default_log()
+        args.dcs=args.dcs or DEFAULT_DCS
+        if not args.dcs.is_file() and args.dcs == DEFAULT_DCS:
+            args.dcs = DEFAULT_DCS.parent.parent / "bin" / "DCS.exe"
     if not MISSION.is_file():
         raise FileNotFoundError(str(MISSION))
     args.log=args.log.resolve()
+    args.log.parent.mkdir(parents=True,exist_ok=True)
     with profile_authority(args.log):
         if processes():
             raise RuntimeError("Close DCS and its updater before launching Stasi.")
+        if args.dedicated:
+            args.dcs=dedicated_host.server_executable(args.log.parent.parent,args.dcs)
         prepare_worker(report)
         # Bind before starting DCS; never attach to or kill an unrelated server.
         reader=Reader(args.log)
@@ -207,21 +247,37 @@ def run_server(server,args,mission,reader,password=None):
             print("Temporary Commander password: "+password,flush=True)
             print("Use only on your trusted private network. Do not forward this port to the internet.",flush=True)
         report(f"Reading: {args.log}")
+        game_password=None
         if mission:
-            report(f"Host this mission in multiplayer: {mission}")
+            if args.dedicated:
+                game_password=dedicated_host.prepare(args.log.parent.parent,mission,server.server_address[0],name=args.server_name,port=args.game_port,players=args.max_players)
+                report(f"Dedicated mission: {mission}")
+                report(f"DCS direct connect: {server.server_address[0]}:{args.game_port}")
+                print("Temporary DCS game password: "+game_password,flush=True)
+                print("Join as spectator, wait for Campaign READY, then select an aircraft.",flush=True)
+            else:
+                report(f"Host this mission in multiplayer: {mission}")
             report("Mission SHA-256: "+hashlib.sha256(mission.read_bytes()).hexdigest())
-            report("Select Blue Observer, unpause and wait for Campaign READY before choosing an aircraft.")
+            if not args.dedicated:
+                report("Select Blue Observer, unpause and wait for Campaign READY before choosing an aircraft.")
         else:
             report("Select a campaign in Commander for recovery, then host the file under Next host.")
         print("Keep this window open. Commander will stop when DCS exits.", flush=True)
         dcs = None
+        if args.dedicated and not mission:
+            report('Dedicated startup requires a prepared campaign. Select or recover it in Commander, then restart the launcher.')
+            return monitor(None,reader,thread)
         try:
-            dcs = subprocess.Popen([str(args.dcs.resolve())], cwd=str(args.dcs.resolve().parent))
+            command=dedicated_host.command(args.dcs,args.profile) if args.dedicated else [str(args.dcs.resolve())]
+            dcs = subprocess.Popen(command, cwd=str(args.dcs.resolve().parent))
             report(f"Launched {args.dcs} (PID {dcs.pid})")
         except OSError as exc:
+            if args.dedicated:
+                raise RuntimeError(f"Could not start dedicated server: {exc}") from exc
             report(f"Start DCS manually. Could not launch {args.dcs}: {exc}")
         try:
-            webbrowser.open(url)
+            if not args.dedicated:
+                webbrowser.open(url)
         except Exception as exc:
             print("Open Commander manually:", url, "(", exc, ")", flush=True)
         return monitor(dcs, reader, thread)
@@ -244,3 +300,4 @@ if __name__ == "__main__":
         logging.exception("Launcher failure")
         print("Launcher error:", exc, file=sys.stderr)
         sys.exit(1)
+

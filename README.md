@@ -18,7 +18,8 @@ and save/rehost in that order. Fix failures in these systems before expanding
 the engine or optimising further. No native DCS verification is claimed for
 offline fixtures.
 
-## Current test · Foundation 06a70
+## Current test · Foundation 06a71
+[Dedicated laptop host and LAN Commander](docs/native06a71.md).
 [Timed aircraft replacement and loadout sizes](docs/native06a70.md).
 [Stable Commander map placement](docs/native06a69.md).
 [Varied Red site game difficulty and persistent sensor groups](docs/native06a64.md).
