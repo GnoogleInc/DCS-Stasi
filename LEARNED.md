@@ -617,3 +617,9 @@ the owner verifies them live; do not promote assumptions to observed facts.
   registration per airfield and retain unique airframe/objective ownership.
   AWACS is a separate paid inventory role; its native contact results must
   not be inferred from the existence of the AWACS task.
+
+### 06a66 — native formations
+A DCS group has one controller. Apply group task changes once and keep the
+individual purchased identities separate. Do not remove a group until every
+surviving member is independently verified on the ground. Native testing is
+still required for this new paired departure path.

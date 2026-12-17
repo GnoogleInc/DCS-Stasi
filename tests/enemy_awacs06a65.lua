@@ -34,6 +34,7 @@ enemyAir.pickAircraft=function(role,_,_,bases)
     if not bases[1] then return aircraft end
 end
 enemyAir.chooseReconObjective=function()return false end
+enemyAir.reuseSurvey=function()return false end
 assert(enemyAir.tryRecon(100))
 enemyAir.flights["1"]={awacs=true,base=1}
 assert(not enemyAir.tryRecon(110))

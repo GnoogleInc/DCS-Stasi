@@ -177,7 +177,7 @@ function enemyAir.chooseReconObjective(now)
 end
 function enemyAir.reportObjectives(at)
     local wire={}
-    for _,domain in ipairs({"combat","recon","logistics","queue"}) do
+    for _,domain in ipairs({"combat","recon","logistics","queue","reuse"}) do
         for _,r in ipairs(enemyAir.objectiveNotes[domain] or {}) do
             wire[#wire+1]=table.concat({domain,r.kind,r.site,r.score,r.status,r.reason},":")
         end

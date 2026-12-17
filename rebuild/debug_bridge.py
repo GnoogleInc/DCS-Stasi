@@ -436,7 +436,7 @@ class DebugBridge:
         if not session or not isinstance(elapsed,(int,float)):
             return []
         pattern=re.compile(re.escape(release.prefix())+rb'red objectives ([a-f0-9]{32}) (\d{1,9}) ([^\r\n]{1,4000})\r?$')
-        token=re.compile(rb'(combat|recon|logistics|queue):(cap|qrf|strike|recon|delivery|capacity):(\d{1,6}):(\d{1,3}):([a-z-]{1,40}):([a-z-]{1,50})')
+        token=re.compile(rb'(combat|recon|logistics|queue|reuse):(cap|qrf|strike|recon|delivery|capacity):(\d{1,6}):(\d{1,3}):([a-z-]{1,40}):([a-z-]{1,50})')
         sites={s['id'] for s in territory06.SITES}
         for line in reversed(lines):
             m=pattern.search(line)
@@ -520,7 +520,7 @@ class DebugBridge:
     def enemy_live_flights(self,session,elapsed,lines):
         if not session or not isinstance(elapsed,(int,float)):
             return {}
-        pattern=re.compile(re.escape(release.prefix())+rb'red live flight ([a-f0-9]{32}) (\d{1,12}) (airborne|returning|departing|landed|retiring|planned|registering) (\d+) (\d+) (-?\d+)(?: (cap|qrf|strike|recon|delivery|awacs) (\d+)(?: (cap|qrf|strike|bomber|recon|delivery|returning|awacs) (routine|priority) (\d+) (\d+) (\d+))?)?(?: (sam-avoidance|sam-detected|sam-diverted|sam-return-diverted))?\r?$')
+        pattern=re.compile(re.escape(release.prefix())+rb'red live flight ([a-f0-9]{32}) (\d{1,12}) (airborne|returning|departing|landed|retiring|planned|registering) (\d+) (\d+) (-?\d+)(?: (cap|qrf|strike|recon|delivery|awacs) (\d+)(?: (cap|qrf|strike|bomber|recon|delivery|returning|awacs) (routine|priority) (\d+) (\d+) (\d+))?)?(?: (sam-avoidance|sam-detected|sam-diverted|sam-return-diverted))?(?: group=([\w-]+) loadout=([\w-]+))?\r?$')
         result={}
         for line in lines:
             m=pattern.search(line)
@@ -536,6 +536,8 @@ class DebugBridge:
                             result[m[2].decode()]['routePlan']=dict(role=m[9].decode(),urgency=m[10].decode(),altitude=altitude,speed=speed,station=station)
                     if m[14] is not None:
                         result[m[2].decode()]['returnReason']=m[14].decode()
+                    if m[15] is not None:
+                        result[m[2].decode()].update(group=m[15].decode(),loadout=m[16].decode())
         return result
 
     def enemy_operation_plans(self,session,elapsed,lines):

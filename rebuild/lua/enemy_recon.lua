@@ -362,7 +362,7 @@ function enemyAir.reconScan(now)
                 local site=r.dutyTarget or territoryCapture.byId[r.reconSite]
                 local point=u:getPoint()
                 if site and point and distance(point,site)<=6000^2 then
-                    if r.dutyTracked then r.dutyVerified=true end
+                    if r.dutyTracked then r.dutyVerified=true;r.dutyVerifiedAt=r.dutyVerifiedAt or now end
                     if r.reconReview then enemyAir.reviewVisits[r.reconReview]=now
                     else
                         enemyAir.reconObservedVisit[r.reconSite]=now

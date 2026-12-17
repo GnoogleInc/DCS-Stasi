@@ -72,8 +72,14 @@ def opening_airframes(config):
             continue
         for i in range(count):
             ident=len(rows)+1
-            rows.append(dict(at=ident,base=bases[(ident-1)%min(8,len(bases))],
-                             model=models[i%len(models)],role=role,cost=0,tier=1,opening=True))
+            if role=='fighter':
+                # Opening game flight packages share a home field and model.
+                base=bases[(i//2)%min(8,len(bases))]
+                model=models[(i//2)%len(models)]
+            else:
+                base=bases[(ident-1)%min(8,len(bases))]
+                model=models[i%len(models)]
+            rows.append(dict(at=ident,base=base,model=model,role=role,cost=0,tier=1,opening=True))
     return rows
 
 

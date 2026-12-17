@@ -113,6 +113,8 @@ def procure(state,seconds,territory,config,reserve_percent):
                 break
             allowed=compatible(aircraft['model'],config)
             for profile in loadout.PROFILES.values():
+                if 'sku' not in profile:  # emergency reserve uses the basic single-store game preset
+                    continue
                 sku=profile['sku']
                 if profile['model']!=aircraft['model'] or loadout.role(profile)!='fighter' or sku not in allowed:
                     continue
@@ -142,9 +144,9 @@ def procure(state,seconds,territory,config,reserve_percent):
         # Purchase only stores with implemented native simulator profiles.
         import enemy_loadout09 as loadout
         allowed=compatible(aircraft['model'],config)
-        options=sorted({p['sku'] for p in loadout.PROFILES.values()
+        options=sorted({sku for p in loadout.PROFILES.values()
                         if p['model']==aircraft['model'] and loadout.role(p)==role
-                        and p['sku'] in allowed},key=lambda k:(goods[k]['price'],k))
+                        for sku in loadout.basket(p) if sku in allowed},key=lambda k:(goods[k]['price'],k))
         for index,sku in enumerate(options[:2]):
             key=(base,sku)
             target=TARGET_PER_AIRFRAME if index==0 else SECONDARY_PER_AIRFRAME

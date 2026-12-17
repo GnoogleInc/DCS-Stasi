@@ -6,6 +6,7 @@ The native DCS build still has to verify the payload after spawning.
 import hashlib
 import json
 import re
+from collections import Counter
 
 import enemy_ammo08 as ammo
 
@@ -23,6 +24,23 @@ PROFILES={
     'tu95_store':dict(model='Tu-95MS',sku='z7m086',clsid='{Kh-555}',pylons=(2,9),role='bomber',category='missile'),
     'tu160_store':dict(model='Tu-160',sku='z7m089',clsid='{0290F5DE-014A-4BB1-9843-D717749B1DED}',pylons=(1,),units=6,role='bomber',category='missile'),
 }
+# DCS-only store IDs/pylon references from the same pinned PyDCS source
+# blobs recorded in WeaponCompatibility.json. Each entry is still subject
+# to the native registration readback and the campaign compatibility ledger.
+def mixed(model, base, extra_sku, extra_clsid, extra_pylons):
+    return dict(model=model,quality=2,stores=(
+        dict(sku=base['sku'],clsid=base['clsid'],pylons=base['pylons']),
+        dict(sku=extra_sku,clsid=extra_clsid,pylons=extra_pylons)))
+
+PROFILES.update({
+    'mig29a_game_full':mixed('MiG-29A',PROFILES['mig29a_r73'],'w_p_27p','{9B25D316-0434-4954-868F-D51DB1A38DF0}',(3,5)),
+    'mig29s_game_full':mixed('MiG-29S',PROFILES['mig29s_r73'],'z6m045','{B4C01D60-A8A3-4237-BD72-CA7655BC0FE9}',(3,5)),
+    'su27_game_full':mixed('Su-27',PROFILES['su27_r73'],'w_p_27p','{9B25D316-0434-4954-868F-D51DB1A38DF0}',(4,7)),
+    'j11_game_full':mixed('J-11A',PROFILES['j11_r73'],'z6m045','{B4C01D60-A8A3-4237-BD72-CA7655BC0FE9}',(4,7)),
+    'su25t_game_alt':dict(model='Su-25T',sku='w_kab_500kr',clsid='{E2C426E3-8B10-4E09-B733-9CDC26520F48}',pylons=(5,7),role='strike',category='bomb',quality=2),
+})
+PROFILES['r60']['quality']=2
+
 REQUEST=re.compile(r'([0-9]{1,12}):([0-9]{1,9})',re.ASCII)
 
 
@@ -30,16 +48,30 @@ def role(p):
     return p.get('role','fighter')
 
 
-def count(p):
-    return len(p['pylons'])*p.get('units',1)
+def stores(p):
+    return p.get('stores',(p,))
 
+def basket(p):
+    result=Counter()
+    for store in stores(p):
+        result[store['sku']]+=len(store['pylons'])*store.get('units',1)
+    return dict(result)
+
+def count(p):
+    return sum(basket(p).values())
 
 def source():
     rows=[]
     for key,p in sorted(PROFILES.items()):
-        rows.append('[%s]={model=%s,clsid=%s,pylons={%s},role=%s,category=%s,count=%d}'%(
-            json.dumps(key),json.dumps(p['model']),json.dumps(p['clsid']),
-            ','.join(str(n) for n in p['pylons']),json.dumps(role(p)),
+        pylons={}
+        for store in stores(p):
+            for n in store['pylons']:
+                if n in pylons:
+                    raise ValueError("Duplicate DCS pylon in game preset "+key)
+                pylons[n]=store['clsid']
+        payload='{'+','.join('[%d]=%s'%(n,json.dumps(clsid)) for n,clsid in sorted(pylons.items()))+'}'
+        rows.append('[%s]={model=%s,payload=%s,role=%s,category=%s,count=%d}'%(
+            json.dumps(key),json.dumps(p['model']),payload,json.dumps(role(p)),
             json.dumps(p.get('category','missile')),count(p)))
     return ('{'+','.join(rows)+'}').encode('ascii')
 
@@ -87,28 +119,35 @@ def authorize(state,requests,previous,territory,config,*,commitment=None,seconds
             continue
         local=next_state.get('ammo',ammo.empty())['bases'].get(row.get('home',row['base']),{})
         goods=ammo.prices(config)
-        options=[(goods[p['sku']]['price'],key,p) for key,p in PROFILES.items()
-                 if p['model']==row['model'] and role(p)==row['role'] and p['sku'] in goods
-                 and p['sku'] in ammo.compatible(row['model'],config)
-                 and (ammo.stock(local.get(p['sku'],{'bought':0,'issued':0}))>=count(p)
-                      if seconds is None else seconds>0 and ammo.load_cost(next_state,row,{p['sku']:count(p)},config)<=max(0,next_state['cash']-config.get('cash_reserve',0)))]
+        allowed=ammo.compatible(row['model'],config)
+        options=[]
+        for key,p in PROFILES.items():
+            if p['model']!=row['model'] or role(p)!=row['role']:
+                continue
+            items=basket(p)
+            if not set(items)<=allowed or not set(items)<=goods.keys():
+                continue
+            if seconds is None:
+                affordable=all(ammo.stock(local.get(sku,{'bought':0,'issued':0}))>=n for sku,n in items.items())
+            else:
+                affordable=seconds>0 and ammo.load_cost(next_state,row,items,config)<=max(0,next_state['cash']-config.get('cash_reserve',0))
+            if affordable:
+                options.append((sum(goods[sku]['price']*n for sku,n in items.items()),key,p,items))
         if not options:
             continue
         old=next_state.get('ammo',ammo.empty())['issues'].get(ident)
         serial=old['serial']+1 if old else 1
-        # Only the MiG-21 has two existing implemented selectable profiles.
-        # Prefer the upgraded profile on a deterministic share of its paid
-        # sorties; if it is out of stock, use the available compatible one.
-        if commitment is not None and row['model']=='MiG-21Bis':
-            percent=commitment['advancedWeapons']
-            newer=(int(ident)*17+serial*37)%100<percent
-            preferred=[choice for choice in options if (choice[1]=='r60')==newer]
+        # Apply the game equipment policy to every implemented preset, with
+        # an affordable compatible fallback rather than blocking a sortie.
+        if commitment is not None:
+            newer=(int(ident)*17+serial*37)%100<commitment['advancedWeapons']
+            preferred=[choice for choice in options if (choice[2].get('quality',1)>1)==newer]
             options=preferred or options
-        _,key,p=min(options,key=lambda choice:(choice[0],choice[1]))
+        _,key,p,items=min(options,key=lambda choice:(choice[0],choice[1]))
         if seconds is None:
-            next_state=ammo.issue(next_state,ident,serial,{p['sku']:count(p)},territory,config)
+            next_state=ammo.issue(next_state,ident,serial,items,territory,config)
         else:
-            next_state=ammo.purchase_issue(next_state,ident,serial,{p['sku']:count(p)},territory,config,seconds)
+            next_state=ammo.purchase_issue(next_state,ident,serial,items,territory,config,seconds)
         grants[ident]=dict(nonce=nonce,profile=key)
     return next_state,grants
 
