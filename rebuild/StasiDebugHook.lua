@@ -241,10 +241,10 @@ function callbacks.onSimulationFrame()
     local playerBudget=io.open(lfs.writedir().."StasiDebug/player-budget.txt","rb")
     if playerBudget then
         local raw=playerBudget:read(192);playerBudget:close()
-        local session,cash,debt,discount,allowance,committed=(raw or ""):match("^([a-f0-9]+)|(%d+)|(%d+)|(%d+)|(%d+)|(%d+)$")
-        cash,debt,discount,allowance,committed=tonumber(cash),tonumber(debt),tonumber(discount),tonumber(allowance),tonumber(committed)
-        if raw~=playerBudgetApplied and session and #session==32 and cash and cash<1e12 and debt and debt<1e12 and allowance and allowance<=cash and committed and committed<1e12 and (discount==0 or discount==10) then
-            local code=string.format("if StasiDebug and StasiDebug.playerEconomy then return StasiDebug.playerEconomy(%q,%.0f,%.0f,%d,%.0f,%.0f) end return 'unavailable'",session,cash,debt,discount,allowance,committed)
+        local session,cash,debt,discount,allowance,committed,refundCommitted=(raw or ""):match("^([a-f0-9]+)|(%d+)|(%d+)|(%d+)|(%d+)|(%d+)|(%d+)$")
+        cash,debt,discount,allowance,committed,refundCommitted=tonumber(cash),tonumber(debt),tonumber(discount),tonumber(allowance),tonumber(committed),tonumber(refundCommitted)
+        if raw~=playerBudgetApplied and session and #session==32 and cash and cash<1e12 and debt and debt<1e12 and allowance and allowance<=cash and committed and committed<1e12 and refundCommitted and refundCommitted<=committed and (discount==0 or discount==10) then
+            local code=string.format("if StasiDebug and StasiDebug.playerEconomy then return StasiDebug.playerEconomy(%q,%.0f,%.0f,%d,%.0f,%.0f,%.0f) end return 'unavailable'",session,cash,debt,discount,allowance,committed,refundCommitted)
             local dispatch="if StasiDebug then "..code.." end if a_do_script then return a_do_script("..string.format("%q",code)..") end return 'unavailable'"
             local ok,result=pcall(net.dostring_in,"mission",dispatch)
             if ok and result=="accepted" then playerBudgetApplied=raw end

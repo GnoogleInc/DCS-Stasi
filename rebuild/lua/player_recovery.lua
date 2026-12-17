@@ -32,12 +32,14 @@ function Fleet.recovery.route(b,p,speed)
     }
 end
 function Fleet.recovery.hold(id,r,why)
+    if Fleet.weaponDiscard then Fleet.weaponDiscard(id) end
     r.state="held";r.key=nil;r.missing=nil;r.recovery=nil;r.fault=nil;active[id]=nil
     Fleet.recovery.dirty=true
     warn(r.id.." recovery held: "..why)
 end
 function Fleet.recovery.release(id,r,stand)
     if Fleet.release(r,id) then
+        if Fleet.weaponReturn then Fleet.weaponReturn(id,timer.getTime()) end
         active[id]=nil;r.recovery=nil;r.departed=nil;r.lastFlight=nil
         r.homeStand=stand;r.lastStand=nil;r.lastParkPoint=nil
         Fleet.recovery.dirty=true
@@ -74,11 +76,13 @@ function Fleet.recovery.poll(b,players,now,mutate)
             elseif exists and not valid then
                 Fleet.recovery.hold(id,r,"native identity changed")
             elseif valid and u:getLife()<=0 then
+                if Fleet.weaponDiscard then Fleet.weaponDiscard(id) end
                 Fleet.loss(r);active[id]=nil;Fleet.recovery.dirty=true
             elseif rec.phase=="creating" then
                 local replacement,why,expired=Fleet.aircraft.registration(rec.registration,now)
                 if replacement then
                     local nextId=key(replacement)
+                    if Fleet.weaponDiscard then Fleet.weaponDiscard(id) end -- unarmed replacement, original stores not recovered
                     active[id]=nil;active[nextId]=r;r.key=nextId
                     rec.phase="returning";rec.registration=nil
                     Fleet.recovery.dirty=true
@@ -96,6 +100,7 @@ function Fleet.recovery.poll(b,players,now,mutate)
                         if mutate and now-(rec.stopped or now)>=10 then
                             local g=u:getGroup()
                             if g and g:isExist() and #g:getUnits()==1 and not u:getPlayerName() then
+                                if Fleet.weaponSample then Fleet.weaponSample(id,u,now) end
                                 rec.phase="retiring";rec.retireAt=now;rec.retireGroup=g:getName()
                                 local ok=Fleet.aircraft.retire(rec.retireGroup,u:getName(),r.kind,BLUE,u:getID(),g:getID(),true)
                                 if not ok then Fleet.recovery.hold(id,r,"native retirement failed") end

@@ -171,7 +171,7 @@ class Campaign(Management,world04.HostWorld):
         self.ground_budget.unlink(missing_ok=True)
         self.player_budget=bridge.root/'player-budget.txt'
         self.player_budget.unlink(missing_ok=True)
-        self.weapon_total=self.weapon_committed=0
+        self.weapon_total=self.weapon_committed=self.weapon_refunded=self.weapon_refund_committed=0
         self.fallback=False
 
     def read_enemy_settings(self):
@@ -227,7 +227,7 @@ class Campaign(Management,world04.HostWorld):
             cash=self.economy['cash']
             debt=self.economy.get('weapon_debt',0)
             allowance=max(0,cash-reserved-CONFIG['cash_reserve']-debt)
-            wire=f"{session}|{cash}|{debt}|{discount}|{allowance}|{self.weapon_committed}"
+            wire=f"{session}|{cash}|{debt}|{discount}|{allowance}|{self.weapon_committed}|{self.weapon_refund_committed}"
             try:
                 atomic(self.player_budget,wire.encode('ascii'))
             except OSError:
@@ -242,7 +242,7 @@ class Campaign(Management,world04.HostWorld):
         self.ground=ground06.validate(data.get('ground',[]),self.territory)
         self.transfers=self.supplies.get('transfers',[])
         self.economy=economy05.initial(data,CONFIG)
-        self.weapon_total=self.weapon_committed=0
+        self.weapon_total=self.weapon_committed=self.weapon_refunded=self.weapon_refund_committed=0
         self.publish_player_budget(session)
         self.enemy=enemy06.initial(dict(data,economy=self.economy),CONFIG)
         self.enemy_grants={}
@@ -394,13 +394,15 @@ class Campaign(Management,world04.HostWorld):
                          if o['status']!='rejected' and confirmed.get(o['id'],o)['status']!='rejected'
                          and not economy05.charged(confirmed.get(o['id'],dict(o,status='submitted'))))
             weapon_cut=self.weapon_total
-            next_economy=player_economy.settle(next_economy,weapon_cut-self.weapon_committed,reserved)
+            refund_cut=self.weapon_refunded
+            next_economy=player_economy.settle(next_economy,weapon_cut-self.weapon_committed,reserved,refund_cut-self.weapon_refund_committed)
             data=validate(dict(version=5,release=release.CURRENT,opening_policy=territory06.OPENING_POLICY,territory=next_territory,inventory=stock,theatre='Syria',seconds=seconds,fleet=rows,orders=orders,
                            world=next_world,economy=next_economy,enemy=next_enemy,airbase_inventory=secondary,supply_ledger=next_supplies,ground=next_ground))
             self.store(data)
             self.checkpoint_data=data
             self.economy=next_economy
             self.weapon_committed=weapon_cut
+            self.weapon_refund_committed=refund_cut
             self.supplies=next_supplies
             self.ground=next_ground
             self.transfers=next_transfers
@@ -520,10 +522,12 @@ class Campaign(Management,world04.HostWorld):
             return
         if not self.session:
             return
-        if text.startswith('player weapon charges '+self.session+' '):
-            raw=text.split()[-1]
-            if raw.isdecimal() and 0<=int(raw)<10**12:
-                self.weapon_total=max(self.weapon_total,int(raw))
+        if text.startswith('player weapon ledger '+self.session+' '):
+            parts=text.split()
+            if len(parts)==6 and all(value.isdecimal() for value in parts[-2:]):
+                charged,refunded=map(int,parts[-2:])
+                if self.weapon_total<=charged<10**12 and self.weapon_refunded<=refunded<=charged:
+                    self.weapon_total,self.weapon_refunded=charged,refunded
             return
         if text.startswith('startup report '):
             parts=text.split()

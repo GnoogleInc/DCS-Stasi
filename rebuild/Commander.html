@@ -428,7 +428,7 @@ function warehouseAudit(){
 function warehouseView(){
  const m=state?.market;
  return '<h3>Unlimited aircraft ammunition</h3><p>Mission airbase weapons are always available. The Blue faction pays when players load or rearm weapons. Aircraft stock and general supplies remain finite.</p>'+
- metrics([['Weapons paid',money(m?.weapon_spent??0)],['Unpaid weapons',money(m?.weapon_debt??0)]])+
+ metrics([['Weapons paid',money(m?.weapon_spent??0)],['Weapons refunded',money(m?.weapon_refunded??0)],['Unpaid weapons',money(m?.weapon_debt??0)]])+
  table(['Weapon','Availability','Base unit price'],entries(reference?.goods||{}).filter(([,c])=>c.kind==='weapon').map(([k,c])=>[c.label,'Unlimited',money(c.price)]));
 }
 function ordersView(){

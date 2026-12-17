@@ -27,12 +27,23 @@ def patch_runtime(raw):
     assert raw.count(anchor)==1
     return raw.replace(anchor,b'        local players=roster(b)\n        playerEconomy.poll(now)\n        local safe=reconcile(b,players)')
 
-def settle(economy, new_cost, reserved):
-    """Apply confirmed loads once; unpaid costs remain liabilities."""
-    if type(new_cost) is not int or new_cost < 0 or reserved < 0:
-        raise ValueError('Invalid player weapon charges')
+def settle(economy, new_cost, reserved, refund=0):
+    """Settle cumulative receipt deltas: cancel unpaid weapon debt first,
+    then return previously paid game currency without touching reservations."""
+    if any(type(n) is not int or n<0 for n in (new_cost,reserved,refund)):
+        raise ValueError('Invalid player weapon ledger delta')
     debt=economy.get('weapon_debt',0)+new_cost
-    paid=min(debt,max(0,economy['cash']-reserved))
-    return dict(economy,cash=economy['cash']-paid,
-                adjustment=economy.get('adjustment',0)-paid,
-                weapon_debt=debt-paid,weapon_spent=economy.get('weapon_spent',0)+paid)
+    spent=economy.get('weapon_spent',0)
+    returned=economy.get('weapon_refunded',0)
+    cancelled=min(debt,refund)
+    debt-=cancelled
+    credit=refund-cancelled
+    if credit>spent-returned:
+        raise ValueError('Refund exceeds paid weapon ledger')
+    paid=min(debt,max(0,economy['cash']+credit-reserved))
+    result=dict(economy,cash=economy['cash']+credit-paid,
+                adjustment=economy.get('adjustment',0)+credit-paid,
+                weapon_debt=debt-paid,weapon_spent=spent+paid)
+    if credit or 'weapon_refunded' in economy:
+        result['weapon_refunded']=returned+credit
+    return result

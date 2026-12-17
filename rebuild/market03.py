@@ -83,7 +83,7 @@ def summary(bridge,config):
     supplies=supply06.projection(supply[1],supply[2],orders) if supply and supply[0]==bridge.session else None
     campaign=getattr(bridge,'campaign',None)
     if campaign and campaign.session==bridge.session:
-        totals['availableCash']=max(0,totals['availableCash']-max(0,campaign.weapon_total-campaign.weapon_committed))
+        totals['availableCash']=max(0,totals['availableCash']-max(0,campaign.weapon_total-campaign.weapon_committed-(campaign.weapon_refunded-campaign.weapon_refund_committed)))
     if totals.get('weapon_debt',0):
         totals['availableCash']=0
     return dict(orders=orders,stock=stock,revision=len(orders),supplies=supplies,**totals)

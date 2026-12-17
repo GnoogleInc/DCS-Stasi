@@ -35,10 +35,10 @@ def patch_runtime(raw):
         (b'        if r and r.kind==p.kind then\n            r.missing=0',
          b'        if r and r.kind==p.kind then\n            r.missing=0\n            if r.recovery then Fleet.recovery.dirty=true end\n            r.recovery=nil;r.departed=nil\n            Fleet.recovery.sample(r,id,p.near,p.airborne)'),
         (b'        if losses[id] then\n            Fleet.loss(r);active[id]=nil',
-         b'        if losses[id] and not (r.recovery and r.recovery.phase=="retiring") then\n            Fleet.loss(r);active[id]=nil;Fleet.recovery.dirty=true'),
+         b'        if losses[id] and not (r.recovery and r.recovery.phase=="retiring") then\n            Fleet.loss(r);active[id]=nil;Fleet.recovery.dirty=true; if Fleet.weaponDiscard then Fleet.weaponDiscard(id) end'),
         (before,after),
         (b'    elseif e.id==E.S_EVENT_DEAD or e.id==E.S_EVENT_CRASH or e.id==E.S_EVENT_EJECTION or',
-         b'    elseif E.S_EVENT_PLAYER_LEAVE_UNIT and e.id==E.S_EVENT_PLAYER_LEAVE_UNIT then\n        local ok,id=pcall(key,e.initiator)\n        if ok and active[id] then active[id].departed=timer.getTime() end\n    elseif e.id==E.S_EVENT_DEAD or e.id==E.S_EVENT_CRASH or e.id==E.S_EVENT_EJECTION or'),
+         b'    elseif E.S_EVENT_PLAYER_LEAVE_UNIT and e.id==E.S_EVENT_PLAYER_LEAVE_UNIT then\n        local ok,id=pcall(key,e.initiator)\n        if ok and active[id] then active[id].departed=timer.getTime(); if Fleet.weaponSample then Fleet.weaponSample(id,e.initiator,timer.getTime()) end end\n    elseif e.id==E.S_EVENT_DEAD or e.id==E.S_EVENT_CRASH or e.id==E.S_EVENT_EJECTION or'),
         (b'        local busy=updateDisplays(now,players)',
          b'        local busy=updateDisplays(now,players)\n        if Fleet.recovery.poll(b,players,now,safe and not busy and now>=pauseSyncUntil) then busy=true end\n        if Fleet.recovery.dirty then checkpointRequested=true;Fleet.recovery.dirty=false end'),
         (b'        if r.state=="held" and r.fault then code="a" end',
@@ -51,3 +51,4 @@ def patch_runtime(raw):
             raise ValueError('Player recovery runtime anchor changed: '+str(old[:90]))
         raw=raw.replace(old,new)
     return raw
+

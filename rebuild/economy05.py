@@ -47,15 +47,17 @@ def balance(orders, earned, config, adjustment=0):
 
 def validate(economy, orders, config):
     fields={'earned','carry','cash','defeated'}
-    if not isinstance(economy, dict) or not fields <= set(economy) <= fields|{'adjustment','weapon_debt','weapon_spent'}:
+    if not isinstance(economy, dict) or not fields <= set(economy) <= fields|{'adjustment','weapon_debt','weapon_spent','weapon_refunded'}:
         raise ValueError('Invalid economy')
     earned, carry, cash = (economy[k] for k in ('earned','carry','cash'))
     if any(type(n) is not int for n in (earned,carry,cash)) or not (
             0 <= earned < 10**12 and 0 <= carry < PERIOD and 0 <= cash < 10**12):
         raise ValueError('Invalid economy amounts')
-    for key in ('weapon_debt','weapon_spent'):
+    for key in ('weapon_debt','weapon_spent','weapon_refunded'):
         if type(economy.get(key,0)) is not int or not 0<=economy.get(key,0)<10**12:
             raise ValueError('Invalid player weapon ledger')
+    if economy.get('weapon_refunded',0)>economy.get('weapon_spent',0):
+        raise ValueError('Player weapon refunds exceed paid spending')
     adjustment=economy.get('adjustment',0)
     if type(adjustment) is not int or not -10**12<adjustment<10**12:
         raise ValueError('Invalid treasury adjustment')
@@ -83,7 +85,7 @@ def advance(previous, old_seconds, seconds, orders, config, territory=None, *, c
     state=dict(earned=earned, carry=carry, cash=cash, defeated=False)
     if adjustment:
         state['adjustment']=adjustment
-    for key in ('weapon_debt','weapon_spent'):
+    for key in ('weapon_debt','weapon_spent','weapon_refunded'):
         if key in previous:
             state[key]=previous[key]
     return validate(state, orders, config)
