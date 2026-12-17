@@ -60,3 +60,28 @@ launched=nil
 assert(enemyAir.poll({},130,true) and launched=="1")
 assert(enemyAir.assignments["1"].kind=="cap")
 print("Game aircraft queue priorities, native coverage, reserve and regional selection passed")
+
+-- Ready grant breaks an equal-priority tie, not the purchase serial.
+enemyAir.assignments["2"]={kind="cap",site=2}
+enemyAir.requests["2"]="c";enemyAir.grants["1"]=nil;enemyAir.grants["2"]={nonce="c"}
+assert(enemyAir.paidQueue({"1","2"},140)[1].id=="2")
+-- Grounded and returning records still consume native capacity, not patrol coverage.
+enemyAir.flights["3"]={base=3,onGroundAfterFlight=true}
+assert(enemyAir.coverage(nil,true)==0)
+enemyAir.flights["3"]={base=3,returning=true}
+assert(enemyAir.coverage(nil,true)==0)
+enemyAir.flights["3"]={base=3}
+assert(enemyAir.coverage(nil,true)==1)
+-- A stale response must be reclassified BEFORE priority sorting.
+enemyAir.assignments["1"]={kind="qrf",site=3};enemyAir.grants["1"]={nonce="q"}
+enemyAir.pickQrf=function()return nil end
+enemyAir.quarantineCount=function()return 0,2 end
+enemyAir.requestStarted["1"]=150;enemyAir.requestStarted["2"]=140
+assert(enemyAir.poll({},150,true) and launched=="2")
+assert(enemyAir.objectiveNotes.queue[2].kind=="cap")
+-- Independent game survey gets a turn after a paid dispatch.
+local surveys=0
+enemyAir.quarantineCount=function()return 0,0 end
+enemyAir.tryRecon=function()surveys=surveys+1;return true end
+assert(enemyAir.poll({},165,true) and surveys==1)
+print("Ready ties, stale assignment re-ranking, landed coverage and survey fairness passed")

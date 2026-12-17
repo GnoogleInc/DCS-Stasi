@@ -63,13 +63,20 @@ function enemyAir.deliveryPoll(players,now,mutate)
     enemyAir.counterReview(now)
     local _,_,heldDelivery=enemyAir.quarantineCount()
     local airBlock=heldDelivery>0 and "native-unverified" or nil
-    for _,flight in pairs(enemyAir.flights) do if flight.delivery then airBlock=airBlock or "delivery-active";break end end
-    for _,flight in pairs(enemyAir.pendingSpawn) do if flight.delivery then airBlock=airBlock or "delivery-active";break end end
+    local reserved={}
+    for _,flights in ipairs({enemyAir.flights,enemyAir.pendingSpawn,enemyAir.quarantine or {}}) do
+        for _,flight in pairs(flights) do
+            if flight.delivery then
+                airBlock=airBlock or "delivery-active"
+                if flight.counterId then reserved[flight.counterId]=true end
+            end
+        end
+    end
     local candidates={}
     if enemyAir.counterGroupCount()<4 then
         for id,req in pairs(enemyAir.counterRequests) do
             local r=garrison.sites[req.site] or garrison.neutral[req.site]
-            local occupied=false
+            local occupied=reserved[id] == true
             for _,g in pairs(enemyAir.counterGroups) do if g.site==req.site then occupied=true;break end end
             if req.status=="p" and not enemyAir.counterSpent[id] and r and enemyAir.counterTarget(req,r.site) and not occupied then
                 local phase=enemyAir.counterStage(id,req,now)
@@ -99,7 +106,7 @@ function enemyAir.deliveryPoll(players,now,mutate)
         else
             local available={}
             for ident,row in pairs(enemyAir.manifest) do
-                if row.model=="Mi-8MT" and (row.status=="a" or row.status=="t") and (not enemyAir.relocated[ident] or enemyAir.relocated[ident]==row.base) and not enemyAir.states[ident] and not enemyAir.pendingSpawn[ident] and now>=(enemyAir.cooldown[ident] or 0) and now>=(enemyAir.modelRetry[row.model] or 0) then
+                if row.model=="Mi-8MT" and (row.status=="a" or row.status=="t") and (not enemyAir.relocated[ident] or enemyAir.relocated[ident]==row.base) and not enemyAir.states[ident] and not enemyAir.pendingSpawn[ident] and not enemyAir.flights[ident] and not (enemyAir.quarantine or {})[ident] and now>=(enemyAir.cooldown[ident] or 0) and now>=(enemyAir.modelRetry[row.model] or 0) then
                     available[#available+1]=row
                 end
             end

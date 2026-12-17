@@ -37,3 +37,19 @@ enemyAir.trackRows(1900);assert(not next(enemyAir.tracks))
 enemyAir.flights={};enemyAir.hostReviews={{x=30000,z=15000,at=1800,kind='g',site=0}}
 rows=enemyAir.reconObjectives(1900);assert(rows[1].reason=='offsite-contact-review' and rows[1].target.x==30000)
 print('Off-site contact memory, actual review coordinate, bounded expiry and objective priority passed')
+
+-- A site may be in both the routine list and the operation review list.
+enemyAir.counterObjective=function()return "7",{site=2} end
+enemyAir.counterStage=function()return "awaiting-recon" end
+enemyAir.reconTargets={1,2,2}
+enemyAir.flights={["8"]={reconSite=2,returning=true}}
+rows=enemyAir.reconObjectives(2000)
+local count=0
+for _,row in ipairs(rows) do
+    if row.site==2 and not row.target.review then
+        count=count+1
+        assert(row.reason=="operation-review" and row.status~="assigned")
+    end
+end
+assert(count==1)
+print("Unique recon objective and returned patrol release passed")

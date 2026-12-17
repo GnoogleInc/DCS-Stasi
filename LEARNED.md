@@ -601,3 +601,8 @@ the owner verifies them live; do not promote assumptions to observed facts.
 - **06a61 native game garrisons:** multi-component DCS defence recipes must be in the same native site group, and the host and runtime must share the exact slot order for loss/replacement accounting. Keep checkpoint entitlement separate from live native presence in Commander. Expanded streaming distances need bounded group counts and a route for a nearby site to obtain capacity.
 
 - **06a62 ground progression:** keep equal slot counts for old/new DCS recipe packages and modernise complete packages at one deterministic campaign-time threshold. Paid appended replacement slots inherit their source's cohort, not a separate technology roll. Update only unloaded native groups; show a target rather than falsely claiming live models have changed.
+
+- **06a63 dispatch:** reconcile mutable game jobs before scoring a paid queue.
+  Native capacity and active assignment coverage are different counts; returned
+  aircraft still occupy native capacity until recovery. Prevent concurrent
+  duplicate jobs across transport modes and deduplicate overlapping survey IDs.

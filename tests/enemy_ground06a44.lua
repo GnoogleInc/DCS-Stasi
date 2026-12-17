@@ -59,6 +59,12 @@ enemyAir.startupPublished=true;enemyAir.upgrades={};enemyAir.upgradeApplied={}
 enemyAir.quarantineCount=function()return 0,0,1 end
 dofile("rebuild/lua/enemy_objectives.lua")
 dofile("rebuild/lua/enemy_delivery.lua")
+-- The same operation cannot dispatch ground units while its air transport
+-- is registering. A different held transport does not block ground work.
+enemyAir.pendingSpawn["55"]={delivery=2,counterId="1800"}
+assert(not enemyAir.deliveryPoll({true},1900,true) and not enemyAir.counterSpent["1800"])
+enemyAir.pendingSpawn["55"]=nil
+enemyAir.nextDelivery=0
 assert(enemyAir.deliveryPoll({true},1900,true))
 assert(enemyAir.objectiveNotes.logistics[1].reason=="paid-ground-movement")
 assert(#spawnData.units==4 and spawnData.units[1].type=="Infantry AK")

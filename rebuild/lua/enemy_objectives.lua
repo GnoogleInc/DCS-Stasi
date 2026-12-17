@@ -41,6 +41,7 @@ function enemyAir.paidQueue(ids,now)
     end
     table.sort(rows,function(a,b)
         if a.score~=b.score then return a.score>b.score end
+        if a.status~=b.status then return a.status=="grant-ready" end
         if a.started~=b.started then return a.started<b.started end
         return tonumber(a.id)<tonumber(b.id)
     end)
@@ -89,14 +90,18 @@ function enemyAir.reconObjectives(now)
     for key,visit in pairs(enemyAir.reviewVisits) do if now-visit>1800 then enemyAir.reviewVisits[key]=nil end end
     for _,flights in ipairs({enemyAir.flights,enemyAir.pendingSpawn}) do
         for _,r in pairs(flights) do
-            if r.reconReview then reviewAssigned[r.reconReview]=true
-            elseif r.reconSite then assigned[r.reconSite]=true end
+            if not r.returning and not r.retiring and not r.onGroundAfterFlight then
+                if r.reconReview then reviewAssigned[r.reconReview]=true
+                elseif r.reconSite then assigned[r.reconSite]=true end
+            end
         end
     end
     local operation,request=enemyAir.counterObjective()
-    if request then
+    local operationSite
+    if request and territoryCapture.byId[request.site] then
         local phase=enemyAir.counterStage(operation,request,now)
         if phase=="awaiting-recon" or phase=="held-threat" or phase=="needs-support" then
+            operationSite=request.site
             rows[#rows+1]={kind="recon",site=request.site,score=95,reason="operation-review",target=territoryCapture.byId[request.site],
                 status=assigned[request.site] and "assigned" or (now-(enemyAir.reconVisits[request.site] or -600)<300 and "cooldown" or nil)}
         end
@@ -128,7 +133,8 @@ function enemyAir.reconObjectives(now)
     end
     for i,id in ipairs(enemyAir.reconTargets) do
         local s=territoryCapture.byId[id]
-        if s then
+        if s and not seen["site:"..id] and id~=operationSite then
+            seen["site:"..id]=true
             local visited=(enemyAir.reconObservedVisit or {})[id]
             -- A completed native game survey temporarily yields priority to
             -- unvisited objectives. A mere departure does not earn this credit.
