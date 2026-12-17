@@ -18,7 +18,8 @@ and save/rehost in that order. Fix failures in these systems before expanding
 the engine or optimising further. No native DCS verification is claimed for
 offline fixtures.
 
-## Current test · Foundation 06a61
+## Current test · Foundation 06a62
+[Timed Red ground equipment progression](docs/native06a62.md).
 [Native layered Red garrisons](docs/native06a61.md).
 [Full-strength opening and paid replacements](docs/native06a60.md).
 [Location-first Commander map inspector](docs/native06a59.md).

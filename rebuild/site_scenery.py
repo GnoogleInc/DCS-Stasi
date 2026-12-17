@@ -11,7 +11,7 @@ def fingerprint():
 
 def patch_runtime(raw):
     patches=(
-        (b'function garrison.spawn(r,now)', SOURCE.read_bytes()+b'\nfunction garrison.spawn(r,now)'),
+        (b'function garrison.spawn(r,now)', SOURCE.read_bytes()+b'\nfunction garrison.spawn(r,now)\n    garrison.refreshRoster(r,campaignOffset+math.floor(now-started))'),
         (b'            local p=garrison.position(r,i,placed,rs,ps)',
          b'            local sceneOK,p=pcall(garrison.scenePosition,r,i,kind,placed,rs,ps,now)\n            if not sceneOK then p=nil end'),
         (b'units[#units+1]={name=unit,type=kind,x=p.x,y=p.z,heading=0,skill="Average",playerCanDrive=false}',

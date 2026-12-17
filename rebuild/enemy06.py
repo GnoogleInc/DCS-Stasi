@@ -454,17 +454,25 @@ def summary(state, seconds, territory, losses, config, settings=None):
     for key,site in SITES.items():
         if site['owner']!='red' or territory[key]!='red':
             continue
-        profile=territory06.GARRISON_PROFILES[site['kind']]
+        profile=territory06.garrison_roster(site,seconds)
         units=list(profile)
+        cohorts=territory06.modernization_plan(site)
         replacement=state.get('upgrades',{}).get(key,{})
         for purchase in replacement.get('history',[])[:replacement.get('applied',0)]:
             units.append(units[purchase['source']-1])
+            cohorts.append(cohorts[purchase['source']-1])
         current={}
+        modern,eligible=0,0
+        target=territory06.modernization_percent(seconds)
         for i,model in enumerate(units,1):
             if f'{key}:{i}' not in lost:
                 current[model]=current.get(model,0)+1
+                threshold=cohorts[i-1][1]
+                if threshold:
+                    eligible+=1
+                    modern+=threshold<=target
         garrison_inventory[key]=dict(models=current,remaining=sum(current.values()),
-                                     opening=len(profile))
+                                     opening=len(profile),modern=modern,eligible=eligible)
     rows = state.get('airframes', [])
     stage = progression(territory, settings)
     ops=state.get('operations',{})
@@ -489,6 +497,7 @@ def summary(state, seconds, territory, losses, config, settings=None):
                 sites=sum(owner == 'red' for owner in territory.values()),
                 survivingDefenders=len(slots - lost), confirmedLosses=len(lost),
                 garrisonInventory=garrison_inventory,
+                modernizationPercent=territory06.modernization_percent(seconds),
                 observations=len(state['observations']),
                 intelligence=enemy_intel13.summary(state.get('intel',{}),seconds),
                 tracks=enemy_tracks.summary(state.get('tracks',{}),seconds),

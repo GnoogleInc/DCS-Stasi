@@ -27,6 +27,8 @@ function enemyAir.installUpgrade(id,restoring,delivered)
         units[#units+1]=units[source]
     end
     r.units=units
+    r.rosterSources={}
+    for i=1,target do r.rosterSources[i]=sources[i] end
     enemyAir.upgradeApplied[id]=target
     if r.site.owner=="red" and garrison.remaining(r)>0 then r.phase="dormant" end
     if not restoring then checkpointRequested=true;log("red paid replacement installed "..id) end

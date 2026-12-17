@@ -16,22 +16,45 @@ class LayeredGarrisons(unittest.TestCase):
     def test_profiles_contain_native_components_and_ground_units(self):
         ad=enemy_air_defence
         for kind in ('airbase','sam'):
-            units=territory06.GARRISON_PROFILES[kind]
+            site=next(s for s in territory06.SITES if s['owner']=='red' and s['kind']==kind)
+            opening=territory06.GARRISON_PROFILES[kind]
+            modern=territory06.garrison_roster(site,36000)
+            self.assertEqual(len(opening),len(modern))
+            for system in ('s200','kub','osa','shilka'):
+                models={m for group in ad.native_unit_types(system).values() for m in group}
+                self.assertTrue(models.intersection(opening))
             for system in ('s300ps','buk_m1'):
                 for component in ('command','search_radar','launchers'):
-                    self.assertIn(ad.native_unit_types(system)[component][0],units)
-            self.assertIn(ad.native_unit_types('s300ps')['tracking_radar'][0],units)
-            self.assertIn(ad.native_unit_types('tor_m1')['launchers'][0],units)
-            self.assertIn(ad.native_unit_types('shilka')['aaa'][0],units)
-            self.assertIn('Infantry AK',units)
-            self.assertIn('BMP-3',units)
-        self.assertIn(ad.EARLY_WARNING_RADARS['55G6 EWR'],territory06.GARRISON_PROFILES['sam'])
-        self.assertIn('T-72B',territory06.GARRISON_PROFILES['airbase'])
+                    self.assertIn(ad.native_unit_types(system)[component][0],modern)
+            self.assertIn(ad.native_unit_types('s300ps')['tracking_radar'][0],modern)
+            self.assertIn(ad.native_unit_types('tor_m1')['launchers'][0],modern)
+            self.assertIn(ad.native_unit_types('shilka')['aaa'][0],modern)
+            self.assertIn('Infantry AK',opening)
+            self.assertIn('BMP-3',modern)
+        self.assertIn(ad.EARLY_WARNING_RADARS['1L13 EWR'],territory06.GARRISON_PROFILES['sam'])
+        self.assertIn('T-55',territory06.GARRISON_PROFILES['airbase'])
         for kind in ('outpost','factory','oil'):
             units=territory06.GARRISON_PROFILES[kind]
-            self.assertIn(ad.native_unit_types('tor_m1')['launchers'][0],units)
-            self.assertIn(ad.native_unit_types('tunguska')['aaa'][0],units)
+            self.assertIn(ad.native_unit_types('osa')['launchers'][0],units)
+            self.assertIn(ad.native_unit_types('shilka')['aaa'][0],units)
         self.assertTrue(all(len(p)<enemy_upgrade16.MAX_SLOTS for p in territory06.GARRISON_PROFILES.values()))
+
+    def test_time_based_modernization_is_monotonic_and_coherent(self):
+        self.assertEqual([territory06.modernization_percent(h*3600) for h in (0,1,5,10,20)],[0,10,50,100,100])
+        for site in territory06.SITES:
+            if site['owner']!='red':
+                continue
+            plan=territory06.modernization_plan(site)
+            initial=territory06.GARRISON_PROFILES[site['kind']]
+            self.assertEqual(territory06.garrison_roster(site,0),initial)
+            for elapsed in range(0,36001,360):
+                models=territory06.garrison_roster(site,elapsed)
+                cursor=0
+                for old,new in territory06.packages(site['kind']):
+                    count=len(old)
+                    self.assertIn(tuple(models[cursor:cursor+count]),(old,new))
+                    cursor+=count
+            self.assertEqual(territory06.garrison_roster(site,36000),[row[0] for row in plan])
 
     def test_profiles_are_present_in_generated_native_runtime(self):
         root=Path(__file__).resolve().parents[1]
@@ -43,6 +66,8 @@ class LayeredGarrisons(unittest.TestCase):
         self.assertIn(b'local range=(r.site.kind=="sam" or r.site.kind=="airbase") and 100000 or 30000',raw)
         self.assertIn(b'nearestD<30000^2 and farthest',raw)
         self.assertIn(b'heading=p.heading or 0,skill="Excellent"',raw)
+        self.assertIn(b'garrison.modernizationSeconds=360',raw)
+        self.assertIn(b'garrison.refreshRoster(r,campaignOffset+math.floor(now-started))',raw)
 
     def test_loss_and_paid_replacement_in_site_inventory(self):
         cfg=campaign04.CONFIG

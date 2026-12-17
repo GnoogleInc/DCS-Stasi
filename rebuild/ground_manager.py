@@ -257,6 +257,7 @@ end
     replace(b'            if ok and g and r.phase=="active" then\n                if d>(range+20000)^2 then',
             b'            if ok and g and r.phase=="active" then\n'
             b'                if d>50000^2 and d>farD then farthest,farGroup,farD=r,g,d end\n'
+            b'                if not retire and d>50000^2 and now-r.started>=90 and garrison.rosterDue(r,campaignOffset+math.floor(now-started)) then retire,retireGroup=r,g end\n'
             b'                if d>(range+20000)^2 then')
     replace(b'    if not mutate then return false end\n    if retire then',
             b'    if not mutate then return false end\n'

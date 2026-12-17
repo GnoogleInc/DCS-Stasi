@@ -3,6 +3,7 @@ No ownership transitions in the catalogue release.
 """
 import json
 import math
+import hashlib
 import enemy_air_defence
 from pathlib import Path
 
@@ -52,8 +53,9 @@ PREVIOUS_PROFILES={
     "factory": ["BTR-80","Ural-375","Infantry AK","Infantry AK"],
     "sam": ["Strela-10M3","ZSU-23-4 Shilka","Infantry AK","Infantry AK"],
 }
-# Opening ground forces and the full-strength DCS air-defence presets.
-# Slot order is deterministic and shared by the host and generated mission.
+# Stable slots: older models at opening, modern equivalents become eligible
+# per coherent package as campaign playtime increases. Support/infantry slots
+# do not change technology. No additional slots arise from modernization.
 GROUND_PROFILES={
     "airbase": ["T-72B"]*3+["BMP-3"]*4+["BMP-2"]*3+["Infantry AK"]*12+["Ural-375"]*3,
     "outpost": ["BMP-2"]*2+["Infantry AK"]*8+["Ural-375"],
@@ -61,10 +63,49 @@ GROUND_PROFILES={
     "factory": ["BMP-2"]*3+["Infantry AK"]*10+["Ural-375"]*2,
     "sam": ["BMP-3"]*2+["BMP-2"]*2+["Infantry AK"]*8+["Ural-375"]*3,
 }
+OLDER_GROUND={"T-72B":"T-55","BMP-3":"BMP-1","BMP-2":"BTR-80"}
+MODERNIZATION_SECONDS_PER_PERCENT=360
+
+def packages(kind):
+    return list(enemy_air_defence.defence_packages(kind))+[
+        ((OLDER_GROUND.get(model,model),),(model,)) for model in GROUND_PROFILES[kind]]
+
 GARRISON_PROFILES={
-    kind:list(enemy_air_defence.opening_units(kind))+ground
-    for kind,ground in GROUND_PROFILES.items()
+    kind:[model for old,_ in packages(kind) for model in old]
+    for kind in GROUND_PROFILES
 }
+
+def modernization_percent(seconds):
+    return min(100,max(0,seconds//MODERNIZATION_SECONDS_PER_PERCENT))
+
+def modernization_plan(site):
+    # Same threshold for every native component of a game defence package.
+    rows=[]
+    for i,(old,new) in enumerate(packages(site['kind'])):
+        threshold=1+int.from_bytes(hashlib.sha256(f"{site['id']}:{i}".encode()).digest()[:4],"big")%100
+        rows.extend((new_model,threshold if old_model!=new_model else 0)
+                    for old_model,new_model in zip(old,new))
+    return rows
+
+def garrison_roster(site,seconds):
+    percent=modernization_percent(seconds)
+    base=GARRISON_PROFILES[site['kind']]
+    plan=modernization_plan(site)
+    return [modern if threshold and threshold<=percent else old
+            for old,(modern,threshold) in zip(base,plan)]
+
+def modernization_wire():
+    # Generated once into the native runtime: the host and Lua share exact
+    # thresholds/model IDs, avoiding cross-language hash divergence.
+    parts=[]
+    for site in SITES:
+        if site['owner']!='red':
+            continue
+        rows=','.join("{"+json.dumps(model)+","+str(threshold)+"}" for model,threshold in modernization_plan(site))
+        parts.append(f"[{site['id']}]={{"+rows+"}")
+    return ("garrison.modernizationSeconds="+str(MODERNIZATION_SECONDS_PER_PERCENT)+"\n"+
+            "garrison.modernization={"+",".join(parts)+"}\n").encode('ascii')
+
 PROMOTED=frozenset(["1968","1969","1972","741","746","747","870","871"])
 
 def patch_runtime(raw):
@@ -86,7 +127,10 @@ def patch_runtime(raw):
         if len(found)!=1:
             raise ValueError('Opening garrison profile anchor changed: '+kind)
         raw=raw.replace(found[0],profile(units))
-    return raw
+    anchor=b'function garrison.parse(raw)'
+    if raw.count(anchor)!=1:
+        raise ValueError('Garrison modernization runtime anchor changed')
+    return raw.replace(anchor,modernization_wire()+anchor)
 
 def migrate_opening(data):
     if data.get('version')!=5 or data.get('opening_policy')==OPENING_POLICY:

@@ -599,3 +599,5 @@ the owner verifies them live; do not promote assumptions to observed facts.
 - **06a60 opening fleet:** opening aircraft IDs are ledger identities, not purchase timestamps. They may be present at campaign second zero; use an explicit opening flag and zero cost. A paid ground replacement should get a distinct slot rather than clearing a historical loss token, otherwise rehost can resurrect previously destroyed units.
 
 - **06a61 native game garrisons:** multi-component DCS defence recipes must be in the same native site group, and the host and runtime must share the exact slot order for loss/replacement accounting. Keep checkpoint entitlement separate from live native presence in Commander. Expanded streaming distances need bounded group counts and a route for a nearby site to obtain capacity.
+
+- **06a62 ground progression:** keep equal slot counts for old/new DCS recipe packages and modernise complete packages at one deterministic campaign-time threshold. Paid appended replacement slots inherit their source's cohort, not a separate technology roll. Update only unloaded native groups; show a target rather than falsely claiming live models have changed.

@@ -1,7 +1,7 @@
 """Deterministic Redfor airbase defence slot planner.
 
 This module provides game-only defence presets and native DCS unit identifiers.
-Opening garrison profiles consume the full-strength preset; the native runtime
+Opening garrison profiles consume the older preset; the native runtime
 streams each site as one persistent group.
 """
 from __future__ import annotations
@@ -231,36 +231,43 @@ def native_type_ids() -> set[str]:
     return result
 
 
-# Full-strength simulator presets. Multiple component models in each recipe
-# share the existing native site group; no new terrain or placement algorithm.
+# Same-size old/new DCS game presets. A complete multi-unit system is
+# upgraded together so its native group never mixes incompatible generations.
 OPENING_SYSTEMS = {
-    "airbase": ("s300ps", "buk_m1", "tor_m1", "tunguska", "shilka"),
-    "sam": ("s300ps", "buk_m1", "tor_m1", "tor_m1", "tunguska", "shilka"),
-    "outpost": ("tor_m1", "tunguska"),
-    "factory": ("tor_m1", "tunguska"),
-    "oil": ("tor_m1", "tunguska"),
+    "airbase": ("long", "medium", "short", "aaa", "fixed-gun"),
+    "sam": ("long", "medium", "short", "short", "aaa", "fixed-gun", "warning"),
+    "outpost": ("short", "aaa"),
+    "factory": ("short", "aaa"),
+    "oil": ("short", "aaa"),
 }
 
 
-def opening_units(kind: str) -> tuple[str, ...]:
-    """Flatten the bounded DCS game presets into stable native slot order.
-
-    Only existing researched model IDs are used. Native model availability
-    and actual operation still need to be verified by DCS.
-    """
+def defence_packages(kind: str) -> tuple[tuple[tuple[str, ...], tuple[str, ...]], ...]:
+    """Return (older, newer) equal-size native game equipment packages."""
     recipes = {
+        "s200": ("search_radar", "search_radar_alternate", "tracking_radar", "launchers", "launchers"),
         "s300ps": ("command", "search_radar", "tracking_radar", "launchers", "launchers"),
+        "kub": ("radar", "launchers", "launchers", "launchers"),
         "buk_m1": ("command", "search_radar", "launchers", "launchers"),
+        "osa": ("launchers",),
         "tor_m1": ("launchers",),
-        "tunguska": ("aaa",),
         "shilka": ("aaa",),
+        "tunguska": ("aaa",),
     }
-    models = []
-    for system in OPENING_SYSTEMS[kind]:
+    def models(system):
         _catalogue_item(system)
-        components = native_unit_types(system)
-        for component in recipes[system]:
-            models.append(components[component][0])
-    if kind == "sam":
-        models.append(EARLY_WARNING_RADARS["55G6 EWR"])
-    return tuple(models)
+        components=native_unit_types(system)
+        return tuple(components[part][0] for part in recipes[system])
+    result=[]
+    for role in OPENING_SYSTEMS[kind]:
+        if role=="warning":
+            result.append(((EARLY_WARNING_RADARS["1L13 EWR"],),(EARLY_WARNING_RADARS["55G6 EWR"],)))
+        else:
+            old,new=PAIRINGS[role] if role in PAIRINGS else ("shilka","shilka")
+            result.append((models(old),models(new)))
+    assert all(len(old)==len(new) for old,new in result)
+    return tuple(result)
+
+
+def opening_units(kind: str) -> tuple[str, ...]:
+    return tuple(model for old,_ in defence_packages(kind) for model in old)
