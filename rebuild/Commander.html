@@ -648,6 +648,7 @@ function localSiteInventory(s,hq){
  const redReserves=s.owner==='red'&&s.kind==='airbase'&&state?.fogOfWar===false&&Array.isArray(state?.enemy?.airframes)?state.enemy.airframes.filter(a=>String(a.home??a.base)===String(s.id)&&a.available):null;
  const redCounts=new Map();for(const a of redReserves||[])redCounts.set(a.model,(redCounts.get(a.model)||0)+1);
  const redGarrison=s.owner==='red'&&state?.fogOfWar===false?state?.enemy?.garrisonInventory?.[String(s.id)]:null;
+ const stream=s.owner==='red'&&state?.fogOfWar===false?state?.garrisonDetails?.[String(s.id)]:null;
  const owned=[...fleetKeys].map(k=>[airName(k),fleet?fleet[k]??0:null,incoming('aircraft',k)]).filter(r=>r[1]>0||r[2]>0);
  return '<h4>Supplies</h4>'+
  (row&&friendly?table(['Available','Capacity','Incoming'],[[number(row.stock),number(row.capacity),atHq?number(ledger.incoming):'—']]):'<p>'+(friendly?'Supply stock not reported.':'No friendly supply ledger for this location.')+'</p>')+
@@ -658,6 +659,7 @@ function localSiteInventory(s,hq){
  '<h4>'+ (live?'Aircraft within boundary':'Aircraft presence')+'</h4>'+
  (live?(aircraft.length?list(aircraft):'<p>No visible aircraft reported within this boundary.</p>')+'<small>Includes airborne aircraft; not necessarily parked.</small>':'<p>Live aircraft presence unavailable.</p>')+
  (redGarrison?'<h4>Red garrison inventory (technology target)</h4><p>'+(redGarrison.difficulty?esc(redGarrison.difficulty)+' · ':'')+number(redGarrison.remaining)+' surviving slots / '+number(redGarrison.opening)+' opening slots'+(Number.isInteger(redGarrison.eligible)?' · '+number(redGarrison.modern)+' / '+number(redGarrison.eligible)+' eligible slots modernised':'')+'</p>'+table(['Preset model','Remaining'],Object.entries(redGarrison.models||{}).map(([model,count])=>[model,number(count)]))+'<small>Saved defender entitlement and time-based model targets. Nearby live groups retain their current models until unloaded.</small>':'')+
+ (stream?'<h4>Native site loading</h4><p>'+esc(stream.phase)+' · '+number(stream.loaded)+' observed / '+number(stream.desired)+' requested'+(stream.reason!=='none'?' · '+esc(stream.reason.replaceAll('_',' ')):'')+'</p>':'')+
  '<h4>'+ (live?'Ground and naval equipment within boundary':'Saved ground equipment')+'</h4>'+
  (other.length?list(other):'<p>'+ (live?'No visible ground or naval units reported.':'No saved friendly equipment reported.')+'</p>')+
  '<small>'+ (live?'Live map census'+(live.limited?' · partial (capped)':'')+(state?.fogOfWar?' · hidden enemy units excluded':''):'Checkpoint only; actual presence and enemy strength unknown')+'.</small>';

@@ -35,7 +35,15 @@ def patch_runtime(raw):
     if s.kind~="airbase" then return {},{} end
     local b=Airbase.getByName(garrison.airbases[s.id])
     if not b then return nil end
-    return Fleet.placement.field(b)
+    local rs,ps=Fleet.placement.field(b)
+    if rs then return rs,ps end
+    -- Some native airfields have runways but no parking records.
+    local ok,runways,parking=pcall(function() return b:getRunways(),b:getParking(false) end)
+    if not ok or type(runways)~="table" or not next(runways) or type(parking)~="table" then return nil end
+    for _,r in pairs(runways) do
+        if not point(r.position) or not finite(r.course) or not finite(r.length) or not finite(r.width) or r.length<=0 or r.width<=0 then return nil end
+    end
+    return runways,parking
 end
 function garrison.clearField(p,rs,ps)
     return Fleet.placement.clearField(p,rs,ps)
@@ -297,6 +305,98 @@ end
             b'            if garrison.poll(players,now,safe and not busy and now>=pauseSyncUntil and next(players)~=nil,blueGround) then busy=true end')
     replace(b'        if enemyAir.startupPublished then ground.publishMap(now) end',
             b'        if enemyAir.startupPublished then ground.publishMap(now);Fleet.intel.pollBlue(now,debugSession,campaignOffset+math.floor(now-started));Fleet.intel.pollRed(now,debugSession,campaignOffset+math.floor(now-started),enemyAir.reconGround) end')
+    # A site with one unavailable slot must not remain entirely empty.
+    replace(b'    if not rs then r.retry=now+60;return false end',
+            b'    r.desiredCount=garrison.streamCount(r,r.streamMode or 4);r.loadedCount=0;r.retryReason=nil\n'
+            b'    if not rs then r.retry=now+15;r.retryReason="airfield_geometry";return false end')
+    block(b'        if garrison.streamSlot(r,i,r.streamMode or 4) then\n            local desc=Unit.getDescByName(kind)\n',b'    local p=placed[1]\n    r.name=name;r.expected=expected;',b'''        if garrison.streamSlot(r,i,r.streamMode or 4) then\n            local found,desc=pcall(Unit.getDescByName,kind)
+            local p
+            if found and desc and desc.category==Unit.Category.GROUND_UNIT then
+                local ok,result=pcall(garrison.defenderPosition,r,i,kind,placed,rs,ps,now)
+                if ok then p=result end
+                if not p then r.retryReason="placement_unavailable" end
+            else
+                r.retryReason="model_unavailable";warn("garrison model unavailable "..kind)
+            end
+            if p then
+                placed[#placed+1]=p
+                local unit=name.." "..i
+                units[#units+1]={name=unit,type=kind,x=p.x,y=p.z,heading=p.heading or 0,skill="Excellent",playerCanDrive=false}
+                expected[unit]={token=token,kind=kind}
+            end
+        end
+    end
+    r.partial=#units<r.desiredCount
+    if not r.partial then r.retryReason=nil end
+    if #units==0 then
+        r.phase=garrison.remaining(r)==0 and "cleared" or "dormant"
+        r.retry=now+15
+        return false
+    end
+''')
+    replace(b'    if not ok or not g then r.phase="review";warn("uncertain garrison spawn "..name) end',
+            b'''    if not ok or not g then
+        -- A failed call can still have created native objects. Only retry
+        -- when neither the group nor any of its named members exists.
+        local checked,absent=pcall(function()
+            local group=Group.getByName(name)
+            if group and group:isExist() then return false end
+            for unit in pairs(expected) do local u=Unit.getByName(unit);if u and u:isExist() then return false end end
+            return true
+        end)
+        if checked and absent then
+            r.phase="dormant";r.name=nil;r.expected=nil;r.retry=now+15;r.retryReason="native_spawn_failed"
+        else r.phase="review";r.retryReason="native_spawn_review" end
+        warn("uncertain garrison spawn "..name)
+    end''')
+    replace(b'    local allKnown=true\n    for _,row in pairs(r.expected) do',
+            b'    r.loadedCount=0;for _ in pairs(present) do r.loadedCount=r.loadedCount+1 end\n'
+            b'    local allKnown=true\n    for _,row in pairs(r.expected) do')
+    replace(b'        if garrison.streamCount(r,r.streamMode or 4)==0 then',
+            b'        if not next(present) or garrison.streamCount(r,r.streamMode or 4)==0 then')
+    replace(b'guard.phase~="active" or (guard.streamMode or 4)<4',
+            b'guard.phase~="active" or guard.partial or (guard.streamMode or 4)<4')
+    replace(b'    local cleared,review=0,0\n    for _,r in pairs(garrison.sites) do',
+            b'    local cleared,review=0,0\n    local retireD,retirePromote=math.huge,false\n    for _,r in pairs(garrison.sites) do')
+    replace(b'                    if not retire and (promote or now-r.farSince>=30) then retire=r;retireGroup=g end',
+            b'''                    if (promote or now-r.farSince>=30) and
+                        (not retire or (promote and not retirePromote) or (promote==retirePromote and d<retireD)) then
+                        retire=r;retireGroup=g;retireD=d;retirePromote=promote
+                    end''')
+    replace(b'    if retire then\n        -- All live members were verified',
+            b'    if retire and (not nearest or (retirePromote and retireD<=nearestD)) then\n        -- All live members were verified')
+    # Report actual native observations, not just the saved target inventory.
+    replace(b'        if r.phase=="cleared" then cleared=cleared+1',
+            b'''        if r.phase=="dormant" or r.phase=="cleared" then r.loadedCount=0 end
+        local desired=garrison.streamCount(r,mode)
+        local summary=r.phase.." "..(r.loadedCount or 0).." "..desired.." "..(r.retryReason or "none")
+        if (desired>0 or r.streamReport) and (summary~=r.streamReport or now>=(r.streamReportAt or 0)) then
+            r.streamReport=summary;r.streamReportAt=now+60
+            log("garrison detail "..debugSession.." "..r.site.id.." "..summary)
+        end
+        if desired==0 and r.phase=="dormant" then r.streamReport=nil end
+        if r.phase=="cleared" then cleared=cleared+1''')
+    # Ground streaming does not depend on an aircraft being owned by the
+    # fleet ledger, or on aircraft parking/reconciliation being idle.
+    block(b'        -- Observe defenders even when native mutations are deferred.',
+          b'        if territoryCapture.poll(players,now,', b'        if enemyAir.synced then enemyAir.upgradePoll(players) end\n')
+    replace(b'        local players=roster(b)\n        playerEconomy.poll(now)',
+            b'''        local streamPlayers={}
+        local sampled,nativePlayers=pcall(coalition.getPlayers,BLUE)
+        if sampled and type(nativePlayers)=="table" then
+            for _,u in pairs(nativePlayers) do
+                local ok,p=pcall(function() return u:getPoint() end)
+                if ok and point(p) then streamPlayers[u]={point=p} end
+            end
+        end
+        local blueGround={}
+        local sampledGround,points=pcall(territoryCapture.ground,BLUE)
+        if sampledGround and points then blueGround=points end
+        local streamed=garrison.poll(streamPlayers,now,sampled and type(nativePlayers)=="table",blueGround)
+        local players=roster(b)
+        playerEconomy.poll(now)''')
+    replace(b'        local busy=updateDisplays(now,players)',
+            b'        local busy=updateDisplays(now,players) or streamed')
     if b'pcall(coalition.addGroup,' in raw:
         raise ValueError('Direct native group creation bypasses manager')
     return raw

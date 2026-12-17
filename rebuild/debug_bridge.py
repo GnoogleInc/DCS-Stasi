@@ -575,6 +575,15 @@ class DebugBridge:
                                 [int(m[i]) for i in range(2,8)]+[m[8].decode()]))
         return None
 
+    def garrison_details(self,session,lines=None):
+        pattern=re.compile(re.escape(release.prefix())+rb'garrison detail ([a-f0-9]{32}) (\d+) ([a-z]+) (\d+) (\d+) ([a-z_]+)\r?$')
+        result={}
+        for line in reversed(self._read() if lines is None else lines):
+            m=pattern.search(line)
+            if m and m[1].decode()==session:
+                result.setdefault(m[2].decode(),dict(phase=m[3].decode(),loaded=int(m[4]),desired=int(m[5]),reason=m[6].decode()))
+        return result
+
     def garrison_status(self,session,lines=None):
         pattern=re.compile(re.escape(release.prefix())+rb'garrison status ([a-f0-9]{32}) (\d+) (\d+) (\d+)\r?$')
         for line in reversed(self._read() if lines is None else lines):

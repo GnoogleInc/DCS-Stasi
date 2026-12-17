@@ -179,6 +179,7 @@ def connection(reader, debug, include_debug=False):
             data['checkpointInventory']=getattr(getattr(debug,'campaign',None),'inventory_view',None)
             data['warehouseCandidates']=getattr(debug,'warehouse_candidates',None)
             data['garrisons']=debug.garrison_status(status['session'],lines)
+            data['garrisonDetails']=debug.garrison_details(status['session'],lines) if data.get('fogOfWar') is False and status['admitted'] else {}
             data['captures']=debug.capture_status(status['session'],lines)
             data['fireOrders']=debug.fire_orders(status['session'],data.get('elapsed'),lines) if status['admitted'] and data.get('hook')=='active' and data.get('status')=='recent' else {}
             data['captureRoutes']=debug.capture_routes(status['session'],data.get('elapsed'),lines) if status['admitted'] and data.get('hook')=='active' and data.get('status')=='recent' else []

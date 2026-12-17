@@ -305,6 +305,43 @@ function garrison.scenePosition(r,index,kind,placed,rs,ps,now)
         end
     end
 end
+-- A cosmetic compound is optional. If its layout cannot fit, search the
+-- real site boundary instead; actual world objects still block placement.
+function garrison.defenderPosition(r,index,kind,placed,rs,ps,now)
+    local ok,p=pcall(garrison.scenePosition,r,index,kind,placed,rs,ps,now)
+    if ok and p then return p end
+    local site=r.site
+    local fields=placed.sceneFields
+    if not fields then
+        local worked,result=pcall(garrison.sceneAirfields,site)
+        if worked then fields=result end
+    end
+    if not fields and site.kind=="airbase" and next(rs) then fields={{rs=rs,ps=ps}} end
+    if not fields then return nil end
+    placed.sceneFields=fields
+    local minX,maxX,minZ,maxZ=site.x-site.radius,site.x+site.radius,site.z-site.radius,site.z+site.radius
+    if #site.vertices>0 then
+        minX,maxX,minZ,maxZ=math.huge,-math.huge,math.huge,-math.huge
+        for _,v in ipairs(site.vertices) do
+            minX,maxX=math.min(minX,v.x),math.max(maxX,v.x)
+            minZ,maxZ=math.min(minZ,v.z),math.max(maxZ,v.z)
+        end
+    end
+    local rad=kind:find("Infantry",1,true) and 4 or 11
+    for attempt=0,288 do
+        local n=(index*53+attempt*137)%289
+        local q={x=minX+(maxX-minX)*((n%17)+0.5)/17,z=minZ+(maxZ-minZ)*(math.floor(n/17)+0.5)/17}
+        local good=garrison.inside(site,q)
+        if good then
+            for _,other in ipairs(placed) do
+                if distance(q,other)<(rad+(other.sceneRad or 10)+12)^2 then good=false;break end
+            end
+        end
+        if good and garrison.clearField(q,rs,ps) and garrison.sceneClear(site,q,rad,fields,3) then
+            q.sceneRad=rad;return q
+        end
+    end
+end
 function garrison.sceneCountry(site)
     -- Prefer a neutral country actually present in the mission. Decorative
     -- objects should not become extra enemy targets merely on ownership change.
