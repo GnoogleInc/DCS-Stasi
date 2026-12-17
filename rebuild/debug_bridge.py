@@ -774,6 +774,9 @@ class DebugBridge:
                 stage=target.with_suffix('.tmp')
                 stage.write_bytes(f'{self.session}|{request_id}\n'.encode('ascii')+payload)
                 os.replace(stage,target)
+            if config is not None or capture_order is not None:
+                campaign=getattr(self,'campaign',None)
+                if campaign and campaign.session==self.session: campaign.publish_player_budget()
             tail='|'+map_cargo if map_cargo is not None else ''
             if config is not None and action=='supplier':
                 tail='|'+inventory05.counts(order['basket'])
@@ -805,6 +808,7 @@ class DebugBridge:
                 if config is not None or capture_order is not None:
                     self.book['orders'][-1]['status']='rejected'
                     market03.save(self)
+                    if campaign and campaign.session==self.session: campaign.publish_player_budget()
                 raise
             logging.info('Debug submitted id=%s action=%s kind=%s qty=%s',request_id,action,kind,qty)
             self.pending={'id':request_id,'action':action,'kind':kind,'quantity':qty,'sent':self.clock()}

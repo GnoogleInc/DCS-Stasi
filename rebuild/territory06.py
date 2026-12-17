@@ -123,6 +123,17 @@ def radar_models():
                 result.update(ad.native_unit_types(system)['launchers'])
     return sorted(result)
 
+def streaming_classes():
+    """Game streaming tiers, not weapon performance specifications."""
+    ad=enemy_air_defence
+    classes={model:0 for model in ad.EARLY_WARNING_RADARS.values()}
+    for role,tier in (('long',1),('medium',2),('short',3),('aaa',3)):
+        for system in ad.PAIRINGS[role]:
+            for component,models in ad.native_unit_types(system).items():
+                for model in models:
+                    classes[model]=0 if component in ('search_radar','search_radar_alternate','radar') else tier
+    return classes
+
 def modernization_wire():
     # Generated once into the native runtime: the host and Lua share exact
     # thresholds/model IDs, avoiding cross-language hash divergence.
@@ -139,6 +150,7 @@ def modernization_wire():
             "garrison.modernization={"+",".join(parts)+"}\n"+
             "garrison.siteOpening={"+",".join(openings)+"}\n"+
             "garrison.radarModels={"+",".join("["+json.dumps(model)+"]=true" for model in radar_models())+"}\n"+
+            "garrison.streamingClasses={"+",".join("["+json.dumps(model)+"]="+str(tier) for model,tier in sorted(streaming_classes().items()))+"}\n"+
             "for id,models in pairs(garrison.siteOpening) do local r=garrison.sites[id]; if r then r.units=models end end\n").encode('ascii')
 
 PROMOTED=frozenset(["1968","1969","1972","741","746","747","870","871"])

@@ -18,8 +18,8 @@ and save/rehost in that order. Fix failures in these systems before expanding
 the engine or optimising further. No native DCS verification is claimed for
 offline fixtures.
 
-## Current test · Foundation 06a67
-[Map-based purchases and instant supplies](docs/native06a67.md).
+## Current test · Foundation 06a68
+[Loadout enforcement and tiered site streaming](docs/native06a68.md).
 [Varied Red site game difficulty and persistent sensor groups](docs/native06a64.md).
 [Red game dispatch and patrol scheduling](docs/native06a63.md).
 [Timed Red ground equipment progression](docs/native06a62.md).

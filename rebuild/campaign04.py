@@ -216,7 +216,18 @@ class Campaign(Management,world04.HostWorld):
         session=session or self.session
         if session:
             discount=economy05.policy(CONFIG,self.territory)['factory_discount']
-            wire=f"{session}|{self.economy['cash']}|{self.economy.get('weapon_debt',0)}|{discount}"
+            book=getattr(self.b,'book',{})
+            saved_session,saved=getattr(self.b,'saved_orders',(None,{}))
+            reserved=0
+            if book.get('session')==session:
+                for order in book['orders']:
+                    state=saved.get(order['id'],'submitted') if saved_session==session else 'submitted'
+                    if order['status']!='rejected' and not economy05.charged(dict(order,status=state)):
+                        reserved+=order['cost']
+            cash=self.economy['cash']
+            debt=self.economy.get('weapon_debt',0)
+            allowance=max(0,cash-reserved-CONFIG['cash_reserve']-debt)
+            wire=f"{session}|{cash}|{debt}|{discount}|{allowance}|{self.weapon_committed}"
             try:
                 atomic(self.player_budget,wire.encode('ascii'))
             except OSError:
@@ -407,7 +418,7 @@ class Campaign(Management,world04.HostWorld):
             self.b.saved_orders=(self.session,self.baseline.copy())
             self.inventory_view=inventory_view(data)
             self.secondary_inventory=self.inventory_view['airbaseAmmo']
-        self.publish_player_budget()
+            self.publish_player_budget()
         try:
             credit=supply06.construction_credit(self.supplies,self.ground)
             atomic(self.ground_budget,(self.session+'|'+str(credit)).encode('ascii'))

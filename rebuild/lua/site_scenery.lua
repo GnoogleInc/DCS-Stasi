@@ -56,6 +56,37 @@ function garrison.hasLiveRadar(r)
     end
     return false
 end
+-- Distances are game streaming envelopes, not engagement ranges.
+-- Search sensors remain available; other site objects stream independently
+-- of the sensor tier. Hysteresis applies only while moving away.
+garrison.streamRadii={100000,50000,30000,20000}
+function garrison.streamMode(r,d)
+    local mode=0
+    local current=r.streamMode or 0
+    for i,range in ipairs(garrison.streamRadii) do
+        local edge=range+(r.site.radius or 0)+(current>=i and 5000 or 0)
+        if d<=edge^2 then mode=i end
+    end
+    return mode
+end
+function garrison.streamSlot(r,index,mode)
+    local kind=r.units[index]
+    local tier=(garrison.streamingClasses or {})[kind] or 4
+    return not garrison.lost[r.site.id..":"..index] and tier<=mode
+end
+function garrison.streamCount(r,mode)
+    local n=0
+    for i in ipairs(r.units) do if garrison.streamSlot(r,i,mode) then n=n+1 end end
+    return n
+end
+function garrison.streamChanged(r,mode)
+    -- Compare actual live slot identity, not merely the tier number. An
+    -- outpost has no long-range equipment to swap at outer thresholds.
+    for i in ipairs(r.units) do
+        if garrison.streamSlot(r,i,mode)~=garrison.streamSlot(r,i,r.streamMode or 4) then return true end
+    end
+    return false
+end
 function garrison.rosterDue(r,seconds)
     local plan=garrison.modernization and garrison.modernization[r.site.id]
     if not plan or r.rosterPercent==nil then return false end

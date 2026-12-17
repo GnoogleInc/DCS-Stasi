@@ -241,26 +241,53 @@ end
     replace(ground_poll+b'\n',b'')
     replace(b'        -- Observe defenders even when native mutations are deferred.',
             ground_poll+b'\n        -- Observe defenders even when native mutations are deferred.')
-    # Friendly ground units can reach sites far away from their pilots.
-    # Keep their defenders active while those pilots are connected.
+    # Game site streaming: distant dedicated sensors, then defence tiers,
+    # then local ground units. Preserve site/slot identity across transitions.
     replace(b'function garrison.poll(players,now,mutate)',
             b'function garrison.poll(players,now,mutate,blueGround)')
-    replace(b'            elseif d<=range^2 and d<nearestD and now>=(r.retry or 0) then',b'            elseif r.site.owner=="red" and d<=range^2 and d<nearestD and now>=(r.retry or 0) then')
     replace(b'        local range=r.site.kind=="sam" and 45000 or 30000',
             b'        for _,p in ipairs(blueGround or {}) do d=math.min(d,distance(p,r.site)) end\n'
-            b'        local range=(r.site.kind=="sam" or r.site.kind=="airbase") and 100000 or 30000')
-    # A native radar group remains available independently of proximity;
-    # ordinary groups still use the existing distance retirement lifecycle.
-    replace(b'        local range=(r.site.kind=="sam" or r.site.kind=="airbase") and 100000 or 30000',
-            b'        local persistent=garrison.hasLiveRadar(r)\n'
-            b'        local range=(r.site.kind=="sam" or r.site.kind=="airbase") and 100000 or 30000')
-    replace(b'            if ok and g and r.phase=="active" then\n                if d>(range+20000)^2 then',
-            b'            if ok and g and r.phase=="active" then\n'
-            b'                if not retire and d>50000^2 and now-r.started>=90 and garrison.rosterDue(r,campaignOffset+math.floor(now-started)) then retire,retireGroup=r,g end\n'
-            b'                if not persistent and d>(range+20000)^2 then')
-    replace(b'            elseif r.site.owner=="red" and d<=range^2 and d<nearestD and now>=(r.retry or 0) then',
-            b'            elseif r.site.owner=="red" and (persistent or d<=range^2) and (not nearest or d<nearestD or d==nearestD and r.site.id<nearest.site.id) and now>=(r.retry or 0) then')
-    replace(b'    if nearest and active<garrison.limit then', b'    if nearest then')
+            b'        local mode=garrison.streamMode(r,d)')
+    replace(b'        if not garrison.lost[token] then\n            local desc=Unit.getDescByName(kind)',
+            b'        if garrison.streamSlot(r,i,r.streamMode or 4) then\n            local desc=Unit.getDescByName(kind)')
+    replace(b'    if #units==0 then r.phase="cleared";return false end',
+            b'    if #units==0 then r.phase=garrison.remaining(r)==0 and "cleared" or "dormant";return false end')
+    replace(b'        if garrison.remaining(r)==0 then r.phase="cleared";return nil end\n        r.phase="active"',
+            b'        if garrison.remaining(r)==0 then r.phase="cleared";return nil end\n'
+            b'        if garrison.streamCount(r,r.streamMode or 4)==0 then r.phase="dormant";r.name=nil;r.expected=nil;r.groupId=nil;return nil end\n'
+            b'        r.phase="active"')
+    # Replace the original proximity/retirement selection logic.
+    block(b'            if ok and g and r.phase=="active" then',b'        if r.phase=="cleared" then cleared=cleared+1',b"""            if ok and g and r.phase=="active" then
+                local changed=garrison.streamChanged(r,mode)
+                local promote=changed and mode>(r.streamMode or 4)
+                local modern=d>50000^2 and garrison.rosterDue(r,campaignOffset+math.floor(now-started))
+                if changed or modern or r.site.owner~="red" then
+                    r.farSince=r.farSince or now
+                    if not retire and (promote or now-r.farSince>=30) then retire=r;retireGroup=g end
+                else r.farSince=nil;r.streamMode=mode end
+            end
+        end
+        if r.phase=="dormant" then
+            if garrison.remaining(r)==0 then r.phase="cleared"
+            else
+                local seconds=campaignOffset+math.floor(now-started)
+                if r.rosterPercent==nil or garrison.rosterDue(r,seconds) then garrison.refreshRoster(r,seconds) end
+                if r.site.owner=="red" and garrison.streamCount(r,mode)>0 and
+                    (not nearest or d<nearestD or d==nearestD and r.site.id<nearest.site.id) and now>=(r.retry or 0) then
+                    nearest=r;nearestD=d;nearestMode=mode
+                end
+            end
+        end
+""")
+    replace(b'local active,nearest,nearestD,retire,retireGroup=0,nil,math.huge,nil,nil',
+            b'local active,nearest,nearestD,retire,retireGroup,nearestMode=0,nil,math.huge,nil,nil,nil')
+    replace(b'    log("garrison spawn "..r.site.id.." "..name)',
+            b'    log("garrison spawn "..r.site.id.." "..name.." stream="..(r.streamMode or 4).." units="..#units)')
+    replace(b'    if nearest and active<garrison.limit then\n        local ok,changed=pcall(garrison.spawn,nearest,now)',
+            b'    if nearest then\n        nearest.streamMode=nearestMode\n        local ok,changed=pcall(garrison.spawn,nearest,now)')
+    # Streamed slots still prevent capture, even if a sensor-only group is active.
+    replace(b'guard.phase~="active" and guard.phase~="cleared" and garrison.remaining(guard)>0',
+            b'guard.phase~="cleared" and (guard.phase~="active" or (guard.streamMode or 4)<4) and garrison.remaining(guard)>0')
     replace(b'            if garrison.poll(players,now,safe and not busy and now>=pauseSyncUntil and next(players)~=nil) then busy=true end',
             b'            local blueGround={}\n'
             b'            if next(players) then\n'

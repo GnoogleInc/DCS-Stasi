@@ -160,6 +160,29 @@ local function pollStartup(now,clear)
     -- A missing or invalid report must never unlock the gate.
     writeGate()
 end
+local function enforceUnaffordable()
+    if startupStage~="ready" then return end
+    local code=string.format("if StasiDebug and StasiDebug.unaffordablePlayers then return StasiDebug.unaffordablePlayers(%q) end return ''",startupSession)
+    local dispatch="if StasiDebug then "..code.." end if a_do_script then return a_do_script("..string.format("%q",code)..") end return ''"
+    local ok,raw=pcall(net.dostring_in,"mission",dispatch)
+    if not ok or type(raw)~="string" or #raw>32768 then return end
+    local denied={}
+    for token in raw:gmatch("[^|]+") do
+        if #token%2==0 and token:match("^[a-f0-9]+$") then
+            denied[(token:gsub("..",function(h)return string.char(tonumber(h,16))end))]=true
+        end
+    end
+    if not next(denied) then return end
+    local listed,ids=pcall(net.get_player_list)
+    if not listed or type(ids)~="table" then return end
+    for _,id in pairs(ids) do
+        local checked,info=pcall(net.get_player_info,id)
+        if checked and type(info)=="table" and info.side==2 and denied[info.name] and not startupSlotAllowed(info.side,info.slot) then
+            pcall(net.send_chat_to,"[STASI] Loadout exceeds faction funds. Choose a cheaper loadout.",id,1)
+            pcall(net.force_player_slot,id,0,"")
+        end
+    end
+end
 function callbacks.onSimulationFrame()
     if not DCS.isServer() then return end
     local now=DCS.getRealTime()
@@ -217,16 +240,17 @@ function callbacks.onSimulationFrame()
     end
     local playerBudget=io.open(lfs.writedir().."StasiDebug/player-budget.txt","rb")
     if playerBudget then
-        local raw=playerBudget:read(128);playerBudget:close()
-        local session,cash,debt,discount=(raw or ""):match("^([a-f0-9]+)|(%d+)|(%d+)|(%d+)$")
-        cash,debt,discount=tonumber(cash),tonumber(debt),tonumber(discount)
-        if raw~=playerBudgetApplied and session and #session==32 and cash and cash<1e12 and debt and debt<1e12 and (discount==0 or discount==10) then
-            local code=string.format("if StasiDebug and StasiDebug.playerEconomy then return StasiDebug.playerEconomy(%q,%.0f,%.0f,%d) end return 'unavailable'",session,cash,debt,discount)
+        local raw=playerBudget:read(192);playerBudget:close()
+        local session,cash,debt,discount,allowance,committed=(raw or ""):match("^([a-f0-9]+)|(%d+)|(%d+)|(%d+)|(%d+)|(%d+)$")
+        cash,debt,discount,allowance,committed=tonumber(cash),tonumber(debt),tonumber(discount),tonumber(allowance),tonumber(committed)
+        if raw~=playerBudgetApplied and session and #session==32 and cash and cash<1e12 and debt and debt<1e12 and allowance and allowance<=cash and committed and committed<1e12 and (discount==0 or discount==10) then
+            local code=string.format("if StasiDebug and StasiDebug.playerEconomy then return StasiDebug.playerEconomy(%q,%.0f,%.0f,%d,%.0f,%.0f) end return 'unavailable'",session,cash,debt,discount,allowance,committed)
             local dispatch="if StasiDebug then "..code.." end if a_do_script then return a_do_script("..string.format("%q",code)..") end return 'unavailable'"
             local ok,result=pcall(net.dostring_in,"mission",dispatch)
             if ok and result=="accepted" then playerBudgetApplied=raw end
         end
     end
+    enforceUnaffordable()
     local enemy=io.open(lfs.writedir().."StasiDebug/enemy-aircraft.txt","rb")
     if enemy then
         local raw=enemy:read(131072);enemy:close()

@@ -628,3 +628,11 @@ still required for this new paired departure path.
 Supply points do not need DCS warehouse ammunition entries or cargo aircraft.
 An immediate mission receipt followed by the existing checkpoint credits the
 HQ ledger and republishes the construction budget, without a freight flight.
+
+### 06a68 — dynamic streaming and loadout denial
+A vehicle being radar-equipped is not sufficient reason to activate its
+whole site at arbitrary distance. Choose game streaming tiers by live roster
+slots, keeping dedicated sensors separate from the outer and local groups.
+Use current mission observations for multiplayer spectator enforcement;
+the host's confirmed weapon counter prevents charging the same approved
+loadout when the next budget arrives.
