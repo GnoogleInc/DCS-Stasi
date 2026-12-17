@@ -4,6 +4,7 @@ import unittest
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'rebuild'))
 import enemy06
+import enemy07
 import economy05
 import territory06
 
@@ -70,7 +71,7 @@ class EnemyTests(unittest.TestCase):
             for key in available[:count]:
                 territory[key]='blue'
             stage=enemy06.progression(territory)
-            self.assertEqual(stage['target'],24)
+            self.assertEqual(stage['target'],25)
             self.assertEqual(stage['tier'],1)
             self.assertEqual(stage['captured'],count)
             self.assertIn('J-11A',stage['preferred']['fighter'])
@@ -131,6 +132,7 @@ class EnemyTests(unittest.TestCase):
         settings['tiers'][0]['roles']['fighter']['count'] = 0
         settings['tiers'][0]['roles']['strike']['count'] = 0
         settings['tiers'][0]['roles']['recon']['count'] = 0
+        settings['tiers'][0]['roles']['awacs']['count'] = 0
         settings['tiers'][0]['roles']['bomber'] = dict(count=1, models=['Tu-160'])
         settings['buyInterval'] = 60
         bought = enemy06.procure(self.enemy, 60, self.territory, CONFIG, settings)
@@ -166,10 +168,23 @@ class EnemyTests(unittest.TestCase):
         bought=enemy06.procure(state,120,territory,CONFIG)
         self.assertIn(bought['airframes'][-1]['model'],enemy06.progression(territory)['unlocked']['fighter'])
 
+    def test_awacs_is_owned_and_paid_replacement(self):
+        from campaign04 import CONFIG as full_config
+        state=enemy06.initial({'seconds':0,'fleet':'new'},full_config)
+        awacs=next(row for row in state['airframes'] if row['role']=='awacs')
+        self.assertEqual(awacs['model'],'A-50')
+        self.assertIn(b':A-50:a',enemy07.manifest('a'*32,state,self.territory))
+        state=dict(state,operations={str(awacs['at']):'l'})
+        state=enemy06.advance(state,0,600,self.territory,[],[],full_config)
+        bought=enemy06.procure(state,600,self.territory,full_config)
+        self.assertEqual(bought['airframes'][-1]['model'],'A-50')
+        self.assertEqual(state['cash']-bought['cash'],full_config['aircraft_prices']['A-50'])
+
     def test_opening_inventory_and_paid_loss_replacement(self):
         from campaign04 import CONFIG as full_config
         state=enemy06.initial({'seconds':0,'fleet':'new'},full_config)
-        self.assertEqual(len(state['airframes']),24)
+        self.assertEqual(len(state['airframes']),25)
+        self.assertEqual([a['model'] for a in state['airframes'] if a['role']=='awacs'],['A-50'])
         self.assertEqual(state['cash'],full_config['starting_cash'])
         self.assertEqual(enemy06.validate(state,full_config,0,[]),state)
         self.assertEqual(enemy06.procure(state,60,self.territory,full_config),state)
@@ -177,7 +192,7 @@ class EnemyTests(unittest.TestCase):
         state=dict(state,operations={str(lost['at']):'l'})
         state=enemy06.advance(state,0,600,self.territory,[],[],full_config)
         bought=enemy06.procure(state,600,self.territory,full_config)
-        self.assertEqual(len(bought['airframes']),25)
+        self.assertEqual(len(bought['airframes']),26)
         self.assertGreater(bought['airframes'][-1]['cost'],0)
         self.assertEqual(state['cash']-bought['cash'],bought['airframes'][-1]['cost'])
         self.assertEqual(enemy06.validate(bought,full_config,600,[]),bought)

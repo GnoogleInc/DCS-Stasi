@@ -86,7 +86,7 @@ def manifest(session,state,territory,grants=None,seconds=None,commitment=None):
         key=str(row['at'])
         status=state.get('operations',{}).get(key,'a')
         base=row.get('home',row['base'])
-        if status not in TERMINAL and (territory[base]!='red' or row['role'] not in ('fighter','strike','bomber','recon','transport')):
+        if status not in TERMINAL and (territory[base]!='red' or row['role'] not in ('fighter','strike','bomber','recon','transport','awacs')):
             status='x'
         rows.append(':'.join((key,base,row['model'],status)))
     wire=session+'|'+('|'.join(rows) or 'none')
@@ -179,7 +179,7 @@ def patch_runtime(raw):
 
 # Cumulative receipts within a native mission session. Persist only deltas,
 # so a repeated checkpoint does not count a completed flight twice.
-JOBS=('cap','qrf','strike','recon','delivery')
+JOBS=('cap','qrf','strike','recon','delivery','awacs')
 OUTCOMES=('returned','lost','held','aborted','contacts','verifiedDuty','assessedDuty')
 
 def counters(v):

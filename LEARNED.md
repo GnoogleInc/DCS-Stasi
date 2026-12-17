@@ -611,3 +611,9 @@ the owner verifies them live; do not promote assumptions to observed facts.
   loss/replacement counts and generated native Lua. Sensor persistence applies
   to the whole native group and has a potentially substantial simulation cost;
   native DCS detection and interception remain simulator-controlled.
+
+- **06a65 concurrent jobs:** removing mission-side simultaneous workload caps
+  also requires removing the host's two-request decoder limit. Keep one native
+  registration per airfield and retain unique airframe/objective ownership.
+  AWACS is a separate paid inventory role; its native contact results must
+  not be inferred from the existence of the AWACS task.

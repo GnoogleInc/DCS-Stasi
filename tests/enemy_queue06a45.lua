@@ -8,7 +8,7 @@ function log()end
 function warn(s)error(s)end
 local file=assert(io.open("rebuild/lua/enemy_flights.lua"));local code=file:read("*a");file:close()
 assert(load(assert(code:match("(function enemyAir.coverage.-)function enemyAir.planRequest"))))()
-assert(load(assert(code:match("(function enemyAir.regionKey.-)function enemyAir.combatLimit"))))()
+assert(load(assert(code:match("(function enemyAir.regionKey.-)function enemyAir.recordQrf"))))()
 assert(load(assert(code:match("(function enemyAir.poll.-)world.addEventHandler"))))()
 dofile("rebuild/lua/enemy_objectives.lua")
 enemyAir.modelRole=function()return "fighter" end
@@ -35,22 +35,21 @@ assert(enemyAir.coverage(nil,true)==1)
 queue=enemyAir.paidQueue({"1","2"},100)
 assert(queue[1].id=="1")
 enemyAir.pendingSpawn={}
--- Exercise the actual poll: when CAP is unpaid, the last slot is reserved.
+-- An unpaid CAP does not block an independently paid job.
 enemyAir.reportPresence=function()end
 enemyAir.observeSpawn=function()return false end
 enemyAir.observe=function()return false end
 enemyAir.reconScan=function()end
 enemyAir.retaskQrf=function()return false end
 enemyAir.quarantineCount=function()return 2,2 end
-enemyAir.combatLimit=function()return 3 end
 enemyAir.pickQrf=function()return {site=3,at=100}end
 enemyAir.tryRecon=function()return false end
 enemyAir.planRequest=function()return nil end
 local launched
 enemyAir.launch=function(r)launched=r.id;return true end
 enemyAir.grants["2"]=nil
-assert(not enemyAir.poll({},100,true) and not launched)
-assert(enemyAir.objectiveNotes.queue[2].status=="reserved-baseline")
+assert(enemyAir.poll({},100,true) and launched=="1")
+assert(enemyAir.objectiveNotes.queue[2].status=="selected")
 enemyAir.grants["2"]={nonce="c"}
 assert(enemyAir.poll({},115,true) and launched=="2")
 assert(enemyAir.objectiveNotes.queue[1].status=="selected")

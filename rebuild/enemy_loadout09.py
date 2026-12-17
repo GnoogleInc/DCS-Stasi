@@ -24,7 +24,6 @@ PROFILES={
     'tu160_store':dict(model='Tu-160',sku='z7m089',clsid='{0290F5DE-014A-4BB1-9843-D717749B1DED}',pylons=(1,),units=6,role='bomber',category='missile'),
 }
 REQUEST=re.compile(r'([0-9]{1,12}):([0-9]{1,9})',re.ASCII)
-MAX_PENDING=2
 
 
 def role(p):
@@ -63,8 +62,6 @@ def split(raw):
             if ident in result or int(nonce)<1:
                 raise ValueError('Duplicate or invalid Red loadout request')
             result[ident]=nonce
-    if len(result)>MAX_PENDING:
-        raise ValueError('Too many Red loadout requests')
     return states,result
 
 

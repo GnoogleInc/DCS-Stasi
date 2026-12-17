@@ -41,9 +41,7 @@ def procure(state,seconds,territory,config,reserve_percent):
     validate(rows,seconds)
     if seconds<INTERVAL or len(rows)>=MAX_RECORDS or (rows and seconds-max(map(int,rows))<INTERVAL):
         return state
-    if any(r['status']=='pending' or (r['status']=='spent' and 'outcome' not in r and seconds-r.get('deployedAt',int(i))<1800)
-           for i,r in rows.items()):
-        return state
+    active_sites={r['site'] for r in rows.values() if r['status']=='pending' or 'outcome' not in r}
     floor=max(config.get('cash_reserve',0),config['starting_cash']*reserve_percent//100)
     if state['cash']-COST<floor:
         return state
@@ -59,6 +57,8 @@ def procure(state,seconds,territory,config,reserve_percent):
                      *max(0,1-(seconds-outcome_at(i,r))/7200)
                      for i,r in rows.items() if r['site']==k) for k in ELIGIBLE}
     def ready(k):
+        if k in active_sites:
+            return False
         recent_failures=sum(r['site']==k and r.get('outcome')=='inconclusive' and seconds-outcome_at(i,r)<7200 for i,r in rows.items())
         return seconds-max(attempts[k],default=-3600)>=1800+min(2,recent_failures)*900
     options=[k for k in options if ready(k)

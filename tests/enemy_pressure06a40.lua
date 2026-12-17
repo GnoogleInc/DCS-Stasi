@@ -15,7 +15,7 @@ local function check(n)assert(enemyAir.pickQrf(n).site==1)end
 local contact={object=target,type=true,observerPoint={x=200,z=0},lastTime=100}
 enemyAir.reconGround({contact},100)
 assert(enemyAir.localAlerts[1].reason=="unlocated-air" and not next(enemyAir.intel))
-assert(enemyAir.combatLimit(100)==5)
+assert(enemyAir.pickQrf(100))
 check(100)
 enemyAir.requests.a="1";enemyAir.assignments.a={kind="qrf",site=1}
 check(100)
@@ -37,7 +37,7 @@ assert(not enemyAir.pickQrf(130)) -- cannot buy infinite replacements
 -- A second active region remains preferred.
 enemyAir.reconGround({},150,{{point={x=200000,z=0},at=150}})
 assert(enemyAir.localAlerts[2].reason=="own-hit")
-assert(enemyAir.pickQrf(150).site==2 and enemyAir.combatLimit(150)==6)
+assert(enemyAir.pickQrf(150).site==2)
 -- Unknown type, stale detection, and neutral territory cannot invent evidence.
 enemyAir.noteUnlocated({object=target,type=false},200,{x=0,z=0})
 assert(enemyAir.localAlerts[1].at==100)
@@ -45,7 +45,7 @@ enemyAir.noteUnlocated({object=target,type=true,lastTime=1},200,{x=0,z=0})
 assert(enemyAir.localAlerts[1].at==100)
 enemyAir.noteUnlocated({object=target,type=true},200,{x=100000,z=0})
 assert(not enemyAir.localAlerts[3])
-assert(enemyAir.combatLimit(1100)==3 and not enemyAir.pickQrf(1100))
+assert(not enemyAir.pickQrf(1100))
 -- Fresh alert after cooldown can request a new wave.
 enemyAir.reconGround({{object=target,type=true,observerPoint={x=0,z=0},lastTime=1200}},1200)
 check(1200)

@@ -61,22 +61,21 @@ function enemyAir.deliveryPoll(players,now,mutate)
     if not mutate or not enemyAir.startupPublished or not enemyAir.synced or now<enemyAir.nextDelivery then return false end
     enemyAir.nextDelivery=now+120
     enemyAir.counterReview(now)
-    local _,_,heldDelivery=enemyAir.quarantineCount()
-    local airBlock=heldDelivery>0 and "native-unverified" or nil
-    local reserved={}
+    local reserved,reservedSites={},{}
     for _,flights in ipairs({enemyAir.flights,enemyAir.pendingSpawn,enemyAir.quarantine or {}}) do
         for _,flight in pairs(flights) do
             if flight.delivery then
-                airBlock=airBlock or "delivery-active"
                 if flight.counterId then reserved[flight.counterId]=true end
+                reservedSites[flight.delivery]=true
             end
         end
     end
     local candidates={}
-    if enemyAir.counterGroupCount()<4 then
+    do
+        enemyAir.counterGroupCount()
         for id,req in pairs(enemyAir.counterRequests) do
             local r=garrison.sites[req.site] or garrison.neutral[req.site]
-            local occupied=reserved[id] == true
+            local occupied=reserved[id] == true or reservedSites[req.site] == true
             for _,g in pairs(enemyAir.counterGroups) do if g.site==req.site then occupied=true;break end end
             if req.status=="p" and not enemyAir.counterSpent[id] and r and enemyAir.counterTarget(req,r.site) and not occupied then
                 local phase=enemyAir.counterStage(id,req,now)
@@ -89,7 +88,7 @@ function enemyAir.deliveryPoll(players,now,mutate)
     local sites={}
     for id,status in pairs(enemyAir.upgrades) do
         local r=garrison.sites[id]
-        if status=="p" and (enemyAir.upgradeApplied[id] or 0)<#enemyAir.upgradeSources[id] and r and r.site.owner=="red" and
+        if not reservedSites[id] and status=="p" and (enemyAir.upgradeApplied[id] or 0)<#enemyAir.upgradeSources[id] and r and r.site.owner=="red" and
             (r.phase=="dormant" or r.phase=="cleared") then sites[#sites+1]=id end
     end
     table.sort(sites)
@@ -101,9 +100,7 @@ function enemyAir.deliveryPoll(players,now,mutate)
             candidate.status="selected";candidate.reason="paid-ground-movement"
             enemyAir.objectiveNote("logistics",candidates);return true
         end
-        if airBlock then
-            candidate.status="blocked";candidate.reason=airBlock
-        else
+        do
             local available={}
             for ident,row in pairs(enemyAir.manifest) do
                 if row.model=="Mi-8MT" and (row.status=="a" or row.status=="t") and (not enemyAir.relocated[ident] or enemyAir.relocated[ident]==row.base) and not enemyAir.states[ident] and not enemyAir.pendingSpawn[ident] and not enemyAir.flights[ident] and not (enemyAir.quarantine or {})[ident] and now>=(enemyAir.cooldown[ident] or 0) and now>=(enemyAir.modelRetry[row.model] or 0) then
@@ -124,9 +121,6 @@ function enemyAir.deliveryPoll(players,now,mutate)
             end
             candidate.status=#available==0 and "no-ready-aircraft" or "native-unavailable"
         end
-    end
-    if #candidates==0 and airBlock then
-        candidates[1]={kind="capacity",site=0,score=0,status="blocked",reason=airBlock}
     end
     enemyAir.objectiveNote("logistics",candidates)
     return false

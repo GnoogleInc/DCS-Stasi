@@ -28,14 +28,14 @@ BUY_INTERVAL = 60
 # A fixed opening game inventory; no ownership-based equipment unlocks.
 TIERS = ((0, 'Full strength', {'fighter': ('J-11A', 'Su-27', 'MiG-29S'),
     'strike': ('Su-25T',), 'transport': ('Mi-8MT',),
-    'bomber': ('Tu-95MS', 'Tu-160'), 'recon': ('RQ-1A Predator', 'MQ-9 Reaper')}),)
+    'bomber': ('Tu-95MS', 'Tu-160'), 'recon': ('RQ-1A Predator', 'MQ-9 Reaper'), 'awacs': ('A-50',)}),)
 ROLE_SEQUENCE = ('transport', 'fighter', 'strike', 'attack helicopter', 'bomber')
 AIRBASES = {key for key, site in SITES.items() if site['kind'] == 'airbase'
             and site['owner'] == 'red'}
 
 
 UAV_MODELS=('RQ-1A Predator','MQ-9 Reaper','WingLoong-I')
-ROLES = tuple(dict.fromkeys(ROLE_SEQUENCE))+('recon',)
+ROLES = tuple(dict.fromkeys(ROLE_SEQUENCE))+('recon','awacs')
 ROLE_MODELS = {
     'transport': ('Mi-8MT',),
     'fighter': ('J-11A', 'Su-27', 'MiG-29S', 'MiG-29A', 'MiG-21Bis'),
@@ -43,12 +43,13 @@ ROLE_MODELS = {
     'attack helicopter': ('Ka-50', 'Mi-24P'),
     'bomber': ('Tu-95MS', 'Tu-160', 'Tu-22M3'),
     'recon': UAV_MODELS,
+    'awacs': ('A-50',),
 }
 MIN_INTERVAL = 60
 COMMITMENT = ((100, 100, 100),)
 COMMITMENT_KEYS = ('advancedFighters', 'advancedWeapons', 'bombers')
 ADVANCED_FIGHTERS = frozenset(('MiG-29A', 'MiG-29S', 'Su-27', 'J-11A'))
-RESERVE_TARGETS = ((3, 12, 5, 0, 2, 2),)
+RESERVE_TARGETS = ((3, 12, 5, 0, 2, 2, 1),)
 
 
 def default_settings():
@@ -63,7 +64,7 @@ def opening_airframes(config):
     """Free initial inventory, with stable IDs distinct from paid purchases."""
     rows=[]
     bases=sorted(AIRBASES, key=int)
-    supported={p['model'] for p in enemy_loadout09.PROFILES.values()}|set(UAV_MODELS)|{'Mi-8MT'}
+    supported={p['model'] for p in enemy_loadout09.PROFILES.values()}|set(UAV_MODELS)|{'Mi-8MT','A-50'}
     prices=config.get('aircraft_prices', {})
     for role, count in zip(ROLES, RESERVE_TARGETS[0]):
         models=[m for m in TIERS[0][2].get(role, ()) if m in supported and prices.get(m,0)>0]
@@ -205,10 +206,10 @@ def procure(state, seconds, territory, config, settings=None):
     # then secure one transport and fill the largest
     # proportional reserve shortfalls. Expensive or missing models must not
     # stall purchases of other affordable roles.
-    priority=('fighter','transport','recon','strike','attack helicopter','bomber')
+    priority=('fighter','transport','recon','awacs','strike','attack helicopter','bomber')
     eligible=[r for r in priority if counts[r]<targets[r] and r in stage['preferred']]
     supported={p['model'] for p in enemy_loadout09.PROFILES.values()}
-    live_models=supported|set(UAV_MODELS)|{'Mi-8MT'}
+    live_models=supported|set(UAV_MODELS)|{'Mi-8MT','A-50'}
     def options(role):
         preferred=stage['preferred'][role]
         # Retain an already unlocked operational model as an option after
@@ -479,7 +480,7 @@ def summary(state, seconds, territory, losses, config, settings=None):
     labels={'a':'Reserve','f':'Flying / committed','p':'Active CAP','q':'Active QRF','t':'Upgrade transport','r':'Active reconnaissance','l':'Lost','h':'Held — unverified'}
     airframes = [dict(row, baseName=SITES[row.get('home',row['base'])]['name'],
                       available=territory[row.get('home',row['base'])]=='red' and str(row['at']) not in ops,
-                      status=('Active '+row['role'] if ops.get(str(row['at']))=='f' and row['role'] in ('strike','bomber') else labels[ops.get(str(row['at']),'a')]) if str(row['at']) in ops or territory[row.get('home',row['base'])]=='red' else 'Unavailable — base captured',
+                      status=('Active AWACS' if row['role']=='awacs' and ops.get(str(row['at']))=='r' else 'Active '+row['role'] if ops.get(str(row['at']))=='f' and row['role'] in ('strike','bomber') else labels[ops.get(str(row['at']),'a')]) if str(row['at']) in ops or territory[row.get('home',row['base'])]=='red' else 'Unavailable — base captured',
                       commitment=commitment_preview(row, stage)) for row in rows]
     settings=validate_settings(default_settings() if settings is None else settings)
     floor=max(config.get('cash_reserve',0),config['starting_cash']*settings['reservePercent']//100)

@@ -41,10 +41,12 @@ class RedLoadout(unittest.TestCase):
         self.assertEqual(loadout.authorize(self.state,{'300':'1'},{},captured,self.config),(self.state,{}))
 
     def test_invalid_requests(self):
-        for wire in ('none~300:0','none~300:1|300:2','none~a:1','none~300:1|301:1|302:1'):
+        for wire in ('none~300:0','none~300:1|300:2','none~a:1'):
             with self.assertRaises(ValueError):
                 loadout.split(wire)
+        self.assertEqual(loadout.split('none~300:1|301:1|302:1')[1],{'300':'1','301':'1','302':'1'})
 
 
 if __name__=='__main__':
     unittest.main()
+

@@ -56,7 +56,7 @@ function enemyAir.chooseCombatObjective(now,extraOnly)
     if caps==0 then add("cap",0,100,"baseline-coverage",nil,"fighter") end
     local qrf=enemyAir.pickQrf(now)
     if qrf then add("qrf",qrf.site,80,"reported-disturbance",qrf,"fighter") end
-    if strikes==0 then
+    do
         local target=enemyAir.strikeTarget(now)
         if target and (not extraOnly or target.operationId) then
             add("strike",target.site.id,target.operationId and 85 or 55,target.operationId and "operation-support" or "eligible-site-report",target,"ground")
@@ -96,14 +96,22 @@ function enemyAir.reconObjectives(now)
             end
         end
     end
-    local operation,request=enemyAir.counterObjective()
-    local operationSite
-    if request and territoryCapture.byId[request.site] then
-        local phase=enemyAir.counterStage(operation,request,now)
-        if phase=="awaiting-recon" or phase=="held-threat" or phase=="needs-support" then
-            operationSite=request.site
-            rows[#rows+1]={kind="recon",site=request.site,score=95,reason="operation-review",target=territoryCapture.byId[request.site],
-                status=assigned[request.site] and "assigned" or (now-(enemyAir.reconVisits[request.site] or -600)<300 and "cooldown" or nil)}
+    local operations
+    if enemyAir.counterObjectives then operations=enemyAir.counterObjectives()
+    else
+        local id,request=enemyAir.counterObjective()
+        operations=request and {{id=id,request=request}} or {}
+    end
+    local operationSites={}
+    for _,operation in ipairs(operations) do
+        local request=operation.request
+        if territoryCapture.byId[request.site] and not operationSites[request.site] then
+            local phase=enemyAir.counterStage(operation.id,request,now)
+            if phase=="awaiting-recon" or phase=="held-threat" or phase=="needs-support" then
+                operationSites[request.site]=true
+                rows[#rows+1]={kind="recon",site=request.site,score=95,reason="operation-review",target=territoryCapture.byId[request.site],
+                    status=assigned[request.site] and "assigned" or (now-(enemyAir.reconVisits[request.site] or -600)<300 and "cooldown" or nil)}
+            end
         end
     end
     -- Off-site reports remain separate from a site ledger. Review the actual
@@ -133,7 +141,7 @@ function enemyAir.reconObjectives(now)
     end
     for i,id in ipairs(enemyAir.reconTargets) do
         local s=territoryCapture.byId[id]
-        if s and not seen["site:"..id] and id~=operationSite then
+        if s and not seen["site:"..id] and not operationSites[id] then
             seen["site:"..id]=true
             local visited=(enemyAir.reconObservedVisit or {})[id]
             -- A completed native game survey temporarily yields priority to

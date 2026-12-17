@@ -11,14 +11,20 @@ end
 -- delivery schedulers. No new aircraft or unit types, and no synthetic wins.
 enemyAir.counterSupport={}
 enemyAir.reconObservedVisit={}
-function enemyAir.counterObjective()
-    local best,selected
+function enemyAir.counterObjectives()
+    local rows={}
     for id,req in pairs(enemyAir.counterRequests) do
         local site=territoryCapture.byId[req.site]
-        if req.status=="p" and not enemyAir.counterSpent[id] and site and enemyAir.counterTarget(req,site)
-            and (not best or tonumber(id)<tonumber(best)) then best,selected=id,req end
+        if req.status=="p" and not enemyAir.counterSpent[id] and site and enemyAir.counterTarget(req,site) then
+            rows[#rows+1]={id=id,request=req}
+        end
     end
-    return best,selected
+    table.sort(rows,function(a,b)return tonumber(a.id)<tonumber(b.id) end)
+    return rows
+end
+function enemyAir.counterObjective()
+    local first=enemyAir.counterObjectives()[1]
+    if first then return first.id,first.request end
 end
 function enemyAir.counterAbort(id,why)
     local req=enemyAir.counterRequests[id]
@@ -153,8 +159,7 @@ end
 function enemyAir.counterDeploy(id,origin,now,placed,roster,dest,speed)
     local req=enemyAir.counterRequests[id]
     local target=req and territoryCapture.byId[req.site]
-    if not req or req.status~="p" or enemyAir.counterSpent[id] or not target or not enemyAir.counterTarget(req,target)
-        or enemyAir.counterGroupCount()>=4 then return false end
+    if not req or req.status~="p" or enemyAir.counterSpent[id] or not target or not enemyAir.counterTarget(req,target) then return false end
     local rs,ps=garrison.airfield(origin.site)
     if not rs then return false end
     local units={}

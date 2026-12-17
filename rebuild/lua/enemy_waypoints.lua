@@ -5,6 +5,7 @@ enemyAir.waypointPresets={
     qrf={level=5000,transit=180,station=140,landing=90,clearance=1500},
     strike={level=2200,transit=150,station=145,landing=90,clearance=1500},
     bomber={level=6500,transit=180,station=175,landing=90,clearance=1500},
+    awacs={level=5000,transit=165,station=165,landing=90,clearance=1500},
     recon={level=4500,transit=55,station=55,landing=35,clearance=1500},
     delivery={level=1200,transit=55,station=55,landing=30,clearance=500},
     returning={level=3000,transit=130,station=130,landing=90,clearance=1000},
