@@ -266,7 +266,7 @@ class Campaign(Management,world04.HostWorld):
             self.secondary_inventory=self.inventory_view['airbaseAmmo']
             # Startup cannot finish without this manifest. Publish it before
             # releasing the restore packet; a failed write is retried by resume.
-            atomic(self.enemy_manifest,enemy07.manifest(session,self.enemy,self.territory,seconds=data['seconds'],commitment=enemy06.progression(self.territory,self.enemy_settings)['commitment']))
+            atomic(self.enemy_manifest,enemy07.manifest(session,self.enemy,self.territory,seconds=data['seconds'],commitment=enemy06.progression(self.territory,self.enemy_settings,seconds=data['seconds'])['commitment']))
             atomic(self.b.root/('market-'+session+'.json'),encode(dict(session=session,orders=data['orders'])))
             atomic(self.packet,(wire+';'+checksum(wire)).encode('ascii'))
         self.session,self.boot=session,boot
@@ -371,7 +371,7 @@ class Campaign(Management,world04.HostWorld):
         next_grants=self.enemy_grants
         if flight_states not in (None,'pending'):
             next_enemy,next_grants=enemy_loadout09.authorize(next_enemy,loadout_requests,self.enemy_grants,next_territory,CONFIG,
-                commitment=enemy06.progression(next_territory,self.enemy_settings)['commitment'],seconds=seconds)
+                commitment=enemy06.progression(next_territory,self.enemy_settings,seconds=seconds)['commitment'],seconds=seconds)
         enemy_view=enemy06.summary(next_enemy,seconds,next_territory,next_world.get('garrisonLosses',[]),CONFIG,self.enemy_settings)
         if ground_wire is None and self.ground:
             raise ValueError('Ground snapshot missing')
@@ -425,7 +425,7 @@ class Campaign(Management,world04.HostWorld):
         except OSError:
             logging.exception('Ground supply budget sync deferred until next checkpoint')
         try:
-            atomic(self.enemy_manifest,enemy07.manifest(self.session,self.enemy,self.territory,self.enemy_grants,seconds=seconds,commitment=enemy06.progression(self.territory,self.enemy_settings)['commitment']))
+            atomic(self.enemy_manifest,enemy07.manifest(self.session,self.enemy,self.territory,self.enemy_grants,seconds=seconds,commitment=enemy06.progression(self.territory,self.enemy_settings,seconds=seconds)['commitment']))
         except (OSError,ValueError):
             logging.exception('Red aircraft manifest sync deferred until next checkpoint')
         self.saved_seconds=seconds

@@ -81,7 +81,7 @@ class EnemyTests(unittest.TestCase):
         first = enemy06.procure(elapsed, 300, self.territory, CONFIG)
         self.assertEqual(len(first['airframes']), 1)
         row = first['airframes'][0]
-        self.assertEqual(row['model'], 'J-11A')
+        self.assertEqual(row['model'], 'MiG-21Bis')
         self.assertEqual(first['cash'], CONFIG['starting_cash']-row['cost'])
         self.assertEqual(enemy06.procure(first, 300, self.territory, CONFIG), first)
         self.assertEqual(enemy06.procure(first, 359, self.territory, CONFIG), first)
@@ -96,7 +96,7 @@ class EnemyTests(unittest.TestCase):
 
     def test_immediate_opening_purchase(self):
         bought=enemy06.procure(self.enemy,2,self.territory,CONFIG)
-        self.assertEqual(bought['airframes'][0]['model'],'J-11A')
+        self.assertEqual(bought['airframes'][0]['model'],'MiG-21Bis')
         self.assertEqual(enemy06.procure(bought,3,self.territory,CONFIG),bought)
         self.assertEqual(len(enemy06.procure(bought,62,self.territory,CONFIG)['airframes']),2)
 
@@ -148,6 +148,8 @@ class EnemyTests(unittest.TestCase):
         stage = enemy06.progression(self.territory, settings)
         self.assertIn('Su-27', stage['preferred']['fighter'])
         self.assertIn('J-11A', stage['preferred']['fighter'])
+        self.assertEqual(stage['commitment']['advancedFighters'], 0)
+        stage = enemy06.progression(self.territory, settings, seconds=36000)
         self.assertEqual(stage['commitment']['advancedFighters'], 100)
         row = dict(model='Su-27', role='fighter')
         self.assertEqual(enemy06.commitment_preview(row, stage), 100)
@@ -179,6 +181,20 @@ class EnemyTests(unittest.TestCase):
         bought=enemy06.procure(state,600,self.territory,full_config)
         self.assertEqual(bought['airframes'][-1]['model'],'A-50')
         self.assertEqual(state['cash']-bought['cash'],full_config['aircraft_prices']['A-50'])
+
+    def test_time_modernisation_and_replacement_cohorts(self):
+        from campaign04 import CONFIG as full_config
+        state=enemy06.initial({'seconds':0,'fleet':'new'},full_config)
+        fighters=[a for a in state['airframes'] if a['role']=='fighter']
+        self.assertEqual({a['model'] for a in fighters},{'MiG-21Bis'})
+        self.assertEqual({a['model'] for a in state['airframes'] if a['role']=='strike'},{'L-39ZA','Su-25'})
+        state=dict(state,cash=10**7,operations={str(fighters[0]['at']):'l'})
+        for seconds,expected in ((60,{'MiG-21Bis'}),(18000,{'MiG-29A'}),(36000,{'MiG-29S','Su-27','J-11A'})):
+            purchased=enemy06.procure(state,seconds,self.territory,full_config)
+            self.assertIn(purchased['airframes'][-1]['model'],expected)
+            self.assertEqual(purchased['cash'],state['cash']-purchased['airframes'][-1]['cost'])
+            self.assertEqual(purchased['airframes'][:-1],state['airframes'])
+        self.assertEqual(enemy06.progression(self.territory,seconds=18000)['commitment']['advancedWeapons'],50)
 
     def test_opening_inventory_and_paid_loss_replacement(self):
         from campaign04 import CONFIG as full_config

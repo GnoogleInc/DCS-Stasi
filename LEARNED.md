@@ -642,3 +642,5 @@ Polling should update the game data without replacing active controls or
 the SVG holding a pointer capture. Keep marker refresh separate from the
 editor and defer a full redraw until editing is finished. Use delegated
 marker events so newly refreshed units remain selectable.
+
+- Aircraft progression: pass active campaign seconds into procurement, manifest and paid loadout authorization; otherwise each subsystem sees the opening policy. Sparse game presets must reuse existing store identifiers, and the host must debit precisely the granted basket. Full preset does not imply filling every native pylon.

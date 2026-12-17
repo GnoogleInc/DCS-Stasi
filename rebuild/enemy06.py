@@ -25,9 +25,9 @@ LEGACY_FIELDS = {'earned', 'carry', 'cash', 'observations'}
 FIELDS = LEGACY_FIELDS | {'airframes'}
 BUY_INTERVAL = 60
 # Campaign balancing only. These are existing shared-market model IDs.
-# A fixed opening game inventory; no ownership-based equipment unlocks.
-TIERS = ((0, 'Full strength', {'fighter': ('J-11A', 'Su-27', 'MiG-29S'),
-    'strike': ('Su-25T',), 'transport': ('Mi-8MT',),
+# One configurable list. Time-based game modernization sets replacement shares.
+TIERS = ((0, 'Modernising', {'fighter': ('MiG-21Bis', 'MiG-29A', 'MiG-29S', 'Su-27', 'J-11A'),
+    'strike': ('L-39ZA', 'Su-25', 'Su-25T'), 'transport': ('Mi-8MT',),
     'bomber': ('Tu-95MS', 'Tu-160'), 'recon': ('RQ-1A Predator', 'MQ-9 Reaper'), 'awacs': ('A-50',)}),)
 ROLE_SEQUENCE = ('transport', 'fighter', 'strike', 'attack helicopter', 'bomber')
 AIRBASES = {key for key, site in SITES.items() if site['kind'] == 'airbase'
@@ -50,6 +50,19 @@ COMMITMENT = ((100, 100, 100),)
 COMMITMENT_KEYS = ('advancedFighters', 'advancedWeapons', 'bombers')
 ADVANCED_FIGHTERS = frozenset(('MiG-29A', 'MiG-29S', 'Su-27', 'J-11A'))
 RESERVE_TARGETS = ((3, 12, 5, 0, 2, 2, 1),)
+# Game balancing cohorts; model age is not a real-world performance ranking.
+COHORTS = {
+    'fighter': (('MiG-21Bis',), ('MiG-29A',), ('MiG-29S', 'Su-27', 'J-11A')),
+    'strike': (('L-39ZA', 'Su-25'), ('Su-25T',)),
+    'bomber': (('Tu-95MS',), ('Tu-160',)),
+}
+
+
+def cohort_weights(role, percent):
+    if role=='fighter':
+        return (100-percent, min(percent,100-percent), max(0,2*percent-100))
+    return (100-percent,percent)
+
 
 
 def default_settings():
@@ -67,7 +80,7 @@ def opening_airframes(config):
     supported={p['model'] for p in enemy_loadout09.PROFILES.values()}|set(UAV_MODELS)|{'Mi-8MT','A-50'}
     prices=config.get('aircraft_prices', {})
     for role, count in zip(ROLES, RESERVE_TARGETS[0]):
-        models=[m for m in TIERS[0][2].get(role, ()) if m in supported and prices.get(m,0)>0]
+        models=[m for m in COHORTS[role][0] if m in supported and prices.get(m,0)>0] if role in COHORTS else [m for m in TIERS[0][2].get(role, ()) if m in supported and prices.get(m,0)>0]
         if not models:
             continue
         for i in range(count):
@@ -119,7 +132,7 @@ def validate_settings(settings):
     return checked
 
 
-def progression(territory, settings=None):
+def progression(territory, settings=None, *, seconds=0):
     territory06.validate(territory)
     captured = sum(owner == 'blue' and SITES[key]['owner'] != 'blue'
                    for key, owner in territory.items())
@@ -132,10 +145,12 @@ def progression(territory, settings=None):
     unlocked = {role: tuple(dict.fromkeys(model for tier in tiers[:index+1]
                                          for model in tier['roles'][role]['models']))
                 for role in models}
-    return dict(tier=index+1, label=TIERS[index][1], captured=captured,
+    percent=territory06.modernization_percent(seconds)
+    commitment={key:percent*value//100 for key,value in tiers[index]['commitment'].items()}
+    return dict(tier=index+1, label=TIERS[index][1], captured=captured, modernizationPercent=percent,
                 nextThreshold=tiers[index+1]['threshold'] if index+1 < len(tiers) else None,
                 preferred=models, unlocked=unlocked, target=sum(targets.values()), targets=targets,
-                commitment=tiers[index]['commitment'].copy())
+                commitment=commitment)
 
 
 def validate_airframes(rows, config, seconds):
@@ -186,7 +201,7 @@ def procure(state, seconds, territory, config, settings=None):
     dispatcher must subsequently verify DCS availability before using them.
     """
     settings = validate_settings(default_settings() if settings is None else settings)
-    stage = progression(territory, settings)
+    stage = progression(territory, settings, seconds=seconds)
     interval = settings['buyInterval']
     rows = state.get('airframes', [])
     paid=[r for r in rows if not r.get('opening')]
@@ -252,13 +267,29 @@ def procure(state, seconds, territory, config, settings=None):
         affordable=[k for k in affordable if k in live_models]
         if not affordable:
             continue
-        if role=='fighter':
-            # Keep a mixed reserve; advanced types are available early but
-            # their share grows with the configured campaign escalation.
-            advanced=sum(a['model'] in ADVANCED_FIGHTERS for a in active if a['role']=='fighter')
-            want_advanced=100*advanced<stage['commitment']['advancedFighters']*(counts[role]+1)
-            preferred=[k for k in affordable if (k in ADVANCED_FIGHTERS)==want_advanced]
-            affordable=preferred or affordable
+        if role in COHORTS:
+            # Fill the largest technology-cohort deficit. Old aircraft remain
+            # in service; new purchases follow the advancing game clock.
+            percent=stage['commitment']['advancedFighters'] if role=='fighter' else stage['modernizationPercent']
+            weights=cohort_weights(role,percent)
+            cohorts=COHORTS[role]
+            eligible_cohorts=[i for i,group in enumerate(cohorts)
+                              if weights[i]>0 and any(m in group for m in affordable)]
+            if not eligible_cohorts:
+                # Affordable older replacements remain possible after their
+                # target share reaches zero, but future cohorts stay gated.
+                unlocked=2 if role=='fighter' and percent>50 else 1 if percent>0 else 0
+                eligible_cohorts=[i for i,group in enumerate(cohorts)
+                                  if i<=unlocked and any(m in group for m in affordable)]
+            if eligible_cohorts:
+                def deficit(i):
+                    existing=sum(a['model'] in cohorts[i] for a in active if a['role']==role)
+                    return weights[i]*(counts[role]+1)-100*existing
+                chosen=max(eligible_cohorts,key=deficit)
+                affordable=[m for m in affordable if m in cohorts[chosen]]
+            elif settings['tiers'][0]['roles'][role]['models']==default_settings()['tiers'][0]['roles'][role]['models']:
+                # Default policy never purchases a not-yet-eligible generation.
+                continue
         # Use verified simulator outcomes when selecting replacement models.
         # A small sample does not permanently rule out a type.
         operations=state.get('operations',{})
@@ -481,7 +512,7 @@ def summary(state, seconds, territory, losses, config, settings=None):
         garrison_inventory[key]=dict(models=current,remaining=sum(current.values()),
                                      opening=len(profile),modern=modern,eligible=eligible,difficulty=territory06.difficulty(site))
     rows = state.get('airframes', [])
-    stage = progression(territory, settings)
+    stage = progression(territory, settings, seconds=seconds)
     ops=state.get('operations',{})
     labels={'a':'Reserve','f':'Flying / committed','p':'Active CAP','q':'Active QRF','t':'Upgrade transport','r':'Active reconnaissance','l':'Lost','h':'Held — unverified'}
     airframes = [dict(row, baseName=SITES[row.get('home',row['base'])]['name'],

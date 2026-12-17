@@ -41,6 +41,21 @@ PROFILES.update({
 })
 PROFILES['r60']['quality']=2
 
+# Sparse game presets use a subset of the existing native store references.
+# Full means the complete existing preset, not every physical station on the
+# aircraft. A single indivisible rack has no sparse variant.
+for key,profile in tuple(PROFILES.items()):
+    original=profile.get('stores',(profile,))
+    if len(original)>1:
+        reduced=original[-1:]
+    elif len(original[0]['pylons'])>1:
+        reduced=(dict(original[0],pylons=original[0]['pylons'][:1]),)
+    else:
+        continue
+    PROFILES[key+'_sparse']=dict(model=profile['model'],role=profile.get('role','fighter'),
+        category=profile.get('category','missile'),quality=profile.get('quality',1),
+        size='sparse',stores=reduced)
+
 REQUEST=re.compile(r'([0-9]{1,12}):([0-9]{1,9})',re.ASCII)
 
 
@@ -143,6 +158,16 @@ def authorize(state,requests,previous,territory,config,*,commitment=None,seconds
             newer=(int(ident)*17+serial*37)%100<commitment['advancedWeapons']
             preferred=[choice for choice in options if (choice[2].get('quality',1)>1)==newer]
             options=preferred or options
+        # Both game sizes are valid. Routine sorties alternate between the
+        # two; with time, larger game presets become more frequent. An
+        # unaffordable preferred size falls back to the one we can buy.
+        if commitment is not None:
+            full_percent=40+commitment['advancedWeapons']*40//100
+            full=(int(ident)*29+serial*53)%100<full_percent
+            size_options=[choice for choice in options if (choice[2].get('size','full')=='full')==full]
+            options=size_options or options
+        else:
+            options=[choice for choice in options if choice[2].get('size','full')=='full'] or options
         _,key,p,items=min(options,key=lambda choice:(choice[0],choice[1]))
         if seconds is None:
             next_state=ammo.issue(next_state,ident,serial,items,territory,config)

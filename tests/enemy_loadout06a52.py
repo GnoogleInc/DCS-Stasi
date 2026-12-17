@@ -14,5 +14,14 @@ assert commitment['advancedWeapons']==100
 paid,grants=loadout.authorize(state,{'300':'1'},{},territory,config,commitment={'advancedWeapons':100},seconds=60)
 assert grants['300']['profile']=='r60' and paid['cash']==8600
 paid,grants=loadout.authorize(dict(state,cash=1900),{'300':'1'},{},territory,config,commitment={'advancedWeapons':100},seconds=60)
-assert grants['300']['profile']=='r3s' and paid['cash']==1100
+assert grants['300']['profile']=='r60_sparse' and paid['cash']==1200
 print('Upgraded game preset preference and budget fallback passed')
+
+# Early and late game select different compatible profiles; reduced budget
+# can still issue the sparse variant, never without charging it.
+paid,grants=loadout.authorize(state,{'300':'1'},{},territory,config,commitment={'advancedWeapons':0},seconds=60)
+assert grants['300']['profile']=='r3s_sparse' and paid['cash']==9600
+for key,p in loadout.PROFILES.items():
+    if key.endswith('_sparse'):
+        full=loadout.PROFILES[key[:-7]]
+        assert loadout.count(p)<loadout.count(full)

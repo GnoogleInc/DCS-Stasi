@@ -22,7 +22,9 @@ again,grants2=loadout.authorize(paid,{'300':'2'},{},territory,config,seconds=120
 assert again['cash']==8400 and grants2
 assert again['ammo']['issues']['300']['serial']==2
 assert ammo.validate(again['ammo'],again['airframes'],config,120)==1600
-assert loadout.authorize(dict(state,cash=1500),{'300':'1'},{},territory,config,seconds=60)[1]=={}
+sparse, sparse_grants=loadout.authorize(dict(state,cash=1500),{'300':'1'},{},territory,config,seconds=60)
+assert sparse_grants and sparse['cash']==1100
+assert loadout.authorize(dict(state,cash=1300),{'300':'1'},{},territory,config,seconds=60)[1]=={}
 # Existing pre-paid ammunition is issued without another purchase.
 prepaid=ammo.procure(state,300,territory,config,25)
 prior=prepaid['cash']
