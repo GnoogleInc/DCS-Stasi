@@ -248,7 +248,20 @@ end
     replace(b'            elseif d<=range^2 and d<nearestD and now>=(r.retry or 0) then',b'            elseif r.site.owner=="red" and d<=range^2 and d<nearestD and now>=(r.retry or 0) then')
     replace(b'        local range=r.site.kind=="sam" and 45000 or 30000',
             b'        for _,p in ipairs(blueGround or {}) do d=math.min(d,distance(p,r.site)) end\n'
-            b'        local range=r.site.kind=="sam" and 45000 or 30000')
+            b'        local range=(r.site.kind=="sam" or r.site.kind=="airbase") and 100000 or 30000')
+    # A nearby site must be able to stream even when far-away major sites
+    # have filled the native group budget. Reclaim only verified groups safely
+    # distant from all friendly game units, with the existing retirement path.
+    replace(b'    local cleared,review=0,0\n    for _,r in pairs(garrison.sites) do',
+            b'    local cleared,review=0,0\n    local farthest,farGroup,farD=nil,nil,0\n    for _,r in pairs(garrison.sites) do')
+    replace(b'            if ok and g and r.phase=="active" then\n                if d>(range+20000)^2 then',
+            b'            if ok and g and r.phase=="active" then\n'
+            b'                if d>50000^2 and d>farD then farthest,farGroup,farD=r,g,d end\n'
+            b'                if d>(range+20000)^2 then')
+    replace(b'    if not mutate then return false end\n    if retire then',
+            b'    if not mutate then return false end\n'
+            b'    if not retire and active>=garrison.limit and nearest and nearestD<30000^2 and farthest then retire,retireGroup=farthest,farGroup end\n'
+            b'    if retire then')
     replace(b'            if garrison.poll(players,now,safe and not busy and now>=pauseSyncUntil and next(players)~=nil) then busy=true end',
             b'            local blueGround={}\n'
             b'            if next(players) then\n'

@@ -20,7 +20,9 @@ end
 -- Optional models fall back to the original template if DCS lacks them.
 garrison.unitVariants={
     ["BTR-80"]={"BTR-80","BTR-82A","BMP-2","BMP-1","BTR-80"},
-    ["BMP-2"]={"BMP-2","BMP-1","BTR-80","BMP-2"},
+    ["BMP-2"]={"BMP-2"},
+    ["BMP-3"]={"BMP-3"},
+    ["T-72B"]={"T-72B"},
     ["Infantry AK"]={"Infantry AK","Infantry AK ver2","Infantry AK ver3","Infantry AK"},
     ["Ural-375"]={"Ural-375","Ural-4320T","Ural-375"},
 }
@@ -31,6 +33,8 @@ function garrison.siteRoster(site,template)
         local chosen=options and options[1+garrison.siteRoll(site.id,i+100,#options)] or kind
         if not garrison.availableVariant(chosen) then
             if kind=="BTR-80" and garrison.siteRoll(site.id,i+700,3)==0 and garrison.availableVariant("BMP-2") then
+                chosen="BMP-2"
+            elseif (kind=="BMP-3" or kind=="T-72B") and garrison.availableVariant("BMP-2") then
                 chosen="BMP-2"
             else chosen=kind end
         end
@@ -198,7 +202,8 @@ function garrison.scenePosition(r,index,kind,placed,rs,ps,now)
     local origin=plan and plan.origin or site
     local direction=garrison.siteRoll(site.id,82,360)
     local reach=math.min(220,site.radius*0.32)
-    for attempt=0,63 do
+    local attempts=#(r.units or {})>24 and 96 or 64
+    for attempt=0,attempts-1 do
         local angle=(direction+garrison.siteRoll(site.id,200+index,360)+attempt*137)*math.pi/180
         local centre=origin
         local radius=reach+(attempt%7)*22

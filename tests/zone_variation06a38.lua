@@ -48,6 +48,22 @@ for _,kind in ipairs({"outpost","oil","factory","sam","airbase"}) do
         placed[#placed+1]=p
     end
 end
+-- Expanded game garrisons: run the same native geometry checks on the
+-- larger opening group, including the compact map-zone case.
+for _,kind in ipairs({"airbase","sam"}) do
+    local s=site(400,kind);s.radius=kind=="airbase" and 3000 or 1000
+    local r={site=s,units={}}
+    local count=kind=="airbase" and 37 or 29
+    for i=1,count do r.units[i]=template[(i-1)%#template+1] end
+    garrison.scenery.records={}
+    local placed={}
+    for i,model in ipairs(r.units) do
+        local p=garrison.scenePosition(r,i,model,placed,{},{},0)
+        assert(p and garrison.inside(s,p),kind.." expanded slot "..i)
+        for _,q in ipairs(placed) do assert(distance(p,q)>=(p.sceneRad+q.sceneRad+12)^2) end
+        placed[#placed+1]=p
+    end
+end
 land.getSurfaceType=function()return 2 end
 assert(not garrison.scenePosition({site=site(500,"outpost")},1,"BTR-80",{},{},{},0))
 print("Distinct deterministic rosters, scenery, level gating and 120 safe mock placements passed")

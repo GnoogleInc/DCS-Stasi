@@ -11,7 +11,7 @@ state={status:'recent',admitted:true,hook:'active',territoryReady:true,territory
  {side:2,category:'ground',type:'Example ground',x:100,z:100},
  {side:2,category:'ground',type:'Example ground',x:150,z:200},
  {side:2,category:'plane',type:'Outside polygon',x:10000,z:1000}
-]},enemy:{airframes:[{base:2,model:'Hidden reserve',available:true}]}};
+]},enemy:{airframes:[{base:2,model:'Hidden reserve',available:true}],garrisonInventory:{2:{opening:37,remaining:35,models:{'Preset defender':35}}}}};
 assert(insideSite(red,{x:9000,z:0}));
 assert(!insideSite(red,{x:10000,z:1000}));
 assert(insideSite(hq,{x:2000,z:0}));
@@ -21,8 +21,10 @@ const h=sitePanel(hq,hq,[hq,red]);
 assert(h.includes('1,500')&&h.includes('10,000')&&h.includes('Example aircraft')&&h.includes('Example ground')&&h.includes('Su-25T'));
 assert(!h.includes('Nearby sites')&&!h.includes('Outside polygon'));
 assert(!localSiteInventory(red,hq).includes('Hidden reserve'));
+assert(!localSiteInventory(red,hq).includes('Preset defender'));
 state.fogOfWar=false;
 assert(localSiteInventory(red,hq).includes('Hidden reserve'));
+assert(localSiteInventory(red,hq).includes('Preset defender'));
 assert(!localSiteInventory(red,hq).includes('Outside polygon'));
 state.territoryReady=false;state.checkpointInventory={territory:{1:'blue',2:'neutral'}};
 assert(currentMapSites()[1].owner==='neutral');

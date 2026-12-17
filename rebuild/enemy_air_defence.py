@@ -1,8 +1,8 @@
 """Deterministic Redfor airbase defence slot planner.
 
-This module plans persistent site identities and campaign equipment generations.
-It uses only Redfor air-defence entries present in GroundCatalogue.json. Native
-DCS spawning/persistence is deliberately left to the mission runtime integration.
+This module provides game-only defence presets and native DCS unit identifiers.
+Opening garrison profiles consume the full-strength preset; the native runtime
+streams each site as one persistent group.
 """
 from __future__ import annotations
 
@@ -229,3 +229,38 @@ def native_type_ids() -> set[str]:
         for types in components.values():
             result.update(types)
     return result
+
+
+# Full-strength simulator presets. Multiple component models in each recipe
+# share the existing native site group; no new terrain or placement algorithm.
+OPENING_SYSTEMS = {
+    "airbase": ("s300ps", "buk_m1", "tor_m1", "tunguska", "shilka"),
+    "sam": ("s300ps", "buk_m1", "tor_m1", "tor_m1", "tunguska", "shilka"),
+    "outpost": ("tor_m1", "tunguska"),
+    "factory": ("tor_m1", "tunguska"),
+    "oil": ("tor_m1", "tunguska"),
+}
+
+
+def opening_units(kind: str) -> tuple[str, ...]:
+    """Flatten the bounded DCS game presets into stable native slot order.
+
+    Only existing researched model IDs are used. Native model availability
+    and actual operation still need to be verified by DCS.
+    """
+    recipes = {
+        "s300ps": ("command", "search_radar", "tracking_radar", "launchers", "launchers"),
+        "buk_m1": ("command", "search_radar", "launchers", "launchers"),
+        "tor_m1": ("launchers",),
+        "tunguska": ("aaa",),
+        "shilka": ("aaa",),
+    }
+    models = []
+    for system in OPENING_SYSTEMS[kind]:
+        _catalogue_item(system)
+        components = native_unit_types(system)
+        for component in recipes[system]:
+            models.append(components[component][0])
+    if kind == "sam":
+        models.append(EARLY_WARNING_RADARS["55G6 EWR"])
+    return tuple(models)

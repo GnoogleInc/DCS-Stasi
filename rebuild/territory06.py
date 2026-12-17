@@ -3,6 +3,7 @@ No ownership transitions in the catalogue release.
 """
 import json
 import math
+import enemy_air_defence
 from pathlib import Path
 
 CATALOGUE=json.loads((Path(__file__).resolve().parent/'sites06.json').read_text(encoding='utf8'))
@@ -51,12 +52,18 @@ PREVIOUS_PROFILES={
     "factory": ["BTR-80","Ural-375","Infantry AK","Infantry AK"],
     "sam": ["Strela-10M3","ZSU-23-4 Shilka","Infantry AK","Infantry AK"],
 }
+# Opening ground forces and the full-strength DCS air-defence presets.
+# Slot order is deterministic and shared by the host and generated mission.
+GROUND_PROFILES={
+    "airbase": ["T-72B"]*3+["BMP-3"]*4+["BMP-2"]*3+["Infantry AK"]*12+["Ural-375"]*3,
+    "outpost": ["BMP-2"]*2+["Infantry AK"]*8+["Ural-375"],
+    "oil": ["BMP-2"]*2+["Infantry AK"]*8+["Ural-375"]*2,
+    "factory": ["BMP-2"]*3+["Infantry AK"]*10+["Ural-375"]*2,
+    "sam": ["BMP-3"]*2+["BMP-2"]*2+["Infantry AK"]*8+["Ural-375"]*3,
+}
 GARRISON_PROFILES={
-    "airbase": ["BMP-2","BMP-2","Infantry AK","Infantry AK","ZSU-23-4 Shilka","BMP-2","BMP-2","BMP-2","BMP-2","ZSU-23-4 Shilka","Tor 9A331","Tor 9A331","Ural-375","Ural-375","Infantry AK","Infantry AK","Infantry AK","Infantry AK","Infantry AK","Infantry AK","Infantry AK","Infantry AK","Infantry AK","Infantry AK"],
-    "outpost": ["BMP-2","Infantry AK","Infantry AK","BMP-2","Infantry AK","Infantry AK","Infantry AK","Infantry AK","Infantry AK","Infantry AK","ZSU-23-4 Shilka","Ural-375","Tor 9A331","Infantry AK"],
-    "oil": ["Ural-375","Infantry AK","Infantry AK","BMP-2","BMP-2","ZSU-23-4 Shilka","Tor 9A331","Ural-375","Infantry AK","Infantry AK","Infantry AK","Infantry AK","Infantry AK","Infantry AK"],
-    "factory": ["BMP-2","Ural-375","Infantry AK","Infantry AK","BMP-2","BMP-2","BMP-2","ZSU-23-4 Shilka","Tor 9A331","Ural-375","Infantry AK","Infantry AK","Infantry AK","Infantry AK","Infantry AK","Infantry AK","Infantry AK","Infantry AK"],
-    "sam": ["Tor 9A331","ZSU-23-4 Shilka","Infantry AK","Infantry AK","Tor 9A331","ZSU-23-4 Shilka","BMP-2","BMP-2","Ural-375","Ural-375","Infantry AK","Infantry AK","Infantry AK","Infantry AK","Infantry AK","Infantry AK"],
+    kind:list(enemy_air_defence.opening_units(kind))+ground
+    for kind,ground in GROUND_PROFILES.items()
 }
 PROMOTED=frozenset(["1968","1969","1972","741","746","747","870","871"])
 

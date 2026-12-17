@@ -449,6 +449,22 @@ def summary(state, seconds, territory, losses, config, settings=None):
     for key,row in state.get('upgrades',{}).items():
         if territory[key]=='red':
             slots.update(f'{key}:{enemy_upgrade16.baseline(key)+i+1}' for i in range(row['applied']))
+    # Development map inspection: checkpoint entitlement, not live presence.
+    garrison_inventory={}
+    for key,site in SITES.items():
+        if site['owner']!='red' or territory[key]!='red':
+            continue
+        profile=territory06.GARRISON_PROFILES[site['kind']]
+        units=list(profile)
+        replacement=state.get('upgrades',{}).get(key,{})
+        for purchase in replacement.get('history',[])[:replacement.get('applied',0)]:
+            units.append(units[purchase['source']-1])
+        current={}
+        for i,model in enumerate(units,1):
+            if f'{key}:{i}' not in lost:
+                current[model]=current.get(model,0)+1
+        garrison_inventory[key]=dict(models=current,remaining=sum(current.values()),
+                                     opening=len(profile))
     rows = state.get('airframes', [])
     stage = progression(territory, settings)
     ops=state.get('operations',{})
@@ -472,6 +488,7 @@ def summary(state, seconds, territory, losses, config, settings=None):
                 nextIncome=PERIOD - state['carry'], seconds=seconds,
                 sites=sum(owner == 'red' for owner in territory.values()),
                 survivingDefenders=len(slots - lost), confirmedLosses=len(lost),
+                garrisonInventory=garrison_inventory,
                 observations=len(state['observations']),
                 intelligence=enemy_intel13.summary(state.get('intel',{}),seconds),
                 tracks=enemy_tracks.summary(state.get('tracks',{}),seconds),
