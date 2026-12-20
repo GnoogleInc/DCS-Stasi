@@ -3,7 +3,7 @@ local ground={manual=__MANUAL__,recipes=__RECIPES__,packages=__PACKAGES__,build=
     records={},credit=0,seen={},queue={},blocked=false}
 function ground.cost(records)
     local total=0
-    for _,r in ipairs(records) do total=total+(r.site==ground.hq and ground.recipes[r.recipe].points or 0)+(r.repairSpent or 0) end
+    for _,r in ipairs(records) do total=total+(r.site<1000 and ground.recipes[r.recipe].points or 0)+(r.repairSpent or 0) end
     return total
 end
 function ground.available()
@@ -15,7 +15,7 @@ function ground.localSpent(records,id)
     return total
 end
 function ground.siteAvailable(site)
-    if site==ground.hq then return ground.available() end
+    if site<1000 then return ground.available() end
     return ground.localStock and ground.localStock(site-1000) or 0
 end
 function ground.componentShare(recipe)
@@ -66,8 +66,9 @@ function ground.parse(raw,credit)
         id,site,x,z,heading,health=tonumber(id),tonumber(site),tonumber(x),tonumber(z),tonumber(heading),tonumber(health)
         if not id or id~=#records+1 or id>ground.limit or not site or not ground.recipes[recipe] or
             math.abs(x)>1000000 or math.abs(z)>1000000 or heading>6283 or health>10000 or (alive=="1")~=(health>0) then return nil end
-        if site==ground.hq and ground.recipes[recipe].farpSupport then return nil end
-        if site~=ground.hq then
+        if site<1000 then
+            if not territoryCapture.byId[site] or ground.recipes[recipe].farpSupport or (site~=ground.hq and ground.recipes[recipe].staticFarp) then return nil end
+        else
             local origin=records[site-1000]
             if not origin or not ground.recipes[origin.recipe].staticFarp or ground.recipes[recipe].staticFarp then return nil end
         end
@@ -117,8 +118,9 @@ function StasiDebug.groundBudget(session,credit)
 end
 function ground.name(id) return "Stasi Blue Ground "..id end
 function ground.position(b,p,desc,restore,context,allowOverlap)
-    if not point(p) or not restore and distance(p,b:getPoint())>ground.radius^2 then return false end
+    if not point(p) or not restore and not garrison.inside(territoryCapture.byId[ground.hq],p) then return false end
     local rs,ps=Fleet.placement.field(b,context)
+    if not rs then rs,ps=garrison.airfield(territoryCapture.byId[ground.hq]) end
     return rs~=nil and Fleet.placement.terrain(p,3,restore,{{rs=rs,ps=ps}}) and (allowOverlap or clear(p,footprint(desc,10)))
 end
 -- A native four-pad FARP foundation. It is not a fleet destination until
@@ -137,11 +139,20 @@ function ground.liveFarp(id)
     if not a or not a:isExist() or a:getCoalition()~=BLUE then return nil end
     return r
 end
-function ground.sitePosition(b,p,desc,restore,site,support,fieldCargo,allowOverlap)
-    if fieldCargo or (restore and site==ground.hq and distance(p,b:getPoint())>ground.radius^2) then
+function ground.sitePosition(b,p,desc,restore,site,support,fieldCargo,allowOverlap,context)
+    if fieldCargo or (restore and site==ground.hq and not garrison.inside(territoryCapture.byId[ground.hq],p)) then
         return ground.remoteFarpPosition(b,p,footprint(desc,10),restore,nil,allowOverlap)
     end
-    if site==ground.hq then return ground.position(b,p,desc,restore,nil,allowOverlap) end
+    if site==ground.hq then return ground.position(b,p,desc,restore,context,allowOverlap) end
+    if site<1000 then
+        local s=territoryCapture.byId[site]
+        if not s or not restore and (s.owner~="blue" or not garrison.inside(s,p)) then return false end
+        if s.kind=="airbase" then
+            local rs,ps=garrison.airfield(s)
+            return rs~=nil and Fleet.placement.terrain(p,3,restore,{{rs=rs,ps=ps}}) and (allowOverlap or clear(p,footprint(desc,10)))
+        end
+        return ground.remoteFarpPosition(b,p,footprint(desc,10),restore,context,allowOverlap)
+    end
     if not restore then
         local origin=ground.liveFarp(site-1000)
         if not origin then return false end
@@ -150,7 +161,7 @@ function ground.sitePosition(b,p,desc,restore,site,support,fieldCargo,allowOverl
             if d<90^2 or d>140^2 then return false end
         elseif d>1000^2 or d<150^2 then return false end
     end
-    return ground.remoteFarpPosition(b,p,footprint(desc,10),restore,nil,allowOverlap)
+    return ground.remoteFarpPosition(b,p,footprint(desc,10),restore,context,allowOverlap)
 end
 function ground.spawnFarp(b,r,restore)
     if not r.alive then return true end
@@ -1136,9 +1147,9 @@ function ground.poll(b,now,mutate)
     end
     if #ground.queue==0 then return false end
     local q=table.remove(ground.queue,1)
-    if q.manual or q.move or q.relocate or q.charter or q.routeSite or q.fireUnit then
+    if q.zone or q.manual or q.move or q.relocate or q.charter or q.routeSite or q.fireUnit then
         local ok,result=pcall(function()
-            if q.fireUnit then return ground.fireOrder(q) elseif q.routeSite then return ground.editCharterRoute(q) elseif q.charter then return ground.captureCharter(b,q,now) elseif q.manual then return ground.manualDeploy(b,q) elseif q.relocate then return ground.manualRelocate(b,q) else return ground.manualMove(q) end
+            if q.zone then return ground.zoneDeploy(b,q) elseif q.fireUnit then return ground.fireOrder(q) elseif q.routeSite then return ground.editCharterRoute(q) elseif q.charter then return ground.captureCharter(b,q,now) elseif q.manual then return ground.manualDeploy(b,q) elseif q.relocate then return ground.manualRelocate(b,q) else return ground.manualMove(q) end
         end)
         if not ok then
             debugAck(q.request,"review","Native map command outcome uncertain; inspect the map before retrying")
@@ -1298,13 +1309,13 @@ function ground.marker(e)
     ground.queue[#ground.queue+1]=q
     ground.say("Queued "..(recovery and ("recovery "..recovery) or ("deployment "..recipe)).."; awaiting safe mission tick")
 end
--- No marker event handler: the host UI is the only construction authority.
+-- DEPLOY_ZONES
 function ground.manualDeploy(b,q)
-    local site=q.site==0 and ground.hq or 1000+q.site
+    local site=q.actualSite or (q.site==0 and ground.hq or 1000+q.site)
     local records,cost={},0
     local services={}
     for _,r in ipairs(ground.records) do if r.site==site and ground.recipes[r.recipe].farpSupport then services[r.recipe]=true end end
-    if q.site==0 and #q.items==1 and q.items[1].recipe=="farp" and distance(q.items[1],b:getPoint())>ground.radius^2 then
+    if site==ground.hq and #q.items==1 and q.items[1].recipe=="farp" and not garrison.inside(territoryCapture.byId[ground.hq],q.items[1]) then
         local item=q.items[1]
         if ground.buildFieldFarp then return ground.buildFieldFarp(b,{x=item.x,z=item.z,heading=item.heading,recipe="farp",request=q.request}) end
     end
@@ -1323,13 +1334,16 @@ function ground.manualDeploy(b,q)
         end
         defenceDraft=isDefence
         if recipe.farpSupport then
-            if site==ground.hq or services[item.recipe] then debugAck(q.request,"rejected","One included service item per FARP");return false end
+            if site<1000 or services[item.recipe] then debugAck(q.request,"rejected","One included service item per FARP");return false end
             services[item.recipe]=true
         end
-        if site==ground.hq and distance(item,b:getPoint())>ground.radius^2 then
-            debugAck(q.request,"rejected","Outside Rayak construction area");return false
+        if site<1000 then
+            local location=territoryCapture.byId[site]
+            if not location or location.owner~="blue" or not garrison.inside(location,item) then
+                debugAck(q.request,"rejected","Outside friendly location boundary");return false
+            end
         end
-        if site~=ground.hq and not ground.liveFarp(q.site) then
+        if site>=1000 and not ground.liveFarp(site-1000) then
             debugAck(q.request,"rejected","FARP is unavailable");return false
         end
         cost=cost+recipe.points
@@ -1479,6 +1493,18 @@ function StasiDebug.commanderGround(session,id,action,cargo)
     if type(cargo)~="string" or #cargo>3000 or (action~="place" and action~="move" and action~="relocate" and action~="capture" and action~="capture_route" and action~="fire_order") then return "invalid" end
     local q={request=id}
     if action=="place" then
+        if cargo:sub(1,2)=="PZ" then
+            local zone,revision,site,body=cargo:match("^PZ(%d+):(%d+):(%d+);(.+)$")
+            q.zone,q.zoneRevision,q.zoneSite=tonumber(zone),tonumber(revision),tonumber(site)
+            if not q.zone or q.zone<1 or q.zone>32 or q.zoneRevision<1 or q.zoneSite>1000+ground.limit then return "invalid" end
+            q.zoneItems={}
+            for row in body:gmatch("[^;]+") do
+                local recipe,count=row:match("^([%w_]+):(%d+)$");count=tonumber(count)
+                if not recipe or not ground.manual[recipe] or not count or count<1 or #q.zoneItems+count>24 then return "invalid" end
+                for _=1,count do q.zoneItems[#q.zoneItems+1]=recipe end
+            end
+            if #q.zoneItems==0 then return "invalid" end
+        else
         local site,body=cargo:match("^P(%d+);(.+)$")
         q.site=tonumber(site);q.items={};q.manual=true
         if not q.site or q.site>ground.limit then return "invalid" end
@@ -1489,6 +1515,7 @@ function StasiDebug.commanderGround(session,id,action,cargo)
             q.items[#q.items+1]={recipe=recipe,x=x,z=z,heading=heading}
         end
         if #q.items==0 then return "invalid" end
+        end
     elseif action=="fire_order" then
         local unit,body=cargo:match("^F(%d+);(.+)$")
         q.fireUnit=tonumber(unit);q.firePoints={}
@@ -1564,6 +1591,8 @@ function ground.mapHex(value)
     return tostring(value or ""):sub(1,160):gsub(".",function(c)return string.format("%02x",c:byte())end)
 end
 function ground.publishMap(now)
+    local zoneOK,zoneErr=pcall(ground.publishZones,now)
+    if not zoneOK then warn("deploy zone report: "..tostring(zoneErr)) end
     if now<(ground.mapNext or 0) then return end
     ground.mapNext=now+5
     local ok,err=pcall(function()

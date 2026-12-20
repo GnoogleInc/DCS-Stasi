@@ -63,7 +63,7 @@ end
 -- runway extents and parking terminals, padded for nearby apron/taxi space.
 -- The catalogue is a fallback when the native geometry is incomplete.
 function territoryMap.airbaseBounds(site,rs,ps)
-    if type(rs)~="table" or type(ps)~="table" or not next(rs) or not next(ps) then return nil end
+    if type(rs)~="table" or type(ps)~="table" or not next(rs) then return nil end
     local longest,points=nil,{}
     for _,r in pairs(rs) do
         if not point(r.position) or not finite(r.course) or not finite(r.length) or not finite(r.width)
@@ -80,7 +80,7 @@ function territoryMap.airbaseBounds(site,rs,ps)
             points[#points+1]=p.vTerminalPos;parks=parks+1
         end
     end
-    if parks==0 or not longest then return nil end
+    if not longest then return nil end
     local c,d=math.cos(-longest.course),math.sin(-longest.course)
     local lo,hi,left,right=math.huge,-math.huge,math.huge,-math.huge
     for _,p in ipairs(points) do
@@ -88,7 +88,7 @@ function territoryMap.airbaseBounds(site,rs,ps)
         lo,hi,left,right=math.min(lo,a),math.max(hi,a),math.min(left,b),math.max(right,b)
     end
     if hi-lo>15000 or right-left>15000 then return nil end
-    lo,hi,left,right=lo-250,hi+250,left-250,right+250
+    lo,hi,left,right=lo-750,hi+750,left-750,right+750
     local function world(a,b)
         return {x=math.floor(a*c-b*d+0.5),y=0,z=math.floor(a*d+b*c+0.5)}
     end

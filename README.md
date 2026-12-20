@@ -18,7 +18,8 @@ and save/rehost in that order. Fix failures in these systems before expanding
 the engine or optimising further. No native DCS verification is claimed for
 offline fixtures.
 
-## Current test · Foundation 06a74
+## Current test · Foundation 06a75
+[F10 deploy zones and quantity-based construction](docs/native06a75.md).
 [Native site streaming fixes](docs/native06a74.md).
 [Unused player weapon refunds on aircraft return](docs/native06a73.md).
 [Live site air-defence expansion](docs/native06a72.md).

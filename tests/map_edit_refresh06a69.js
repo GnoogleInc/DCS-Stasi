@@ -1,18 +1,21 @@
 const fs=require('fs'),assert=require('assert'),vm=require('vm');
 const html=fs.readFileSync(__dirname+'/../rebuild/Commander.html','utf8');
 const script=html.split('<script>')[1].split('nav();header();render();loadReferences();poll();')[0];
-const nodes={mapLiveUnits:{innerHTML:''},mapLiveStatus:{textContent:''},groundDeploy:{disabled:true},groundStatus:{textContent:''}};
+const nodes={mapLiveUnits:{innerHTML:''},mapLiveStatus:{textContent:''},groundZoneDeploy:{disabled:true},mapLiveDeployZones:{innerHTML:''},groundStatus:{textContent:''}};
 const document={activeElement:null,addEventListener(){},getElementById(k){return nodes[k]||null},querySelector(q){return q.startsWith('meta')?{content:'token'}:null}};
 vm.runInNewContext(script+`
 siteCatalogue=[{id:1,name:'RAYAK',kind:'airbase',owner:'blue',x:0,z:0,radius:2000,shape:0},{id:2,name:'OTHER',kind:'outpost',owner:'red',x:10000,z:10000,radius:500,shape:0}];
 state={status:'recent',hook:'active',territoryReady:true,groundControl:{enabled:true,session:'a'},unitMap:{units:[{side:2,category:'ground',group:'Example',name:'First',type:'Truck',x:0,z:0}]}};
 let renders=0;render=()=>{renders++};
+reference={manualGround:[{id:'sample',label:'Sample',native:'Truck',points:10}],construction:{recipes:[]}};
+state.deployZones=[{id:1,site:1,revision:1,vertices:[[0,0],[100,0],[100,100]]}];
+groundZone=1;groundSystem='sample';groundZoneCounts.sample=[3];
 groundMode='place';groundPlacementQueue=['sample','sample'];
 groundDraft=[{recipe:'sample',x:10,z:20,heading:30}];
 const first=groundDraft[0];const original=nodes.mapLiveUnits;
 refreshMapFromPoll('a');
 assert(renders===0&&nodes.mapLiveUnits===original&&groundDraft[0]===first);
-assert(nodes.mapLiveUnits.innerHTML.includes('Example')&&!nodes.groundDeploy.disabled);
+assert(nodes.mapLiveUnits.innerHTML.includes('Example')&&!nodes.groundZoneDeploy.disabled&&nodes.mapLiveDeployZones.innerHTML.includes('polygon')&&groundZoneCounts.sample[0]===3);
 state.unitMap.units[0].x=4000;
 const prior=nodes.mapLiveUnits.innerHTML;
 refreshMapFromPoll('b');

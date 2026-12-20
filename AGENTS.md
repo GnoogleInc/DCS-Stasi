@@ -141,12 +141,13 @@ Continue working until a substantial gameplay increment is completed or a genuin
   Do not create new branches or force-push.
 - Do not implement backward save migration, cross-release imports, or old
   release telemetry compatibility. Do not delete old save files automatically.
-- Commander on the map is the authority for player ground equipment placement
-  and orders. Do not reintroduce F10 placement or unit-control marker commands.
-- Place individual game objects at the player's exact chosen coordinates.
-  Reject unsuitable terrain or runway/parking positions, but do not reject
-  explicit individual placement or relocation solely because of overlapping objects.
-  Do not automatically arrange or reposition groups.
+- F10 Blue coalition markers define deploy-zone polygons (at least three numbered
+  vertices). Commander remains the host-only authority for purchases and orders.
+  Marker creation alone must never spend supplies or spawn equipment.
+- Automatically place requested quantities of game objects inside the selected
+  deploy zone. Preserve existing equipment on expansion. Reject unsuitable terrain,
+  runway/parking positions and insufficient zone space; do not reject explicit
+  individual relocation solely because of overlapping objects.
 - Maintain the native mission integration, current-release save integrity and
   local host-only command authentication. Keep live DCS verification separate
   from offline tests.

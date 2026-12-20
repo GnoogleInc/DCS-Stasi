@@ -97,6 +97,7 @@ for i,model in enumerate(RULES['farp']['native_service']['included_support'],1):
     RECIPES[manual]=dict(native=model['native'],points=0,member=1,size=1,parent=manual,farp_support=True,service_role=i)
     PACKAGES[manual]=[manual];BUILD[manual]=manual
     MANUAL[manual]=dict(id=manual,label='FARP service: '+model['role'],native=model['native'],points=0,category='FARP service')
+TERRITORY_SITES={str(s["id"]) for s in territory06.SITES}
 HQ=str(next(s['id'] for s in territory06.SITES if s['name']=='RAYAK'))
 LIMIT=RULES['deployment']['max_records']
 FARP_SITE_OFFSET=1000
@@ -133,8 +134,8 @@ def validate(records,territory):
             raise ValueError('Invalid construction origin or recipe')
         if 'manual_group' in r and (type(r['manual_group']) is not int or not 1<=r['manual_group']<=i or r['recipe'] not in MANUAL):
             raise ValueError('Invalid manual group')
-        if r['site']==HQ:
-            if territory.get(HQ)!='blue' or RECIPES[r['recipe']].get('farp_support'): raise ValueError('Invalid HQ origin')
+        if r['site'] in TERRITORY_SITES:
+            if RECIPES[r['recipe']].get('farp_support') or (r['site']!=HQ and RECIPES[r['recipe']].get('static_farp')): raise ValueError('Invalid territory construction origin')
         else:
             if not re.fullmatch(r'\d{4}',r['site']): raise ValueError('Invalid FARP construction origin')
             origin=int(r['site'])-FARP_SITE_OFFSET
@@ -200,7 +201,9 @@ def advance(previous,records,territory):
         if (not old['alive'] and before!=after) or (old['alive'] and after>recovery_value(old['recipe'],10000 if paid else old['health'])):
             raise ValueError('Invalid or duplicate equipment recovery')
     for r in records[len(previous):]:
-        if r['site']!=HQ:
+        if r['site'] in TERRITORY_SITES:
+            if territory.get(r['site'])!='blue': raise ValueError('Construction at non-friendly location')
+        else:
             origin=int(r['site'])-FARP_SITE_OFFSET
             if origin<=len(previous) and not previous[origin-1]['alive']:
                 raise ValueError('Construction at previously destroyed FARP')
@@ -209,7 +212,7 @@ def advance(previous,records,territory):
 
 def hq_spent(records):
     # Servicing is still at HQ, regardless of where a vehicle was built.
-    return sum((RECIPES[r['recipe']]['points'] if r['site']==HQ else 0)+r.get('repair_spent',0) for r in records)
+    return sum((RECIPES[r['recipe']]['points'] if r['site'] in TERRITORY_SITES else 0)+r.get('repair_spent',0) for r in records)
 
 
 def local_spent(records,origin):
@@ -276,7 +279,7 @@ def runtime():
     unit_caps='{'+','.join('['+json.dumps(k)+']='+str(v) for k,v in RULES['transport']['unit_capacity_kg'].items())+'}'
     return ((ROOT/'rebuild/lua/ground_construction.lua').read_text(encoding='ascii')
             .replace('__MANUAL__','{'+','.join('['+json.dumps(k)+']=true' for k in sorted(MANUAL))+'}').replace('__RECIPES__',recipes).replace('__PACKAGES__',packages).replace('__BUILD__',build).replace('__HQ__',HQ)
-            .replace('__LIMIT__',str(LIMIT)).replace('__RADIUS__',str(RULES['deployment']['radius_m']))) + '\n' + (ROOT/'rebuild/lua/supply_transport.lua').read_text(encoding='ascii').replace('__CARRIERS__',carriers).replace('__AMOUNTS__',amounts).replace('__UNIT_CARGO__',unit_cargo).replace('__UNIT_CAPS__',unit_caps)
+            .replace('__LIMIT__',str(LIMIT)).replace('__RADIUS__',str(RULES['deployment']['radius_m'])).replace('-- DEPLOY_ZONES', (ROOT/'rebuild/lua/deploy_zones.lua').read_text(encoding='ascii'))) + '\n' + (ROOT/'rebuild/lua/supply_transport.lua').read_text(encoding='ascii').replace('__CARRIERS__',carriers).replace('__AMOUNTS__',amounts).replace('__UNIT_CARGO__',unit_cargo).replace('__UNIT_CAPS__',unit_caps)
 
 
 def fingerprint():
@@ -346,6 +349,20 @@ def commander_order(q):
         site=integer(q['site'],1,10000)
         if q['mode'] not in CAPTURE_COST or str(site) not in territory06.opening(): raise ValueError('Invalid neutral site charter')
         return action,'C%d:%s'%(site,'A' if q['mode']=='air' else 'G')
+    if action=='place' and set(q)=={'action','zone','revision','site','components'}:
+        zone=integer(q['zone'],1,32);revision=integer(q['revision'],1,1000000000)
+        site=integer(q['site'],0,1000+LIMIT)
+        if site and site<1000 and str(site) not in TERRITORY_SITES: raise ValueError('Unknown construction location')
+        components=q['components']
+        if not isinstance(components,list) or not 1<=len(components)<=24: raise ValueError('Invalid component list')
+        rows=[];total=0
+        for item in components:
+            if not isinstance(item,dict) or set(item)!={'recipe','count'} or item['recipe'] not in MANUAL:
+                raise ValueError('Invalid component')
+            count=integer(item['count'],1,24);total+=count
+            rows.append(f"{item['recipe']}:{count}")
+        if total>24: raise ValueError('At most 24 additions per order')
+        return action,f'PZ{zone}:{revision}:{site};'+';'.join(rows)
     if action=='place' and set(q)=={'action','site','items'}:
         site=integer(q['site'],0,LIMIT)
         items=q['items']

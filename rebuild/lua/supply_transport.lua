@@ -304,6 +304,11 @@ end
 
 -- Called only by the ordinary construction queue, after checkpoint-safe
 -- native placement checks. Field receipts are assigned atomically on success.
+ground.fieldFarpStock=function(p)
+    local total=0
+    for _,r in ipairs(transport.records) do if r.state=="f" and distance(p,r)<=150^2 then total=total+r.amount end end
+    return total<=2250 and total or 0
+end
 ground.buildFieldFarp=function(b,q)
     local p={x=math.floor(q.x+0.5),y=0,z=math.floor(q.z+0.5)}
     local selected,total={},0

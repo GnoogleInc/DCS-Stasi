@@ -407,6 +407,25 @@ class DebugBridge:
             return result
         return {}
 
+    def deploy_zones(self,session,lines):
+        """Latest complete live marker polygon report from this mission."""
+        pattern=re.compile(re.escape(release.prefix())+rb'deploy zones ([a-f0-9]{32}) ([^\r\n]{1,24000})\r?$')
+        for line in reversed(lines):
+            m=pattern.search(line)
+            if not m or m[1].decode()!=session:
+                continue
+            result=[]
+            seen=set()
+            for raw in ([] if m[2]==b'none' else m[2].split(b'|')):
+                if not re.fullmatch(rb'-?\d+(?::-?\d+){8,34}',raw): return []
+                ident,site,revision,*coords=map(int,raw.split(b':'))
+                if not 1<=ident<=32 or ident in seen or not 0<=site<=1300 or not 1<=revision<=1000000000 or len(coords)%2 or not 6<=len(coords)<=32 or any(abs(c)>1000000 for c in coords):
+                    return []
+                seen.add(ident)
+                result.append(dict(id=ident,site=site,revision=revision,vertices=[coords[i:i+2] for i in range(0,len(coords),2)]))
+            return result
+        return []
+
     def airbase_layouts(self,session,lines):
         if not session: return {}
         pattern=re.compile(re.escape(release.prefix())+rb'airbase layout ([a-f0-9]{32}) (\d+) ([^\r\n]{1,16000})\r?$')

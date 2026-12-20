@@ -653,3 +653,5 @@ marker events so newly refreshed units remain selectable.
 
 ### Dynamic loading
 Do not tie garrison streaming to successful player aircraft ownership/reconciliation or unrelated parking operations. Cosmetic layouts must not veto defenders; failed individual placements should not abort the whole group. Preserve uncreated slot identities and distinguish native observed units from saved roster counts. Verify in live DCS.
+
+- Deploy zone markers: F10 Blue markers define geometry only; use the authenticated Commander order to spend supplies. Validate numbered polygon corners and revision in the mission before any placement, then use the same native airbase boundary as the map. Keep quantity additions separate from existing units and preserve native group recovery/merge rules. Zone drawings are session-local.

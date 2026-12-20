@@ -691,7 +691,7 @@ function mapZoneShape(s,xy,scale,active){
  return shape+' fill="'+color+'" fill-opacity="'+(s.owner==='neutral'?'.19':'.13')+'" stroke="'+(active&&s.owner!=='neutral'?'#ffdb82':color)+'" stroke-width="'+(active?2:1)+'" vector-effect="non-scaling-stroke"/>';
 }
 let groundMode='',groundDraft=[],groundRecipe='',groundSite=0,groundHeading=0,groundDestination=null,groundRequest=null,groundMessage='',groundSubmitting=false;
-let groundSystemCategory='',groundSystem='',groundComponentSelections={},groundPlacementQueue=[];
+let groundSystemCategory='',groundSystem='',groundComponentSelections={},groundPlacementQueue=[],groundZone=0,groundZoneCounts={};
 function placementSystems(){
  const items=manualItems(),recipes=reference?.construction?.recipes||[],used=new Set();
  const systems=recipes.filter(r=>(r.faction||'blue')==='blue'||r.faction==='both').map(r=>{
@@ -782,14 +782,15 @@ function mapAirDefencePanel(selected){
  const items=manualItems(),recipes=reference?.construction?.recipes||[];
  const live=!networkError&&state?.status==='recent'&&state?.hook==='active'&&state?.unitMap;
  const hq=siteCatalogue.find(s=>s.name==='RAYAK');
- const localSource=selected?.id===hq?.id?0:groundSite;
- const sourceId=localSource?1000+Number(localSource):hq?.id;
+ const zone=deployZones().find(z=>z.id===groundZone);
+ const sourceId=selected?.owner==='blue'?selected.id:zone?.site||hq?.id;
+ const localSource=sourceId>=1000?sourceId-1000:0;
  const red=selected?.owner==='red';
- if(selected&&!red&&selected.id!==hq?.id)return '';
+ if(selected&&!red&&selected.owner!=='blue')return '';
  if(red&&state?.fogOfWar!==false)return '';
  const site=red?selected.id:sourceId;
  if(!site)return '';
- const name=red?selected.name:localSource?'FARP #'+localSource:'Rayak';
+ const name=selected?.name|| (localSource?'FARP #'+localSource:currentMapSites().find(s=>s.id===site)?.name||'Rayak');
  const prefix=red?'Stasi Red '+site+' ':'Stasi Blue Air Defence '+site+' ';
  const models=new Set(recipes.filter(r=>r.category==='Air defence').flatMap(r=>r.components||[r.native]));
  const groups=live?mapGroups((live.units||[]).filter(u=>u.category==='ground'&&u.side===(red?1:2)&&u.group.startsWith(prefix)&&models.has(u.type))):[];
@@ -809,45 +810,58 @@ function mapAirDefencePanel(selected){
  return '<section class="placement"><h3>Air defence · '+esc(name)+'</h3>'+
  (!live?'<p>Awaiting live unit report; readiness unknown.</p>':groups.length?'<p>'+groups.length+' native group(s). '+(groups.length>1&&!red?'Some equipment awaits consolidation on the next save/rehost. Live expansion will not rebuild damaged, occupied or expended units.':'')+(live.limited?' Census capped; missing items may be unreported.':'')+'</p>'+groups.map((g,i)=>view('Native group '+(i+1),g.units)).join(''):'<p>No matching live group reported.</p>')+
  (draft.length?view(groups.length?'Projected site group after expansion':'Unsubmitted placement draft',[...groups.flatMap(g=>g.units),...draft]):'')+
- '<p>Select and place each component individually. New items join the existing native site group when it is safe to rebuild; otherwise they consolidate on saved rehost. Preset checklist only; actual DCS operation is not verified.</p></section><hr>';
+ '<p>Choose a deploy zone and the number of additional components. New items join the existing native site group when it is safe to rebuild; otherwise they consolidate on saved rehost. Preset checklist only; actual DCS operation is not verified.</p></section><hr>';
 }
 function groundCanSubmit(){return !!(state?.groundControl?.enabled&&!networkError&&debugToken&&!groundRequest&&!groundSubmitting)}
-function mapGroundPanel(g){
- const items=manualItems(),systems=placementSystems(),enabled=groundCanSubmit();
+function deployZones(){return networkError?[]:(state?.deployZones||[])}
+function zoneLocation(z){
+ if(z.site>=1000)return 'FARP #'+(z.site-1000);
+ return currentMapSites().find(s=>s.id===z.site)?.name||'Outside friendly locations';
+}
+function zoneDraft(system){
+ return (system?.components||[]).map((c,i)=>({recipe:c.item.id,count:groundZoneCounts[system.id]?.[i]||0})).filter(c=>c.count>0);
+}
+function zoneCanDeploy(zone,system){
+ const draft=zoneDraft(system),total=draft.reduce((n,c)=>n+c.count,0);
+ const special=draft.some(c=>manualItems().find(i=>i.id===c.recipe)?.fireSupport||c.recipe==='farp');
+ return !!(groundCanSubmit()&&zone&&(zone.site!==0||(total===1&&draft[0]?.recipe==='farp'))&&total>0&&total<=24&&(!special||total===1));
+}
+function mapGroundPanel(g,selectedSite){
+ const items=manualItems(),systems=placementSystems(),enabled=groundCanSubmit(),zones=deployZones();
+ const zone=zones.find(z=>z.id===groundZone)||zones.find(z=>z.site===selectedSite?.id)||zones[0];
+ if(zone)groundZone=zone.id;
  const categories=[...new Set(systems.map(r=>r.category||'Other'))].sort();
  if(!categories.includes(groundSystemCategory))groundSystemCategory=categories.includes('Air defence')?'Air defence':categories[0]||'';
  const choices=systems.filter(r=>(r.category||'Other')===groundSystemCategory).sort((a,b)=>a.label.localeCompare(b.label,undefined,{numeric:true}));
  if(!choices.some(r=>r.id===groundSystem))groundSystem=choices[0]?.id||'';
  const system=choices.find(r=>r.id===groundSystem),components=system?.components||[];
- if(system&&(!Array.isArray(groundComponentSelections[system.id])||groundComponentSelections[system.id].length!==components.length))groundComponentSelections[system.id]=components.map(()=>true);
- const selected=components.filter((c,i)=>groundComponentSelections[system?.id]?.[i]);
- const queue=selected.flatMap(c=>Array(c.count).fill(c.item.id));
- const available=items.find(v=>v.id===groundRecipe)||selected[0]?.item;
- if(available)groundRecipe=available.id;
- const farps=Object.keys(supplyContext()?.sites||{}).filter(k=>k.startsWith('farp:')).map(k=>Number(k.slice(5)));
- const cost=groundDraft.reduce((sum,r)=>sum+(items.find(v=>v.id===r.recipe)?.points||0),0);
- const group=g?.side===2&&g?.category==='ground'&&/^Stasi Blue Ground \d+$/.test(g.name)?Number(g.name.split(' ').pop()):0;
+ if(system&&(!Array.isArray(groundZoneCounts[system.id])||groundZoneCounts[system.id].length!==components.length))groundZoneCounts[system.id]=components.map(c=>c.count);
+ const draft=zoneDraft(system);
+ const total=draft.reduce((n,c)=>n+c.count,0),cost=draft.reduce((n,c)=>n+c.count*(items.find(i=>i.id===c.recipe)?.points||0),0);
+ const liveRows=zone?mapUnitRows().filter(u=>u.side===2&&u.category==='ground'&&insideSite({shape:2,vertices:zone.vertices},u)):[];
  const selectedUnit=mapUnitRows().find(u=>unitKey(u)===mapUnit);
- const sources=[[0,'Rayak (HQ)'],...farps.map(n=>[n,'FARP #'+n])];
- const opts=(rows,value,label)=>rows.map(r=>option(r.id,label(r),value)).join('');
- const blockedFire=selected.some(c=>c.item.fireSupport)&&(selected.length>1||groundDraft.length>0)||groundDraft.some(r=>items.find(v=>v.id===r.recipe)?.fireSupport)&&selected.length>0;
- return '<div class="placement"><h3>Ground commands</h3><p>Choose an equipment category and system. Its individual DCS components are listed below; selecting them queues one map placement per component.</p>'+
- '<label>Supply source<select id="groundSite">'+sources.map(([k,v])=>option(String(k),v,String(groundSite))).join('')+'</select></label>'+
+ const group=g?.side===2&&g?.category==='ground'&&/^Stasi Blue Ground \d+$/.test(g.name)?Number(g.name.split(' ').pop()):0;
+ const special=draft.some(c=>items.find(i=>i.id===c.recipe)?.fireSupport||c.recipe==='farp');
+ const permitted=zoneCanDeploy(zone,system);
+ return '<div class="placement"><h3>Deploy zones</h3><p>In DCS F10, create Blue markers named <strong>zone marker 1</strong>, <strong>zone marker 2</strong>, <strong>zone marker 3</strong> in boundary order. Use <strong>zone 2 marker 1</strong> etc. for another zone. Edit or delete markers to change it.</p>'+
+ (zones.length?'<label>Deploy zone<select id="groundZone">'+zones.map(z=>option(String(z.id),'Zone '+z.id+' · '+zoneLocation(z),String(groundZone))).join('')+'</select></label>':'<p>No complete deploy zone reported yet.</p>')+
  '<label>Item type<select id="groundCategory">'+categories.map(v=>option(v,v,groundSystemCategory)).join('')+'</select></label>'+
- '<label>System<select id="groundSystem">'+opts(choices,groundSystem,r=>r.label)+'</select></label>'+
- (components.length?'<div class="component-list"><p><strong>'+esc(system.label)+'</strong> · '+components.reduce((n,c)=>n+c.count,0)+' native unit(s)</p><div class="stock-links"><button id="groundSelectAll">Select all</button><button id="groundSelectNone">Clear</button></div>'+
- components.map((c,i)=>'<label style="display:flex;gap:8px;align-items:center;margin:8px 0"><input type="checkbox" data-ground-component="'+i+'" '+(groundComponentSelections[system.id][i]?'checked':'')+'><span>'+esc(c.native)+(c.count>1?' × '+c.count:'')+'</span><small> · '+number(c.item.points)+' supplies each</small></label>').join('')+'</div>':'<p>No placeable components are defined for this system.</p>')+
- '<label>Heading (degrees)<input id="groundHeading" type="number" min="0" max="359" step="1" value="'+groundHeading+'"></label>'+
- '<div class="stock-links"><button id="groundPlaceMode" aria-pressed="'+(groundMode==='place')+'" '+(!groundRequest&&!groundSubmitting&&(groundMode==='place'||queue.length&&!blockedFire)?'':'disabled')+'>'+(groundMode==='place'?'Finish picking':'Place selected units on map')+'</button><button id="groundMoveMode" '+(enabled&&group?'':'disabled')+'>Move selected group</button><button id="groundUnitMode" '+(enabled&&relocatableUnit(selectedUnit)?'':'disabled')+'>Move selected unit</button></div>'+
- (blockedFire?'<p>Fire-support units must be placed individually; clear the current draft or select only that unit.</p>':'')+
- '<p>'+selected.length+' component type(s) selected · '+queue.length+' map position(s) to pick · '+groundDraft.length+' item(s) drafted · '+number(cost)+' supplies</p>'+
- (groundDraft.length?'<ol>'+groundDraft.map((r,i)=>'<li>'+esc(items.find(v=>v.id===r.recipe)?.label||r.recipe)+' <small>('+r.x+', '+r.z+') · '+r.heading+'°</small> <button data-remove-draft="'+i+'" '+(groundRequest?'disabled':'')+'>Remove</button></li>').join('')+'</ol>':'')+
- '<div class="stock-links"><button id="groundDeploy" '+(enabled&&groundDraft.length?'':'disabled')+'>Deploy group</button><button id="groundClear" '+(groundRequest?'disabled':'')+'>Clear draft</button></div>'+
+ '<label>System<select id="groundSystem">'+choices.map(r=>option(r.id,r.label,groundSystem)).join('')+'</select></label>'+
+ (components.length?'<div class="component-list"><p><strong>'+esc(system.label)+'</strong> · quantities to <em>add</em>, not replace</p><div class="stock-links"><button id="groundSelectAll">Preset quantities</button><button id="groundSelectNone">Set all to zero</button></div>'+
+ components.map((c,i)=>'<label style="display:flex;gap:8px;align-items:center;margin:8px 0"><input style="width:64px" type="number" min="0" max="24" step="1" data-ground-count="'+i+'" value="'+groundZoneCounts[system.id][i]+'"><span>'+esc(c.native)+'</span><small>'+number(c.item.points)+' supplies each · '+liveRows.filter(u=>u.type===c.native).length+' observed in zone</small></label>').join('')+'</div>':'<p>No placeable components.</p>')+
+ '<p>'+total+' additional unit(s) · '+number(cost)+' supplies'+(zone?.site>=1000?' from selected FARP':' from HQ construction stock')+'</p>'+
+ '<button id="groundZoneDeploy" '+(enabled&&permitted?'':'disabled')+'>Add equipment to zone</button>'+
+ (zone&&zone.site===0?'<p>Zone must be within a friendly location to add ground equipment. A field FARP is subject to local field supply checks.</p>':'')+
+ (total>24?'<p>Maximum 24 additions per order. Submit another order to expand further.</p>':'')+
+ (special&&total>1?'<p>FARP and dedicated fire-support units require single-unit orders.</p>':'')+
+ '<div class="stock-links"><button id="groundMoveMode" '+(enabled&&group?'':'disabled')+'>Move selected group</button><button id="groundUnitMode" '+(enabled&&relocatableUnit(selectedUnit)?'':'disabled')+'>Move selected unit</button></div>'+
  (Number.isInteger(groundDestination?.x)?'<p>Destination: '+groundDestination.x+', '+groundDestination.z+'</p>'+
- (groundDestination.unit?'<label>New heading (degrees)<input id="relocationHeading" type="number" min="0" max="359" value="'+groundDestination.heading+'"></label>'+
- '<p>Overlaps are allowed. Exact relocation uses the next saved rehost; native driving does not guarantee final heading.</p><button id="groundRelocateConfirm" '+(enabled?'':'disabled')+'>Stage relocation</button> <button id="groundDriveConfirm" '+(enabled?'':'disabled')+'>Drive now (single mobile unit)</button> <button id="groundCancelMove">Cancel</button>':'<button id="groundMoveConfirm" '+(enabled?'':'disabled')+'>Confirm group move</button>'):'')+
- (groundMode==='place'?'<p>Placement mode: click '+groundPlacementQueue.length+' remaining map position(s) in order. Next: '+esc(items.find(v=>v.id===groundPlacementQueue[0])?.label||groundRecipe)+'.</p>':groundMode==='move'||groundMode==='relocate'?'<p>Click a game-map destination, then confirm.</p>':'')+
+ (groundDestination.unit?'<label>New heading (degrees)<input id="relocationHeading" type="number" min="0" max="359" value="'+groundDestination.heading+'"></label><button id="groundRelocateConfirm" '+(enabled?'':'disabled')+'>Stage relocation</button> <button id="groundDriveConfirm" '+(enabled?'':'disabled')+'>Drive now (single mobile unit)</button> <button id="groundCancelMove">Cancel</button>':'<button id="groundMoveConfirm" '+(enabled?'':'disabled')+'>Confirm group move</button>'):'')+
+ (groundMode==='move'||groundMode==='relocate'?'<p>Click a game-map destination, then confirm.</p>':'')+
  '<p id="groundStatus" role="status">'+esc(groundMessage||(!enabled?'Wait for the host and empty command queue.':''))+'</p></div><hr>';
+}
+function deployZoneShapes(xy){
+ return deployZones().map(z=>'<polygon points="'+z.vertices.map(p=>xy(p[0],p[1]).join(',')).join(' ')+'" fill="#40cfff" fill-opacity=".15" stroke="#40cfff" stroke-width="2" stroke-dasharray="4 3" vector-effect="non-scaling-stroke"/>').join('');
 }
 async function postGround(q){
  const ctl=state?.groundControl;
@@ -866,7 +880,7 @@ function checkGroundResult(next){
  const session=next?.groundControl?.session;
  if(session&&mapSession&&session!==mapSession){
   groundMode='';groundDraft=[];groundPlacementQueue=[];groundDestination=null;charterDraft=null;charterJob='';fireDraft=null;
-  groundMessage='Campaign session changed. Previous placement draft cleared.';
+  groundZone=0;groundZoneCounts={};groundMessage='Campaign session changed. Previous placement draft cleared.';
   mapRefreshRequired=true;
  }
  if(session)mapSession=session;
@@ -878,7 +892,7 @@ function checkGroundResult(next){
  if(!last||last.id!==groundRequest.id||['submitted','queued'].includes(last.result))return;
  groundMessage=last.detail||last.result;
  if(last.result==='applied'){
-    if(groundRequest.action==='place'){groundDraft=[];groundPlacementQueue=[];groundMode=''}else if(groundRequest.action==='capture_route')charterDraft=null;else if(groundRequest.action==='fire_order')fireDraft=null;else groundDestination=null;
+    if(groundRequest.action==='place'){groundDraft=[];groundPlacementQueue=[];groundMode='';groundZoneCounts[groundSystem]=(groundZoneCounts[groundSystem]||[]).map(()=>0)}else if(groundRequest.action==='capture_route')charterDraft=null;else if(groundRequest.action==='fire_order')fireDraft=null;else groundDestination=null;
  }
  groundRequest=null;
 }
@@ -927,11 +941,12 @@ function refreshMapLiveLayer(){
  if(mapGestureBusy()||document.activeElement?.closest?.('#mapLiveUnits'))return;
  const markup=mapLiveObjects(units,groups,groups.find(r=>r.key===mapGroup),units.find(u=>unitKey(u)===mapUnit),mapTransform().xy);
  if(markup!==mapLiveMarkup){layer.innerHTML=markup;mapLiveMarkup=markup}
+ const zoneLayer=$('mapLiveDeployZones');if(zoneLayer)zoneLayer.innerHTML=deployZoneShapes(mapTransform().xy);
  const routes=$('mapLiveRoutes');
  if(routes){const xy=mapTransform().xy,routeMarkup=charterMapShapes(xy)+fireMapShapes(xy);if(routeMarkup!==mapRouteMarkup){routes.innerHTML=routeMarkup;mapRouteMarkup=routeMarkup}}
  const apply=$('charterApply');if(apply)apply.disabled=!charterDraftFresh(charterCurrent())||!charterCanEdit(charterCurrent());
- const deploy=$('groundDeploy'),message=$('groundStatus');
- if(deploy)deploy.disabled=!groundCanSubmit()||!groundDraft.length;
+ const deploy=$('groundZoneDeploy'),message=$('groundStatus');
+ if(deploy)deploy.disabled=!zoneCanDeploy(deployZones().find(z=>z.id===groundZone),placementSystems().find(s=>s.id===groundSystem));
  if(message){const text=groundMessage||(!groundCanSubmit()?'Wait for the host and empty command queue.':'');if(message.textContent!==text)message.textContent=text}
 }
 function refreshMapFromPoll(signature,force=false){
@@ -1009,10 +1024,10 @@ function mapView(){
  selector('mapKind','Site type',[['all','All types'],...Object.entries(kindNames)],mapKind)+
  selector('mapOwner','Owner',[['all','All owners'],['blue','Blue'],['red','Red'],['neutral','Neutral']],mapOwner)+
  '<button id="resetFilters">Clear filters</button><button id="expandMap">'+(mapWide?'Exit full map':'Full map')+'</button></div>'+
- '<div class="maplayout"><div class="stage"><svg id="theatre" class="'+(measuring||groundMode?'measuring':'')+'" viewBox="'+mapBox()+'" role="group" aria-label="Syria campaign map"><g pointer-events="none">'+cells+grid+fronts+zones.join('')+mapLayoutShapes(xy,scale)+planned+'</g><g id="mapLiveRoutes" pointer-events="none">'+routes+'</g>'+marks.join('')+'<g id="mapLiveUnits">'+objects+'</g><g pointer-events="none">'+labels.join('')+measure+draftMarks+previewHeading+'</g></svg>'+
+ '<div class="maplayout"><div class="stage"><svg id="theatre" class="'+(measuring||groundMode?'measuring':'')+'" viewBox="'+mapBox()+'" role="group" aria-label="Syria campaign map"><g pointer-events="none">'+cells+grid+fronts+zones.join('')+mapLayoutShapes(xy,scale)+planned+'</g><g id="mapLiveDeployZones" pointer-events="none">'+deployZoneShapes(xy)+'</g><g id="mapLiveRoutes" pointer-events="none">'+routes+'</g>'+marks.join('')+'<g id="mapLiveUnits">'+objects+'</g><g pointer-events="none">'+labels.join('')+measure+draftMarks+previewHeading+'</g></svg>'+
  '<div class="maptools"><button id="zoomOut" aria-label="Zoom out">−</button><button id="zoomIn" aria-label="Zoom in">+</button><button id="zoomReset">Fit</button><button data-hq>HQ</button><button id="mapLabels" aria-pressed="'+showLabels+'">Labels</button><button id="measure" aria-pressed="'+measuring+'">Measure</button></div>'+
  '<div class="north">↑<br>N</div><div class="scale">'+(measuring?distanceText+' · Esc to clear':'Grid '+km(gridKm*1000)+' · '+zoom.toFixed(1)+'×')+'</div></div>'+
- '<aside class="inspector" id="mapInfo">'+sitePanel(selected,hq,sites)+farpPanel(g,hq)+(g&&!farpSite(g)?mapDetails(groups,units):'')+firePanel(g)+captureRoutePanel(selected)+mapGroundPanel(g)+mapAirDefencePanel(selected)+
+ '<aside class="inspector" id="mapInfo">'+sitePanel(selected,hq,sites)+farpPanel(g,hq)+(g&&!farpSite(g)?mapDetails(groups,units):'')+firePanel(g)+captureRoutePanel(selected)+mapGroundPanel(g,selected)+mapAirDefencePanel(selected)+
  (g?'<div class="stock-links">'+(unit&&live?'<button id="follow" aria-pressed="'+followUnit+'">'+(followUnit?'Stop following':'Follow unit')+'</button>':'')+'<button id="clearPick">Clear selection</button></div>':'')+
  (!selected&&!g?'<h3>Map guide</h3><div class="key">'+Object.entries(kindNames).map(([k,v])=>'<span><b>'+mapIcons[k]+'</b>'+v+'</span>').join('')+'<span><b>⊟</b>Group</span></div><p>Drag to pan. Scroll to zoom. Double-click to zoom in. Select a site or group to inspect it.</p><p>Use Measure and click two points for distance. Esc clears the ruler or exits full map.</p><p>Shading shows approximate ownership. Orange lines separate Blue and Red. Dashed lines border neutral territory. Zoom in for capture boundaries.</p>':'')+
  '<p>Airfield detail: native runway outlines from zoom 12×; parking terminals from 24×. Taxiway lines and terrain relief are not currently available.</p>'+
@@ -1027,22 +1042,16 @@ function bindMap(){
  }
  function centerSite(id,min=3){
    const site=siteCatalogue.find(v=>v.id===Number(id));if(!site)return;const s=mapSiteGeometry(site);
-   clearPick();siteSelected=s.id;focusPoint(s,min);
+   clearPick();siteSelected=s.id;groundZone=deployZones().find(z=>z.site===s.id)?.id||0;focusPoint(s,min);
  }
  const click=(id,fn)=>{if($(id))$(id).onclick=fn};
- if($('groundSite'))$('groundSite').onchange=e=>{if(groundDraft.length){groundMessage='Clear the draft before changing supply source.';render(true);return}groundSite=Number(e.target.value);render(true)};
- if($('groundCategory'))$('groundCategory').onchange=e=>{groundSystemCategory=e.target.value;groundSystem='';groundComponentSelections={};render(true)};
- if($('groundSystem'))$('groundSystem').onchange=e=>{groundSystem=e.target.value;groundComponentSelections[groundSystem]=(placementSystems().find(r=>r.id===groundSystem)?.components||[]).map(()=>true);render(true)};
- document.querySelectorAll('[data-ground-component]').forEach(el=>{el.onchange=e=>{const i=Number(e.target.dataset.groundComponent),a=groundComponentSelections[groundSystem]||[];a[i]=e.target.checked;groundComponentSelections[groundSystem]=a;render(true)}});
- click('groundSelectAll',()=>{groundComponentSelections[groundSystem]=(placementSystems().find(r=>r.id===groundSystem)?.components||[]).map(()=>true);render(true)});
- click('groundSelectNone',()=>{groundComponentSelections[groundSystem]=(placementSystems().find(r=>r.id===groundSystem)?.components||[]).map(()=>false);render(true)});
- document.querySelectorAll('[data-defence-item]').forEach(el=>{el.onclick=()=>{groundRecipe=el.dataset.defenceItem;groundMode='';render(true)}});
- if($('groundHeading'))$('groundHeading').onchange=e=>{groundHeading=Math.min(359,Math.max(0,Math.round(Number(e.target.value)||0)));e.target.value=groundHeading};
- click('groundPlaceMode',()=>{
-  if(groundMode==='place'){groundMode='';groundPlacementQueue=[]}
-  else {const systems=placementSystems(),system=systems.find(r=>r.id===groundSystem),selected=(system?.components||[]).filter((c,i)=>groundComponentSelections[groundSystem]?.[i]);groundPlacementQueue=selected.flatMap(c=>Array(c.count).fill(c.item.id));if(!groundPlacementQueue.length)return;groundRecipe=groundPlacementQueue[0];groundMode='place'}
-  measuring=false;followUnit=false;render(true)
- });
+ if($('groundZone'))$('groundZone').onchange=e=>{groundZone=Number(e.target.value);render(true)};
+ if($('groundCategory'))$('groundCategory').onchange=e=>{groundSystemCategory=e.target.value;groundSystem='';render(true)};
+ if($('groundSystem'))$('groundSystem').onchange=e=>{groundSystem=e.target.value;render(true)};
+ document.querySelectorAll('[data-ground-count]').forEach(el=>{el.onchange=e=>{const i=Number(e.target.dataset.groundCount),a=groundZoneCounts[groundSystem]||[];a[i]=Math.max(0,Math.min(24,Math.round(Number(e.target.value)||0)));groundZoneCounts[groundSystem]=a;render(true)}});
+ click('groundSelectAll',()=>{groundZoneCounts[groundSystem]=(placementSystems().find(r=>r.id===groundSystem)?.components||[]).map(c=>c.count);render(true)});
+ click('groundSelectNone',()=>{groundZoneCounts[groundSystem]=(placementSystems().find(r=>r.id===groundSystem)?.components||[]).map(()=>0);render(true)});
+ click('groundZoneDeploy',()=>{const zone=deployZones().find(z=>z.id===groundZone),system=placementSystems().find(r=>r.id===groundSystem);if(zone&&system)postGround({action:'place',zone:zone.id,site:zone.site,revision:zone.revision,components:zoneDraft(system)})});
  click('groundUnitMode',()=>{const u=mapUnitRows().find(v=>unitKey(v)===mapUnit);if(relocatableUnit(u)){groundDestination=relocationTarget(u);groundMode='relocate';measuring=false;followUnit=false;render(true)}});
  if($('relocationHeading'))$('relocationHeading').onchange=e=>{if(groundDestination?.unit){groundDestination.heading=Math.max(0,Math.min(359,Math.round(Number(e.target.value)||0)));render(true)}};
  const confirmRelocate=drive=>{if(groundDestination?.unit&&Number.isInteger(groundDestination.x))postGround({action:'relocate',...groundDestination,drive})};
@@ -1174,7 +1183,7 @@ function bindMap(){
    }else if(!moved&&e.type==='pointerup'){
      const p=svgPoint(e),{scale,xy}=mapTransform(),zero=xy(0,0),pos={x:(zero[1]-p.y)/scale,z:(p.x-zero[0])/scale};
      const site=currentMapSites().filter(s=>mapSiteMatches(s)&&insideSite(s,pos)).sort((a,b)=>mapDistance(a,pos)-mapDistance(b,pos))[0];
-     if(site){clearPick();siteSelected=site.id;render()}
+     if(site){clearPick();siteSelected=site.id;groundZone=deployZones().find(z=>z.site===site.id)?.id||0;render()}
    }else if(moved||e.type!=='pointerup')render(true)
  };
  for(const type of ['pointerup','pointercancel','lostpointercapture'])svg.addEventListener(type,finish);
@@ -1502,7 +1511,7 @@ function groundView(){
  '<p>To recover equipment, stop it at Rayak and select Recover on the Commander map. Refund is 50% of its allocated supply cost, reduced by observed damage. Native verification pending. Exact native damage restoration and ground ammunition cooldown remain pending. Integrated CTLD supply transport is available via F10; physical crates and troop transport are not implemented.</p>';
 }
 function quickReference(){
- return '<h3>Commander map</h3><p>Choose a supply source and item type, click each exact position, adjust heading for each item, then submit the custom group. There is no automatic placement.</p><p>Select a constructed Blue group on the map to move it, or recover and repair eligible units. Capture is still verified by the game when friendly ground presence holds a cleared site.</p><p>Select HQ on the map to buy general supplies instantly or purchase aircraft. In-game CTLD retains supply transport only.</p><button data-tab="Map">Open map</button>';
+ return '<h3>Commander map</h3><p>Create numbered F10 zone markers, select the resulting deploy zone and item quantities in Commander, then add equipment. The mission finds suitable positions within the polygon.</p><p>Select a constructed Blue group on the map to move it, or recover and repair eligible units. Capture is still verified by the game when friendly ground presence holds a cleared site.</p><p>Select HQ on the map to buy general supplies instantly or purchase aircraft. In-game CTLD retains supply transport only.</p><button data-tab="Map">Open map</button>';
 }
 function render(preserveMap=false){
  const scroll=preserveMap===true&&tab==='Map'?['mapInfo'].map(id=>[id,$(id)?.scrollTop||0]):[];
@@ -1556,7 +1565,7 @@ async function poll(){
    const pendingGround=!!groundRequest;checkGroundResult(next);state=next;networkError=false;
    if(marketChanged&&['Market','Debug','Orders','Warehouse','Treasury','Inventory','Supplies','Prefabs'].includes(tab)&&!debugBusy&&!busy)render();
    // Ignore changing age when deciding whether to redraw a view; do not reset filters.
-   const signature=JSON.stringify([state.status,state.admitted,state.startup,state.hq,state.depot,state.depotUnavailable,state.airbaseAmmo,state.warehouseCandidates,state.checkpointInventory,state.market?.supplies,tab==='Map'?state.market?.orders:null,tab==='Map'&&state.fogOfWar===false?state.enemy?.airframes:null,tab==='Map'&&state.fogOfWar===false?state.enemy?.garrisonInventory:null,state.stock,state.available,state.parked,state.occupied,state.held,state.lost,state.cash,state.territoryReady,state.territory,state.garrisons,tab==='Map'?state.airbaseBounds:null,tab==='Map'?state.airbaseLayouts:null,tab==='Map'?state.groundControl:null,tab==='Map'?state.captures:null,tab==='Map'?state.captureRoutes:null,tab==='Map'?state.fireOrders:null,tab==='Map'?state.unitMap:null,tab==='Map'?state.recoveryControl:null,Math.floor((state.elapsed||0)/60)]);
+   const signature=JSON.stringify([state.status,state.admitted,state.startup,state.hq,state.depot,state.depotUnavailable,state.airbaseAmmo,state.warehouseCandidates,state.checkpointInventory,state.market?.supplies,tab==='Map'?state.market?.orders:null,tab==='Map'&&state.fogOfWar===false?state.enemy?.airframes:null,tab==='Map'&&state.fogOfWar===false?state.enemy?.garrisonInventory:null,state.stock,state.available,state.parked,state.occupied,state.held,state.lost,state.cash,state.territoryReady,state.territory,state.garrisons,tab==='Map'?state.airbaseBounds:null,tab==='Map'?state.airbaseLayouts:null,tab==='Map'?state.deployZones:null,tab==='Map'?state.groundControl:null,tab==='Map'?state.captures:null,tab==='Map'?state.captureRoutes:null,tab==='Map'?state.fireOrders:null,tab==='Map'?state.unitMap:null,tab==='Map'?state.recoveryControl:null,Math.floor((state.elapsed||0)/60)]);
    if(tab==='Map')refreshMapFromPoll(signature,pendingGround&&!groundRequest);
    else if(signature!==lastSignature&&!['Market','Debug','Campaign','Enemy'].includes(tab)&&document.activeElement?.id!=='locateUnit'){lastSignature=signature;render(true)}
  }catch{

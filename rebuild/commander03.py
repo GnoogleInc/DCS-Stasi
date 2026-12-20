@@ -190,6 +190,7 @@ def connection(reader, debug, include_debug=False):
             territory_view=getattr(debug,'territory_view',(None,None))
             data['airbaseBounds']=debug.airbase_bounds(status['session'],lines) if status['admitted'] else {}
             data['airbaseLayouts']=debug.airbase_layouts(status['session'],lines) if status['admitted'] else {}
+            data['deployZones']=debug.deploy_zones(status['session'],lines) if status['admitted'] and data.get('hook')=='active' and data.get('status')=='recent' else []
             data['territoryReady']=bool(status['admitted'] and status['session'] and territory_view[0]==status['session'])
             if data['territoryReady']:
                 data['territory']=territory_view[1].copy()
