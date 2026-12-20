@@ -324,7 +324,7 @@ function ground.rollbackMerge(merge)
     end
     return restored
 end
-function ground.spawn(b,records,restore,fieldCargo,merge)
+function ground.spawn(b,records,restore,fieldCargo,merge,stage)
     if #records==1 and ground.recipes[records[1].recipe].staticFarp then
         return ground.spawnFarp(b,records[1],restore)
     end
@@ -333,7 +333,8 @@ function ground.spawn(b,records,restore,fieldCargo,merge)
     local zone=first.zone
     local name=zone and ground.zoneGroupName(first.site,zone) or airDefence and ("Stasi Blue Air Defence "..first.site.." "..first.id) or ground.name(first.id)
     local units,placed,expected={},{},{}
-    if Group.getByName(name) and not (merge and merge.groups[name]) then ground.blocked=true;return false,"group identity already exists" end
+    local presentGroup=Group.getByName(name)
+    if presentGroup and presentGroup:isExist() and not (merge and merge.groups[name]) then ground.blocked=true;return false,"group identity already exists" end
     for _,r in ipairs(records) do
         if r.alive then
             local recipe=ground.recipes[r.recipe]
@@ -355,13 +356,25 @@ function ground.spawn(b,records,restore,fieldCargo,merge)
                     if not allowOverlap and not q.allowOverlap and distance(p,q)<(rad+q.rad+4)^2 then return false,"overlapping component footprints" end
                 end
                 p.rad=rad;p.allowOverlap=allowOverlap;placed[#placed+1]=p
-                if Unit.getByName(unit) then ground.blocked=true;return false,"unit identity already exists" end
+                local presentUnit=Unit.getByName(unit)
+                if presentUnit and presentUnit:isExist() then ground.blocked=true;return false,"unit identity already exists" end
                 units[#units+1]={name=unit,type=recipe.native,x=chosen.x,y=chosen.z,heading=chosen.heading/1000,skill="Average",playerCanDrive=false}
             end
             expected[unit]=recipe.native
         end
     end
     if #units==0 then return true end
+    -- DCS group deletion/creation may settle asynchronously. Do not destroy
+    -- and verify a replacement within the same native scheduler tick.
+    if stage then
+        if ground.pendingZone then return false,"Another zone update is in progress" end
+        stage.name=name;stage.units=units;stage.expected=expected;stage.p=placed[1]
+        stage.records=records;stage.merge=merge;stage.phase="prepare"
+        stage.old=merge and merge.groups[name] or nil
+        for _,r in ipairs(merge and merge.records or {}) do r.regrouping=true end
+        ground.pendingZone=stage
+        return true,"pending"
+    end
     -- All positions and IDs were checked before touching any previous group.
     if merge then
         for groupName,old in pairs(merge.groups) do
@@ -397,11 +410,129 @@ function ground.spawn(b,records,restore,fieldCargo,merge)
     end
     return true
 end
+-- Keep saved records authoritative until the replacement is positively observed.
+function ground.zoneAbsent(t)
+    local g=Group.getByName(t.name)
+    if g and g:isExist() then return false end
+    for name in pairs(t.expected) do
+        local u=Unit.getByName(name)
+        if u and u:isExist() then return false end
+    end
+    return true
+end
+function ground.zoneRemove(t)
+    local g=Group.getByName(t.name)
+    if g and g:isExist() then pcall(function()g:destroy()end) end
+    -- Some simulator builds retain group/unit handles for a tick after removal.
+    -- Only remove named members of this transaction, never unrelated objects.
+    for name,kind in pairs(t.expected) do
+        local u=Unit.getByName(name)
+        if u and u:isExist() and u:getCoalition()==BLUE and u:getTypeName()==kind then
+            pcall(function()u:destroy()end)
+        end
+    end
+end
+function ground.zoneVerified(t,old)
+    local expected=old and t.old and t.old.expected or t.expected
+    local ok,verified=pcall(function()
+        local g=Fleet.ground.verify(t.name,expected,BLUE)
+        if not g then return false end
+        for name in pairs(expected) do
+            local u=Unit.getByName(name)
+            if not u or not u:isExist() or u:getLife()<=0 then return false end
+        end
+        return true
+    end)
+    return ok and verified
+end
+function ground.zoneFinish(t,success,detail)
+    if success then
+        for _,r in ipairs(t.records) do
+            if r.alive then
+                r.spawned=true
+                local name=ground.name(r.id).." 1"
+                r.spawnAmmo=ground.ammoSignature(Unit.getByName(name))
+            end
+        end
+        for _,r in ipairs(t.additions) do ground.records[r.id]=r end
+        checkpointRequested=true
+    end
+    for _,r in ipairs(t.merge and t.merge.records or {}) do r.regrouping=nil end
+    ground.pendingZone=nil
+    debugAck(t.request,success and "applied" or "rejected",detail)
+end
+function ground.zoneMergePoll(now,mutate)
+    local t=ground.pendingZone
+    if not t then return false end
+    if t.loggedPhase~=t.phase then
+        t.loggedPhase=t.phase
+        if log then log("deploy zone replacement "..t.name.." "..t.phase) end
+    end
+    if t.phase=="prepare" then
+        if not mutate then return false end
+        if t.old then
+            -- Re-check immediately before changing the group.
+            local fresh,why=ground.siteMerge(t.records[1].site,t.records[1].zone)
+            if not fresh or not ground.zoneVerified(t,true) then
+                ground.zoneFinish(t,false,"Existing group unchanged: "..tostring(why or "native identity changed"));return false
+            end
+            -- Refresh positions from native observations before replacement.
+            for i,u in ipairs(t.units) do
+                local latest=fresh.units[u.name]
+                if latest then t.units[i]=latest.unit end
+            end
+            t.old=fresh.groups[t.name];t.p=t.old.p
+            pcall(function()t.old.group:destroy()end)
+        end
+        t.phase="clear";t.after=now+2;t.deadline=now+20
+        return true
+    elseif t.phase=="clear" then
+        if not mutate then return false end
+        if now>=t.after and ground.zoneAbsent(t) then
+            Fleet.ground.spawn(country.id.CJTF_BLUE,t.name,t.units,t.p)
+            t.phase="verify";t.after=now+2;t.deadline=now+20;return true
+        elseif now>=t.deadline then
+            if t.old and ground.zoneVerified(t,true) then
+                ground.zoneFinish(t,false,"Native group did not retire; original equipment kept");return false
+            end
+            t.phase="rollbackClear";t.after=now+2;t.deadline=now+20
+            ground.zoneRemove(t);return true
+        end
+    elseif t.phase=="verify" then
+        if now>=t.after and ground.zoneVerified(t,false) then
+            ground.zoneFinish(t,true,"Placed "..#t.additions.." selected items in the shared deploy zone group");return false
+        elseif now>=t.deadline and mutate then
+            -- A failed creation may have left some native objects. Clear the
+            -- attempted replacement only, then restore the saved old group.
+            ground.zoneRemove(t);t.phase="rollbackClear";t.after=now+2;t.deadline=now+20;return true
+        end
+    elseif t.phase=="rollbackClear" then
+        if not mutate then return false end
+        if now>=t.after and ground.zoneAbsent(t) then
+            if not t.old then
+                ground.zoneFinish(t,false,"Native placement failed; no supplies charged");return false
+            end
+            Fleet.ground.spawn(country.id.CJTF_BLUE,t.name,t.old.units,t.old.p)
+            t.phase="rollbackVerify";t.after=now+2;t.deadline=now+20;return true
+        elseif now>=t.deadline then
+            ground.zoneRemove(t);t.after=now+2;t.deadline=now+20
+            ground.say("Waiting for deploy zone recovery; saved equipment retained");return true
+        end
+    elseif t.phase=="rollbackVerify" then
+        if now>=t.after and ground.zoneVerified(t,true) then
+            ground.zoneFinish(t,false,"Expansion failed; original group restored, no supplies charged");return false
+        elseif now>=t.deadline and mutate then
+            ground.zoneRemove(t);t.phase="rollbackClear";t.after=now+2;t.deadline=now+20
+            ground.say("Retrying deploy zone recovery; saved equipment retained");return true
+        end
+    end
+    return false
+end
 function ground.observe()
     for _,r in ipairs(ground.records) do
         if r.alive and r.spawned and ground.recipes[r.recipe].staticFarp then
             ground.observeFarp(r)
-        elseif r.alive and r.spawned and not r.recovering then
+        elseif r.alive and r.spawned and not r.recovering and not r.regrouping then
             local u=Unit.getByName(ground.name(r.id).." 1")
             if not u or not u:isExist() or u:getLife()<=0 then
                 r.alive=false;r.health=0;r.relocation=nil;checkpointRequested=true
@@ -1127,6 +1258,7 @@ function ground.poll(b,now,mutate)
     if #ground.guides>0 and now>=(ground.guideExpiry or 0) then
         if not ground.clearGuides() then ground.guideExpiry=now+10 end
     end
+    if ground.pendingZone then return ground.zoneMergePoll(now,mutate or ground.pendingZone.phase~="prepare") end
     if ground.finishRecovery(now) then return true end
     ground.observe()
     if ground.blocked then
@@ -1406,7 +1538,11 @@ function ground.manualDeploy(b,q)
             waiting=reason
         end
     end
-    local ok,reason=ground.spawn(b,toSpawn,false,false,merged)
+    local stage=zone and {request=q.request,additions=records} or nil
+    local ok,reason=ground.spawn(b,toSpawn,false,false,merged,stage)
+    if ok and reason=="pending" then
+        debugAck(q.request,"queued","Updating shared zone group; waiting for native verification");return true
+    end
     if not ok then debugAck(q.request,ground.blocked and "review" or "rejected",reason);return true end
     for _,r in ipairs(records) do ground.records[r.id]=r end
     checkpointRequested=true

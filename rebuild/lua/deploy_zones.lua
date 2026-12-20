@@ -21,23 +21,25 @@ function ground.zonePolygon(marks,id)
     local n=0;for _ in pairs(v) do n=n+1 end
     if n<3 then return nil end
     for i=1,n do if not v[i] then return nil end end
+    -- Build the outside boundary from the actual positions, independent of
+    -- marker numbering. Adding a fourth corner cannot cross the old edges.
+    table.sort(v,function(a,b)return a.x<b.x or a.x==b.x and a.z<b.z end)
     local function cross(a,b,c) return (b.x-a.x)*(c.z-a.z)-(b.z-a.z)*(c.x-a.x) end
-    local function intersects(a,b,c,d)
-        if math.max(a.x,b.x)<math.min(c.x,d.x) or math.max(c.x,d.x)<math.min(a.x,b.x) or
-            math.max(a.z,b.z)<math.min(c.z,d.z) or math.max(c.z,d.z)<math.min(a.z,b.z) then return false end
-        return cross(a,b,c)*cross(a,b,d)<=0 and cross(c,d,a)*cross(c,d,b)<=0
+    for i=2,n do if distance(v[i-1],v[i])<1 then return nil end end
+    local lower,upper={},{}
+    local function add(h,p)
+        while #h>=2 and cross(h[#h-1],h[#h],p)<=0 do h[#h]=nil end
+        h[#h+1]=p
     end
+    for i=1,n do add(lower,v[i]) end
+    for i=n,1,-1 do add(upper,v[i]) end
+    lower[#lower]=nil;upper[#upper]=nil
+    for _,p in ipairs(upper) do lower[#lower+1]=p end
+    if #lower<3 then return nil end
     local area=0
-    for i=1,n do
-        local a,b=v[i],v[i%n+1]
-        if distance(a,b)<1 then return nil end
-        area=area+a.x*b.z-b.x*a.z
-        for j=i+1,n do
-            if j~=i+1 and not (i==1 and j==n) and intersects(a,b,v[j],v[j%n+1]) then return nil end
-        end
-    end
+    for i,a in ipairs(lower) do local b=lower[i%#lower+1];area=area+a.x*b.z-b.x*a.z end
     if math.abs(area)<100 or math.abs(area)>40000000 then return nil end
-    return v
+    return lower
 end
 function ground.zoneSource(vertices)
     -- Existing FARP supply areas take precedence over a larger base polygon.
@@ -83,7 +85,7 @@ function ground.zoneMarker(e)
     if zone and state.marks[e.idx] then state.revisions[zone]=state.serial end
     if zone then
         local v=ground.zonePolygon(state.marks,zone)
-        ground.say(v and ("Deploy zone "..zone.." ready in Commander") or ("Deploy zone "..zone..": use at least three consecutive, non-crossing marker corners"))
+        ground.say(v and ("Deploy zone "..zone.." ready in Commander") or ("Deploy zone "..zone..": use at least three consecutive, distinct non-collinear markers"))
     end
 end
 world.addEventHandler({onEvent=function(_,e)
@@ -95,26 +97,35 @@ function ground.publishZones(now)
     if now<state.reportAt then return end
     state.reportAt=now+5
     local rows={}
+    state.retired=state.retired or {}
+    for mid,remaining in pairs(state.retired) do
+        pcall(trigger.action.removeMark,mid)
+        state.retired[mid]=remaining>1 and remaining-1 or nil
+    end
     for id=1,32 do
         local v=ground.zonePolygon(state.marks,id)
+        local signature=""
         if v then
             local coords={}
             for _,p in ipairs(v) do coords[#coords+1]=p.x..":"..p.z end
-            rows[#rows+1]=id..":"..ground.zoneSource(v)..":"..state.revisions[id]..":"..table.concat(coords,":")
+            signature=table.concat(coords,":")
+            rows[#rows+1]=id..":"..ground.zoneSource(v)..":"..state.revisions[id]..":"..signature
         end
         -- Native F10 outline follows valid marker changes only.
         state.drawn=state.drawn or {}
-        local signature=v and rows[#rows] or ""
         local prior=state.drawn[id]
         if not prior or prior.signature~=signature then
-            for _,mid in ipairs(prior and prior.ids or {}) do pcall(trigger.action.removeMark,mid) end
+            for _,mid in ipairs(prior and prior.ids or {}) do
+                pcall(trigger.action.removeMark,mid);state.retired[mid]=3
+            end
             local ids={}
             for i,p in ipairs(v or {}) do
-                local mid=870000+id*20+i
-                local ok=pcall(trigger.action.lineToAll,BLUE,mid,p,v[i%#v+1],{0.2,0.8,1,0.9},2,true,"")
-                if ok then ids[#ids+1]=mid end
+                state.nextMarkup=(state.nextMarkup or 900000)+1
+                local mid=state.nextMarkup
+                local ok,result=pcall(trigger.action.lineToAll,BLUE,mid,p,v[i%#v+1],{0.2,0.8,1,0.9},2,true,"")
+                if ok and result~=false then ids[#ids+1]=mid end
             end
-            state.drawn[id]={signature=signature,ids=ids}
+            state.drawn[id]={signature=(not v or #ids==#v) and signature or nil,ids=ids}
         end
     end
     log("deploy zones "..debugSession.." "..(#rows>0 and table.concat(rows,"|") or "none"))

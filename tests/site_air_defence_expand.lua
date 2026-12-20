@@ -4,6 +4,10 @@ local function section(a,b) local first=assert(source:find(a,1,true));local last
 BLUE=2;country={id={CJTF_BLUE=1}};math.atan2=math.atan2 or math.atan
 local units,groups={},{}
 local failSpawn=false
+local delayedDestroy=false
+local delayedSpawn=false
+local spawning=nil
+local retiring=nil
 Unit={Category={GROUND_UNIT=2},getByName=function(n)return units[n]end,getDescByName=function()return {category=2}end}
 Group={getByName=function(n)return groups[n]end}
 function point(p)return p and type(p.x)=="number" and type(p.z)=="number"end
@@ -17,8 +21,11 @@ function Fleet.ground.spawn(_,name,rows,p)
     function g:isExist()return groups[self.name]==self end
     function g:getName()return self.name end
     function g:getUnits()return self.members end
-    function g:destroy()for _,u in ipairs(self.members) do units[u.name]=nil end;groups[self.name]=nil end
-    groups[name]=g
+    function g:destroy()
+        if delayedDestroy then retiring=self;return end
+        for _,u in ipairs(self.members) do units[u.name]=nil end;groups[self.name]=nil
+    end
+    if delayedSpawn then spawning={name=name,group=g,units={}} else groups[name]=g end
     for _,row in ipairs(rows) do
         assert(not units[row.name]);local u={name=row.name,kind=row.type,x=row.x,z=row.y,angle=row.heading,ammo=4,life=100}
         function u:isExist()return units[self.name]==self end
@@ -32,7 +39,7 @@ function Fleet.ground.spawn(_,name,rows,p)
         function u:getPosition()return {x={x=math.cos(self.angle),z=math.sin(self.angle)}}end
         function u:getAmmo()return {{count=self.ammo,desc={typeName="game store"}}}end
         function u:getGroup()return g end
-        units[u.name]=u;g.members[#g.members+1]=u
+        if delayedSpawn then spawning.units[u.name]=u else units[u.name]=u end;g.members[#g.members+1]=u
     end
     return true,g
 end
@@ -72,14 +79,41 @@ print("Individual expansion, preflight, rollback, and expended-equipment fallbac
 
 -- Interleaved purchase batches belong to the same saved zone, not the base.
 ground.records={};units={};groups={};ground.recipes.c={native="c",points=1};ground.manual.c=true
+local clock=0
+local function settle()
+    for i=1,120 do
+        if not ground.pendingZone then return end
+        clock=clock+1;ground.zoneMergePoll(clock,true)
+    end
+    error("Zone transaction never settled")
+end
 local function deployZone(zone,recipe,x,z)
-    return ground.manualDeploy(base,{site=0,deployZone=zone,request="test",items={{recipe=recipe,x=x,z=z,heading=90}}})
+    local ok=ground.manualDeploy(base,{site=0,deployZone=zone,request="test",items={{recipe=recipe,x=x,z=z,heading=90}}})
+    settle()
+    return ok
 end
 assert(deployZone(1,"a",10,20) and ack=="applied")
 local name1=ground.zoneGroupName(5,1)
 assert(deployZone(2,"a",100,200) and ack=="applied")
 local group2=groups[ground.zoneGroupName(5,2)]
-assert(deployZone(1,"c",50,60) and ack=="applied")
+delayedDestroy=true
+assert(ground.manualDeploy(base,{site=0,deployZone=1,request="test",items={{recipe="c",x=50,z=60,heading=90}}}))
+assert(ack=="queued" and #ground.records==2 and ground.records[1].regrouping)
+clock=clock+1;ground.zoneMergePoll(clock,true)
+assert(retiring and groups[name1] and #ground.records==2)
+clock=clock+1;ground.zoneMergePoll(clock,true)
+assert(groups[name1] and #ground.records==2)
+delayedDestroy=false;retiring:destroy();retiring=nil
+delayedSpawn=true
+clock=clock+2;ground.zoneMergePoll(clock,true)
+assert(spawning and not groups[name1] and #ground.records==2 and ground.records[1].regrouping)
+clock=clock+2;ground.zoneMergePoll(clock,true)
+assert(ground.pendingZone and #ground.records==2)
+delayedSpawn=false;groups[spawning.name]=spawning.group
+for name,u in pairs(spawning.units) do units[name]=u end
+spawning=nil
+settle()
+assert(ack=="applied")
 assert(countGroups()==2 and #groups[name1]:getUnits()==2 and group2==groups[ground.zoneGroupName(5,2)])
 assert(ground.records[1].zone==1 and ground.records[2].zone==2 and ground.records[3].zone==1)
 assert(ground.records[3].manualGroup==3)
@@ -95,7 +129,7 @@ units={};groups={}
 local restore=ground.restoreRecords(ground.records[1],{})
 assert(#restore==2 and restore[1].id==1 and restore[2].id==3)
 assert(ground.spawn(base,restore,true) and #groups[name1]:getUnits()==2)
-print("Stable, separate deploy-zone groups, mixed additions, safe rejection and rehost passed")
+print("Stable zone identity, delayed native removal and creation, rollback and rehost passed")
 -- Native wire parser must understand the same independent batch and zone IDs.
 ground.cost=function() return 0 end
 assert(load(section("function ground.parse","function ground.say")))()

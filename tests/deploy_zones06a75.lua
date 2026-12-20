@@ -4,7 +4,8 @@ local site={id=131,x=1000,z=0,radius=3000,owner="blue"}
 territoryMap={sites={site}};territoryCapture={byId={[131]=site}}
 garrison={inside=function(s,p)return (s.x-p.x)^2+(s.z-p.z)^2<s.radius^2 end}
 E={S_EVENT_MARK_ADDED=1,S_EVENT_MARK_CHANGE=2,S_EVENT_MARK_REMOVED=3}
-world={addEventHandler=function(h) world.handler=h end};trigger={action={lineToAll=function()end,removeMark=function()end}}
+local draws,removed={},{}
+world={addEventHandler=function(h) world.handler=h end};trigger={action={lineToAll=function(_,id) assert(not draws[id]);draws[id]=true end,removeMark=function(id) removed[id]=true end}}
 BLUE=2;ready=true;debugSession="test";terminal=false
 function ground.markerBlue(e)return e.coalition==BLUE end
 function ground.say()end
@@ -40,12 +41,15 @@ for i,p in ipairs(order.items) do
  for j=1,i-1 do assert(distance(p,order.items[j])>=24^2) end
 end
 marker(13,"zone marker 3",2450,420,2)
+ground.publishZones(2);assert(next(removed))
 assert(not ground.zoneDeploy({}, {zone=1,zoneRevision=version,zoneSite=131,zoneItems={"game"},request="test"}) and ack=="rejected")
 marker(13,"zone marker 3",2450,420,3)
 assert(not ground.zonePolygon(ground.deployZones.marks,1))
 marker(13,"zone marker 3",2450,420,1,1)
 assert(not ground.zonePolygon(ground.deployZones.marks,1))
--- Reject a crossing polygon.
+-- Reorder crossing marker numbers into a clean outside boundary.
 local crossing={{zone=1,corner=1,x=0,z=0},{zone=1,corner=2,x=100,z=100},{zone=1,corner=3,x=0,z=100},{zone=1,corner=4,x=100,z=0}}
-assert(not ground.zonePolygon(crossing,1))
+local hull=assert(ground.zonePolygon(crossing,1));assert(#hull==4 and ground.zoneInside(hull,{x=50,z=50}))
+crossing[#crossing+1]={zone=1,corner=5,x=50,z=50}
+assert(#ground.zonePolygon(crossing,1)==4)
 print("Live deploy polygons, edits/deletion, stale requests and quantity placement passed")

@@ -3,10 +3,12 @@ Fleet.ground={}
 function Fleet.ground.spawn(nation,name,units,p,destination,speed)
     local ok,g=pcall(function()
         assert(type(name)=="string" and #name>0 and #units>0 and point(p) and finite(p.y),"invalid ground group")
-        assert(not Group.getByName(name),"ground group name exists")
+        local existing=Group.getByName(name)
+        assert(not existing or not existing:isExist(),"ground group name exists")
         local seen={}
         for _,u in ipairs(units) do
-            assert(type(u.name)=="string" and not seen[u.name] and not Unit.getByName(u.name),"ground unit name exists")
+            local existingUnit=Unit.getByName(u.name)
+            assert(type(u.name)=="string" and not seen[u.name] and (not existingUnit or not existingUnit:isExist()),"ground unit name exists")
             seen[u.name]=true
             local d=Unit.getDescByName(u.type)
             assert(d and d.category==Unit.Category.GROUND_UNIT and finite(u.x) and finite(u.y),"invalid ground unit")

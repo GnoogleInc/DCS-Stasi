@@ -853,7 +853,7 @@ function mapGroundPanel(g,selectedSite){
  const group=moveGroupId(g);
  const special=draft.some(c=>items.find(i=>i.id===c.recipe)?.fireSupport||c.recipe==='farp');
  const permitted=zoneCanDeploy(zone,system);
- return '<div class="placement"><h3>Deploy zones</h3><p>In DCS F10, create Blue markers named <strong>zone marker 1</strong>, <strong>zone marker 2</strong>, <strong>zone marker 3</strong> in boundary order. Use <strong>zone 2 marker 1</strong> etc. for another zone. Edit or delete markers to change it.</p>'+
+ return '<div class="placement"><h3>Deploy zones</h3><p>In DCS F10, create Blue markers named <strong>zone marker 1</strong>, <strong>zone marker 2</strong>, <strong>zone marker 3</strong> in any placement order. The outer markers form the boundary. Use <strong>zone 2 marker 1</strong> etc. for another zone. Edit or delete markers to change it.</p>'+
  (zones.length?'<label>Deploy zone<select id="groundZone">'+zones.map(z=>option(String(z.id),'Zone '+z.id+' · '+zoneLocation(z),String(groundZone))).join('')+'</select></label>':'<p>No complete deploy zone reported yet.</p>')+
  '<label>Item type<select id="groundCategory">'+categories.map(v=>option(v,v,groundSystemCategory)).join('')+'</select></label>'+
  '<label>System<select id="groundSystem">'+choices.map(r=>option(r.id,r.label,groundSystem)).join('')+'</select></label>'+
