@@ -691,7 +691,7 @@ function mapZoneShape(s,xy,scale,active){
  return shape+' fill="'+color+'" fill-opacity="'+(s.owner==='neutral'?'.19':'.13')+'" stroke="'+(active&&s.owner!=='neutral'?'#ffdb82':color)+'" stroke-width="'+(active?2:1)+'" vector-effect="non-scaling-stroke"/>';
 }
 let groundMode='',groundDraft=[],groundRecipe='',groundSite=0,groundHeading=0,groundDestination=null,groundRequest=null,groundMessage='',groundSubmitting=false;
-let groundSystemCategory='',groundSystem='',groundComponentSelections={},groundPlacementQueue=[],groundZone=0,groundZoneCounts={};
+let groundSystemCategory='',groundSystem='',groundComponentSelections={},groundPlacementQueue=[],groundZone=0,groundZoneCounts={},zoneEditId=0,zoneEditCorner=-1;
 function placementSystems(){
  const items=manualItems(),recipes=reference?.construction?.recipes||[],used=new Set();
  const systems=recipes.filter(r=>(r.faction||'blue')==='blue'||r.faction==='both').map(r=>{
@@ -813,7 +813,34 @@ function mapAirDefencePanel(selected){
  '<p>Choose a deploy zone and the number of additional components. Each deploy zone has one native ground group. Expansion is refused if that group cannot safely be rebuilt. Preset checklist only; actual DCS operation is not verified.</p></section><hr>';
 }
 function groundCanSubmit(){return !!(state?.groundControl?.enabled&&!networkError&&debugToken&&!groundRequest&&!groundSubmitting)}
-function deployZones(){return networkError?[]:(state?.deployZones||[])}
+function zoneReports(){return networkError?[]:(state?.deployZones||[])}
+function zonePoints(z){return z?.points||(z?.vertices||[]).map((p,i)=>({corner:i+1,x:p[0],z:p[1]}))}
+function deployZones(){return zoneReports().filter(z=>zonePoints(z).length)}
+function zoneReport(id){return zoneReports().find(z=>z.id===id)}
+function submitZonePoints(id,points){
+ if(!groundCanSubmit())return;
+ groundZone=id;
+ postGround({action:'zone_edit',zone:id,revision:zoneReport(id)?.revision||0,points:points.map(p=>({x:p.x,z:p.z}))});
+}
+function newZoneId(){
+ const used=new Set([...deployZones().map(z=>z.id),...(state?.checkpointInventory?.ground||[]).filter(r=>r.alive&&r.zone).map(r=>r.zone)]);
+ for(let i=1;i<=128;i++)if(!used.has(i))return i;
+ return 0;
+}
+function zoneEditor(zone,enabled){
+ const z=zoneReport(groundZone),points=zonePoints(z),editing=zoneEditId===groundZone&&groundZone>0;
+ const choices=zoneReports().filter(r=>zonePoints(r).length||(state?.checkpointInventory?.ground||[]).some(u=>u.alive&&u.zone===r.id));
+ const known=new Set(choices.map(r=>r.id));
+ for(const r of state?.checkpointInventory?.ground||[])if(r.alive&&r.zone&&!known.has(r.zone)){known.add(r.zone);choices.push({id:r.zone,site:r.site,points:[],vertices:[]})}
+ if(groundZone&&!known.has(groundZone))choices.push({id:groundZone,site:0,points:[],vertices:[]});
+ choices.sort((a,b)=>a.id-b.id);
+ return '<p>Create or edit numbered markers here or in DCS F10. Changes are sent live to the game. The outside boundary requires at least three distinct corners.</p>'+
+ '<div class="stock-links"><button id="zoneNew" '+(enabled&&newZoneId()?'':'disabled')+'>New zone</button><button id="zoneEdit" '+(enabled&&groundZone?'':'disabled')+'>Edit corners</button><button id="zoneFocus" '+(points.length?'':'disabled')+'>Locate</button></div>'+
+ (choices.length?'<label>Deploy zone<select id="groundZone">'+choices.map(r=>option(String(r.id),'Zone '+r.id+' · '+(r.vertices.length>=3?zoneLocation(r):zonePoints(r).length?'Incomplete ('+zonePoints(r).length+'/3+)':'No outline'),String(groundZone))).join('')+'</select></label>':'<p>No deployment zones yet.</p>')+
+ (editing?'<p><strong>Zone '+groundZone+'</strong> · '+points.length+'/16 markers. '+(groundMode==='zone_point_move'?'Click the new corner location.':'Click the map to add a corner, or drag a numbered marker.')+'</p>'+
+ '<div class="stock-links"><button id="zoneAddPoint" '+(enabled&&points.length<16?'':'disabled')+'>Add corner</button><button id="zoneDone">Done editing</button><button id="zoneDelete" '+(enabled&&points.length?'':'disabled')+'>Remove outline</button></div>'+
+ points.map((p,i)=>'<div class="stock-links"><span>Marker '+p.corner+' · '+p.x+', '+p.z+'</span><button data-zone-move="'+i+'" '+(enabled?'':'disabled')+'>Move</button><button data-zone-remove="'+i+'" '+(enabled?'':'disabled')+'>Remove</button></div>').join(''):'');
+}
 function zoneLocation(z){
  if(z.site>=1000)return 'FARP #'+(z.site-1000);
  return currentMapSites().find(s=>s.id===z.site)?.name||'Outside friendly locations';
@@ -824,7 +851,7 @@ function zoneDraft(system){
 function zoneCanDeploy(zone,system){
  const draft=zoneDraft(system),total=draft.reduce((n,c)=>n+c.count,0);
  const special=draft.some(c=>manualItems().find(i=>i.id===c.recipe)?.fireSupport||c.recipe==='farp');
- return !!(groundCanSubmit()&&zone&&(zone.site!==0||(total===1&&draft[0]?.recipe==='farp'))&&total>0&&total<=24&&(!special||total===1));
+ return !!(groundCanSubmit()&&zone&&zone.vertices.length>=3&&(zone.site!==0||(total===1&&draft[0]?.recipe==='farp'))&&total>0&&total<=24&&(!special||total===1));
 }
 function moveGroupId(g){
  if(g?.side!==2||g.category!=='ground')return 0;
@@ -838,7 +865,7 @@ function moveGroupId(g){
 }
 function mapGroundPanel(g,selectedSite){
  const items=manualItems(),systems=placementSystems(),enabled=groundCanSubmit(),zones=deployZones();
- const zone=zones.find(z=>z.id===groundZone)||zones.find(z=>z.site===selectedSite?.id)||zones[0];
+ const zone=zones.find(z=>z.id===groundZone)||(!groundZone&&(zones.find(z=>z.site===selectedSite?.id)||zones[0]))||null;
  if(zone)groundZone=zone.id;
  const categories=[...new Set(systems.map(r=>r.category||'Other'))].sort();
  if(!categories.includes(groundSystemCategory))groundSystemCategory=categories.includes('Air defence')?'Air defence':categories[0]||'';
@@ -853,8 +880,7 @@ function mapGroundPanel(g,selectedSite){
  const group=moveGroupId(g);
  const special=draft.some(c=>items.find(i=>i.id===c.recipe)?.fireSupport||c.recipe==='farp');
  const permitted=zoneCanDeploy(zone,system);
- return '<div class="placement"><h3>Deploy zones</h3><p>In DCS F10, create Blue markers named <strong>zone marker 1</strong>, <strong>zone marker 2</strong>, <strong>zone marker 3</strong> in any placement order. The outer markers form the boundary. Use <strong>zone 2 marker 1</strong> etc. for another zone. Edit or delete markers to change it.</p>'+
- (zones.length?'<label>Deploy zone<select id="groundZone">'+zones.map(z=>option(String(z.id),'Zone '+z.id+' · '+zoneLocation(z),String(groundZone))).join('')+'</select></label>':'<p>No complete deploy zone reported yet.</p>')+
+ return '<div class="placement"><h3>Deploy zones</h3>'+zoneEditor(zone,enabled)+
  '<label>Item type<select id="groundCategory">'+categories.map(v=>option(v,v,groundSystemCategory)).join('')+'</select></label>'+
  '<label>System<select id="groundSystem">'+choices.map(r=>option(r.id,r.label,groundSystem)).join('')+'</select></label>'+
  (components.length?'<div class="component-list"><p><strong>'+esc(system.label)+'</strong> · quantities to <em>add</em>, not replace</p><div class="stock-links"><button id="groundSelectAll">Preset quantities</button><button id="groundSelectNone">Set all to zero</button></div>'+
@@ -871,7 +897,15 @@ function mapGroundPanel(g,selectedSite){
  '<p id="groundStatus" role="status">'+esc(groundMessage||(!enabled?'Wait for the host and empty command queue.':''))+'</p></div><hr>';
 }
 function deployZoneShapes(xy){
- return deployZones().map(z=>'<polygon points="'+z.vertices.map(p=>xy(p[0],p[1]).join(',')).join(' ')+'" fill="#40cfff" fill-opacity=".15" stroke="#40cfff" stroke-width="2" stroke-dasharray="4 3" vector-effect="non-scaling-stroke"/>').join('');
+ return deployZones().map(z=>{
+  const selected=z.id===groundZone,color=z.vertices.length>=3?'#40cfff':'#ffcf70';
+  const polygon=z.vertices.length>=3?'<polygon points="'+z.vertices.map(p=>xy(p[0],p[1]).join(',')).join(' ')+'" fill="'+color+'" fill-opacity=".15" stroke="'+color+'" stroke-width="'+(selected?3:1.5)+'" stroke-dasharray="4 3" vector-effect="non-scaling-stroke"/>':'';
+  const points=zonePoints(z);
+  return polygon+(selected||z.vertices.length<3?points.map((p,i)=>{
+    const [x,y]=xy(p.x,p.z),editing=zoneEditId===z.id;
+    return '<g transform="translate('+x+' '+y+') scale('+(1/zoom)+')" '+(editing?'data-zone-point="'+i+'" pointer-events="all" style="cursor:move"':'')+'><circle r="7" fill="#142b3e" stroke="'+color+'" stroke-width="1.5"/><text y="3" text-anchor="middle" font-size="8" fill="white">'+p.corner+'</text></g>';
+  }).join(''):points.length?'<text x="'+xy(points[0].x,points[0].z)[0]+'" y="'+xy(points[0].x,points[0].z)[1]+'" fill="'+color+'" font-size="'+(10/zoom)+'">Z'+z.id+'</text>':'');
+ }).join('');
 }
 async function postGround(q){
  const ctl=state?.groundControl;
@@ -882,7 +916,7 @@ async function postGround(q){
     const data=await r.json();if(!r.ok)throw Error(data.error||'Request refused');
     groundRequest={id:data.id,action:q.action,session:ctl.session};
     groundMessage='Queued; waiting for game verification.';
-    groundMode='';
+    if(q.action!=='zone_edit')groundMode='';else groundMode=zoneEditId===q.zone?'zone_add':'';
  }catch(e){groundMessage=e.message||'Unknown outcome; check the map before retrying.'}
  finally{groundSubmitting=false;render(true)}
 }
@@ -890,7 +924,7 @@ function checkGroundResult(next){
  const session=next?.groundControl?.session;
  if(session&&mapSession&&session!==mapSession){
   groundMode='';groundDraft=[];groundPlacementQueue=[];groundDestination=null;charterDraft=null;charterJob='';fireDraft=null;
-  groundZone=0;groundZoneCounts={};groundMessage='Campaign session changed. Previous placement draft cleared.';
+  groundZone=0;zoneEditId=0;zoneEditCorner=-1;groundZoneCounts={};groundMessage='Campaign session changed. Previous placement draft cleared.';
   mapRefreshRequired=true;
  }
  if(session)mapSession=session;
@@ -1034,7 +1068,7 @@ function mapView(){
  selector('mapKind','Site type',[['all','All types'],...Object.entries(kindNames)],mapKind)+
  selector('mapOwner','Owner',[['all','All owners'],['blue','Blue'],['red','Red'],['neutral','Neutral']],mapOwner)+
  '<button id="resetFilters">Clear filters</button><button id="expandMap">'+(mapWide?'Exit full map':'Full map')+'</button></div>'+
- '<div class="maplayout"><div class="stage"><svg id="theatre" class="'+(measuring||groundMode?'measuring':'')+'" viewBox="'+mapBox()+'" role="group" aria-label="Syria campaign map"><g pointer-events="none">'+cells+grid+fronts+zones.join('')+mapLayoutShapes(xy,scale)+planned+'</g><g id="mapLiveDeployZones" pointer-events="none">'+deployZoneShapes(xy)+'</g><g id="mapLiveRoutes" pointer-events="none">'+routes+'</g>'+marks.join('')+'<g id="mapLiveUnits">'+objects+'</g><g pointer-events="none">'+labels.join('')+measure+draftMarks+previewHeading+'</g></svg>'+
+ '<div class="maplayout"><div class="stage"><svg id="theatre" class="'+(measuring||groundMode?'measuring':'')+'" viewBox="'+mapBox()+'" role="group" aria-label="Syria campaign map"><g pointer-events="none">'+cells+grid+fronts+zones.join('')+mapLayoutShapes(xy,scale)+planned+'</g><g id="mapLiveRoutes" pointer-events="none">'+routes+'</g>'+marks.join('')+'<g id="mapLiveUnits">'+objects+'</g><g id="mapLiveDeployZones" pointer-events="none">'+deployZoneShapes(xy)+'</g><g pointer-events="none">'+labels.join('')+measure+draftMarks+previewHeading+'</g></svg>'+
  '<div class="maptools"><button id="zoomOut" aria-label="Zoom out">−</button><button id="zoomIn" aria-label="Zoom in">+</button><button id="zoomReset">Fit</button><button data-hq>HQ</button><button id="mapLabels" aria-pressed="'+showLabels+'">Labels</button><button id="measure" aria-pressed="'+measuring+'">Measure</button></div>'+
  '<div class="north">↑<br>N</div><div class="scale">'+(measuring?distanceText+' · Esc to clear':'Grid '+km(gridKm*1000)+' · '+zoom.toFixed(1)+'×')+'</div></div>'+
  '<aside class="inspector" id="mapInfo">'+sitePanel(selected,hq,sites)+farpPanel(g,hq)+(g&&!farpSite(g)?mapDetails(groups,units):'')+firePanel(g)+captureRoutePanel(selected)+mapGroundPanel(g,selected)+mapAirDefencePanel(selected)+
@@ -1055,7 +1089,16 @@ function bindMap(){
    clearPick();siteSelected=s.id;groundZone=deployZones().find(z=>z.site===s.id)?.id||0;focusPoint(s,min);
  }
  const click=(id,fn)=>{if($(id))$(id).onclick=fn};
- if($('groundZone'))$('groundZone').onchange=e=>{groundZone=Number(e.target.value);render(true)};
+ if($('groundZone'))$('groundZone').onchange=e=>{groundZone=Number(e.target.value);zoneEditId=0;if(groundMode.startsWith('zone_'))groundMode='';render(true)};
+ const startZone=id=>{if(!id||!groundCanSubmit())return;groundZone=zoneEditId=id;groundMode='zone_add';measuring=false;followUnit=false;render(true)};
+ click('zoneNew',()=>startZone(newZoneId()));
+ click('zoneEdit',()=>startZone(groundZone));
+ click('zoneFocus',()=>{const p=zonePoints(zoneReport(groundZone));if(p.length)focusPoint({x:p.reduce((n,v)=>n+v.x,0)/p.length,z:p.reduce((n,v)=>n+v.z,0)/p.length},24)});
+ click('zoneAddPoint',()=>startZone(groundZone));
+ click('zoneDone',()=>{zoneEditId=0;zoneEditCorner=-1;if(groundMode.startsWith('zone_'))groundMode='';render(true)});
+ click('zoneDelete',()=>{if(confirm('Remove this zone outline? Existing equipment stays in place.'))submitZonePoints(groundZone,[])});
+ document.querySelectorAll('[data-zone-move]').forEach(el=>{el.onclick=()=>{zoneEditCorner=Number(el.dataset.zoneMove);groundMode='zone_point_move';render(true)}});
+ document.querySelectorAll('[data-zone-remove]').forEach(el=>{el.onclick=()=>submitZonePoints(groundZone,zonePoints(zoneReport(groundZone)).filter((_,i)=>i!==Number(el.dataset.zoneRemove)))});
  if($('groundCategory'))$('groundCategory').onchange=e=>{groundSystemCategory=e.target.value;groundSystem='';render(true)};
  if($('groundSystem'))$('groundSystem').onchange=e=>{groundSystem=e.target.value;render(true)};
  document.querySelectorAll('[data-ground-count]').forEach(el=>{el.onchange=e=>{const i=Number(e.target.dataset.groundCount),a=groundZoneCounts[groundSystem]||[];a[i]=Math.max(0,Math.min(24,Math.round(Number(e.target.value)||0)));groundZoneCounts[groundSystem]=a;render(true)}});
@@ -1141,14 +1184,15 @@ function bindMap(){
  let drag=null;
  svg.addEventListener('pointerdown',e=>{
    if(e.button!==0||drag)return;
-   const marker=e.target.closest('[data-mapunit]'),draft=e.target.closest('[data-draft-index]');
+   const marker=e.target.closest('[data-mapunit]'),draft=e.target.closest('[data-draft-index]'),zonePoint=e.target.closest('[data-zone-point]');
+   const zoneDrag=zonePoint&&groundCanSubmit()&&zoneEditId===groundZone;
    const unit=marker&&mapUnitRows().find(u=>unitKey(u)===marker.dataset.mapunit);
    const canDrag=!measuring&&!groundRequest&&!groundSubmitting&&(!groundMode||groundMode==='place'||groundMode==='relocate');
    const relocation=canDrag&&groundMode!=='place'&&state?.groundControl?.enabled&&!networkError&&debugToken&&relocatableUnit(unit);
-   if(!relocation&&!(canDrag&&draft)&&!measuring&&!groundMode&&e.target.closest('.map-site'))return;
+   if(!zoneDrag&&!relocation&&!(canDrag&&draft)&&!measuring&&!groundMode&&e.target.closest('.map-site'))return;
    const m=svg.getScreenCTM();if(!m)return;
    drag={id:e.pointerId,x:e.clientX,y:e.clientY,center:mapCenter||[400,260],sx:m.a,sy:m.d,
-     unit:relocation?unit:null,draft:canDrag&&draft?Number(draft.dataset.draftIndex):null,marker:relocation?marker:canDrag?draft:null};
+     zoneRevision:zoneDrag?(zoneReport(groundZone)?.revision||0):null,zonePoint:zoneDrag?Number(zonePoint.dataset.zonePoint):null,unit:relocation?unit:null,draft:canDrag&&draft?Number(draft.dataset.draftIndex):null,marker:zoneDrag?zonePoint:relocation?marker:canDrag?draft:null};
    mapDragging=true;svg.setPointerCapture(e.pointerId)
  });
  svg.addEventListener('pointermove',e=>{
@@ -1162,6 +1206,14 @@ function bindMap(){
  const finish=e=>{
    if(!drag||drag.id!==e.pointerId)return;
    const current=drag,moved=drag.moved;drag=null;mapDragging=false;
+   if(current.zonePoint!==null){
+     if(moved&&e.type==='pointerup'){
+       if(current.zoneRevision!==(zoneReport(groundZone)?.revision||0)){groundMessage='Zone changed in DCS during drag; retry.';render(true);return}
+       const p=svgPoint(e),{scale,xy}=mapTransform(),zero=xy(0,0),x=Math.round((zero[1]-p.y)/scale),z=Math.round((p.x-zero[0])/scale);
+       submitZonePoints(groundZone,zonePoints(zoneReport(groundZone)).map((v,i)=>i===current.zonePoint?{x,z}:v));
+     }else render(true);
+     return;
+   }
    if(current.marker&&(moved||current.unit||!groundMode||e.type!=='pointerup')){
      if(moved&&e.type==='pointerup'){
        const p=svgPoint(e),{scale,xy}=mapTransform(),zero=xy(0,0),x=Math.round((zero[1]-p.y)/scale),z=Math.round((p.x-zero[0])/scale);
@@ -1175,6 +1227,14 @@ function bindMap(){
    if(!moved&&groundMode&&e.type==='pointerup'){
      const p=svgPoint(e),{scale,xy}=mapTransform(),zero=xy(0,0);
      const x=Math.round((zero[1]-p.y)/scale),z=Math.round((p.x-zero[0])/scale);
+     if(groundMode==='zone_add'||groundMode==='zone_point_move'){
+       const points=zonePoints(zoneReport(groundZone));
+       if(groundCanSubmit()&&zoneEditId===groundZone){
+         if(groundMode==='zone_point_move')submitZonePoints(groundZone,points.map((v,i)=>i===zoneEditCorner?{x,z}:v));
+         else if(points.length<16)submitZonePoints(groundZone,[...points,{x,z}]);
+       }
+       return;
+     }
      if(groundMode==='place'){
        if(groundDraft.length&&(manualItems().find(v=>v.id===groundRecipe)?.fireSupport||groundDraft.some(r=>manualItems().find(v=>v.id===r.recipe)?.fireSupport)))groundMessage='Deploy fire support individually.';
        else if(groundDraft.length>=24)groundMessage='Group limit: 24 individually placed items.';
@@ -1572,11 +1632,11 @@ async function poll(){
    const marketChanged=networkError||state?.admitted!==next.admitted||JSON.stringify(state?.depotUnavailable)!==JSON.stringify(next.depotUnavailable)||(!state?.depot||state.depot==='blocked')!==(!next.depot||next.depot==='blocked')||JSON.stringify(state?.market)!==JSON.stringify(next.market)||JSON.stringify(state?.depot)!==JSON.stringify(next.depot);
    if(next.recoveryControl?.last&&next.recoveryControl.last.result!=='submitted'&&next.recoveryControl.last.result!=='queued')mapRefundMessage='';
    if(wantDebug&&!debugBusy)debugState=next.debug||null;
-   const pendingGround=!!groundRequest;checkGroundResult(next);state=next;networkError=false;
+   const pendingGround=!!groundRequest,zonesChanged=JSON.stringify(state?.deployZones)!==JSON.stringify(next.deployZones);checkGroundResult(next);state=next;networkError=false;
    if(marketChanged&&['Market','Debug','Orders','Warehouse','Treasury','Inventory','Supplies','Prefabs'].includes(tab)&&!debugBusy&&!busy)render();
    // Ignore changing age when deciding whether to redraw a view; do not reset filters.
    const signature=JSON.stringify([state.status,state.admitted,state.startup,state.hq,state.depot,state.depotUnavailable,state.airbaseAmmo,state.warehouseCandidates,state.checkpointInventory,state.market?.supplies,tab==='Map'?state.market?.orders:null,tab==='Map'&&state.fogOfWar===false?state.enemy?.airframes:null,tab==='Map'&&state.fogOfWar===false?state.enemy?.garrisonInventory:null,state.stock,state.available,state.parked,state.occupied,state.held,state.lost,state.cash,state.territoryReady,state.territory,state.garrisons,tab==='Map'?state.airbaseBounds:null,tab==='Map'?state.airbaseLayouts:null,tab==='Map'?state.deployZones:null,tab==='Map'?state.groundControl:null,tab==='Map'?state.captures:null,tab==='Map'?state.captureRoutes:null,tab==='Map'?state.fireOrders:null,tab==='Map'?state.unitMap:null,tab==='Map'?state.recoveryControl:null,Math.floor((state.elapsed||0)/60)]);
-   if(tab==='Map')refreshMapFromPoll(signature,pendingGround&&!groundRequest);
+   if(tab==='Map')refreshMapFromPoll(signature,(pendingGround&&!groundRequest)||zonesChanged);
    else if(signature!==lastSignature&&!['Market','Debug','Campaign','Enemy'].includes(tab)&&document.activeElement?.id!=='locateUnit'){lastSignature=signature;render(true)}
  }catch{
   const wasOnline=!networkError;networkError=true;lastSignature='';

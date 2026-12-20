@@ -78,7 +78,7 @@ function ground.parse(raw,credit)
         if repair and (repair<1 or repair>1000000000) then return nil end
         if (ground.recipes[recipe].staticFarp or ground.recipes[recipe].farpSupport) and (salvage or repair) then return nil end
         if manualGroup and (manualGroup<1 or manualGroup>id or not ground.manual[recipe]) then return nil end
-        if zone and (not manualGroup or zone<1 or zone>32 or ground.recipes[recipe].staticFarp) then return nil end
+        if zone and (not manualGroup or zone<1 or zone>128 or ground.recipes[recipe].staticFarp) then return nil end
         if relocation and (alive~="1" or ground.recipes[recipe].staticFarp or ground.recipes[recipe].farpSupport) then return nil end
         records[id]={id=id,site=site,recipe=recipe,alive=alive=="1",x=x,z=z,heading=heading,health=health,salvage=salvage,repairSpent=repair,manualGroup=manualGroup,zone=zone,relocation=relocation}
     end
@@ -1674,13 +1674,31 @@ end
 function StasiDebug.commanderGround(session,id,action,cargo)
     if not ready or terminal or session~=debugSession or type(id)~="string" or #id~=32 or not id:match("^[a-f0-9]+$") then return "invalid" end
     if debugSeen[id] then return "duplicate" end
-    if type(cargo)~="string" or #cargo>3000 or (action~="place" and action~="move" and action~="relocate" and action~="capture" and action~="capture_route" and action~="fire_order") then return "invalid" end
+    if type(cargo)~="string" or #cargo>3000 or (action~="place" and action~="move" and action~="relocate" and action~="capture" and action~="capture_route" and action~="fire_order" and action~="zone_edit") then return "invalid" end
     local q={request=id}
-    if action=="place" then
+    if action=="zone_edit" then
+        local zone,revision,body=cargo:match("^Z(%d+):(%d+);(.+)$")
+        zone,revision=tonumber(zone),tonumber(revision)
+        if not zone or zone<1 or zone>128 or revision>1000000000 then return "invalid" end
+        local points={}
+        if body~="none" then
+            for row in body:gmatch("[^;]+") do
+                local x,z=row:match("^(-?%d+):(-?%d+)$")
+                x,z=tonumber(x),tonumber(z)
+                if not x or not z or math.abs(x)>1000000 or math.abs(z)>1000000 or #points>=16 then return "invalid" end
+                points[#points+1]={x=x,z=z}
+            end
+            if #points==0 then return "invalid" end
+        end
+        debugSeen[id]=true
+        local ok,detail=ground.editDeployZone(zone,revision,points)
+        debugAck(id,ok and "applied" or "rejected",detail)
+        return ok and "applied" or "rejected"
+    elseif action=="place" then
         if cargo:sub(1,2)=="PZ" then
             local zone,revision,site,body=cargo:match("^PZ(%d+):(%d+):(%d+);(.+)$")
             q.zone,q.zoneRevision,q.zoneSite=tonumber(zone),tonumber(revision),tonumber(site)
-            if not q.zone or q.zone<1 or q.zone>32 or q.zoneRevision<1 or q.zoneSite>1000+ground.limit then return "invalid" end
+            if not q.zone or q.zone<1 or q.zone>128 or q.zoneRevision<1 or q.zoneSite>1000+ground.limit then return "invalid" end
             q.zoneItems={}
             for row in body:gmatch("[^;]+") do
                 local recipe,count=row:match("^([%w_]+):(%d+)$");count=tonumber(count)

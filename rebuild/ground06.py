@@ -134,7 +134,7 @@ def validate(records,territory):
             raise ValueError('Invalid construction origin or recipe')
         if 'manual_group' in r and (type(r['manual_group']) is not int or not 1<=r['manual_group']<=i or r['recipe'] not in MANUAL):
             raise ValueError('Invalid manual group')
-        if 'zone' in r and (type(r['zone']) is not int or not 1<=r['zone']<=32 or 'manual_group' not in r or RECIPES[r['recipe']].get('static_farp')):
+        if 'zone' in r and (type(r['zone']) is not int or not 1<=r['zone']<=128 or 'manual_group' not in r or RECIPES[r['recipe']].get('static_farp')):
             raise ValueError('Invalid deployment zone identity')
         if r['site'] in TERRITORY_SITES:
             if RECIPES[r['recipe']].get('farp_support') or (r['site']!=HQ and RECIPES[r['recipe']].get('static_farp')): raise ValueError('Invalid territory construction origin')
@@ -336,6 +336,15 @@ def commander_order(q):
     def integer(n,lo,hi):
         if type(n) is not int or not lo<=n<=hi: raise ValueError('Invalid map coordinate or identity')
         return n
+    if action=='zone_edit' and set(q)=={'action','zone','revision','points'}:
+        zone=integer(q['zone'],1,128);revision=integer(q['revision'],0,1000000000)
+        points=q['points']
+        if not isinstance(points,list) or len(points)>16: raise ValueError('Invalid zone corner count')
+        rows=[]
+        for point in points:
+            if not isinstance(point,dict) or set(point)!={'x','z'}: raise ValueError('Invalid zone corner')
+            rows.append('%d:%d'%(integer(point['x'],-1000000,1000000),integer(point['z'],-1000000,1000000)))
+        return action,'Z%d:%d;%s'%(zone,revision,';'.join(rows) or 'none')
     if action=='fire_order' and set(q)=={'action','unit','points'}:
         unit=integer(q['unit'],1,LIMIT)
         points=q['points']
@@ -362,7 +371,7 @@ def commander_order(q):
         if q['mode'] not in CAPTURE_COST or str(site) not in territory06.opening(): raise ValueError('Invalid neutral site charter')
         return action,'C%d:%s'%(site,'A' if q['mode']=='air' else 'G')
     if action=='place' and set(q)=={'action','zone','revision','site','components'}:
-        zone=integer(q['zone'],1,32);revision=integer(q['revision'],1,1000000000)
+        zone=integer(q['zone'],1,128);revision=integer(q['revision'],1,1000000000)
         site=integer(q['site'],0,1000+LIMIT)
         if site and site<1000 and str(site) not in TERRITORY_SITES: raise ValueError('Unknown construction location')
         components=q['components']

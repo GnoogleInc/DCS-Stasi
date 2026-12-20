@@ -8,7 +8,7 @@ import re
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-CURRENT = '06a77'
+CURRENT = '06a78'
 # Only the current release is recognised. No old heartbeat or command wire.
 COMPATIBLE = DISPLAY = MARKET = LIVE = (CURRENT,)
 

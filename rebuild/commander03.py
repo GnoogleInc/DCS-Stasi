@@ -185,7 +185,7 @@ def connection(reader, debug, include_debug=False):
             data['captureRoutes']=debug.capture_routes(status['session'],data.get('elapsed'),lines) if status['admitted'] and data.get('hook')=='active' and data.get('status')=='recent' else []
             data['civilianTraffic']=debug.civilian_status(status['session'],lines)
             data['unitMap']=unitmap07.latest(lines,status['session'],data.get('elapsed'),data.get('fogOfWar',True)) if data.get('status')=='recent' and data.get('hook')=='active' and data.get('release')==release.CURRENT else None
-            data['groundControl']=dict(session=status['session'],enabled=bool(status['enabled'] and data['hook']=='active'),last=last if last and last.get('action') in ('place','move','relocate','capture','capture_route','fire_order') else None)
+            data['groundControl']=dict(session=status['session'],enabled=bool(status['enabled'] and data['hook']=='active'),last=last if last and last.get('action') in ('place','move','relocate','capture','capture_route','fire_order','zone_edit') else None)
             data['recoveryControl']=dict(session=status['session'],enabled=bool(data['unitMap'] and status['enabled'] and data['hook']=='active'),last=last if last and last.get('action') in ('recover','repair') else None)
             territory_view=getattr(debug,'territory_view',(None,None))
             data['airbaseBounds']=debug.airbase_bounds(status['session'],lines) if status['admitted'] else {}

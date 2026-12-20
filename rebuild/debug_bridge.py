@@ -195,7 +195,7 @@ class DebugBridge:
         prefix = (self.session+'|'+self.pending['id']+'|').encode()
         if raw.startswith(prefix):
             stage = raw[len(prefix):]
-            if stage in (b'queued', b'duplicate', b'limit'):
+            if stage in (b'queued', b'duplicate', b'limit', b'applied', b'rejected'):
                 return 'Hook received '+stage.decode()+'. Waiting for the mission log.'
             if stage in (b'invalid', b'wrong session', b'unavailable', b'no reply'):
                 return 'Hook attempted delivery. Mission response was '+stage.decode()+'.'
@@ -409,21 +409,32 @@ class DebugBridge:
 
     def deploy_zones(self,session,lines):
         """Latest complete live marker polygon report from this mission."""
-        pattern=re.compile(re.escape(release.prefix())+rb'deploy zones ([a-f0-9]{32}) ([^\r\n]{1,24000})\r?$')
+        prefix=re.escape(release.prefix())
+        index=re.compile(prefix+rb'deploy zones ([a-f0-9]{32}) (\d+) (none|[\d,]+)\r?$')
+        row=re.compile(prefix+rb'deploy zone ([a-f0-9]{32}) (\d+) (\d+) (\d+) (\d+) ([\d,:-]+|none) ([\d,:-]+|none)\r?$')
+        wanted=None
+        result={}
         for line in reversed(lines):
-            m=pattern.search(line)
-            if not m or m[1].decode()!=session:
+            if wanted is None:
+                m=index.search(line)
+                if not m or m[1].decode()!=session: continue
+                seq=m[2];ids=[] if m[3]==b'none' else list(map(int,m[3].split(b',')))
+                if not ids: return []
+                wanted=set(ids)
+                if len(wanted)!=len(ids) or any(not 1<=i<=128 for i in ids): return []
                 continue
-            result=[]
-            seen=set()
-            for raw in ([] if m[2]==b'none' else m[2].split(b'|')):
-                if not re.fullmatch(rb'-?\d+(?::-?\d+){8,34}',raw): return []
-                ident,site,revision,*coords=map(int,raw.split(b':'))
-                if not 1<=ident<=32 or ident in seen or not 0<=site<=1300 or not 1<=revision<=1000000000 or len(coords)%2 or not 6<=len(coords)<=32 or any(abs(c)>1000000 for c in coords):
-                    return []
-                seen.add(ident)
-                result.append(dict(id=ident,site=site,revision=revision,vertices=[coords[i:i+2] for i in range(0,len(coords),2)]))
-            return result
+            m=row.search(line)
+            if not m or m[1].decode()!=session or m[2]!=seq: continue
+            ident,site,revision=map(int,m.group(3,4,5))
+            if ident not in wanted or ident in result or not 0<=site<=1300 or not 1<=revision<=1000000000: continue
+            try:
+                points=[] if m[6]==b'none' else [list(map(int,p.split(b':'))) for p in m[6].split(b',')]
+                hull=[] if m[7]==b'none' else [list(map(int,p.split(b':'))) for p in m[7].split(b',')]
+                if len(points)>256 or any(len(p)!=3 or not 1<=p[0]<=16 or max(abs(p[1]),abs(p[2]))>1000000 for p in points): return []
+                if len(hull)>16 or any(len(p)!=2 or max(map(abs,p))>1000000 for p in hull): return []
+                result[ident]=dict(id=ident,site=site,revision=revision,points=[dict(corner=c,x=x,z=z) for c,x,z in points],vertices=hull)
+            except ValueError: return []
+            if set(result)==wanted: return [result[i] for i in sorted(result)]
         return []
 
     def airbase_layouts(self,session,lines):

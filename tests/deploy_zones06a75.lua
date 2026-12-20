@@ -16,7 +16,10 @@ function ground.siteAvailable()return 1000 end
 function ground.sitePosition(_,p,_,_,s) return s==131 and p.x>2150 end
 Unit={Category={GROUND_UNIT=2},getDescByName=function()return {category=2}end}
 local report,ack,order
-function log(s)report=s end
+local reports,webMarks={},{}
+timer={getTime=function()return 3 end}
+trigger.action.markToCoalition=function(id,text,p)webMarks[id]={text=text,p=p} end
+function log(s)report=s;reports[#reports+1]=s end
 function debugAck(_,r)ack=r end
 function ground.manualDeploy(_,q)order=q;return true end
 dofile("rebuild/lua/deploy_zones.lua")
@@ -33,7 +36,7 @@ assert(ground.zoneSource(v)==131 and ground.zoneInside(v,{x=2300,z=200}))
 local version=ground.deployZones.revisions[1]
 marker(21,"zone 2 marker 1",100,100)
 assert(ground.deployZones.revisions[1]==version)
-ground.publishZones(1);assert(report:find("1:131:"..version..":",1,true))
+ground.publishZones(1);assert(table.concat(reports,"\n"):find("1 131 "..version.." ",1,true))
 assert(ground.zoneDeploy({}, {zone=1,zoneRevision=version,zoneSite=131,zoneItems={"game","game","game"},request="test"}))
 assert(order.actualSite==131 and order.deployZone==1 and #order.items==3)
 for i,p in ipairs(order.items) do
@@ -52,4 +55,12 @@ local crossing={{zone=1,corner=1,x=0,z=0},{zone=1,corner=2,x=100,z=100},{zone=1,
 local hull=assert(ground.zonePolygon(crossing,1));assert(#hull==4 and ground.zoneInside(hull,{x=50,z=50}))
 crossing[#crossing+1]={zone=1,corner=5,x=50,z=50}
 assert(#ground.zonePolygon(crossing,1)==4)
+assert(ground.editDeployZone(128,0,{{x=2100,z=0}}))
+local revision=ground.deployZones.revisions[128]
+assert(not ground.editDeployZone(128,0,{}))
+assert(ground.editDeployZone(128,revision,{{x=2100,z=0},{x=2500,z=0},{x=2500,z=400}}))
+assert(ground.zonePolygon(ground.deployZones.marks,128) and next(webMarks))
+local current=ground.deployZones.revisions[128]
+assert(ground.editDeployZone(128,current,{}))
+assert(not ground.zonePolygon(ground.deployZones.marks,128))
 print("Live deploy polygons, edits/deletion, stale requests and quantity placement passed")

@@ -135,5 +135,5 @@ ground.cost=function() return 0 end
 assert(load(section("function ground.parse","function ground.say")))()
 local parsed=assert(ground.parse("1:5:a:1:10:20:0:10000@1Z1|2:5:a:1:100:200:0:10000@2Z2|3:5:c:1:50:60:0:10000@3Z1",100))
 assert(parsed[1].zone==1 and parsed[2].zone==2 and parsed[3].zone==1 and parsed[3].manualGroup==3)
-assert(not ground.parse("1:5:a:1:10:20:0:10000@1Z33",100))
+assert(not ground.parse("1:5:a:1:10:20:0:10000@1Z129",100))
 print("Native saved-zone wire passed")
