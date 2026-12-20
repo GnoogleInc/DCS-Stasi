@@ -68,3 +68,38 @@ assert(deploy("a",40,30) and ack=="rejected" and #ground.records==2 and countGro
 u1=units[ground.name(1).." 1"];u1.ammo=2
 assert(deploy("a",40,30) and ack=="applied" and #ground.records==3 and countGroups()==2 and u1.ammo==2 and detail:find("until save/rehost",1,true))
 print("Individual expansion, preflight, rollback, and expended-equipment fallback passed")
+
+
+-- Interleaved purchase batches belong to the same saved zone, not the base.
+ground.records={};units={};groups={};ground.recipes.c={native="c",points=1};ground.manual.c=true
+local function deployZone(zone,recipe,x,z)
+    return ground.manualDeploy(base,{site=0,deployZone=zone,request="test",items={{recipe=recipe,x=x,z=z,heading=90}}})
+end
+assert(deployZone(1,"a",10,20) and ack=="applied")
+local name1=ground.zoneGroupName(5,1)
+assert(deployZone(2,"a",100,200) and ack=="applied")
+local group2=groups[ground.zoneGroupName(5,2)]
+assert(deployZone(1,"c",50,60) and ack=="applied")
+assert(countGroups()==2 and #groups[name1]:getUnits()==2 and group2==groups[ground.zoneGroupName(5,2)])
+assert(ground.records[1].zone==1 and ground.records[2].zone==2 and ground.records[3].zone==1)
+assert(ground.records[3].manualGroup==3)
+local stable=groups[name1]
+units[ground.name(1).." 1"].ammo=2
+assert(not deployZone(1,"b",40,40) and ack=="rejected" and #ground.records==3 and groups[name1]==stable and countGroups()==2)
+units[ground.name(1).." 1"].ammo=4
+failSpawn=true
+assert(deployZone(1,"b",40,40) and ack=="rejected" and #ground.records==3 and countGroups()==2)
+assert(load(section("function ground.restoreRecords","-- Paid neutral-site game charters")))()
+for _,r in ipairs(ground.records) do r.spawned=false end
+units={};groups={}
+local restore=ground.restoreRecords(ground.records[1],{})
+assert(#restore==2 and restore[1].id==1 and restore[2].id==3)
+assert(ground.spawn(base,restore,true) and #groups[name1]:getUnits()==2)
+print("Stable, separate deploy-zone groups, mixed additions, safe rejection and rehost passed")
+-- Native wire parser must understand the same independent batch and zone IDs.
+ground.cost=function() return 0 end
+assert(load(section("function ground.parse","function ground.say")))()
+local parsed=assert(ground.parse("1:5:a:1:10:20:0:10000@1Z1|2:5:a:1:100:200:0:10000@2Z2|3:5:c:1:50:60:0:10000@3Z1",100))
+assert(parsed[1].zone==1 and parsed[2].zone==2 and parsed[3].zone==1 and parsed[3].manualGroup==3)
+assert(not ground.parse("1:5:a:1:10:20:0:10000@1Z33",100))
+print("Native saved-zone wire passed")

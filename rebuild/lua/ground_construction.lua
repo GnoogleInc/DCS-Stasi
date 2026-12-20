@@ -44,9 +44,11 @@ function ground.parse(raw,credit)
             if not body or not x or not z or not h or math.abs(x)>1000000 or math.abs(z)>1000000 or h>6283 then return nil end
             row=body;relocation={x=x,z=z,heading=h}
         end
-        local manualGroup
+        local manualGroup,zone
         if row:find("@",1,true) then
-            local body,group=row:match("^(.+)@(%d+)$")
+            local body,group,zid=row:match("^(.+)@(%d+)Z(%d+)$")
+            if not body then body,group=row:match("^(.+)@(%d+)$") end
+            zone=tonumber(zid)
             if not body then return nil end
             row=body;manualGroup=tonumber(group)
         end
@@ -76,8 +78,9 @@ function ground.parse(raw,credit)
         if repair and (repair<1 or repair>1000000000) then return nil end
         if (ground.recipes[recipe].staticFarp or ground.recipes[recipe].farpSupport) and (salvage or repair) then return nil end
         if manualGroup and (manualGroup<1 or manualGroup>id or not ground.manual[recipe]) then return nil end
+        if zone and (not manualGroup or zone<1 or zone>32 or ground.recipes[recipe].staticFarp) then return nil end
         if relocation and (alive~="1" or ground.recipes[recipe].staticFarp or ground.recipes[recipe].farpSupport) then return nil end
-        records[id]={id=id,site=site,recipe=recipe,alive=alive=="1",x=x,z=z,heading=heading,health=health,salvage=salvage,repairSpent=repair,manualGroup=manualGroup,relocation=relocation}
+        records[id]={id=id,site=site,recipe=recipe,alive=alive=="1",x=x,z=z,heading=heading,health=health,salvage=salvage,repairSpent=repair,manualGroup=manualGroup,zone=zone,relocation=relocation}
     end
     local i,supportSites=1,{}
     while i<=#records do
@@ -86,7 +89,7 @@ function ground.parse(raw,credit)
             if records[i].manualGroup~=i then return nil end
             local n=1
             while records[i+n] and records[i+n].manualGroup==i do
-                if records[i+n].site~=records[i].site or recipe.staticFarp or ground.recipes[records[i+n].recipe].staticFarp then return nil end
+                if records[i+n].site~=records[i].site or records[i+n].zone~=records[i].zone or recipe.staticFarp or ground.recipes[records[i+n].recipe].staticFarp then return nil end
                 n=n+1
             end
             if n>24 then return nil end
@@ -100,6 +103,16 @@ function ground.parse(raw,credit)
             supportSites[site]=true
         end
         i=i+#package
+        end
+    end
+    local zoneCounts={}
+    for _,r in ipairs(records) do
+        if r.zone and r.alive then
+            local key=r.site..":"..r.zone
+            local group=zoneCounts[key] or {n=0,fire=false}
+            group.n=group.n+1;group.fire=group.fire or ground.recipes[r.recipe].fireSupport
+            if group.fire and group.n>1 then return nil end
+            zoneCounts[key]=group
         end
     end
     if ground.cost(records)>credit then return nil end
@@ -258,10 +271,11 @@ end
 -- Only our surviving stationary site objects may be rebuilt. The observed
 -- unit IDs and native group membership must match exactly. Leave damaged or
 -- expended game objects untouched; normal rehost remains the fallback.
-function ground.siteMerge(site)
+function ground.zoneGroupName(site,zone) return "Stasi Blue Deploy Zone "..site.." "..zone end
+function ground.siteMerge(site,zone)
     local merge={records={},groups={},units={}}
     for _,r in ipairs(ground.records) do
-        if r.site==site and r.alive and ground.recipes[r.recipe].airDefence then
+        if r.site==site and r.alive and (zone and r.zone==zone or not zone and not r.zone and ground.recipes[r.recipe].airDefence) then
             local name=ground.name(r.id).." 1"
             local u=Unit.getByName(name)
             if not r.spawned or r.recovering or not u or not u:isExist() or u:getLife()<=0 or u:getCoalition()~=BLUE or u:getTypeName()~=ground.recipes[r.recipe].native then
@@ -275,7 +289,7 @@ function ground.siteMerge(site)
             if r.spawnAmmo==nil or ammo==nil or ammo~=r.spawnAmmo then return nil,"existing site ammunition not full or unverified" end
             local g=u:getGroup()
             local groupName=g and g:isExist() and g:getName()
-            if not groupName or groupName:sub(1,#("Stasi Blue Air Defence "..site.." "))~="Stasi Blue Air Defence "..site.." " then return nil,"unexpected native site group" end
+            if not groupName or (zone and groupName~=ground.zoneGroupName(site,zone)) or (not zone and groupName:sub(1,#("Stasi Blue Air Defence "..site.." "))~="Stasi Blue Air Defence "..site.." ") then return nil,"unexpected native site group" end
             local p=u:getPoint();local forward=u:getPosition().x
             local angle=(math.atan2(forward.z,forward.x)+2*math.pi)%(2*math.pi)
             if not point(p) or not finite(angle) then return nil,"existing site position unavailable" end
@@ -316,13 +330,14 @@ function ground.spawn(b,records,restore,fieldCargo,merge)
     end
     local first=records[1]
     local airDefence=ground.recipes[first.recipe].airDefence
-    local name=airDefence and ("Stasi Blue Air Defence "..first.site.." "..first.id) or ground.name(first.id)
+    local zone=first.zone
+    local name=zone and ground.zoneGroupName(first.site,zone) or airDefence and ("Stasi Blue Air Defence "..first.site.." "..first.id) or ground.name(first.id)
     local units,placed,expected={},{},{}
     if Group.getByName(name) and not (merge and merge.groups[name]) then ground.blocked=true;return false,"group identity already exists" end
     for _,r in ipairs(records) do
         if r.alive then
             local recipe=ground.recipes[r.recipe]
-            if airDefence and (not recipe.airDefence or r.site~=first.site) then return false,"invalid site air defence group" end
+            if (zone and (r.zone~=zone or r.site~=first.site)) or (not zone and (r.zone or airDefence and (not recipe.airDefence or r.site~=first.site))) then return false,"invalid site air defence group" end
             local desc=Unit.getDescByName(recipe.native)
             if not desc or desc.category~=Unit.Category.GROUND_UNIT then return false,"model unavailable" end
             local unit=ground.name(r.id).." 1"
@@ -373,7 +388,7 @@ function ground.spawn(b,records,restore,fieldCargo,merge)
         if r.alive then
             r.spawned=true
             local unit=ground.name(r.id).." 1"
-            if airDefence then r.spawnAmmo=ground.ammoSignature(Unit.getByName(unit)) end
+            if zone or airDefence then r.spawnAmmo=ground.ammoSignature(Unit.getByName(unit)) end
             if r.relocation and not (merge and merge.units[unit]) then
                 r.x=r.relocation.x;r.z=r.relocation.z;r.heading=r.relocation.heading;r.relocation=nil
                 checkpointRequested=true
@@ -411,7 +426,7 @@ function ground.snapshot()
     ground.observe()
     local rows={}
     for i,r in ipairs(ground.records) do
-        rows[i]=table.concat({r.id,r.site,r.recipe,r.alive and 1 or 0,r.x,r.z,r.heading,r.health},":")..(r.repairSpent and ":"..(r.salvage or 0)..":"..r.repairSpent or r.salvage and ":"..r.salvage or "")..(r.manualGroup and "@"..r.manualGroup or "")..(r.alive and r.relocation and "!"..table.concat({r.relocation.x,r.relocation.z,r.relocation.heading},":") or "")
+        rows[i]=table.concat({r.id,r.site,r.recipe,r.alive and 1 or 0,r.x,r.z,r.heading,r.health},":")..(r.repairSpent and ":"..(r.salvage or 0)..":"..r.repairSpent or r.salvage and ":"..r.salvage or "")..(r.manualGroup and "@"..r.manualGroup or "")..(r.zone and "Z"..r.zone or "")..(r.alive and r.relocation and "!"..table.concat({r.relocation.x,r.relocation.z,r.relocation.heading},":") or "")
     end
     return #rows>0 and table.concat(rows,"|") or "none"
 end
@@ -910,10 +925,17 @@ end
 -- single native group per supply site without deleting live groups or merging
 -- damage/ammo in an active session. Ordinary groups use their original batches.
 function ground.restoreRecords(first,records)
+    if first.zone then
+        local out={}
+        for _,r in ipairs(ground.records) do
+            if r.alive and not r.spawned and r.site==first.site and r.zone==first.zone then out[#out+1]=r end
+        end
+        return out
+    end
     if ground.recipes[first.recipe].airDefence then
         local out={}
         for _,r in ipairs(ground.records) do
-            if r.alive and not r.spawned and r.site==first.site and ground.recipes[r.recipe].airDefence then out[#out+1]=r end
+            if r.alive and not r.spawned and r.site==first.site and not r.zone and ground.recipes[r.recipe].airDefence then out[#out+1]=r end
         end
         return out
     end
@@ -1329,7 +1351,7 @@ function ground.manualDeploy(b,q)
             debugAck(q.request,"rejected","Place each game fire support unit individually");return false
         end
         local isDefence=recipe.airDefence==true
-        if defenceDraft~=nil and defenceDraft~=isDefence then
+        if not q.deployZone and defenceDraft~=nil and defenceDraft~=isDefence then
             debugAck(q.request,"rejected","Deploy air defence separately from other ground equipment");return false
         end
         defenceDraft=isDefence
@@ -1348,7 +1370,7 @@ function ground.manualDeploy(b,q)
         end
         cost=cost+recipe.points
         records[i]={id=#ground.records+i,site=site,recipe=item.recipe,alive=true,x=item.x,z=item.z,
-            heading=math.floor(item.heading*math.pi/180*1000+0.5),health=10000,manualGroup=#ground.records+1}
+            heading=math.floor(item.heading*math.pi/180*1000+0.5),health=10000,manualGroup=#ground.records+1,zone=not recipe.staticFarp and q.deployZone or nil}
     end
     if #ground.records+#records>ground.limit or ground.siteAvailable(site)<cost then
         debugAck(q.request,"rejected","Insufficient supplies or construction slots");return false
@@ -1357,19 +1379,38 @@ function ground.manualDeploy(b,q)
     -- automatic displacement, generated support units or preset package.
     local merged,waiting=nil,nil
     local toSpawn=records
-    if defenceDraft then
-        local merge,reason=ground.siteMerge(site)
+    local zone=records[1].zone
+    if zone then
+        local fire=false
+        for _,r in ipairs(records) do fire=fire or ground.recipes[r.recipe].fireSupport end
+        local existing=0
+        for _,r in ipairs(ground.records) do
+            if r.alive and r.site==site and r.zone==zone then
+                existing=existing+1;fire=fire or ground.recipes[r.recipe].fireSupport
+            end
+        end
+        if fire and existing+#records>1 then
+            debugAck(q.request,"rejected","Dedicated fire-support equipment requires its own deploy zone");return false
+        end
+    end
+    if zone or defenceDraft then
+        local merge,reason=ground.siteMerge(site,zone)
         if merge and #merge.records>0 then
             merged=merge;toSpawn={}
             for _,r in ipairs(merge.records) do toSpawn[#toSpawn+1]=r end
             for _,r in ipairs(records) do toSpawn[#toSpawn+1]=r end
-        elseif not merge then waiting=reason end
+        elseif not merge then
+            if zone then
+                debugAck(q.request,"rejected","Zone expansion deferred; existing group unchanged: "..tostring(reason));return false
+            end
+            waiting=reason
+        end
     end
     local ok,reason=ground.spawn(b,toSpawn,false,false,merged)
     if not ok then debugAck(q.request,ground.blocked and "review" or "rejected",reason);return true end
     for _,r in ipairs(records) do ground.records[r.id]=r end
     checkpointRequested=true
-    local detail=waiting and "; separate group until save/rehost: "..waiting or defenceDraft and "; expanded shared site group" or ""
+    local detail=zone and ("; shared deploy zone "..zone.." group") or waiting and "; separate group until save/rehost: "..waiting or defenceDraft and "; expanded shared site group" or ""
     debugAck(q.request,"applied","Placed "..#records.." selected items"..detail)
     return true
 end
@@ -1426,7 +1467,14 @@ function ground.publishFireOrders(now)
 end
 function ground.manualMove(q)
     local r=ground.records[q.move]
-    local group=r and Group.getByName(ground.name(q.move))
+    local group=r and Group.getByName(r.zone and ground.zoneGroupName(r.site,r.zone) or ground.name(q.move))
+    if r and r.zone then
+        for _,member in ipairs(ground.records) do
+            if member.alive and member.site==r.site and member.zone==r.zone and (ground.recipes[member.recipe].airDefence or ground.recipes[member.recipe].fireSupport) then
+                debugAck(q.request,"rejected","Air defence or dedicated fire support zone cannot be moved as a group");return false
+            end
+        end
+    end
     if not group or not group:isExist() or ground.recipes[r.recipe].staticFarp or ground.recipes[r.recipe].airDefence then
         debugAck(q.request,"rejected","Group is unavailable");return false
     end

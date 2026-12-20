@@ -34,7 +34,7 @@ marker(21,"zone 2 marker 1",100,100)
 assert(ground.deployZones.revisions[1]==version)
 ground.publishZones(1);assert(report:find("1:131:"..version..":",1,true))
 assert(ground.zoneDeploy({}, {zone=1,zoneRevision=version,zoneSite=131,zoneItems={"game","game","game"},request="test"}))
-assert(order.actualSite==131 and #order.items==3)
+assert(order.actualSite==131 and order.deployZone==1 and #order.items==3)
 for i,p in ipairs(order.items) do
  assert(ground.zoneInside(v,p) and p.x>2150)
  for j=1,i-1 do assert(distance(p,order.items[j])>=24^2) end

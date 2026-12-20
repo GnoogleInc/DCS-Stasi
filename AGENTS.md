@@ -145,7 +145,9 @@ Continue working until a substantial gameplay increment is completed or a genuin
   vertices). Commander remains the host-only authority for purchases and orders.
   Marker creation alone must never spend supplies or spawn equipment.
 - Automatically place requested quantities of game objects inside the selected
-  deploy zone. Preserve existing equipment on expansion. Reject unsuitable terrain,
+  deploy zone. Persist one native ground group identity per deployment zone and
+  supply location; never silently split an expansion into another group. Preserve
+  existing equipment on expansion. Reject unsuitable terrain,
   runway/parking positions and insufficient zone space; do not reject explicit
   individual relocation solely because of overlapping objects.
 - Maintain the native mission integration, current-release save integrity and

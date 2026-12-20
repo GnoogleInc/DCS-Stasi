@@ -487,7 +487,7 @@ function mapUnitRows(){
  if(live)return [...(live.units||[]),...(state?.checkpointInventory?.ground||[]).filter(r=>['farp','farp_field'].includes(r.recipe)&&r.alive).map(r=>({side:2,category:'ground',group:'Stasi FARP '+r.id,name:'Saved FARP #'+r.id,type:'FARP foundation (saved)',x:r.x,z:r.z,health:r.health,id:r.id,refund:0,repair:0}))];
  return (state?.checkpointInventory?.ground||[]).filter(r=>r.alive).map(r=>{
   const [raw,index]=(r.recipe==='farp_field'?'farp':r.recipe).split('__'),key=raw.replace(/_supply$/,''),recipe=reference?.construction?.recipes?.find(x=>x.id===key),member=Number(index||1);
-  return {side:2,category:'ground',group:['farp','farp_field'].includes(r.recipe)?'Stasi FARP '+r.id:'Stasi Blue Ground '+(r.id-member+1),name:['farp','farp_field'].includes(r.recipe)?'Saved FARP #'+r.id:'Saved unit #'+r.id,type:raw!==key&&member>Number(recipe?.components?.length||0)?'M818 ammunition truck':recipe?.label||key,x:r.x,z:r.z,health:r.health,id:r.id,refund:0};
+  return {side:2,category:'ground',group:['farp','farp_field'].includes(r.recipe)?'Stasi FARP '+r.id:r.zone?'Stasi Blue Deploy Zone '+r.site+' '+r.zone:'Stasi Blue Ground '+(r.id-member+1),name:['farp','farp_field'].includes(r.recipe)?'Saved FARP #'+r.id:'Saved unit #'+r.id,type:raw!==key&&member>Number(recipe?.components?.length||0)?'M818 ammunition truck':recipe?.label||key,x:r.x,z:r.z,health:r.health,id:r.id,refund:0};
  });
 }
 const unitKey=u=>JSON.stringify([u.side,u.category,u.name]);
@@ -793,7 +793,7 @@ function mapAirDefencePanel(selected){
  const name=selected?.name|| (localSource?'FARP #'+localSource:currentMapSites().find(s=>s.id===site)?.name||'Rayak');
  const prefix=red?'Stasi Red '+site+' ':'Stasi Blue Air Defence '+site+' ';
  const models=new Set(recipes.filter(r=>r.category==='Air defence').flatMap(r=>r.components||[r.native]));
- const groups=live?mapGroups((live.units||[]).filter(u=>u.category==='ground'&&u.side===(red?1:2)&&u.group.startsWith(prefix)&&models.has(u.type))):[];
+ const groups=live?mapGroups((live.units||[]).filter(u=>u.category==='ground'&&u.side===(red?1:2)&&(u.group.startsWith(prefix)||!red&&u.group.startsWith('Stasi Blue Deploy Zone '+site+' '))&&models.has(u.type))):[];
  const draft=red||localSource!==groundSite?[]:groundDraft.map(r=>items.find(i=>i.id===r.recipe)).filter(i=>i?.category==='Air defence').map(i=>({type:i.native}));
  const view=(title,units)=>{
   const checks=airDefenceChecklist(units,recipes.filter(r=>red?r.faction!=='blue':r.faction!=='red'));
@@ -808,9 +808,9 @@ function mapAirDefencePanel(selected){
   return '<h4>'+esc(title)+'</h4><p>'+units.length+' observed or selected equipment item(s)</p>'+(rows.length?'<div class="tablewrap"><table><thead><tr><th>Game preset</th><th>Missing from this group</th></tr></thead><tbody>'+rows.map(r=>'<tr><td>'+r[0]+'</td><td>'+r[1]+'</td></tr>').join('')+'</tbody></table></div>':'<p>No multi-component catalogue preset identified.</p>');
  };
  return '<section class="placement"><h3>Air defence · '+esc(name)+'</h3>'+
- (!live?'<p>Awaiting live unit report; readiness unknown.</p>':groups.length?'<p>'+groups.length+' native group(s). '+(groups.length>1&&!red?'Some equipment awaits consolidation on the next save/rehost. Live expansion will not rebuild damaged, occupied or expended units.':'')+(live.limited?' Census capped; missing items may be unreported.':'')+'</p>'+groups.map((g,i)=>view('Native group '+(i+1),g.units)).join(''):'<p>No matching live group reported.</p>')+
+ (!live?'<p>Awaiting live unit report; readiness unknown.</p>':groups.length?'<p>'+groups.length+' native group(s). '+(groups.length>1&&!red?'Separate deploy zones have separate groups. Live expansion will not rebuild damaged, occupied or expended units.':'')+(live.limited?' Census capped; missing items may be unreported.':'')+'</p>'+groups.map((g,i)=>view('Native group '+(i+1),g.units)).join(''):'<p>No matching live group reported.</p>')+
  (draft.length?view(groups.length?'Projected site group after expansion':'Unsubmitted placement draft',[...groups.flatMap(g=>g.units),...draft]):'')+
- '<p>Choose a deploy zone and the number of additional components. New items join the existing native site group when it is safe to rebuild; otherwise they consolidate on saved rehost. Preset checklist only; actual DCS operation is not verified.</p></section><hr>';
+ '<p>Choose a deploy zone and the number of additional components. Each deploy zone has one native ground group. Expansion is refused if that group cannot safely be rebuilt. Preset checklist only; actual DCS operation is not verified.</p></section><hr>';
 }
 function groundCanSubmit(){return !!(state?.groundControl?.enabled&&!networkError&&debugToken&&!groundRequest&&!groundSubmitting)}
 function deployZones(){return networkError?[]:(state?.deployZones||[])}
@@ -826,6 +826,16 @@ function zoneCanDeploy(zone,system){
  const special=draft.some(c=>manualItems().find(i=>i.id===c.recipe)?.fireSupport||c.recipe==='farp');
  return !!(groundCanSubmit()&&zone&&(zone.site!==0||(total===1&&draft[0]?.recipe==='farp'))&&total>0&&total<=24&&(!special||total===1));
 }
+function moveGroupId(g){
+ if(g?.side!==2||g.category!=='ground')return 0;
+ if(/^Stasi Blue Ground \d+$/.test(g.name))return Number(g.name.split(' ').pop());
+ if(/^Stasi Blue Deploy Zone \d+ \d+$/.test(g.name)){
+  const blocked=new Set(manualItems().filter(i=>i.category==='Air defence'||i.fireSupport).map(i=>i.native));
+  if(g.units.some(u=>blocked.has(u.type)))return 0;
+  return g.units.find(u=>u.id)?.id||0;
+ }
+ return 0;
+}
 function mapGroundPanel(g,selectedSite){
  const items=manualItems(),systems=placementSystems(),enabled=groundCanSubmit(),zones=deployZones();
  const zone=zones.find(z=>z.id===groundZone)||zones.find(z=>z.site===selectedSite?.id)||zones[0];
@@ -838,9 +848,9 @@ function mapGroundPanel(g,selectedSite){
  if(system&&(!Array.isArray(groundZoneCounts[system.id])||groundZoneCounts[system.id].length!==components.length))groundZoneCounts[system.id]=components.map(c=>c.count);
  const draft=zoneDraft(system);
  const total=draft.reduce((n,c)=>n+c.count,0),cost=draft.reduce((n,c)=>n+c.count*(items.find(i=>i.id===c.recipe)?.points||0),0);
- const liveRows=zone?mapUnitRows().filter(u=>u.side===2&&u.category==='ground'&&insideSite({shape:2,vertices:zone.vertices},u)):[];
+ const liveRows=zone?mapUnitRows().filter(u=>u.side===2&&u.category==='ground'&&u.group==='Stasi Blue Deploy Zone '+zone.site+' '+zone.id):[];
  const selectedUnit=mapUnitRows().find(u=>unitKey(u)===mapUnit);
- const group=g?.side===2&&g?.category==='ground'&&/^Stasi Blue Ground \d+$/.test(g.name)?Number(g.name.split(' ').pop()):0;
+ const group=moveGroupId(g);
  const special=draft.some(c=>items.find(i=>i.id===c.recipe)?.fireSupport||c.recipe==='farp');
  const permitted=zoneCanDeploy(zone,system);
  return '<div class="placement"><h3>Deploy zones</h3><p>In DCS F10, create Blue markers named <strong>zone marker 1</strong>, <strong>zone marker 2</strong>, <strong>zone marker 3</strong> in boundary order. Use <strong>zone 2 marker 1</strong> etc. for another zone. Edit or delete markers to change it.</p>'+
@@ -848,12 +858,12 @@ function mapGroundPanel(g,selectedSite){
  '<label>Item type<select id="groundCategory">'+categories.map(v=>option(v,v,groundSystemCategory)).join('')+'</select></label>'+
  '<label>System<select id="groundSystem">'+choices.map(r=>option(r.id,r.label,groundSystem)).join('')+'</select></label>'+
  (components.length?'<div class="component-list"><p><strong>'+esc(system.label)+'</strong> · quantities to <em>add</em>, not replace</p><div class="stock-links"><button id="groundSelectAll">Preset quantities</button><button id="groundSelectNone">Set all to zero</button></div>'+
- components.map((c,i)=>'<label style="display:flex;gap:8px;align-items:center;margin:8px 0"><input style="width:64px" type="number" min="0" max="24" step="1" data-ground-count="'+i+'" value="'+groundZoneCounts[system.id][i]+'"><span>'+esc(c.native)+'</span><small>'+number(c.item.points)+' supplies each · '+liveRows.filter(u=>u.type===c.native).length+' observed in zone</small></label>').join('')+'</div>':'<p>No placeable components.</p>')+
+ components.map((c,i)=>'<label style="display:flex;gap:8px;align-items:center;margin:8px 0"><input style="width:64px" type="number" min="0" max="24" step="1" data-ground-count="'+i+'" value="'+groundZoneCounts[system.id][i]+'"><span>'+esc(c.native)+'</span><small>'+number(c.item.points)+' supplies each · '+liveRows.filter(u=>u.type===c.native).length+' assigned to zone group</small></label>').join('')+'</div>':'<p>No placeable components.</p>')+
  '<p>'+total+' additional unit(s) · '+number(cost)+' supplies'+(zone?.site>=1000?' from selected FARP':' from HQ construction stock')+'</p>'+
  '<button id="groundZoneDeploy" '+(enabled&&permitted?'':'disabled')+'>Add equipment to zone</button>'+
  (zone&&zone.site===0?'<p>Zone must be within a friendly location to add ground equipment. A field FARP is subject to local field supply checks.</p>':'')+
  (total>24?'<p>Maximum 24 additions per order. Submit another order to expand further.</p>':'')+
- (special&&total>1?'<p>FARP and dedicated fire-support units require single-unit orders.</p>':'')+
+ (special&&total>1?'<p>FARP and dedicated fire-support units require single-unit orders; dedicated fire support needs its own zone.</p>':'')+
  '<div class="stock-links"><button id="groundMoveMode" '+(enabled&&group?'':'disabled')+'>Move selected group</button><button id="groundUnitMode" '+(enabled&&relocatableUnit(selectedUnit)?'':'disabled')+'>Move selected unit</button></div>'+
  (Number.isInteger(groundDestination?.x)?'<p>Destination: '+groundDestination.x+', '+groundDestination.z+'</p>'+
  (groundDestination.unit?'<label>New heading (degrees)<input id="relocationHeading" type="number" min="0" max="359" value="'+groundDestination.heading+'"></label><button id="groundRelocateConfirm" '+(enabled?'':'disabled')+'>Stage relocation</button> <button id="groundDriveConfirm" '+(enabled?'':'disabled')+'>Drive now (single mobile unit)</button> <button id="groundCancelMove">Cancel</button>':'<button id="groundMoveConfirm" '+(enabled?'':'disabled')+'>Confirm group move</button>'):'')+
@@ -1058,7 +1068,7 @@ function bindMap(){
  click('groundRelocateConfirm',()=>confirmRelocate(false));
  click('groundDriveConfirm',()=>confirmRelocate(true));
  click('groundCancelMove',()=>{groundDestination=null;groundMode='';render(true)});
- click('groundMoveMode',()=>{const g=mapGroups(mapUnitRows()).find(v=>v.key===mapGroup);if(g){groundDestination={group:Number(g.name.split(' ').pop())};groundMode='move';measuring=false;followUnit=false;render(true)}});
+ click('groundMoveMode',()=>{const g=mapGroups(mapUnitRows()).find(v=>v.key===mapGroup);if(moveGroupId(g)){groundDestination={group:moveGroupId(g)};groundMode='move';measuring=false;followUnit=false;render(true)}});
  click('groundClear',()=>{groundDraft=[];groundPlacementQueue=[];groundDestination=null;groundMode='';groundMessage='';render(true)});
  click('groundDeploy',()=>postGround({action:'place',site:groundSite,items:groundDraft.map(r=>({...r}))}));
  click('groundMoveConfirm',()=>{if(Number.isInteger(groundDestination?.x))postGround({action:'move',...groundDestination})});

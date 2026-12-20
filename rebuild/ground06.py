@@ -128,12 +128,14 @@ def validate(records,territory):
     if not isinstance(records,list) or len(records)>LIMIT:
         raise ValueError('Invalid ground record count')
     for i,r in enumerate(records,1):
-        if not isinstance(r,dict) or set(r)-{'salvage','repair_spent','manual_group','relocation'}!=set(FIELDS) or type(r['id']) is not int or r['id']!=i:
+        if not isinstance(r,dict) or set(r)-{'salvage','repair_spent','manual_group','zone','relocation'}!=set(FIELDS) or type(r['id']) is not int or r['id']!=i:
             raise ValueError('Invalid ground identity')
         if not isinstance(r['recipe'],str) or r['recipe'] not in RECIPES or not isinstance(r['site'],str):
             raise ValueError('Invalid construction origin or recipe')
         if 'manual_group' in r and (type(r['manual_group']) is not int or not 1<=r['manual_group']<=i or r['recipe'] not in MANUAL):
             raise ValueError('Invalid manual group')
+        if 'zone' in r and (type(r['zone']) is not int or not 1<=r['zone']<=32 or 'manual_group' not in r or RECIPES[r['recipe']].get('static_farp')):
+            raise ValueError('Invalid deployment zone identity')
         if r['site'] in TERRITORY_SITES:
             if RECIPES[r['recipe']].get('farp_support') or (r['site']!=HQ and RECIPES[r['recipe']].get('static_farp')): raise ValueError('Invalid territory construction origin')
         else:
@@ -167,7 +169,7 @@ def validate(records,territory):
             if ident!=i+1: raise ValueError('Invalid manual group start')
             end=i+1
             while end<len(records) and records[end].get('manual_group')==ident: end+=1
-            if end-i>24 or any(r['site']!=records[i]['site'] for r in records[i:end]) or (end-i>1 and any(RECIPES[r['recipe']].get('static_farp') for r in records[i:end])):
+            if end-i>24 or any(r['site']!=records[i]['site'] or r.get('zone')!=records[i].get('zone') for r in records[i:end]) or (end-i>1 and any(RECIPES[r['recipe']].get('static_farp') for r in records[i:end])):
                 raise ValueError('Invalid manual group composition')
             for r in records[i:end]:
                 if RECIPES[r["recipe"]].get("farp_support"):
@@ -182,6 +184,13 @@ def validate(records,territory):
             if records[i]['site'] in support_sites: raise ValueError('Duplicate FARP service package')
             support_sites.add(records[i]['site'])
         i+=len(package)
+    zone_members={}
+    for r in records:
+        if r['alive'] and 'zone' in r:
+            zone_members.setdefault((r['site'],r['zone']),[]).append(r)
+    for members in zone_members.values():
+        if len(members)>1 and any(RECIPES[r['recipe']].get('fire_support') for r in members):
+            raise ValueError('Dedicated fire support requires its own zone')
     return [dict(r) for r in records]
 
 
@@ -190,7 +199,7 @@ def advance(previous,records,territory):
     if len(records)<len(previous):
         raise ValueError('Ground records disappeared')
     for old,new in zip(previous,records):
-        if (any(old[k]!=new[k] for k in ('id','site','recipe')) or old.get('manual_group')!=new.get('manual_group')) or (not old['alive'] and new['alive']):
+        if (any(old[k]!=new[k] for k in ('id','site','recipe')) or old.get('manual_group')!=new.get('manual_group') or old.get('zone')!=new.get('zone')) or (not old['alive'] and new['alive']):
             raise ValueError('Ground identity, losses or damage changed illegally')
         if RECIPES[old['recipe']].get('static_farp') and any(old[k]!=new[k] for k in ('x','z','heading')):
             raise ValueError('FARP position cannot change')
@@ -226,7 +235,7 @@ def spent(records):
 
 def wire(records):
     return '|'.join(':'.join(str(int(r[k])) if k=='alive' else str(r[k]) for k in FIELDS)
-                    +(':'+str(r.get('salvage',0))+':'+str(r['repair_spent']) if 'repair_spent' in r else ':'+str(r['salvage']) if 'salvage' in r else '')  + ('@'+str(r['manual_group']) if 'manual_group' in r else '') + ('!'+':'.join(str(r['relocation'][k]) for k in ('x','z','heading')) if 'relocation' in r else '') for r in records) or 'none'
+                    +(':'+str(r.get('salvage',0))+':'+str(r['repair_spent']) if 'repair_spent' in r else ':'+str(r['salvage']) if 'salvage' in r else '')  + ('@'+str(r['manual_group']) if 'manual_group' in r else '') + ('Z'+str(r['zone']) if 'zone' in r else '') + ('!'+':'.join(str(r['relocation'][k]) for k in ('x','z','heading')) if 'relocation' in r else '') for r in records) or 'none'
 
 
 def parse(raw,territory):
@@ -250,7 +259,10 @@ def parse(raw,territory):
             r['salvage']=int(fields[8])
         if len(fields)==len(FIELDS)+2:
             r['repair_spent']=int(fields[9])
-        if sep: r['manual_group']=int(group)
+        if sep:
+            batch,zsep,zone=group.partition('Z')
+            r['manual_group']=int(batch)
+            if zsep: r['zone']=int(zone)
         if has_move:
             parts=move.split(':')
             if len(parts)!=3: raise ValueError('Invalid relocation wire')
