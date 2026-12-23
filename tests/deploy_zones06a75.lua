@@ -1,5 +1,6 @@
 -- Test the native marker polygon and quantity planner with mock game terrain.
 ground={hq=131,records={},limit=300,recipes={game={native="test",points=10,airDefence=true}}}
+function ground.buildLimit()return ground.limit end
 local site={id=131,x=1000,z=0,radius=3000,owner="blue"}
 territoryMap={sites={site}};territoryCapture={byId={[131]=site}}
 garrison={inside=function(s,p)return (s.x-p.x)^2+(s.z-p.z)^2<s.radius^2 end}

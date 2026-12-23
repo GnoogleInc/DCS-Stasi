@@ -209,8 +209,8 @@ function callbacks.onSimulationFrame()
     end
     local resume=io.open(lfs.writedir().."StasiDebug/restore.txt","rb")
     if resume then
-        local packet=resume:read(262144);resume:close()
-        if not packet or #packet>=262144 or not packet:match("^[%w _/%-%.:;|~]+$") then
+        local packet=resume:read(1048576);resume:close()
+        if not packet or #packet>=1048576 or not packet:match("^[%w _/%-%.:;|~@!]+$") then
             reportRestore("invalid restore file")
             return
         end
@@ -243,7 +243,7 @@ function callbacks.onSimulationFrame()
         local raw=playerBudget:read(192);playerBudget:close()
         local session,cash,debt,discount,allowance,committed,refundCommitted=(raw or ""):match("^([a-f0-9]+)|(%d+)|(%d+)|(%d+)|(%d+)|(%d+)|(%d+)$")
         cash,debt,discount,allowance,committed,refundCommitted=tonumber(cash),tonumber(debt),tonumber(discount),tonumber(allowance),tonumber(committed),tonumber(refundCommitted)
-        if raw~=playerBudgetApplied and session and #session==32 and cash and cash<1e12 and debt and debt<1e12 and allowance and allowance<=cash and committed and committed<1e12 and refundCommitted and refundCommitted<=committed and (discount==0 or discount==10) then
+        if raw~=playerBudgetApplied and session and #session==32 and cash and cash<1e12 and debt and debt<1e12 and allowance and allowance<=cash and committed and committed<1e12 and refundCommitted and refundCommitted<=committed and (discount==0 or (discount>=10 and discount<=20 and discount%2==0)) then
             local code=string.format("if StasiDebug and StasiDebug.playerEconomy then return StasiDebug.playerEconomy(%q,%.0f,%.0f,%d,%.0f,%.0f,%.0f) end return 'unavailable'",session,cash,debt,discount,allowance,committed,refundCommitted)
             local dispatch="if StasiDebug then "..code.." end if a_do_script then return a_do_script("..string.format("%q",code)..") end return 'unavailable'"
             local ok,result=pcall(net.dostring_in,"mission",dispatch)
@@ -299,7 +299,7 @@ function callbacks.onSimulationFrame()
     if action=="reload" and ((kind~="Arrival" and kind~="Rollback") or qty~=1 or cargo~="") then return end
     if action=="recover" or action=="repair" then
         local ident=kind:match("^g?(%d+)$")
-        if qty~=1 or cargo~="" or not ident or #ident>3 or tonumber(ident)<1 or tonumber(ident)>300 then return end
+        if qty~=1 or cargo~="" or not ident or #ident>4 or tonumber(ident)<1 or tonumber(ident)>2400 then return end
     end
     if (action=="place" or action=="move" or action=="relocate" or action=="capture" or action=="capture_route" or action=="fire_order" or action=="zone_edit") and (kind~="Map" or qty~=1 or #cargo>3000 or cargo:sub(1,1)~=(action=="place" and "P" or action=="move" and "M" or action=="relocate" and "R" or action=="capture" and "C" or action=="capture_route" and "W" or action=="zone_edit" and "Z" or "F")) then return end
     if id==lastId then return end

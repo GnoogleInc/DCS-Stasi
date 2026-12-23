@@ -2,7 +2,7 @@
 -- internal-cargo mass; not an imported CTLD library or physical crate.
 local transport={records={},menus={},active={},limit=512,capacity=2000,carriers=__CARRIERS__,amounts=__AMOUNTS__,unitCargo={},unitCaps=__UNIT_CAPS__}
 function transport.split(raw)
-    local a,b=raw:match("^([^~]+)~([^~]+)$")
+    local a,b=raw:match("^([^~]+)~(.+)$")
     if a then return a,b end
     if raw:find("~",1,true) then return nil,nil end
     return raw,"none"
@@ -70,7 +70,7 @@ end
 function transport.snapshot()
     local parts={}
     for i,r in ipairs(transport.records) do parts[i]=table.concat({r.id,r.amount,r.state,r.destination},":")..(r.recipe and ":"..r.recipe or (r.state=="f" or r.state=="b") and (":"..r.x..":"..r.z) or "") end
-    return #parts>0 and table.concat(parts,"|") or "none"
+    return (#parts>0 and table.concat(parts,"|") or "none").."~"..ground.charterSnapshot(timer.getTime()).."~"..garrison.outageSnapshot(timer.getTime())
 end
 function transport.stock(id)
     local base=ground.records[id]
@@ -120,7 +120,7 @@ function ground.unloadUnitCargo(b,q)
     end
     r.queued=nil
     local package=ground.packages[ground.build[r.recipe]]
-    if #ground.records+#package>ground.limit then transport.message(args.gid,"Ground record limit reached");return false end
+    if #ground.records+#package>ground.buildLimit() then transport.message(args.gid,"Ground record limit reached");return false end
     local p=u:getPoint()
     local records,why=ground.planPositions(b,{x=p.x,z=p.z,radius=140,spacing=20},ground.hq,package,true)
     if not records then transport.message(args.gid,"Unload refused: "..tostring(why));return false end
@@ -163,7 +163,7 @@ function transport.command(args)
             if cargo then transport.message(args.gid,"Unload your current cargo first");return end
             local package=ground.packages[ground.build[args.recipe]]
             local amount=ground.recipes[package[1]].points
-            if #transport.records>=transport.limit or ground.available()<amount or #ground.records+#package>ground.limit then
+            if #transport.records>=transport.limit or ground.available()<amount or #ground.records+#package>ground.buildLimit() then
                 transport.message(args.gid,"Insufficient supplies or record capacity");return
             end
             for _,k in ipairs(package) do
@@ -317,7 +317,7 @@ ground.buildFieldFarp=function(b,q)
             selected[#selected+1]=r;total=total+r.amount
         end
     end
-    if total<250 or total>2250 or #ground.records>=ground.limit then
+    if total<250 or total>2250 or #ground.records>=ground.buildLimit() then
         local reason="Field FARP needs 250-2250 deposited points within 150 m and a free construction ID"
         if q.request then debugAck(q.request,"rejected",reason) else ground.say(reason) end;return false
     end

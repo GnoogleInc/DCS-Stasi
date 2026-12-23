@@ -3,7 +3,7 @@ local ground={manual=__MANUAL__,recipes=__RECIPES__,packages=__PACKAGES__,build=
     records={},credit=0,seen={},queue={},blocked=false}
 function ground.cost(records)
     local total=0
-    for _,r in ipairs(records) do total=total+(r.site<1000 and ground.recipes[r.recipe].points or 0)+(r.repairSpent or 0) end
+    for _,r in ipairs(records) do total=total+(r.site<5000 and ground.recipes[r.recipe].points or 0)+(r.repairSpent or 0) end
     return total
 end
 function ground.available()
@@ -11,12 +11,12 @@ function ground.available()
 end
 function ground.localSpent(records,id)
     local total=0
-    for _,r in ipairs(records) do if r.site==1000+id then total=total+ground.recipes[r.recipe].points end end
+    for _,r in ipairs(records) do if r.site==5000+id then total=total+ground.recipes[r.recipe].points end end
     return total
 end
 function ground.siteAvailable(site)
-    if site<1000 then return ground.available() end
-    return ground.localStock and ground.localStock(site-1000) or 0
+    if site<5000 then return ground.available() end
+    return ground.localStock and ground.localStock(site-5000) or 0
 end
 function ground.componentShare(recipe)
     local entry=ground.recipes[recipe]
@@ -68,10 +68,10 @@ function ground.parse(raw,credit)
         id,site,x,z,heading,health=tonumber(id),tonumber(site),tonumber(x),tonumber(z),tonumber(heading),tonumber(health)
         if not id or id~=#records+1 or id>ground.limit or not site or not ground.recipes[recipe] or
             math.abs(x)>1000000 or math.abs(z)>1000000 or heading>6283 or health>10000 or (alive=="1")~=(health>0) then return nil end
-        if site<1000 then
+        if site<5000 then
             if not territoryCapture.byId[site] or ground.recipes[recipe].farpSupport or (site~=ground.hq and ground.recipes[recipe].staticFarp) then return nil end
         else
-            local origin=records[site-1000]
+            local origin=records[site-5000]
             if not origin or not ground.recipes[origin.recipe].staticFarp or ground.recipes[recipe].staticFarp then return nil end
         end
         if salvage and (alive=="1" or salvage<1 or salvage>ground.recoveryValue(recipe,10000)) then return nil end
@@ -157,7 +157,7 @@ function ground.sitePosition(b,p,desc,restore,site,support,fieldCargo,allowOverl
         return ground.remoteFarpPosition(b,p,footprint(desc,10),restore,nil,allowOverlap)
     end
     if site==ground.hq then return ground.position(b,p,desc,restore,context,allowOverlap) end
-    if site<1000 then
+    if site<5000 then
         local s=territoryCapture.byId[site]
         if not s or not restore and (s.owner~="blue" or not garrison.inside(s,p)) then return false end
         if s.kind=="airbase" then
@@ -167,7 +167,7 @@ function ground.sitePosition(b,p,desc,restore,site,support,fieldCargo,allowOverl
         return ground.remoteFarpPosition(b,p,footprint(desc,10),restore,context,allowOverlap)
     end
     if not restore then
-        local origin=ground.liveFarp(site-1000)
+        local origin=ground.liveFarp(site-5000)
         if not origin then return false end
         local d=distance(p,origin)
         if support then
@@ -544,7 +544,7 @@ function ground.observe()
                 local life=u:getLife()/u:getLife0()
                 assert(point(p) and finite(angle) and finite(life),"ground observation unavailable")
                 r.x=math.floor(p.x+0.5);r.z=math.floor(p.z+0.5)
-                r.heading=math.min(6283,math.floor(angle*1000+0.5))
+                r.heading=math.min(6283,math.floor(angle*5000+0.5))
                 -- Preserve observed damage metadata; native damage restoration
                 -- is not assumed to exist. No free ledger repair on rehost.
                 r.health=math.min(r.health,math.max(1,math.floor(life*10000)))
@@ -703,7 +703,7 @@ end
 function ground.provisionAmmo(b,r)
     if ground.hasAmmoSupplier(r) then return end
     local recipe=ground.recipes.ammo_truck
-    if #ground.records>=ground.limit or ground.siteAvailable(r.site)<recipe.points then
+    if #ground.records>=ground.buildLimit() or ground.siteAvailable(r.site)<recipe.points then
         ground.say("No nearby ammunition truck; build ammo_truck when supplies permit");return
     end
     local desc=Unit.getDescByName(recipe.native)
@@ -733,10 +733,10 @@ function ground.addFarpSupport(b,now)
         if ground.recipes[r.recipe].farpSupport then existing[r.site]=true end
     end
     for _,r in ipairs(ground.records) do
-        local site=1000+r.id
+        local site=5000+r.id
         if ground.recipes[r.recipe].staticFarp and not existing[site] and ground.liveFarp(r.id) and now>=(r.supportRetry or 0) then
             r.supportRetry=now+60
-            if #ground.records+3>ground.limit then ground.say("FARP "..r.id..": service record limit reached");return false end
+            if #ground.records+3>ground.buildLimit() then ground.say("FARP "..r.id..": service record limit reached");return false end
             local pending,placed={},{}
             for j,k in ipairs(ground.packages.farp_support) do
                 local desc=Unit.getDescByName(ground.recipes[k].native)
@@ -772,7 +772,7 @@ function ground.pollFarpService(now)
     local supports={}
     for _,r in ipairs(ground.records) do
         if ground.recipes[r.recipe].farpSupport and r.alive and r.spawned then
-            local origin=ground.records[r.site-1000]
+            local origin=ground.records[r.site-5000]
             local u=Unit.getByName(ground.name(r.id).." 1")
             if origin and u and u:isExist() and u:getLife()>0 and u:getCoalition()==BLUE and distance(u:getPoint(),origin)<=150^2 then
                 supports[origin.id]=supports[origin.id] or {}
@@ -876,7 +876,7 @@ function ground.planPositions(b,q,site,package,fieldCargo)
     for i,k in ipairs(package) do
         local recipe=ground.recipes[k]
         local record={id=#ground.records+i,site=site,recipe=k,alive=true,
-            x=candidates[1].x,z=candidates[1].z,heading=math.min(6283,math.floor(radians*1000+0.5)),health=10000}
+            x=candidates[1].x,z=candidates[1].z,heading=math.min(6283,math.floor(radians*5000+0.5)),health=10000}
         records[i]=record
         if recipe.staticFarp then
             if #package~=1 then return nil,"unexpected FARP package" end
@@ -932,7 +932,7 @@ function ground.captureOrder(b,q,now)
         end
     else
         local cost=ground.recipes.m113.points
-        if ground.available()<cost or #ground.records>=ground.limit then
+        if ground.available()<cost or #ground.records>=ground.buildLimit() then
             ground.say("Need "..cost.." Rayak supplies and a free ground slot, or use capture <ID>");return false
         end
         local p=b:getPoint()
@@ -1079,6 +1079,56 @@ end
 -- Paid neutral-site game charters. The temporary vehicle is not a fleet asset.
 -- Only a verified native arrival produces the persistent four-unit team.
 ground.captureJobs={}
+ground.resumeJobs={}
+function ground.buildLimit()
+    local free=ground.limit
+    for _ in pairs(ground.resumeJobs) do free=free-4 end
+    for _ in pairs(ground.captureJobs) do free=free-4 end
+    return free
+end
+
+function ground.splitCharters(raw)
+    local cargo,jobs=(raw or ""):match("^([^~]+)~([^~]+)$")
+    if not cargo then return nil end
+    local queue={}
+    if jobs~="none" then
+        for row in jobs:gmatch("[^|]+") do
+            local request,site,mode,age,coords=row:match("^([a-f0-9]+):(%d+):(%a+):(%d+):(.+)$")
+            site,age=tonumber(site),tonumber(age)
+            if not site or #request~=32 or not territoryCapture.byId[site] or queue[site] or age>14400 or (mode~="ground" and mode~="air") then return nil end
+            local points={}
+            for x,z in coords:gmatch("(%-?%d+):(%-?%d+)") do
+                points[#points+1]={x=tonumber(x),z=tonumber(z)}
+            end
+            if #points<1 or #points>13 then return nil end
+            queue[site]={request=request,charter=site,air=mode=="air",age=age,origin=table.remove(points,1),via=points,wire=row}
+        end
+    end
+    return cargo,queue
+end
+
+function ground.charterSnapshot(now)
+    local rows={}
+    for _,q in pairs(ground.resumeJobs) do rows[#rows+1]=q.wire end
+    for id,j in pairs(ground.captureJobs) do
+        local age=math.floor(now-j.started)+(j.age or 0)
+        if (j.confirmed or j.resuming) and j.position and not j.deployed and not j.missing and age<=14400 then
+            local row={j.request,id,j.air and "air" or "ground",age}
+            local function append(p)
+                row[#row+1]=math.floor(p.x+0.5)
+                row[#row+1]=math.floor(p.z+0.5)
+            end
+            append(j.position)
+            if j.air and j.plan then
+                for i=j.nextPoint,#j.plan-1 do append(j.plan[i]) end
+            end
+            rows[#rows+1]=table.concat(row,":")
+        end
+    end
+    table.sort(rows)
+    return #rows>0 and table.concat(rows,"|") or "none"
+end
+
 -- Non-combat game charter route, using sampled native simulator terrain.
 function ground.charterRoute(start,dest,via)
     local nodes={{x=start.x,z=start.z,y=start.y}}
@@ -1148,31 +1198,53 @@ function ground.publishCharterRoutes(now)
     end
     log("capture routes "..debugSession.." "..seconds.." "..(#ids>0 and table.concat(ids,",") or "none"))
 end
-function ground.captureCharter(b,q,now)
-    local s=territoryCapture.byId[q.charter]
-    if not s or s.owner~="neutral" or ground.captureJobs[q.charter] then
-        debugAck(q.request,"rejected","Select an unassigned neutral site");return false
+-- Depart from an eligible friendly staging point. An airborne charter
+-- needs an airfield. A ground charter can also use a held outpost.
+function ground.charterSource(target,air)
+    local best=territoryCapture.byId[ground.hq]
+    local closest=distance(best,target)
+    for _,site in ipairs(territoryMap.sites) do
+        if site.owner=="blue" and (site.kind=="airbase" or (not air and site.kind=="outpost")) then
+            local d=distance(site,target)
+            if d<closest or (d==closest and site.id<best.id) then best=site;closest=d end
+        end
     end
-    local active=0;for _ in pairs(ground.captureJobs) do active=active+1 end
-    if active>=4 then debugAck(q.request,"rejected","Capture charter capacity reached; wait for an arrival");return false end
-    if #ground.records+4>ground.limit then debugAck(q.request,"rejected","No ground record slots");return false end
+    return best
+end
+
+function ground.captureCharter(b,q,now)
+    local function reject(message)
+        if q.origin then
+            if not q.warned then ground.say("Paid capture waiting: "..message);q.warned=true end
+        else debugAck(q.request,"rejected",message) end
+    end
+    local s=territoryCapture.byId[q.charter]
+    if not s or s.owner~="neutral" or ground.captureJobs[q.charter] or (not q.origin and ground.resumeJobs[q.charter]) then
+        reject("Select an unassigned neutral site");return false
+    end
+    local active=0
+    for _ in pairs(ground.captureJobs) do active=active+1 end
+    for id in pairs(ground.resumeJobs) do if id~=q.charter then active=active+1 end end
+    if active>=4 then reject("Capture charter capacity reached; wait for an arrival");return false end
+    if #ground.records+4*(active+1)>ground.limit then reject("No ground record slots");return false end
     local rs,ps=garrison.airfield(s)
     local dest=rs and garrison.position({site=s},1,{},rs,ps)
-    if not dest then debugAck(q.request,"rejected","No suitable game arrival point at this site");return false end
-    local home=b:getPoint()
+    if not dest then reject("No suitable game arrival point at this site");return false end
+    local source=ground.charterSource(s,q.air)
+    local home=q.origin or (source.id==ground.hq and b:getPoint() or {x=source.x,z=source.z})
     local name="Stasi Blue Capture "..q.charter.." "..q.request:sub(1,12)
     local unit=name.." 1"
     local model=q.air and "UH-1H" or ground.recipes.m113.native
     local info=Unit.getDescByName(model)
-    if not info then debugAck(q.request,"rejected","Charter model unavailable");return false end
+    if not info then reject("Charter model unavailable");return false end
     local ok,result,plan,position
     if q.air then
         -- Hired helicopter is not a player airframe or native warehouse slot.
         -- Begin as an already airborne charter and land at the game point.
         local p={x=home.x,y=math.max(home.y or 0,land.getHeight({x=home.x,y=home.z}))+300,z=home.z}
         local route
-        route,plan=ground.charterRoute(p,dest)
-        if not route then debugAck(q.request,"rejected","Game terrain route unavailable");return false end
+        route,plan=ground.charterRoute(p,dest,q.via)
+        if not route then reject("Game terrain route unavailable");return false end
         p.y=route[1].alt;position=p
         local speed=55
         ok,result=Fleet.aircraft.spawn(country.id.CJTF_BLUE,Group.Category.HELICOPTER,{name=name,x=p.x,y=p.z,task="Transport",route={points=route},
@@ -1180,21 +1252,41 @@ function ground.captureCharter(b,q,now)
                 payload={pylons={},fuel=info.fuelMassMax or 500,flare=0,chaff=0,gun=0}}}})
     else
         local rec
-        for i=0,3 do
-            local a=i*math.pi/2
-            rec=ground.planPositions(b,{x=home.x+1200*math.cos(a),z=home.z+1200*math.sin(a),radius=60},ground.hq,ground.packages.m113)
-            if rec then break end
+        if q.origin then
+            rec=ground.planPositions(b,{x=home.x,z=home.z,radius=100},ground.hq,ground.packages.m113,true)
         end
-        if not rec then debugAck(q.request,"rejected","No clear game departure point");return false end
+        if not q.origin then
+            for attempt=1,2 do
+                local offset=math.min(1200,(source.radius or 1000)*0.6)
+                for i=0,3 do
+                    local a=i*math.pi/2
+                    rec=ground.planPositions(b,{x=home.x+offset*math.cos(a),z=home.z+offset*math.sin(a),radius=60},source.id,ground.packages.m113)
+                    if rec then break end
+                end
+                if rec or source.id==ground.hq then break end
+                source=territoryCapture.byId[ground.hq];home=b:getPoint()
+            end
+        end
+        if not rec then reject("No clear game departure point");return false end
         local p={x=rec[1].x,z=rec[1].z};p.y=land.getHeight({x=p.x,y=p.z})
+        position=p
         ok,result=Fleet.ground.spawn(country.id.CJTF_BLUE,name,{{name=unit,type=model,x=p.x,y=p.z,heading=0,skill="Average",playerCanDrive=false}},p,dest,12)
     end
-    ground.captureJobs[q.charter]={request=q.request,site=q.charter,group=name,name=unit,model=model,air=q.air,dest=dest,started=now,accepted=ok and result~=nil,plan=plan,position=position,revision=1,nextPoint=2}
+    ground.captureJobs[q.charter]={request=q.request,site=q.charter,group=name,name=unit,model=model,air=q.air,dest=dest,started=now,accepted=ok and result~=nil,plan=plan,position=position,revision=1,nextPoint=2,resuming=q.origin~=nil,age=q.age or 0,source=source.name}
     log("game capture charter "..q.charter.." pending")
     -- Native addGroup can be asynchronous. Do not charge or query handles here.
     return true
 end
 function ground.capturePoll(b,now)
+    for id,q in pairs(ground.resumeJobs) do
+        if territoryCapture.byId[id].owner~="neutral" then
+            ground.resumeJobs[id]=nil;checkpointRequested=true
+            ground.say("Capture cancelled: "..territoryCapture.byId[id].name.." is no longer neutral")
+        elseif now>=(q.retry or 0) then
+            q.retry=now+30
+            if ground.captureCharter(b,q,now) then ground.resumeJobs[id]=nil;return true end
+        end
+    end
     for id,j in pairs(ground.captureJobs) do
         local s=territoryCapture.byId[id]
         if now-j.started>=5 then
@@ -1203,12 +1295,18 @@ function ground.capturePoll(b,now)
             if not j.confirmed then
                 if u then
                     j.confirmed=true;j.unitId=u:getID();j.groupId=g:getID()
-                    if j.air and j.plan then j.position=u:getPoint() end
-                    debugAck(j.request,"applied","Capture charter dispatched to "..s.name.."; charge pending save")
+                    j.position=u:getPoint()
+                    if j.resuming then
+                        checkpointRequested=true
+                        ground.say("Paid capture resumed for "..s.name)
+                    else debugAck(j.request,"applied","Capture charter from "..j.source.." to "..s.name.."; charge pending save") end
                     log("game capture charter "..id.." travelling")
                     return true
                 elseif now-j.started>=40 then
-                    debugAck(j.request,j.accepted and absent and "rejected" or "review","Capture charter native launch not verified")
+                    if j.resuming then
+                        ground.say("Could not verify restored capture at "..s.name..". Check DCS before reordering.")
+                        checkpointRequested=true
+                    else debugAck(j.request,j.accepted and absent and "rejected" or "review","Capture charter native launch not verified") end
                     ground.captureJobs[id]=nil
                     return true
                 end
@@ -1216,16 +1314,18 @@ function ground.capturePoll(b,now)
                 j.missing=j.missing or now
                 if now-j.missing>=10 then
                     ground.captureJobs[id]=nil
+                    checkpointRequested=true
                     ground.say("Capture charter "..id.." no longer present")
                 end
             else
                 j.missing=nil
                 local p=u:getPoint()
+                j.position=p
                 if j.air and j.plan then
                     j.position=p;j.landing=not u:inAir() or distance(p,j.dest)<500^2
                     while j.nextPoint<#j.plan and distance(p,j.plan[j.nextPoint])<750^2 do j.nextPoint=j.nextPoint+1 end
                 end
-                if j.deployed or not s or s.owner=="red" or now-j.started>14400 then
+                if j.deployed or not s or s.owner=="red" or now-j.started+j.age>14400 then
                     -- Only retire the same verified, unoccupied temporary group.
                     -- If airborne, leave it alone until native landing/loss.
                     if not u:inAir() and Fleet.aircraft.stationary(u,2) and #g:getUnits()==1 then
@@ -1339,14 +1439,14 @@ function ground.poll(b,now,mutate)
         if not origin or distance(q,origin)>1000^2 or distance(q,origin)<150^2 then
             ground.say("Select a registered friendly FARP and place the marker 150-1000 m from it");ground.guideRejected(b,q);return false
         end
-        site=1000+q.farp
+        site=5000+q.farp
     end
     local package=ground.packages[ground.build[q.recipe]]
     local cost=ground.recipes[package[1]].points
-    if #ground.records+#package>ground.limit then ground.say("Construction record limit reached");ground.guideRejected(b,q);return false end
+    if #ground.records+#package>ground.buildLimit() then ground.say("Construction record limit reached");ground.guideRejected(b,q);return false end
     local available=ground.siteAvailable(site)
     if available<cost then
-        ground.say("Insufficient verified supplies: need "..cost..", available "..available.." at "..(site==ground.hq and "Rayak" or ("FARP "..(site-1000))))
+        ground.say("Insufficient verified supplies: need "..cost..", available "..available.." at "..(site==ground.hq and "Rayak" or ("FARP "..(site-5000))))
         ground.guideRejected(b,q);return false
     end
     local records,reason=ground.planPositions(b,q,site,package)
@@ -1355,7 +1455,7 @@ function ground.poll(b,now,mutate)
     if not ok then ground.say("Deployment refused: "..why);ground.guideRejected(b,q);return true end
     for _,r in ipairs(records) do ground.records[#ground.records+1]=r end
     checkpointRequested=true
-    ground.say("Deployed "..q.recipe.." #"..records[1].id.." | "..cost.." supplies from "..(site==ground.hq and "Rayak" or "FARP "..(site-1000)))
+    ground.say("Deployed "..q.recipe.." #"..records[1].id.." | "..cost.." supplies from "..(site==ground.hq and "Rayak" or "FARP "..(site-5000)))
     return true
 end
 -- Only coalition markers or public/group markers with a verified Blue author.
@@ -1465,7 +1565,7 @@ function ground.marker(e)
 end
 -- DEPLOY_ZONES
 function ground.manualDeploy(b,q)
-    local site=q.actualSite or (q.site==0 and ground.hq or 1000+q.site)
+    local site=q.actualSite or (q.site==0 and ground.hq or 5000+q.site)
     local records,cost={},0
     local services={}
     for _,r in ipairs(ground.records) do if r.site==site and ground.recipes[r.recipe].farpSupport then services[r.recipe]=true end end
@@ -1488,23 +1588,23 @@ function ground.manualDeploy(b,q)
         end
         defenceDraft=isDefence
         if recipe.farpSupport then
-            if site<1000 or services[item.recipe] then debugAck(q.request,"rejected","One included service item per FARP");return false end
+            if site<5000 or services[item.recipe] then debugAck(q.request,"rejected","One included service item per FARP");return false end
             services[item.recipe]=true
         end
-        if site<1000 then
+        if site<5000 then
             local location=territoryCapture.byId[site]
             if not location or location.owner~="blue" or not garrison.inside(location,item) then
                 debugAck(q.request,"rejected","Outside friendly location boundary");return false
             end
         end
-        if site>=1000 and not ground.liveFarp(site-1000) then
+        if site>=5000 and not ground.liveFarp(site-5000) then
             debugAck(q.request,"rejected","FARP is unavailable");return false
         end
         cost=cost+recipe.points
         records[i]={id=#ground.records+i,site=site,recipe=item.recipe,alive=true,x=item.x,z=item.z,
-            heading=math.floor(item.heading*math.pi/180*1000+0.5),health=10000,manualGroup=#ground.records+1,zone=not recipe.staticFarp and q.deployZone or nil}
+            heading=math.floor(item.heading*math.pi/180*5000+0.5),health=10000,manualGroup=#ground.records+1,zone=not recipe.staticFarp and q.deployZone or nil}
     end
-    if #ground.records+#records>ground.limit or ground.siteAvailable(site)<cost then
+    if #ground.records+#records>ground.buildLimit() or ground.siteAvailable(site)<cost then
         debugAck(q.request,"rejected","Insufficient supplies or construction slots");return false
     end
     -- Spawn uses exact coordinates and validates every object. No search,
@@ -1666,7 +1766,7 @@ function ground.manualRelocate(b,q)
         r.relocation=nil;ground.fireOrders[r.id]=nil;checkpointRequested=true
         debugAck(q.request,"applied","Native drive assigned; final heading and arrival depend on DCS");return true
     end
-    r.relocation={x=q.x,z=q.z,heading=math.floor(q.heading*math.pi/180*1000+0.5)}
+    r.relocation={x=q.x,z=q.z,heading=math.floor(q.heading*math.pi/180*5000+0.5)}
     checkpointRequested=true
     debugAck(q.request,"applied","Relocation staged for next saved rehost; live equipment unchanged")
     return true
@@ -1698,7 +1798,7 @@ function StasiDebug.commanderGround(session,id,action,cargo)
         if cargo:sub(1,2)=="PZ" then
             local zone,revision,site,body=cargo:match("^PZ(%d+):(%d+):(%d+);(.+)$")
             q.zone,q.zoneRevision,q.zoneSite=tonumber(zone),tonumber(revision),tonumber(site)
-            if not q.zone or q.zone<1 or q.zone>128 or q.zoneRevision<1 or q.zoneSite>1000+ground.limit then return "invalid" end
+            if not q.zone or q.zone<1 or q.zone>128 or q.zoneRevision<1 or q.zoneSite>5000+ground.limit then return "invalid" end
             q.zoneItems={}
             for row in body:gmatch("[^;]+") do
                 local recipe,count=row:match("^([%w_]+):(%d+)$");count=tonumber(count)
@@ -1830,7 +1930,7 @@ function ground.publishMap(now)
                                             end
                                             local row=table.concat({side,entry[1],ground.mapHex(g:getName()),ground.mapHex(uname),ground.mapHex(u:getTypeName()),
                                                 math.floor(p.x+0.5),math.floor(p.z+0.5),health,id,refund,repair},":")
-                                            if #rows>=2000 or bytes+#row+1>120000 then limited=true;break end
+                                            if #rows>=5000 or bytes+#row+1>420000 then limited=true;break end
                                             rows[#rows+1]=row;bytes=bytes+#row+1
                                         end
                                     end

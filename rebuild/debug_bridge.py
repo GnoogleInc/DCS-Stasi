@@ -178,8 +178,8 @@ class DebugBridge:
     def _read(self):
         try:
             with self.reader.path.open('rb') as f:
-                f.seek(max(0,os.fstat(f.fileno()).st_size-512*1024))
-                raw=f.read(512*1024)
+                f.seek(max(0,os.fstat(f.fileno()).st_size-2*1024*1024))
+                raw=f.read(2*1024*1024)
         except OSError:
             return []
         end=raw.rfind(b'\n')
@@ -438,7 +438,7 @@ class DebugBridge:
             m=row.search(line)
             if not m or m[1].decode()!=session or m[2]!=seq: continue
             ident,site,revision=map(int,m.group(3,4,5))
-            if ident not in wanted or ident in result or not 0<=site<=1300 or not 1<=revision<=1000000000: continue
+            if ident not in wanted or ident in result or not 0<=site<=ground06.FARP_SITE_OFFSET+ground06.LIMIT or not 1<=revision<=1000000000: continue
             try:
                 points=[] if m[6]==b'none' else [list(map(int,p.split(b':'))) for p in m[6].split(b',')]
                 hull=[] if m[7]==b'none' else [list(map(int,p.split(b':'))) for p in m[7].split(b',')]
@@ -724,7 +724,7 @@ class DebugBridge:
         if action not in ACTIONS or not isinstance(kind,str) or not KIND.fullmatch(kind) or type(qty) is not int or not 1<=qty<=10:
             raise ValueError('Invalid action, aircraft or quantity (1–10)')
         if action in ('recover','repair'):
-            if not re.fullmatch(r'g?[1-9][0-9]{0,2}',kind) or int(kind.lstrip('g'))>300 or qty!=1:
+            if not re.fullmatch(r'g?[1-9][0-9]{0,3}',kind) or int(kind.lstrip('g'))>ground06.LIMIT or qty!=1:
                 raise ValueError('Invalid recovery identity')
         elif action=='reload':
             if kind not in ('Arrival','Rollback') or qty!=1:

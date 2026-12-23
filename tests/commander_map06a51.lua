@@ -5,6 +5,7 @@ local result,detail
 function debugAck(id,r,d) result=r;detail=d end
 territoryCapture={byId={[1]={owner="blue",x=0,z=0,radius=2000}}}
 garrison={inside=function(site,p)return distance(site,p)<=site.radius^2 end}
+function ground.buildLimit()return ground.limit end
 function ground.siteAvailable()return 100 end
 local b={getPoint=function()return {x=0,z=0} end}
 local created

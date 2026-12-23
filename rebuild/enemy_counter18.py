@@ -4,7 +4,7 @@ import enemy_regions25
 import enemy_intel13
 
 SITES={str(s['id']):s for s in territory06.SITES}
-ELIGIBLE={k for k,s in SITES.items() if s['owner']=='red' and s['kind']!='airbase'} | territory06.NEUTRAL_FIELDS
+ELIGIBLE={k for k,s in SITES.items() if s['owner']=='red'} | territory06.NEUTRAL_FIELDS
 EXPANSION=territory06.NEUTRAL_FIELDS
 COST=10000
 INTERVAL=900

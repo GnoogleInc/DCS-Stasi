@@ -626,7 +626,7 @@
   ],
   "deployment": {
     "radius_m": 2000,
-    "max_records": 300,
+    "max_records": 2400,
     "scope": "friendly_airbase_stock",
     "version": 1
   },

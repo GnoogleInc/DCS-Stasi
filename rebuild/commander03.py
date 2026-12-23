@@ -209,6 +209,9 @@ def connection(reader, debug, include_debug=False):
             status = debug._status(lines, snapshot=data)
             data['startup']=status['startup']
             data['admitted']=status['admitted']
+            outages=getattr(getattr(debug,'campaign',None),'outages',{})
+            data['outages']={key:end for key,end in outages.items()
+                             if data.get('fogOfWar') is False or getattr(debug.campaign,'territory',{}).get(key)=='blue'}
             data.update(intelligence_snapshot(debug, status, lines, data.get('elapsed')))
             if include_debug:
                 data['debug']=status

@@ -53,6 +53,7 @@ function ground.name(i)return "Stasi Blue Ground "..i end
 function ground.sitePosition(_,p)return p.x~=999 end
 territoryCapture={byId={[5]={owner="blue",x=0,z=0,radius=2000}}}
 garrison={inside=function(site,p)return distance(site,p)<=site.radius^2 end}
+function ground.buildLimit()return ground.limit end
 function ground.siteAvailable()return 100 end
 local ack,detail
 function debugAck(_,status,message)ack=status;detail=message end

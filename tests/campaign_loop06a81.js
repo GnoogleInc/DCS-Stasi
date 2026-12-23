@@ -1,0 +1,33 @@
+const fs=require('fs'),vm=require('vm'),assert=require('assert');
+const html=fs.readFileSync(__dirname+'/../rebuild/Commander.html','utf8');
+const code=html.split('<script>')[1].split('nav();header();render();loadReferences();poll();')[0];
+const document={activeElement:null,addEventListener(){},getElementById(){return null},querySelector(){return {content:'test'}}};
+const catalogue=JSON.parse(fs.readFileSync(__dirname+'/../rebuild/sites06.json','utf8'));
+vm.runInNewContext(code+`
+siteCatalogue=catalogue.sites;
+state={status:'recent',admitted:true,territoryReady:true,hook:'active',elapsed:600,
+ territory:Object.fromEntries(siteCatalogue.map(s=>[s.id,s.owner])),unitMap:{units:[]}};
+const sites=currentMapSites(),hq=headquarters();
+assert(sites.length===201&&hq);
+const target=sites.find(s=>s.owner==='neutral'),industry=sites.find(s=>s.kind==='factory');
+assert(operationsPanel(sites).includes('Suggested operations'));
+assert(operationsPanel(sites).includes('Optional objectives'));
+assert(stagingSite(target,true,sites).id===hq.id);
+state.unitMap.units=[{side:1,category:'ground',x:hq.x,z:hq.z}];
+assert(operationOffers(sites)[0].label==='Defend');
+state.unitMap.units[0].category='plane';
+assert(operationOffers(sites)[0].label==='Intercept');
+state.unitMap.units=[];
+state.checkpointInventory={charters:[{site:target.id,x:hq.x,z:hq.z,mode:'air'}]};
+assert(operationOffers(sites)[0].label==='Escort');
+state.outages={[industry.id]:1200};
+assert(siteBenefit(industry,sites).includes('00:10:00'));
+assert(campaignGoals(sites).some(g=>!g.done));
+assert(campaignGoals(sites.map(s=>({...s,owner:'blue'}))).every(g=>g.done));
+state.checkpointInventory.ground=[{alive:true,recipe:'farp',id:2222}];
+state.market={supplies:{sites:{'farp:2222':{stock:5,capacity:2000}}}};
+assert(operationOffers(sites).some(o=>o.label==='Resupply'));
+state.status='stale';
+assert(!operationsPanel(sites));
+`,{document,assert,catalogue});
+console.log('Syria objectives, visible contacts, escorts, outage clock and stale state passed');

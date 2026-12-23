@@ -79,6 +79,27 @@ for i in range(1,5):
     RECIPES[key]=dict(native=RECIPES['infantry']['native'],points=0,member=i,size=4,parent='capture_team')
     PACKAGES['capture_team'].append(key)
 
+def validate_charters(raw, orders):
+    """Only confirmed paid charters may return, once per target."""
+    if raw == 'none':
+        return raw
+    if not isinstance(raw, str) or len(raw) > 4096 or raw.count('|') >= 4:
+        raise ValueError('Invalid charter queue')
+    paid = {o['id']:capture_kind(o['kind']) for o in orders
+            if o['action']=='capture' and o['status']=='collected'}
+    sites = set()
+    for row in raw.split('|'):
+        key,site,mode,age,*coords = row.split(':')
+        if (mode not in ('air','ground') or paid.get(key)!=(mode,site) or site in sites
+                or not re.fullmatch('[0-9]{1,5}',age) or int(age)>14400
+                or not 2<=len(coords)<=26 or len(coords)%2
+                or (mode=='ground' and len(coords)!=2)
+                or any(not re.fullmatch('-?[0-9]{1,7}',v) or abs(int(v))>1000000 for v in coords)):
+            raise ValueError('Invalid capture journey')
+        sites.add(site)
+    return raw
+
+
 def capture_kind(kind):
     m=re.fullmatch(r'Capture(Ground|Air)-(\d+)',kind)
     if not m or m[2] not in territory06.opening():
@@ -100,7 +121,7 @@ for i,model in enumerate(RULES['farp']['native_service']['included_support'],1):
 TERRITORY_SITES={str(s["id"]) for s in territory06.SITES}
 HQ=str(next(s['id'] for s in territory06.SITES if s['name']=='RAYAK'))
 LIMIT=RULES['deployment']['max_records']
-FARP_SITE_OFFSET=1000
+FARP_SITE_OFFSET=5000
 FARP_RADIUS=1000
 FIELDS=('id','site','recipe','alive','x','z','heading','health')
 
@@ -306,12 +327,18 @@ def patch_runtime(raw):
          '    local ammo,credit,groundWire=inventory:match("^([^/]+)/(%d+)/([^/]+)$")\n'
          '    local transportWire\n'
          '    if groundWire then groundWire,transportWire=transport.split(groundWire) end\n'
+         '    local restoredOutages\n'
+         '    transportWire,restoredOutages=garrison.parseOutages(transportWire,tonumber(seconds),territoryCapture.byId)\n'
+         '    if not restoredOutages then return "invalid" end\n'
+         '    local restoredCharters\n'
+         '    transportWire,restoredCharters=ground.splitCharters(transportWire)\n'
+         '    if not restoredCharters then return "invalid" end\n'
          '    local restoredGround=ground.parse(groundWire,tonumber(credit))\n'
          '    if not restoredGround then return "invalid" end\n'
          '    local restoredTransport=transport.parse(transportWire,restoredGround,tonumber(credit))\n'
          '    if not restoredTransport then return "invalid" end\n'
          '    local supplies,secondary=depot.parseSnapshot(ammo,restoredCaptures)'),
-        ('    depot.secondary=secondary','    depot.secondary=secondary\n    ground.records=restoredGround;ground.credit=tonumber(credit)\n    transport.records=restoredTransport'),
+        ('    depot.secondary=secondary','    depot.secondary=secondary\n    ground.records=restoredGround;ground.credit=tonumber(credit)\n    transport.records=restoredTransport\n    ground.resumeJobs=restoredCharters\n    garrison.outages=restoredOutages'),
         ('..depot.snapshot()','..depot.snapshot()..";"..ground.snapshot().."~"..transport.snapshot()'),
         ('        -- Preserve the normal bridge heartbeat while tests are active.',
          '        if ground.poll(b,now,safe and not busy and now>=pauseSyncUntil) then busy=true end\n'
@@ -372,8 +399,8 @@ def commander_order(q):
         return action,'C%d:%s'%(site,'A' if q['mode']=='air' else 'G')
     if action=='place' and set(q)=={'action','zone','revision','site','components'}:
         zone=integer(q['zone'],1,128);revision=integer(q['revision'],1,1000000000)
-        site=integer(q['site'],0,1000+LIMIT)
-        if site and site<1000 and str(site) not in TERRITORY_SITES: raise ValueError('Unknown construction location')
+        site=integer(q['site'],0,FARP_SITE_OFFSET+LIMIT)
+        if site and site<FARP_SITE_OFFSET and str(site) not in TERRITORY_SITES: raise ValueError('Unknown construction location')
         components=q['components']
         if not isinstance(components,list) or not 1<=len(components)<=24: raise ValueError('Invalid component list')
         rows=[];total=0

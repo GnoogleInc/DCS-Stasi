@@ -75,6 +75,7 @@ def summary(bridge,config):
         elapsed=int(snapshot.get('elapsed',seconds)) if snapshot.get('release')==release.CURRENT and snapshot.get('status')=='recent' else seconds
         territory_view=getattr(bridge,'territory_view',(None,None))
         territory=territory_view[1] if territory_view[0]==bridge.session else None
+        territory=economy05.productive(territory,getattr(getattr(bridge,"campaign",None),"outages",{})) if territory else None
         totals=economy05.projection(economy,saved,orders,config,elapsed-seconds,territory)
     else:
         # Earlier reports can still be displayed, but cannot authorise spending.

@@ -69,6 +69,8 @@ def validate(data):
         if type(o['cost']) is not int or o['cost']<0 or (o['cost']==0 and (data['version']<5 or o['action'] not in ('aircraft','supplier','supplies'))) or not isinstance(o['basket'],dict):
             raise ValueError('Invalid manifest')
     verify_orders(data)
+    economy05.validate_outages(data.get("outages",{}),data["seconds"])
+    ground06.validate_charters(data.get("charters","none"),data["orders"])
     if data["version"]>=3:
         inventory05.validate_stock(data["inventory"])
     if 'airbase_inventory' in data:
@@ -129,7 +131,12 @@ def inventory_view(data):
         if order['status']=='complete':
             for key,count in order['basket'].items():
                 received[key]=received.get(key,0)+count
-    return dict(seconds=data['seconds'],fleet=fleet,ammo=inventory05.stock_for(data),
+    journeys=[]
+    if data.get('charters','none')!='none':
+        for row in data['charters'].split('|'):
+            _,site,mode,age,x,z,*rest=row.split(':')
+            journeys.append(dict(site=int(site),mode=mode,age=int(age),x=int(x),z=int(z)))
+    return dict(charters=journeys,groundLimit=ground06.LIMIT,seconds=data['seconds'],fleet=fleet,ammo=inventory05.stock_for(data),
                 territory=territory06.initial(data),orders=data['orders'],received=received,
                 airbaseAmmo=inventory05.validate_sites(data.get('airbase_inventory',{}),territory06.initial(data)),
                 supplies=supply06.projection(supply06.initial(data),data['orders'],data['orders']),ground=data.get('ground',[]))
@@ -151,6 +158,7 @@ class Campaign(Management,world04.HostWorld):
         self.enemy={}
         self.enemy_settings=enemy06.default_settings()
         self.territory=territory06.opening()
+        self.outages={}
         self.boot=self.session=None
         self.message='Damaged selection. Choose a backup or start fresh.' if self.blocked else 'Waiting for Foundation '+release.CURRENT
         self.pos=0
@@ -215,7 +223,7 @@ class Campaign(Management,world04.HostWorld):
     def publish_player_budget(self,session=None):
         session=session or self.session
         if session:
-            discount=economy05.policy(CONFIG,self.territory)['factory_discount']
+            discount=economy05.policy(CONFIG,economy05.productive(self.territory,self.outages))['factory_discount']
             book=getattr(self.b,'book',{})
             saved_session,saved=getattr(self.b,'saved_orders',(None,{}))
             reserved=0
@@ -238,6 +246,7 @@ class Campaign(Management,world04.HostWorld):
         data=self.load()
         session=secrets.token_hex(16)
         self.territory=territory06.initial(data)
+        self.outages=data.get('outages',{})
         self.supplies=supply06.initial(data)
         self.ground=ground06.validate(data.get('ground',[]),self.territory)
         self.transfers=self.supplies.get('transfers',[])
@@ -251,7 +260,7 @@ class Campaign(Management,world04.HostWorld):
         wire=';'.join([boot,session,str(data['seconds']),data['fleet'],flight])
         ammo,manifest=inventory05.restore(data)
         credit=supply06.construction_credit(self.supplies,self.ground)
-        wire+=';'+';'.join(world04.wire(data)+[ammo+'/'+str(credit)+'/'+ground06.wire(self.ground)+'~'+transport07.wire(self.transfers),manifest])
+        wire+=';'+';'.join(world04.wire(data)+[ammo+'/'+str(credit)+'/'+ground06.wire(self.ground)+'~'+transport07.wire(self.transfers)+"~"+data.get("charters","none")+"~"+economy05.outage_wire(self.outages),manifest])
         wire+=';'+territory06.loss_wire(data)+';'+territory06.capture_wire(self.territory,data.get("enemy",{}).get("counterattacks",{}))
         wire+=';%d:0'%self.economy['carry']
         with self.b.lock:
@@ -259,6 +268,7 @@ class Campaign(Management,world04.HostWorld):
             self.ground_budget.unlink(missing_ok=True)
             self.b.territory_view=(session,self.territory.copy())
             self.b.enemy_view=(session,enemy06.summary(self.enemy,data['seconds'],self.territory,data.get('world',{}).get('garrisonLosses',[]),CONFIG,self.enemy_settings))
+            self.b.enemy_view[1]['rate']=enemy06.policy(CONFIG,economy05.productive(self.territory,self.outages))['rate']
             self.b.economy_view=(session,self.economy.copy(),data['orders'],data['seconds'])
             self.b.saved_orders=(session,{o['id']:o['status'] for o in data['orders']})
             self.b.supply_view=(session,self.supplies,data['orders'])
@@ -330,12 +340,20 @@ class Campaign(Management,world04.HostWorld):
         enemy_counter18.validate_reversion(self.territory,next_territory,counter,next_world.get('garrisonLosses',[]))
         counter=enemy_counter18.confirm(counter,None,seconds,next_territory)
         enemy_counter18.validate_ownership(next_territory,counter,next_world.get('garrisonLosses',[]))
-        # New territory applies only after the verified checkpoint.
+        # Settle the elapsed period with the previous verified owners.
+        charters="none"
+        cargo_wire=None
+        next_outages=self.outages
+        if ground_wire is not None:
+            ground_wire,cargo_wire,charters,damage_wire=ground_wire.split('~')
+            next_outages=economy05.parse_outages(damage_wire,seconds)
+        earning=economy05.productive(self.territory,self.outages)
+        productive=economy05.productive(next_territory,next_outages)
         calculate_income=getattr(self,'calculate_income',economy05.income)
         calculate_policy=getattr(self,'calculate_policy',economy05.site_policy)
-        next_economy=economy05.advance(self.economy,self.saved_seconds,seconds,orders,CONFIG,self.territory,
+        next_economy=economy05.advance(self.economy,self.saved_seconds,seconds,orders,CONFIG,earning,
                                        calculate_income=calculate_income,calculate_policy=calculate_policy)
-        next_enemy=enemy06.advance(self.enemy,self.saved_seconds,seconds,self.territory,
+        next_enemy=enemy06.advance(self.enemy,self.saved_seconds,seconds,earning,
                                    getattr(self,'garrison_losses',[]),next_world.get('garrisonLosses',[]),CONFIG,
                                    calculate_income=calculate_income,calculate_policy=calculate_policy)
         flight_wire,upgrade_wire=enemy_upgrade16.split(flight_wire)
@@ -365,7 +383,7 @@ class Campaign(Management,world04.HostWorld):
             next_enemy['counterattacks']=counter
         if seconds>self.saved_seconds:
             # Aircraft ammunition is purchased on an actual loadout grant.
-            next_enemy=enemy06.procure(next_enemy,seconds,next_territory,CONFIG,self.enemy_settings)
+            next_enemy=enemy06.procure(next_enemy,seconds,productive,CONFIG,self.enemy_settings)
             next_enemy=enemy_counter18.procure(next_enemy,seconds,next_territory,CONFIG,self.enemy_settings['reservePercent'])
             next_enemy=enemy_upgrade16.procure(next_enemy,seconds,next_territory,next_world.get('garrisonLosses',[]),CONFIG,self.enemy_settings['reservePercent'])
         next_grants=self.enemy_grants
@@ -373,11 +391,9 @@ class Campaign(Management,world04.HostWorld):
             next_enemy,next_grants=enemy_loadout09.authorize(next_enemy,loadout_requests,self.enemy_grants,next_territory,CONFIG,
                 commitment=enemy06.progression(next_territory,self.enemy_settings,seconds=seconds)['commitment'],seconds=seconds)
         enemy_view=enemy06.summary(next_enemy,seconds,next_territory,next_world.get('garrisonLosses',[]),CONFIG,self.enemy_settings)
+        enemy_view['rate']=enemy06.policy(CONFIG,productive)['rate']
         if ground_wire is None and self.ground:
             raise ValueError('Ground snapshot missing')
-        cargo_wire=None
-        if ground_wire is not None and '~' in ground_wire:
-            ground_wire,cargo_wire=ground_wire.split('~')
         if cargo_wire is None and self.transfers:
             raise ValueError('Supply transport snapshot missing')
         next_ground=ground06.advance(self.ground,ground06.parse(ground_wire,next_territory) if ground_wire is not None else [],next_territory)
@@ -397,7 +413,7 @@ class Campaign(Management,world04.HostWorld):
             refund_cut=self.weapon_refunded
             next_economy=player_economy.settle(next_economy,weapon_cut-self.weapon_committed,reserved,refund_cut-self.weapon_refund_committed)
             data=validate(dict(version=5,release=release.CURRENT,opening_policy=territory06.OPENING_POLICY,territory=next_territory,inventory=stock,theatre='Syria',seconds=seconds,fleet=rows,orders=orders,
-                           world=next_world,economy=next_economy,enemy=next_enemy,airbase_inventory=secondary,supply_ledger=next_supplies,ground=next_ground))
+                           world=next_world,economy=next_economy,enemy=next_enemy,airbase_inventory=secondary,supply_ledger=next_supplies,ground=next_ground,charters=charters,outages=next_outages))
             self.store(data)
             self.checkpoint_data=data
             self.economy=next_economy
@@ -411,6 +427,7 @@ class Campaign(Management,world04.HostWorld):
             self.enemy_grants=next_grants
             self.b.enemy_view=(self.session,enemy_view)
             self.territory=next_territory
+            self.outages=next_outages
             self.b.territory_view=(self.session,next_territory.copy())
             self.b.economy_view=(self.session,next_economy.copy(),orders,seconds)
             self.b.saved_receipts=(self.session,{o['id']:o['kind'] for o in orders
@@ -549,7 +566,7 @@ class Campaign(Management,world04.HostWorld):
         if seq<=self.latest:
             return
         if part!='end':
-            if not rest.endswith('!') or len(rest)>701 or not 1<=int(part)<=375:
+            if not rest.endswith('!') or len(rest)>701 or not 1<=int(part)<=1497:
                 raise ValueError('Bad checkpoint chunk')
             # Lua emits one complete sequence at a time. A missing end line
             # must not retain abandoned snapshots for the rest of a long host.
@@ -564,7 +581,7 @@ class Campaign(Management,world04.HostWorld):
         fields=rest.split()
         count,seconds,digest=fields[:3]
         request=fields[3] if len(fields)==4 else None
-        if not 1<=int(count)<=375:
+        if not 1<=int(count)<=1497:
             raise ValueError('Bad checkpoint size')
         if self.parts and seq < next(iter(self.parts))[0]:
             return

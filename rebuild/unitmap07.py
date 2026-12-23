@@ -3,8 +3,8 @@ import re
 import zlib
 import release
 
-LIMIT=120000
-MAX_ROWS=2000
+LIMIT=420000
+MAX_ROWS=5000
 
 
 def parse(raw,fog=False):
@@ -28,7 +28,7 @@ def parse(raw,fog=False):
             return bytes.fromhex(value.decode('ascii')).decode('utf8','replace')
         group,name,kind=map(decode,(group,name,kind))
         x,z,health,ident,refund,repair=map(int,(x,z,health,ident,refund,repair))
-        if not (-1000000<=x<=1000000 and -1000000<=z<=1000000 and 1<=health<=10000 and 0<=ident<=300 and 0<=refund<=100000 and (not ident or side==2) and (ident or not refund and not repair) and 0<=repair<=100000):
+        if not (-1000000<=x<=1000000 and -1000000<=z<=1000000 and 1<=health<=10000 and 0<=ident<=2400 and 0<=refund<=100000 and (not ident or side==2) and (ident or not refund and not repair) and 0<=repair<=100000):
             raise ValueError('Invalid native object state')
         key=(side,category,name)
         if key in seen:
@@ -55,7 +55,7 @@ def latest(lines,session,elapsed,fog=False):
             continue
         seq,count,seconds,digest,limited=m.groups()
         count,seconds=int(count),int(seconds)
-        if not 1<=count<=172 or not isinstance(elapsed,(float,int)) or not -5<=elapsed-seconds<=20:
+        if not 1<=count<=600 or not isinstance(elapsed,(float,int)) or not -5<=elapsed-seconds<=20:
             return None
         part_prefix=prefix+seq+b' '
         parts={}

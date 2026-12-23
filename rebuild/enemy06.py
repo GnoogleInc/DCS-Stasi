@@ -145,7 +145,7 @@ def progression(territory, settings=None, *, seconds=0):
     unlocked = {role: tuple(dict.fromkeys(model for tier in tiers[:index+1]
                                          for model in tier['roles'][role]['models']))
                 for role in models}
-    percent=territory06.modernization_percent(seconds)
+    percent=min(100,territory06.modernization_percent(seconds)+min(20,captured))
     commitment={key:percent*value//100 for key,value in tiers[index]['commitment'].items()}
     return dict(tier=index+1, label=TIERS[index][1], captured=captured, modernizationPercent=percent,
                 nextThreshold=tiers[index+1]['threshold'] if index+1 < len(tiers) else None,
@@ -169,7 +169,7 @@ def validate_airframes(rows, config, seconds):
             free_count+=1
             continue
         if (not isinstance(row, dict)
-                or set(row) not in ({'at', 'base', 'model', 'role', 'cost', 'tier'}, {'at', 'base', 'model', 'role', 'cost', 'tier', 'home'})
+                or set(row)-{'discount'} not in ({'at', 'base', 'model', 'role', 'cost', 'tier'}, {'at', 'base', 'model', 'role', 'cost', 'tier', 'home'})
                 or type(row['at']) is not int or not 0 <= row['at'] <= seconds
                 or row['at'] <= free_count or row['at'] - previous < MIN_INTERVAL or row['base'] not in AIRBASES or row.get('home',row['base']) not in AIRBASES
                 or type(row['tier']) is not int or not 1 <= row['tier'] <= len(TIERS)):
@@ -178,7 +178,8 @@ def validate_airframes(rows, config, seconds):
         # never the currently edited tier or purchase interval.
         if (row['model'] not in ROLE_MODELS.get(row['role'], ())
                 or type(row['cost']) is not int or row['cost'] <= 0
-                or row['cost'] != config.get('aircraft_prices', {}).get(row['model'])):
+                or row['model'] not in config['aircraft_prices']
+                or row['cost'] != economy05.discounted_price(config['aircraft_prices'][row['model']],row.get('discount',0))):
             raise ValueError('Invalid Red aircraft purchase')
         total += row['cost']
         previous = row['at']
@@ -188,8 +189,7 @@ def validate_airframes(rows, config, seconds):
 
 
 def reserves(state, territory):
-    # Captured airbases cannot supply operational aircraft. The existing
-    # one-way capture protocol cannot return such a base to Red yet.
+    # Stored airframes remain unavailable until their home returns to Red.
     return [dict(r,base=r.get('home',r['base'])) for r in state.get('airframes', []) if territory[r.get('home',r['base'])] == 'red'
             and state.get('operations',{}).get(str(r['at'])) not in ('l','h')]
 
@@ -197,7 +197,7 @@ def reserves(state, territory):
 def procure(state, seconds, territory, config, settings=None):
     """Buy at most one unspawned reserve aircraft per decision interval.
 
-    Purchased aircraft are charged immediately at shared list price. The
+    Purchases lock in the current factory price at dispatch. The
     dispatcher must subsequently verify DCS availability before using them.
     """
     settings = validate_settings(default_settings() if settings is None else settings)
@@ -216,6 +216,9 @@ def procure(state, seconds, territory, config, settings=None):
     targets = stage['targets']
     counts={r:sum(a['role']==r for a in active) for r in ROLES}
     floor=max(config.get('cash_reserve',0),config['starting_cash']*settings['reservePercent']//100)
+    discount=policy(config, territory)['factory_discount']
+    def price_for(model):
+        return economy05.discounted_price(config['aircraft_prices'][model],discount)
     budget=state['cash']-floor
     # Spend the configurable Red reserve only for the agreed exceptional
     # case: active hostile reports and no operational fighter left.
@@ -240,7 +243,7 @@ def procure(state, seconds, territory, config, settings=None):
         return preferred
     def executable(role):
         return any(m in live_models and type(config.get('aircraft_prices',{}).get(m)) is int
-                   and 0<config['aircraft_prices'][m]<=role_budget(role) for m in options(role))
+                   and 0<price_for(m)<=role_budget(role) for m in options(role))
     # Adapt purchases to recent in-game evidence and outstanding work.
     reports=enemy_intel13.fresh(state.get('intel',{}),seconds)
     active_observations=sum(0<=seconds-r['seconds']<1800 for r in state.get('observations',{}).values())
@@ -263,7 +266,7 @@ def procure(state, seconds, territory, config, settings=None):
     for role in eligible:
         models=options(role)
         affordable=[k for k in models if type(config.get('aircraft_prices',{}).get(k)) is int
-                    and 0<config['aircraft_prices'][k]<=role_budget(role)]
+                    and 0<price_for(k)<=role_budget(role)]
         affordable=[k for k in affordable if k in live_models]
         if not affordable:
             continue
@@ -308,7 +311,7 @@ def procure(state, seconds, territory, config, settings=None):
             penalty=(3*lost+4*held+1.5*aborted)/(3+returned+lost+held+aborted)+enemy07.duty_penalty(results)
             return (sum(a['model']==model for a in active)+penalty,models.index(model))
         model=min(affordable,key=model_rank)
-        price=config['aircraft_prices'][model]
+        price=price_for(model)
         choice=(role,model,price)
         break
     if choice is None:
@@ -321,15 +324,15 @@ def procure(state, seconds, territory, config, settings=None):
     activity=enemy_regions25.scores(state,seconds)
     base = min(pool, key=lambda key: enemy_regions25.base_rank(key,active,activity,role))
     purchase = dict(at=seconds, base=base, model=model, role=role,
-                    cost=price, tier=stage['tier'])
+                    cost=price, tier=stage['tier'], discount=discount)
     return dict(state, cash=state['cash']-price, airframes=rows+[purchase])
 
 
 def policy(config, territory, *, calculate_policy=economy05.site_policy):
     territory06.validate(territory)
-    return calculate_policy(
+    return economy05.territory_yield(
         (s['kind'] for key, s in SITES.items() if territory[key] == 'red'),
-        config['territory_rate'])
+        config['territory_rate'], calculate_policy)
 
 
 def validate(state, config, seconds, losses):

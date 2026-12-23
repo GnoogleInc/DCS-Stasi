@@ -28,7 +28,7 @@ do
 end
 function StasiDebug.playerEconomy(session,balance,debt,discount,allowance,committed,refundCommitted)
     if not ready or session~=debugSession or type(balance)~="number" or balance<0 or balance>=1e12
-        or type(debt)~="number" or debt<0 or debt>=1e12 or (discount~=0 and discount~=10)
+        or type(debt)~="number" or debt<0 or debt>=1e12 or (discount~=0 and (type(discount)~="number" or discount<10 or discount>20 or discount%2~=0))
         or type(allowance)~="number" or allowance<0 or allowance>balance
         or type(committed)~="number" or committed<playerEconomy.committed or committed>playerEconomy.total
         or type(refundCommitted)~="number" or refundCommitted<playerEconomy.refundCommitted or refundCommitted>playerEconomy.refunded then return "invalid" end

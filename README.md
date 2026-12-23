@@ -18,7 +18,13 @@ and save/rehost in that order. Fix failures in these systems before expanding
 the engine or optimising further. No native DCS verification is claimed for
 offline fixtures.
 
-## Current test · Foundation 06a80
+## Current test · Foundation 06a81
+
+[Campaign economy, production, capture and optional objectives](docs/native06a81.md)
+
+Run `Start Stasi.cmd` after updating. Use the generated Syria mission shown in Commander. This release starts a fresh campaign and keeps earlier saves in their original release folders.
+
+### Foundation 06a80
 
 Commander keeps recent ground command results for each mission. Edits to different zones take turns syncing. A failed replacement marker leaves the previous layout in place. A single empty ammunition report no longer resets paid weapon counts.
 

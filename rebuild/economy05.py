@@ -4,20 +4,68 @@ import territory06
 PERIOD = 600
 
 
+DISCOUNTS = (0, 10, 12, 14, 16, 18, 20)
+
+
+def factory_discount(count):
+    return DISCOUNTS[min(count, len(DISCOUNTS)-1)]
+
+
+PRODUCTION_SITES = {str(s['id']) for s in territory06.SITES if s['kind'] in ('factory','oil')}
+
+
+def validate_outages(rows, seconds):
+    if not isinstance(rows, dict) or any(key not in PRODUCTION_SITES or type(end) is not int
+            or not seconds < end <= seconds+1800 for key,end in rows.items()):
+        raise ValueError('Invalid production repair timer')
+    return rows
+
+
+def parse_outages(raw, seconds):
+    rows = {}
+    for item in ([] if raw=='none' else raw.split('|')):
+        key,end = item.split(':')
+        if key in rows:
+            raise ValueError('Repeated production repair')
+        rows[key]=int(end)
+    return validate_outages(rows, seconds)
+
+
+def outage_wire(rows):
+    return '|'.join(f'{k}:{v}' for k,v in sorted(rows.items())) or 'none'
+
+
+def productive(territory, damage):
+    """Temporary economic outages never transfer control of a site."""
+    if not damage:
+        return territory
+    return {key: 'neutral' if key in damage else owner for key,owner in territory.items()}
+
+
 def site_policy(sites, base_rate):
-    """Owned sites only; oil counts twice and a factory unlocks a flat discount."""
+    """Base yield before the shared territory overhead and factory scale."""
     sites = tuple(sites)
     return dict(rate=sum(base_rate * (2 if kind == 'oil' else 1) for kind in sites),
                 factory_discount=10 if 'factory' in sites else 0)
 
 
+def territory_yield(kinds, base_rate, calculate_policy=site_policy):
+    kinds = tuple(kinds)
+    gross = calculate_policy(kinds, base_rate)
+    # Each additional site beyond eight retains 15% of base yield.
+    # Oil production is independent of the cost of holding more territory.
+    overhead = max(0, len(kinds)-8) * (base_rate * 85 // 100)
+    return dict(rate=gross['rate']-overhead,
+                factory_discount=factory_discount(kinds.count('factory')))
+
+
 def policy(config, territory=None, *, calculate_policy=site_policy):
-    return calculate_policy(territory06.owned_kinds(territory if territory is not None else territory06.opening()), config['territory_rate'])
+    return territory_yield(territory06.owned_kinds(territory if territory is not None else territory06.opening()), config['territory_rate'], calculate_policy)
 
 
 def discounted_price(price, discount=0):
     """Flat factory benefit, rounded down per unit, never free."""
-    if type(discount) is not int or discount not in (0,10):
+    if type(discount) is not int or discount not in DISCOUNTS:
         raise ValueError('Invalid factory discount')
     return max(1,price*(100-discount)//100)
 

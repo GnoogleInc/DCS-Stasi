@@ -47,7 +47,7 @@ function ground.zoneSource(vertices)
         if ground.recipes[r.recipe].staticFarp and ground.liveFarp(r.id) then
             local inside=true
             for _,p in ipairs(vertices) do if distance(p,r)>1000^2 then inside=false;break end end
-            if inside then return 1000+r.id end
+            if inside then return 5000+r.id end
         end
     end
     local best
@@ -226,7 +226,7 @@ function ground.zoneDeploy(b,q)
     local site=q.zoneSite
     local farp=#q.zoneItems==1 and ground.recipes[q.zoneItems[1]].staticFarp
     if site==0 and not farp then debugAck(q.request,"rejected","Deploy zone must be inside a friendly location");return false end
-    if site~=0 and site<1000 and territoryCapture.byId[site].owner~="blue" then debugAck(q.request,"rejected","Location is no longer friendly");return false end
+    if site~=0 and site<5000 and territoryCapture.byId[site].owner~="blue" then debugAck(q.request,"rejected","Location is no longer friendly");return false end
     local cost=0
     for _,id in ipairs(q.zoneItems) do
         local recipe=ground.recipes[id]
@@ -236,10 +236,10 @@ function ground.zoneDeploy(b,q)
         if recipe.staticFarp and site~=0 and site~=ground.hq then
             debugAck(q.request,"rejected","FARP foundation must use HQ or a field supply cache");return false
         end
-        if recipe.farpSupport and site<1000 then debugAck(q.request,"rejected","FARP service equipment requires a FARP zone");return false end
+        if recipe.farpSupport and site<5000 then debugAck(q.request,"rejected","FARP service equipment requires a FARP zone");return false end
         cost=cost+recipe.points
     end
-    if #ground.records+#q.zoneItems>ground.limit or site~=0 and ground.siteAvailable(site)<cost then
+    if #ground.records+#q.zoneItems>ground.buildLimit() or site~=0 and ground.siteAvailable(site)<cost then
         debugAck(q.request,"rejected","Insufficient supplies or construction slots");return false
     end
     local items,why=ground.zonePlan(b,v,site,q.zoneItems)
@@ -247,5 +247,5 @@ function ground.zoneDeploy(b,q)
     if site==0 and farp then
         return ground.manualDeploy(b,{site=0,items=items,request=q.request})
     end
-    return ground.manualDeploy(b,{actualSite=site,site=site>=1000 and site-1000 or 0,deployZone=q.zone,items=items,request=q.request})
+    return ground.manualDeploy(b,{actualSite=site,site=site>=5000 and site-5000 or 0,deployZone=q.zone,items=items,request=q.request})
 end

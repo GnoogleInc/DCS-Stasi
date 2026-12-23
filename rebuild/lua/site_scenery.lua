@@ -237,6 +237,9 @@ function garrison.scenePlan(site,now)
                     p.rad=v[5];p.kind=v[1];p.shape=v[2];p.heading=(angle+v[6])%(2*math.pi)
                     p.name="STASI-SCENE-"..site.id.."-"..v[8]
                     p.tier=v[7]
+                    p.production=(site.kind=="factory" and p.kind=="Repair workshop") or
+                                 (site.kind=="oil" and p.kind=="Oil derrick")
+                    if p.production and garrison.outages[site.id] then p.dead=true end
                     props[#props+1]=p
                 end
             end
@@ -359,12 +362,60 @@ function garrison.sceneObject(slot)
     local o=StaticObject.getByName(slot.name)
     if o and o:isExist() then return o end
 end
+-- Only verified production assets count. Unloading a streamed object is
+-- deliberately separate from observing destruction.
+garrison.outages={}
+function garrison.parseOutages(raw,seconds,sites)
+    local cargo,wire=(raw or ""):match("^(.+)~([^~]+)$")
+    if not cargo then return nil end
+    local rows={}
+    if wire~="none" then
+        for row in wire:gmatch("[^|]+") do
+            local id,finish=row:match("^(%d+):(%d+)$")
+            id,finish=tonumber(id),tonumber(finish)
+            local site=sites[id]
+            if not site or (site.kind~="oil" and site.kind~="factory") or rows[id] or finish<=seconds or finish>seconds+1800 then return nil end
+            rows[id]=finish
+        end
+    end
+    return cargo,rows
+end
+function garrison.outageSnapshot(now)
+    local rows={}
+    for id,finish in pairs(garrison.outages) do
+        if finish>campaignOffset+math.floor(now-started) then rows[#rows+1]=id..":"..finish end
+    end
+    table.sort(rows)
+    return #rows>0 and table.concat(rows,"|") or "none"
+end
+function garrison.repairProduction(now)
+    for id,finish in pairs(garrison.outages) do
+        if campaignOffset+math.floor(now-started)>=finish then
+            garrison.outages[id]=nil
+            local r=garrison.scenery.records[id]
+            for _,slot in ipairs(r and r.props or {}) do
+                if slot.production and slot.dead then
+                    slot.dead=false;slot.spawned=false;slot.confirmed=false
+                    slot.name=slot.name.."-R"..finish
+                end
+            end
+            checkpointRequested=true
+            log("production restored "..id)
+        end
+    end
+end
 function garrison.sceneObserve(r)
     for _,slot in ipairs(r.props) do
         if slot.spawned and slot.confirmed and not slot.dead then
             local o=garrison.sceneObject(slot)
             if not o or (o.getLife and o:getLife()<=0) then
                 slot.dead=true
+                if slot.production then
+                    local finish=campaignOffset+math.floor(timer.getTime()-started)+1800
+                    garrison.outages[r.site.id]=finish
+                    checkpointRequested=true
+                    log("production offline "..r.site.id.." until "..finish)
+                end
                 log("site scenery destroyed "..slot.name)
             end
         end
@@ -405,7 +456,7 @@ function garrison.scenePoll(players,now,mutate)
     local state=garrison.scenery
     local active,nearest,nearestD,build,buildD,retire=0,nil,math.huge,nil,math.huge,nil
     local observe=now>=state.nextObserve
-    if observe then state.nextObserve=now+5 end
+    if observe then state.nextObserve=now+5;garrison.repairProduction(now) end
     for _,site in ipairs(territoryMap.sites) do
         if state.layouts[site.kind] then
             local d=math.huge

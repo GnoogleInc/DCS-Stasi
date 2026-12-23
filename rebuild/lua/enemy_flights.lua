@@ -201,7 +201,7 @@ function StasiDebug.enemyAircraft(session,wire)
                             local expansion=suffix and suffix:sub(1,2)==":e"
                             if expansion then suffix=suffix:sub(3) end
                             local site=raw and territoryCapture.byId[tonumber(raw)]
-                            if not id or #id>9 or not site or site.kind=="airbase" or site.openingOwner=="blue" or counter[id]
+                            if not id or #id>9 or not site or (expansion and site.kind=="airbase") or site.openingOwner=="blue" or counter[id]
                                 or (expansion and site.openingOwner~="neutral") or (suffix~="" and suffix~=":h" and suffix~=":g")
                                 or (status=="s" and suffix~="") then return "invalid" end
                             counter[id]={site=site.id,status=status,expansion=expansion,hold=suffix==":h",ground=suffix==":g"}

@@ -203,7 +203,7 @@ function enemyAir.counterGround(id,now)
     local req=enemyAir.counterRequests[id]
     if not req or enemyAir.counterStage(id,req,now)~="ready" then return false end
     local target=garrison.sites[req.site] or garrison.neutral[req.site]
-    if not target or target.site.kind=="airbase" then return false end
+    if not target then return false end
     local rs,ps=garrison.airfield(target.site)
     if not rs then return false end
     local dest=garrison.position(target,60,{},rs,ps)
@@ -248,7 +248,7 @@ function enemyAir.counterCapturePoll(players,now,mutate)
         end
         local g=Group.getByName(r.name)
         local points={}
-        if site and enemyAir.counterTarget(r,site) and site.openingOwner~="blue" and site.kind~="airbase" and g and g:isExist() and not r.uncertain then
+        if site and enemyAir.counterTarget(r,site) and site.openingOwner~="blue" and g and g:isExist() and not r.uncertain then
             for _,u in pairs(g:getUnits() or {}) do
                 if u:isExist() and r.unitIds[u:getName()]==u:getID() and u:getLife()>0 and u:getCoalition()==coalition.side.RED and not u:inAir() then points[#points+1]=u:getPoint() end
             end
