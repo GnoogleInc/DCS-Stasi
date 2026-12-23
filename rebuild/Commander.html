@@ -854,24 +854,47 @@ function zoneSyncStatus(id){
  if(d.blocked)return d.blocked;
  return groundRequest?.action==='zone_edit'&&groundRequest.zone===id?'Syncing with DCS…':'Changes queued for DCS…';
 }
+// All map commands share one authenticated channel. Never replay an order
+// automatically after a network error because DCS may already have applied it.
+async function sendGroundCommand(command,session){
+ const response=await fetch('/api/ground',{
+  method:'POST',
+  headers:{'Content-Type':'application/json','X-Stasi-Debug':debugToken,'X-Stasi-Session':session},
+  signal:globalThis.AbortSignal?.timeout?.(12000),
+  body:JSON.stringify(command)
+ });
+ const data=await response.json();
+ if(!response.ok)throw Error(data.error||'Request refused');
+ if(!data.id)throw Error('Missing command receipt. Check the map before retrying.');
+ return {id:data.id,action:command.action,session};
+}
+function nextZoneEdit(){
+ for(const [id,draft] of zoneLocal){
+  if(draft.blocked)continue;
+  if((zoneServerReport(id)?.revision||0)!==draft.baseRevision){
+   draft.blocked='DCS changed this zone. Retry to replace its outline, or discard local changes.';
+   mapRefreshRequired=true;
+   continue;
+  }
+  return [id,draft];
+ }
+}
 async function pumpZoneSync(){
  if(!groundCanSubmit()||!Array.isArray(state?.deployZones))return;
- const entry=[...zoneLocal].find(([,d])=>!d.blocked);
+ const entry=nextZoneEdit();
  if(!entry)return;
- const [id,d]=entry,ctl=state.groundControl;
- if((zoneServerReport(id)?.revision||0)!==d.baseRevision){
-  d.blocked='DCS changed this zone. Retry to replace its outline, or discard local changes.';mapRefreshRequired=true;return;
- }
- const version=d.version,points=zoneCoordinates(d.points);
- const q={action:'zone_edit',zone:id,revision:d.baseRevision,points};
+ const [zone,draft]=entry,{session}=state.groundControl;
+ const {version,baseRevision:revision}=draft,points=zoneCoordinates(draft.points);
  groundSubmitting=true;
  try{
-  const r=await fetch('/api/ground',{method:'POST',headers:{'Content-Type':'application/json','X-Stasi-Debug':debugToken,'X-Stasi-Session':ctl.session},body:JSON.stringify(q)});
-  const result=await r.json();if(!r.ok)throw Error(result.error||'Request refused');
-  if(state?.groundControl?.session===ctl.session)groundRequest={id:result.id,action:'zone_edit',session:ctl.session,zone:id,version,points,revision:q.revision};
+  const receipt=await sendGroundCommand({action:'zone_edit',zone,revision,points},session);
+  if(state?.groundControl?.session===session)groundRequest={...receipt,zone,version,points,revision};
  }catch(e){
-  if(zoneLocal.get(id)===d)d.blocked=(e.message||'Sync failed')+'. Retry sync or discard.';
- }finally{groundSubmitting=false;mapRefreshRequired=true}
+  if(zoneLocal.get(zone)===draft)draft.blocked=(e.message||'Sync failed')+'. Check DCS before retrying.';
+ }finally{
+  groundSubmitting=false;
+  mapRefreshRequired=true;
+ }
 }
 function finishZoneSync(request,next,last){
  const d=zoneLocal.get(request.zone);
@@ -884,7 +907,12 @@ function finishZoneSync(request,next,last){
   d.blocked='DCS outline differs from the sent edit. Retry sync or discard.';return;
  }
  if(d.version===request.version)zoneLocal.delete(request.zone);
- else d.baseRevision=remote.revision;
+ else {
+  // Put the next version behind other zones that are already waiting.
+  d.baseRevision=remote.revision;
+  zoneLocal.delete(request.zone);
+  zoneLocal.set(request.zone,d);
+ }
 }
 function newZoneId(){
  const used=new Set([...zoneLocal.keys(),...deployZones().map(z=>z.id),...(state?.checkpointInventory?.ground||[]).filter(r=>r.alive&&r.zone).map(r=>r.zone)]);
@@ -978,9 +1006,9 @@ async function postGround(q){
  if(!groundCanSubmit()){groundMessage='Wait for the host and empty command queue. Your draft is retained.';render(true);return;}
  groundSubmitting=true;groundMessage='Sending request…';render(true);
  try{
-    const r=await fetch('/api/ground',{method:'POST',headers:{'Content-Type':'application/json','X-Stasi-Debug':debugToken,'X-Stasi-Session':ctl.session},body:JSON.stringify(q)});
-    const data=await r.json();if(!r.ok)throw Error(data.error||'Request refused');
-    groundRequest={id:data.id,action:q.action,session:ctl.session};
+    const receipt=await sendGroundCommand(q,ctl.session);
+    if(state?.groundControl?.session!==ctl.session)return;
+    groundRequest={...receipt,system:groundSystem};
     groundMessage='Queued; waiting for game verification.';
     groundMode='';
  }catch(e){groundMessage=e.message||'Unknown outcome; check the map before retrying.'}
@@ -997,15 +1025,32 @@ function checkGroundResult(next){
  if(charterDraft&&session&&session!==charterDraft.session){charterDraft=null;charterJob='';if(groundMode==='charter_route')groundMode=''}
  if(fireDraft&&session&&fireDraft.session!==session){fireDraft=null;if(groundMode==='fire_point')groundMode=''}
  if(!groundRequest)return;
- const ctl=next?.groundControl,last=ctl?.last;
+ const ctl=next?.groundControl;
  if(ctl?.session&&ctl.session!==groundRequest.session){groundMessage='Session changed; verify prior request before retrying.';groundRequest=null;groundDraft=[];groundDestination=null;return}
- if(!last||last.id!==groundRequest.id||['submitted','queued'].includes(last.result))return;
+ const id=groundRequest.id;
+ let last=ctl?.last?.id===id?ctl.last:ctl?.results?.[id];
+ if(!last){
+  // A long-suspended tab can outlive the host's bounded result history.
+  if(!ctl?.enabled||!ctl.results)return;
+  groundRequest.idlePolls=(groundRequest.idlePolls||0)+1;
+  if(groundRequest.idlePolls<2)return;
+  last={result:'review',detail:'Receipt expired. Check DCS before retrying'};
+ }
+ if(['submitted','queued'].includes(last.result))return;
  if(groundRequest.action==='zone_edit'){
    finishZoneSync(groundRequest,next,last);groundRequest=null;mapRefreshRequired=true;return;
  }
  groundMessage=last.detail||last.result;
  if(last.result==='applied'){
-    if(groundRequest.action==='place'){groundDraft=[];groundPlacementQueue=[];groundMode='';groundZoneCounts[groundSystem]=(groundZoneCounts[groundSystem]||[]).map(()=>0)}else if(groundRequest.action==='capture_route')charterDraft=null;else if(groundRequest.action==='fire_order')fireDraft=null;else groundDestination=null;
+   const {action,system}=groundRequest;
+   if(action==='place'){
+    groundDraft=[];
+    groundPlacementQueue=[];
+    if(groundMode==='place')groundMode='';
+    groundZoneCounts[system]=(groundZoneCounts[system]||[]).map(()=>0);
+   }else if(action==='capture_route')charterDraft=null;
+   else if(action==='fire_order')fireDraft=null;
+   else groundDestination=null;
  }
  groundRequest=null;
 }
@@ -1054,7 +1099,11 @@ function refreshMapLiveLayer(){
  if(mapGestureBusy()||document.activeElement?.closest?.('#mapLiveUnits'))return;
  const markup=mapLiveObjects(units,groups,groups.find(r=>r.key===mapGroup),units.find(u=>unitKey(u)===mapUnit),mapTransform().xy);
  if(markup!==mapLiveMarkup){layer.innerHTML=markup;mapLiveMarkup=markup}
- const zoneLayer=$('mapLiveDeployZones');if(zoneLayer)zoneLayer.innerHTML=deployZoneShapes(mapTransform().xy);
+ const zoneLayer=$('mapLiveDeployZones');
+ if(zoneLayer){
+  const shapes=deployZoneShapes(mapTransform().xy);
+  if(zoneLayer.stasiMarkup!==shapes){zoneLayer.innerHTML=shapes;zoneLayer.stasiMarkup=shapes}
+ }
  const routes=$('mapLiveRoutes');
  if(routes){const xy=mapTransform().xy,routeMarkup=charterMapShapes(xy)+fireMapShapes(xy);if(routeMarkup!==mapRouteMarkup){routes.innerHTML=routeMarkup;mapRouteMarkup=routeMarkup}}
  const apply=$('charterApply');if(apply)apply.disabled=!charterDraftFresh(charterCurrent())||!charterCanEdit(charterCurrent());
@@ -1702,18 +1751,32 @@ async function get(path){
  if(!r.ok)throw Error('HTTP '+r.status);
  return r.json();
 }
+function viewSignature(s,section){
+ if(['Market','Debug','Campaign','Enemy','Intelligence'].includes(section))return lastSignature;
+ const fields=[section,s.status,s.admitted,s.startup,s.hq,s.depot,s.depotUnavailable,
+  s.airbaseAmmo,s.warehouseCandidates,s.checkpointInventory,s.market?.supplies,s.stock,
+  s.available,s.parked,s.occupied,s.held,s.lost,s.cash,s.territoryReady,s.territory,
+  s.garrisons,s.captures,s.captureRoutes,s.fireOrders,s.unitMap,s.recoveryControl,
+  Math.floor((s.elapsed||0)/60)];
+ if(section==='Map')fields.push(s.market?.orders,s.airbaseBounds,s.airbaseLayouts,
+  s.deployZones,s.groundControl?.session,s.groundControl?.enabled,s.groundControl?.last,
+  s.fogOfWar===false?s.enemy?.airframes:null,s.fogOfWar===false?s.enemy?.garrisonInventory:null);
+ return JSON.stringify(fields);
+}
 async function poll(){
  try{
    const wantDebug=tab==='Debug'&&!debugBusy;
    const next=await get(wantDebug?'/api/state?debug=1':'/api/state');
    if(!next||typeof next.status!=='string')throw Error('Invalid state');
-   const marketChanged=networkError||state?.admitted!==next.admitted||JSON.stringify(state?.depotUnavailable)!==JSON.stringify(next.depotUnavailable)||(!state?.depot||state.depot==='blocked')!==(!next.depot||next.depot==='blocked')||JSON.stringify(state?.market)!==JSON.stringify(next.market)||JSON.stringify(state?.depot)!==JSON.stringify(next.depot);
+   const marketTab=['Market','Debug','Orders','Warehouse','Treasury','Inventory','Supplies','Prefabs'].includes(tab);
+   const marketChanged=marketTab&&(networkError||state?.admitted!==next.admitted||
+     ['depotUnavailable','market','depot'].some(key=>JSON.stringify(state?.[key])!==JSON.stringify(next[key])));
    if(next.recoveryControl?.last&&next.recoveryControl.last.result!=='submitted'&&next.recoveryControl.last.result!=='queued')mapRefundMessage='';
    if(wantDebug&&!debugBusy)debugState=next.debug||null;
    const pendingGround=!!groundRequest,zonesChanged=JSON.stringify(state?.deployZones)!==JSON.stringify(next.deployZones);checkGroundResult(next);state=next;networkError=false;
-   if(marketChanged&&['Market','Debug','Orders','Warehouse','Treasury','Inventory','Supplies','Prefabs'].includes(tab)&&!debugBusy&&!busy)render();
+   if(marketChanged&&!debugBusy&&!busy)render();
    // Ignore changing age when deciding whether to redraw a view; do not reset filters.
-   const signature=JSON.stringify([state.status,state.admitted,state.startup,state.hq,state.depot,state.depotUnavailable,state.airbaseAmmo,state.warehouseCandidates,state.checkpointInventory,state.market?.supplies,tab==='Map'?state.market?.orders:null,tab==='Map'&&state.fogOfWar===false?state.enemy?.airframes:null,tab==='Map'&&state.fogOfWar===false?state.enemy?.garrisonInventory:null,state.stock,state.available,state.parked,state.occupied,state.held,state.lost,state.cash,state.territoryReady,state.territory,state.garrisons,tab==='Map'?state.airbaseBounds:null,tab==='Map'?state.airbaseLayouts:null,tab==='Map'?state.deployZones:null,tab==='Map'?state.groundControl:null,tab==='Map'?state.captures:null,tab==='Map'?state.captureRoutes:null,tab==='Map'?state.fireOrders:null,tab==='Map'?state.unitMap:null,tab==='Map'?state.recoveryControl:null,Math.floor((state.elapsed||0)/60)]);
+   const signature=viewSignature(state,tab);
    if(tab==='Map')refreshMapFromPoll(signature,(pendingGround&&!groundRequest)||zonesChanged);
    else if(signature!==lastSignature&&!['Market','Debug','Campaign','Enemy'].includes(tab)&&document.activeElement?.id!=='locateUnit'){lastSignature=signature;render(true)}
    void pumpZoneSync();

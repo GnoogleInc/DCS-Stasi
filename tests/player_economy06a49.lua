@@ -60,6 +60,22 @@ pe.poll(38);airborne=true;pe.poll(40);Fleet.weaponReturn("test#10",41);assert(re
 print("Returned weapon purchase price, remaining counts, rejection and loss tested")
 
 
+-- One empty table must not start a second purchase for identical stores.
+airborne=false
+pe.poll(42)
+local paid=total
+local nativeAmmo=u.getAmmo
+function u:getAmmo() return {} end
+pe.poll(44)
+u.getAmmo=nativeAmmo
+pe.poll(46)
+assert(total==paid)
+function u:getAmmo() return {} end
+pe.poll(48);pe.poll(50)
+u.getAmmo=nativeAmmo
+pe.poll(52)
+assert(total==paid+1800)
+
 -- Hook only moves a currently active Blue pilot with a rejected loadout.
 local hook=assert(io.open("rebuild/StasiDebugHook.lua"));local code=hook:read("*a");hook:close()
 local rejected=assert(code:match("(local function enforceUnaffordable%(%).-)%s*function callbacks.onSimulationFrame"))

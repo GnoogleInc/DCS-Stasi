@@ -1,5 +1,5 @@
 -- DCS F10 marker polygons are layout requests, never purchase commands.
-ground.deployZones={marks={},revisions={},serial=0,reportAt=0}
+ground.deployZones={marks={},webIds={},retired={},revisions={},serial=0,reportAt=0}
 function ground.zoneInside(vertices,p)
     local inside=false
     local j=#vertices
@@ -64,9 +64,9 @@ function ground.zoneMarker(e)
     if not e or type(e.idx)~="number" then return end
     local state=ground.deployZones
     local old=state.marks[e.idx]
-    if state.webIds and state.webIds[e.idx] and (e.id==E.S_EVENT_MARK_ADDED or not old) then return end
+    if state.retired[e.idx] or (state.webIds[e.idx] and (e.id==E.S_EVENT_MARK_ADDED or not old)) then return end
     if e.id==E.S_EVENT_MARK_REMOVED then
-        if old then state.marks[e.idx]=nil;state.serial=state.serial+1;state.revisions[old.zone]=state.serial;state.reportAt=0 end
+        if old then state.webIds[e.idx]=nil;state.marks[e.idx]=nil;state.serial=state.serial+1;state.revisions[old.zone]=state.serial;state.reportAt=0 end
         return
     end
     if e.id~=E.S_EVENT_MARK_ADDED and e.id~=E.S_EVENT_MARK_CHANGE then return end
@@ -81,6 +81,7 @@ function ground.zoneMarker(e)
     if zone and zone>=1 and zone<=128 and corner and corner>=1 and corner<=16 and point(e.pos) and math.abs(e.pos.x)<=1000000 and math.abs(e.pos.z)<=1000000 then
         state.marks[e.idx]={zone=zone,corner=corner,x=math.floor(e.pos.x+0.5),z=math.floor(e.pos.z+0.5),y=0}
     end
+    if not state.marks[e.idx] then state.webIds[e.idx]=nil end
     state.serial=state.serial+1;state.reportAt=0
     if old then state.revisions[old.zone]=state.serial end
     if zone and state.marks[e.idx] then state.revisions[zone]=state.serial end
@@ -100,13 +101,20 @@ function ground.publishZones(now)
     local rows={}
     state.reportSerial=(state.reportSerial or 0)+1
     local prefix=debugSession.." "..state.reportSerial
-    state.retired=state.retired or {}
     for mid,remaining in pairs(state.retired) do
         pcall(trigger.action.removeMark,mid)
         state.retired[mid]=remaining>1 and remaining-1 or nil
     end
+    -- Index once per report, including empty revisions for deleted outlines.
+    local byZone={}
+    for _,m in pairs(state.marks) do
+        local bucket=byZone[m.zone] or {}
+        bucket[#bucket+1]=m
+        byZone[m.zone]=bucket
+    end
     for id=1,128 do
-        local v=ground.zonePolygon(state.marks,id)
+        local points=byZone[id] or {}
+        local v=ground.zonePolygon(points,id)
         local signature=""
         if v then
             local coords={}
@@ -115,8 +123,7 @@ function ground.publishZones(now)
 
         end
         if state.revisions[id] then
-            local points,hull={},{}
-            for _,m in pairs(state.marks) do if m.zone==id then points[#points+1]=m end end
+            local hull={}
             table.sort(points,function(a,b)return a.corner<b.corner end)
             for i,m in ipairs(points) do points[i]=m.corner..":"..m.x..":"..m.z end
             for _,m in ipairs(v or {}) do hull[#hull+1]=m.x..":"..m.z end
@@ -142,25 +149,34 @@ function ground.publishZones(now)
     end
     log("deploy zones "..prefix.." "..(#rows>0 and table.concat(rows,",") or "none"))
 end
+function ground.retireZoneMarker(state,mid)
+    state.retired[mid]=3
+    state.marks[mid]=nil
+    state.webIds[mid]=nil
+    pcall(trigger.action.removeMark,mid)
+end
+
 function ground.editDeployZone(id,revision,points)
     local state=ground.deployZones
     if (state.revisions[id] or 0)~=revision then return false,"Zone changed in DCS; refresh and retry" end
-    state.webIds=state.webIds or {}
-    state.retired=state.retired or {}
-    local old={}
-    for mid,m in pairs(state.marks) do if m.zone==id then old[#old+1]=mid end end
-    for _,mid in ipairs(old) do
-        state.marks[mid]=nil;state.webIds[mid]=true
-        pcall(trigger.action.removeMark,mid);state.retired[mid]=3
-    end
+
+    -- Keep the old markers live until all replacement markers exist.
+    local staged={}
     for i,p in ipairs(points) do
         state.nextWebMark=(state.nextWebMark or 1500000)+1
         local mid=state.nextWebMark
         state.webIds[mid]=true
-        state.marks[mid]={zone=id,corner=i,x=p.x,z=p.z,y=0}
+        staged[mid]={zone=id,corner=i,x=p.x,z=p.z,y=0}
         local ok,result=pcall(trigger.action.markToCoalition,mid,"zone "..id.." marker "..i,{x=p.x,y=0,z=p.z},BLUE,false,"")
-        if not ok or result==false then warn("Could not draw deploy zone marker "..mid) end
+        if not ok or result==false then
+            for key in pairs(staged) do ground.retireZoneMarker(state,key) end
+            return false,"DCS could not draw marker "..i..". Previous outline retained"
+        end
     end
+    local old={}
+    for mid,m in pairs(state.marks) do if m.zone==id then old[#old+1]=mid end end
+    for _,mid in ipairs(old) do ground.retireZoneMarker(state,mid) end
+    for mid,m in pairs(staged) do state.marks[mid]=m end
     state.serial=state.serial+1;state.revisions[id]=state.serial;state.reportAt=0
     ground.publishZones(timer.getTime())
     return true,#points==0 and "Zone outline removed; equipment retained" or "Zone markers updated in DCS"

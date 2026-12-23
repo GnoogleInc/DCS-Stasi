@@ -14,6 +14,9 @@ import secrets
 import threading
 import time
 
+GROUND_ACTIONS = frozenset(('place', 'move', 'relocate', 'capture', 'capture_route', 'fire_order', 'zone_edit'))
+GROUND_HISTORY_LIMIT = 32
+
 _LIVE=release.alt(release.LIVE).encode()
 DEPOT=re.compile(rb'\[STASI-(?:'+release.alt(release.COMPATIBLE).encode()+rb')\] depot ([a-f0-9]{32}) (.*)$')
 READY=re.compile(rb'\[STASI-(?:'+_LIVE+rb')\] debug ready session=([a-f0-9]{32})\r?$')
@@ -146,6 +149,7 @@ class DebugBridge:
         self.session=None
         self.pending=None
         self.last=None
+        self.ground_results={}
         self.transports={}
         self.flights={}
         self.ferry_groups={}
@@ -242,6 +246,7 @@ class DebugBridge:
             self.transports={}
             self.flights={}
             self.ferry_groups={}
+            self.ground_results.clear()
             self.session=session
             self.clear_request()
         for line in lines:
@@ -249,6 +254,13 @@ class DebugBridge:
             if a and session and a[1].decode()==session and self.pending and a[2].decode()==self.pending['id']:
                 result=a[3].decode()
                 self.last={**self.pending,'result':result,'detail':a[4].decode('utf-8','replace')}
+                if result != 'queued' and self.pending['action'] in GROUND_ACTIONS:
+                    # Another tab can submit a new request before the originating
+                    # browser polls. Keep a bounded, session-local result by ID.
+                    self.ground_results[self.pending['id']] = {
+                        'result': result, 'detail': self.last['detail']}
+                    if len(self.ground_results) > GROUND_HISTORY_LIMIT:
+                        del self.ground_results[next(iter(self.ground_results))]
                 if result=='review':
                     # A mission exception may follow a partial mutation.
                     self.clear_request()

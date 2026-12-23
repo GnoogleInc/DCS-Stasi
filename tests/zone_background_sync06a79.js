@@ -40,6 +40,27 @@ const fetch=(path,options)=>{sent.push(JSON.parse(options.body));return new Prom
  assert(zoneLocal.get(2).blocked&&sent.length===2&&zonePoints(zoneReport(2))[0].x===300);
  checkGroundResult({...state,groundControl:{session:'b',enabled:true}});
  assert(!zoneLocal.size);
+ state={...state,groundControl:{session:'b',enabled:true},deployZones:[]};
+ submitZonePoints(1,[{x:0,z:0}]);
+ const third=pumpZoneSync();
+ submitZonePoints(2,[{x:20,z:30}]);
+ submitZonePoints(1,[{x:10,z:10}]);
+ finishHTTP();await third;
+ // A different tab has since issued another command.
+ state.groundControl.last={id:'other',result:'applied'};
+ state.groundControl.results={req3:{result:'applied'}};
+ state.deployZones=[{id:1,revision:1,points:sent[2].points}];
+ checkGroundResult(state);
+ assert(!groundRequest&&zoneLocal.get(1).baseRevision===1);
+ const fourth=pumpZoneSync();
+ assert(sent[3].zone===2);
+ finishHTTP();await fourth;
+ // Expired receipts must preserve drafts and never replay the order.
+ checkGroundResult(state);checkGroundResult(state);
+ assert(!groundRequest&&zoneLocal.get(2).blocked&&sent.length===4);
+ const fifth=pumpZoneSync();
+ assert(sent[4].zone===1&&sent[4].revision===1);
+ finishHTTP();await fifth;
 })()
 `,{assert,document,sent,fetch,finishHTTP:()=>resolveRequest()});
  console.log('Rapid local corners, background coalescing, independent zones, direct handles and conflict retention passed');

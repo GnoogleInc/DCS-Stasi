@@ -162,7 +162,7 @@ function playerEconomy.observe(u,now)
     if old.rejected and old.rejected==player then return end
     old.rejected=nil;old.returnSample=nil
     -- Two empty reads avoid a transient report being mistaken for a reload.
-    if ammo==nil then
+    if ammo==nil or (type(ammo)=="table" and next(ammo)==nil) then
         old.emptyReads=(old.emptyReads or 0)+1
         ammo={}
     elseif type(ammo)=="table" then old.emptyReads=0
@@ -219,7 +219,14 @@ function playerEconomy.poll(now)
     local seen={}
     for _,u in pairs(list) do
         local good,id=pcall(key,u)
-        if good and not seen[id] then seen[id]=true;pcall(playerEconomy.observe,u,now) end
+        if good and id and not seen[id] then
+            seen[id]=true
+            local observed,err=pcall(playerEconomy.observe,u,now)
+            if not observed and not playerEconomy.warned then
+                playerEconomy.warned=true
+                log("player weapon observation failed: "..tostring(err))
+            end
+        end
     end
     -- Keep disconnected aircraft briefly to avoid charging a multicrew or
     -- quick reconnect twice, but discard dead/stale unit records.

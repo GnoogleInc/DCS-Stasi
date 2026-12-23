@@ -1,4 +1,5 @@
 """Stasi Commander. Read-only campaign data and optional local host debug bridge."""
+from debug_bridge import GROUND_ACTIONS
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from pathlib import Path
 import logging
@@ -130,6 +131,53 @@ def reference_catalog():
 
 REFERENCE=reference_catalog()
 
+def intelligence_snapshot(debug, status, lines, elapsed):
+    """Only expose observations from an admitted campaign."""
+    if not status['admitted']:
+        return dict(enemyObjectives=[], enemyPresence=None, enemyHoldReasons={},
+                    enemyOperationPlans={}, enemySectorAlerts=[], enemyLiveFlights={},
+                    redIntelligence=None, blueIntelligence=None)
+    session = status['session']
+    return dict(
+        enemyObjectives=debug.enemy_objectives(session, elapsed, lines),
+        enemyPresence=debug.enemy_presence(session, elapsed, lines),
+        enemyHoldReasons=debug.enemy_hold_reasons(session, lines),
+        enemyOperationPlans=debug.enemy_operation_plans(session, elapsed, lines),
+        enemySectorAlerts=debug.enemy_sector_alerts(session, elapsed, lines),
+        enemyLiveFlights=debug.enemy_live_flights(session, elapsed, lines),
+        redIntelligence=debug.red_intelligence(session, elapsed, lines),
+        blueIntelligence=debug.blue_intelligence(session, elapsed, lines),
+    )
+
+
+def map_snapshot(debug, status, lines, data):
+    """Use the same heartbeat, session and acknowledgement for every map layer."""
+    session, last = status['session'], status['last']
+    admitted, elapsed = status['admitted'], data.get('elapsed')
+    live = data.get('hook') == 'active' and data.get('status') == 'recent'
+    enabled = bool(live and status['enabled'])
+    fog = data.get('fogOfWar', True)
+    units = None
+    if live and data.get('release') == release.CURRENT:
+        units = unitmap07.latest(lines, session, elapsed, fog)
+    ground = dict(session=session, enabled=enabled, results=dict(debug.ground_results),
+                  last=last if last and last.get('action') in GROUND_ACTIONS else None)
+    recovery = dict(session=session, enabled=bool(units and enabled),
+                    last=last if last and last.get('action') in ('recover', 'repair') else None)
+    return dict(
+        groundControl=ground, recoveryControl=recovery, unitMap=units,
+        garrisons=debug.garrison_status(session, lines),
+        garrisonDetails=debug.garrison_details(session, lines) if admitted and fog is False else {},
+        captures=debug.capture_status(session, lines),
+        civilianTraffic=debug.civilian_status(session, lines),
+        airbaseBounds=debug.airbase_bounds(session, lines) if admitted else {},
+        airbaseLayouts=debug.airbase_layouts(session, lines) if admitted else {},
+        fireOrders=debug.fire_orders(session, elapsed, lines) if admitted and live else {},
+        captureRoutes=debug.capture_routes(session, elapsed, lines) if admitted and live else [],
+        deployZones=debug.deploy_zones(session, lines) if admitted and live else [],
+    )
+
+
 def connection(reader, debug, include_debug=False):
     data = reader.snapshot()
     data['process'] = getattr(reader, 'process_status', 'unchecked')
@@ -161,14 +209,7 @@ def connection(reader, debug, include_debug=False):
             status = debug._status(lines, snapshot=data)
             data['startup']=status['startup']
             data['admitted']=status['admitted']
-            data['enemyObjectives']=debug.enemy_objectives(status['session'],data.get('elapsed'),lines) if status['admitted'] else []
-            data['enemyPresence']=debug.enemy_presence(status['session'],data.get('elapsed'),lines) if status['admitted'] else None
-            data['enemyHoldReasons']=debug.enemy_hold_reasons(status['session'],lines) if status['admitted'] else {}
-            data['enemyOperationPlans']=debug.enemy_operation_plans(status['session'],data.get('elapsed'),lines) if status['admitted'] else {}
-            data['enemySectorAlerts']=debug.enemy_sector_alerts(status['session'],data.get('elapsed'),lines) if status['admitted'] else []
-            data['enemyLiveFlights']=debug.enemy_live_flights(status['session'],data.get('elapsed'),lines) if status['admitted'] else {}
-            data['redIntelligence']=debug.red_intelligence(status['session'],data.get('elapsed'),lines) if status['admitted'] else None
-            data['blueIntelligence']=debug.blue_intelligence(status['session'],data.get('elapsed'),lines) if status['admitted'] else None
+            data.update(intelligence_snapshot(debug, status, lines, data.get('elapsed')))
             if include_debug:
                 data['debug']=status
             last = status['last']
@@ -178,19 +219,8 @@ def connection(reader, debug, include_debug=False):
             data['airbaseAmmo']=debug.depot_sites
             data['checkpointInventory']=getattr(getattr(debug,'campaign',None),'inventory_view',None)
             data['warehouseCandidates']=getattr(debug,'warehouse_candidates',None)
-            data['garrisons']=debug.garrison_status(status['session'],lines)
-            data['garrisonDetails']=debug.garrison_details(status['session'],lines) if data.get('fogOfWar') is False and status['admitted'] else {}
-            data['captures']=debug.capture_status(status['session'],lines)
-            data['fireOrders']=debug.fire_orders(status['session'],data.get('elapsed'),lines) if status['admitted'] and data.get('hook')=='active' and data.get('status')=='recent' else {}
-            data['captureRoutes']=debug.capture_routes(status['session'],data.get('elapsed'),lines) if status['admitted'] and data.get('hook')=='active' and data.get('status')=='recent' else []
-            data['civilianTraffic']=debug.civilian_status(status['session'],lines)
-            data['unitMap']=unitmap07.latest(lines,status['session'],data.get('elapsed'),data.get('fogOfWar',True)) if data.get('status')=='recent' and data.get('hook')=='active' and data.get('release')==release.CURRENT else None
-            data['groundControl']=dict(session=status['session'],enabled=bool(status['enabled'] and data['hook']=='active'),last=last if last and last.get('action') in ('place','move','relocate','capture','capture_route','fire_order','zone_edit') else None)
-            data['recoveryControl']=dict(session=status['session'],enabled=bool(data['unitMap'] and status['enabled'] and data['hook']=='active'),last=last if last and last.get('action') in ('recover','repair') else None)
+            data.update(map_snapshot(debug, status, lines, data))
             territory_view=getattr(debug,'territory_view',(None,None))
-            data['airbaseBounds']=debug.airbase_bounds(status['session'],lines) if status['admitted'] else {}
-            data['airbaseLayouts']=debug.airbase_layouts(status['session'],lines) if status['admitted'] else {}
-            data['deployZones']=debug.deploy_zones(status['session'],lines) if status['admitted'] and data.get('hook')=='active' and data.get('status')=='recent' else []
             data['territoryReady']=bool(status['admitted'] and status['session'] and territory_view[0]==status['session'])
             if data['territoryReady']:
                 data['territory']=territory_view[1].copy()

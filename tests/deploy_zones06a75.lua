@@ -61,6 +61,15 @@ assert(not ground.editDeployZone(128,0,{}))
 assert(ground.editDeployZone(128,revision,{{x=2100,z=0},{x=2500,z=0},{x=2500,z=400}}))
 assert(ground.zonePolygon(ground.deployZones.marks,128) and next(webMarks))
 local current=ground.deployZones.revisions[128]
+local draw=trigger.action.markToCoalition
+local calls=0
+trigger.action.markToCoalition=function() calls=calls+1;return calls<2 end
+assert(not ground.editDeployZone(128,current,{{x=10,z=10},{x=20,z=20}}))
+assert(calls==2 and ground.deployZones.revisions[128]==current)
+assert(ground.zonePolygon(ground.deployZones.marks,128))
+trigger.action.markToCoalition=draw
 assert(ground.editDeployZone(128,current,{}))
+for t=10,30,5 do ground.publishZones(t) end
+assert(not next(ground.deployZones.webIds) and not next(ground.deployZones.retired))
 assert(not ground.zonePolygon(ground.deployZones.marks,128))
 print("Live deploy polygons, edits/deletion, stale requests and quantity placement passed")
