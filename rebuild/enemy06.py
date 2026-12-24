@@ -212,10 +212,23 @@ def procure(state, seconds, territory, config, settings=None, *, regroup=False, 
     if not bases:
         return state
     active = reserves(state, territory)
-    if len(active) >= stage['target']:
-        return state
-    targets = stage['targets']
+    targets = stage['targets'].copy()
     counts={r:sum(a['role']==r for a in active) for r in ROLES}
+    reports=enemy_intel13.fresh(state.get('intel',{}),seconds)
+    wants_sead=(not regroup and stage['modernizationPercent']>0 and targets['strike']>0
+                and 'Su-25T' in stage['preferred'].get('strike',())
+                and any(r['airDefence'] for r in reports.values())
+                and not any(r['model']=='Su-25T' for r in active))
+    # Preserve custom force limits. Under the default policy, allow one paid
+    # specialist even if every regular strike slot is occupied by older types.
+    specialist=wants_sead and counts['strike']==targets['strike'] and settings==default_settings()
+    if specialist:
+        targets['strike']+=1
+    # A purchased extra specialist must not displace a lost fighter or transport.
+    extra=int(settings==default_settings() and counts['strike']>targets['strike']
+              and any(r['model']=='Su-25T' for r in active))
+    if len(active)>=sum(targets.values())+extra:
+        return state
     floor=max(config.get('cash_reserve',0),config['starting_cash']*settings['reservePercent']//100)
     discount=policy(config, territory)['factory_discount']
     def price_for(model):
@@ -248,7 +261,6 @@ def procure(state, seconds, territory, config, settings=None, *, regroup=False, 
         return any(m in live_models and type(config.get('aircraft_prices',{}).get(m)) is int
                    and 0<price_for(m)<=role_budget(role) for m in options(role))
     # Adapt purchases to recent in-game evidence and outstanding work.
-    reports=enemy_intel13.fresh(state.get('intel',{}),seconds)
     active_observations=sum(0<=seconds-r['seconds']<1800 for r in state.get('observations',{}).values())
     air_pressure=sum(r['air'] for r in reports.values())
     ground_pressure=sum(r['ground'] for r in reports.values())
@@ -264,6 +276,8 @@ def procure(state, seconds, territory, config, settings=None, *, regroup=False, 
         demand['transport']+=.15
     plan=state.get('commander',{})
     focus=plan.get('site')
+    if wants_sead:
+        demand['strike']+=.3
     plan_priority=plan.get('priority')
     if plan_priority=='ground':
         demand['transport']+=.35
@@ -278,7 +292,7 @@ def procure(state, seconds, territory, config, settings=None, *, regroup=False, 
                                 1 if executable(r) else 2,counts[r]/targets[r]-demand.get(r,0),priority.index(r)))
     choice=None
     for role in eligible:
-        models=options(role)
+        models=('Su-25T',) if specialist and role=='strike' else options(role)
         affordable=[k for k in models if type(config.get('aircraft_prices',{}).get(k)) is int
                     and 0<price_for(k)<=role_budget(role)]
         affordable=[k for k in affordable if k in live_models]
@@ -303,6 +317,8 @@ def procure(state, seconds, territory, config, settings=None, *, regroup=False, 
                     existing=sum(a['model'] in cohorts[i] for a in active if a['role']==role)
                     return weights[i]*(counts[role]+1)-100*existing
                 chosen=max(eligible_cohorts,key=deficit)
+                if role=='strike' and wants_sead and 1 in eligible_cohorts and 'Su-25T' in affordable:
+                    chosen=1
                 affordable=[m for m in affordable if m in cohorts[chosen]]
             elif settings['tiers'][0]['roles'][role]['models']==default_settings()['tiers'][0]['roles'][role]['models']:
                 # Default policy never purchases a not-yet-eligible generation.

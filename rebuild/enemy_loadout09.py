@@ -56,7 +56,12 @@ for key,profile in tuple(PROFILES.items()):
         category=profile.get('category','missile'),quality=profile.get('quality',1),
         size='sparse',stores=reduced)
 
-REQUEST=re.compile(r'([0-9]{1,12}):([0-9]{1,9})',re.ASCII)
+# Native simulator stores from pydcs Su_25T and weapons_data. The utility
+# pod has no ammunition debit. This preset is never a routine strike option.
+PROFILES['su25t_sead']=dict(model='Su-25T',role='strike',category='missile',
+    sku='w_x_25mp',clsid='{Kh-25MP}',pylons=(4,8),sead=True,
+    equipment={6:'{0519A264-0AB6-11d6-9193-00A0249B6F00}'})
+REQUEST=re.compile(r'([0-9]{1,12}):([0-9]{1,9})(:s)?',re.ASCII)
 
 
 def role(p):
@@ -78,16 +83,16 @@ def count(p):
 def source():
     rows=[]
     for key,p in sorted(PROFILES.items()):
-        pylons={}
+        pylons=dict(p.get('equipment',{}))
         for store in stores(p):
             for n in store['pylons']:
                 if n in pylons:
                     raise ValueError("Duplicate DCS pylon in game preset "+key)
                 pylons[n]=store['clsid']
         payload='{'+','.join('[%d]=%s'%(n,json.dumps(clsid)) for n,clsid in sorted(pylons.items()))+'}'
-        rows.append('[%s]={model=%s,payload=%s,role=%s,category=%s,count=%d}'%(
+        rows.append('[%s]={model=%s,payload=%s,role=%s,category=%s,count=%d,sead=%s}'%(
             json.dumps(key),json.dumps(p['model']),payload,json.dumps(role(p)),
-            json.dumps(p.get('category','missile')),count(p)))
+            json.dumps(p.get('category','missile')),count(p),'true' if p.get('sead') else 'false'))
     return ('{'+','.join(rows)+'}').encode('ascii')
 
 
@@ -105,10 +110,10 @@ def split(raw):
             match=REQUEST.fullmatch(token)
             if not match:
                 raise ValueError('Malformed Red loadout request')
-            ident,nonce=match.groups()
+            ident,nonce,special=match.groups()
             if ident in result or int(nonce)<1:
                 raise ValueError('Duplicate or invalid Red loadout request')
-            result[ident]=nonce
+            result[ident]=nonce+('s' if special else '')
     return states,result
 
 
@@ -122,11 +127,14 @@ def authorize(state,requests,previous,territory,config,*,commitment=None,seconds
     grants={}
     aircraft={str(row['at']):row for row in state.get('airframes',[])}
     for ident,nonce in sorted(requests.items(),key=lambda item:int(item[0])):
+        sead=nonce.endswith('s')
+        if sead: nonce=nonce[:-1]
         row=aircraft.get(ident)
         if not row or row['role'] not in ('fighter','strike','bomber') or territory.get(row.get('home',row['base']))!='red' or ident in state.get('operations',{}):
             continue
         if ident in previous and previous[ident]['nonce']==nonce:
-            grants[ident]=previous[ident]
+            if bool(PROFILES[previous[ident]['profile']].get('sead'))==sead:
+                grants[ident]=previous[ident]
             continue
         # The mission has a single pending request per airframe. Reject a
         # changed request until the previous one has disappeared at checkpoint.
@@ -137,7 +145,7 @@ def authorize(state,requests,previous,territory,config,*,commitment=None,seconds
         allowed=ammo.compatible(row['model'],config)
         options=[]
         for key,p in PROFILES.items():
-            if p['model']!=row['model'] or role(p)!=row['role']:
+            if bool(p.get('sead'))!=sead or p['model']!=row['model'] or role(p)!=row['role']:
                 continue
             items=basket(p)
             if not set(items)<=allowed or not set(items)<=goods.keys():

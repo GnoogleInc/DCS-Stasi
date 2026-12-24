@@ -31,6 +31,7 @@ function enemyAir.paidQueue(ids,now)
             local score,reason=30,"reserve-coverage"
             if job.kind=="cap" and nativeCaps==0 then score,reason=100,"baseline-coverage";baseline=true
             elseif job.kind=="qrf" then score,reason=80,"reported-disturbance"
+            elseif job.kind=="sead" then score,reason=78,"confirmed-radar"
             elseif job.kind=="strike" then
                 score,reason=job.operationId and 85 or 55,job.operationId and "operation-support" or "eligible-site-report"
             end
@@ -61,6 +62,8 @@ function enemyAir.chooseCombatObjective(now,extraOnly)
     local qrf=enemyAir.pickQrf(now)
     if qrf then add("qrf",qrf.site,80,"reported-disturbance",qrf,"fighter") end
     do
+        local radar=enemyAir.seadTarget(now)
+        if radar and not extraOnly then add("sead",radar.site.id,78,"confirmed-radar",radar,"sead") end
         local target=enemyAir.strikeTarget(now)
         if target and (not extraOnly or target.operationId) then
             add("strike",target.site.id,target.operationId and 85 or 55,target.operationId and "operation-support" or "eligible-site-report",target,"ground")
@@ -81,7 +84,7 @@ function enemyAir.chooseCombatObjective(now,extraOnly)
         elseif selected then o.status="deferred"
         else
             selected=r;o.status="selected"
-            assignment={kind=o.kind,site=o.site~=0 and o.site or r.base,operationId=o.kind=="strike" and o.target.operationId or nil}
+            assignment={kind=o.kind,site=o.site~=0 and o.site or r.base,radar=o.kind=="sead" and o.target.seadId or nil,operationId=o.kind=="strike" and o.target.operationId or nil}
         end
     end
     enemyAir.objectiveNote("combat",rows)

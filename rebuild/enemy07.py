@@ -19,6 +19,7 @@ UPGRADE_SOURCE=SOURCE.with_name('enemy_upgrades.lua')
 DELIVERY_SOURCE=SOURCE.with_name('enemy_delivery.lua')
 COUNTER_SOURCE=SOURCE.with_name('enemy_counter.lua')
 OBJECTIVE_SOURCE=SOURCE.with_name('enemy_objectives.lua')
+PACKAGE_SOURCE=SOURCE.with_name('enemy_packages.lua')
 STATES={'f','p','r','q','t','l','h'}
 TERMINAL={'l','h'}
 
@@ -127,7 +128,7 @@ def manifest(session,state,territory,grants=None,seconds=None,commitment=None):
 
 
 def fingerprint():
-    return hashlib.sha256(SOURCE.read_bytes()+PATROL_SOURCE.read_bytes()+WAYPOINT_SOURCE.read_bytes()+RECON_SOURCE.read_bytes()+UPGRADE_SOURCE.read_bytes()+DELIVERY_SOURCE.read_bytes()+COUNTER_SOURCE.read_bytes()+OBJECTIVE_SOURCE.read_bytes()+(SOURCE.parent/'airfield_resolver.lua').read_bytes()+enemy_loadout09.source()).hexdigest()
+    return hashlib.sha256(SOURCE.read_bytes()+PATROL_SOURCE.read_bytes()+WAYPOINT_SOURCE.read_bytes()+RECON_SOURCE.read_bytes()+UPGRADE_SOURCE.read_bytes()+DELIVERY_SOURCE.read_bytes()+COUNTER_SOURCE.read_bytes()+OBJECTIVE_SOURCE.read_bytes()+PACKAGE_SOURCE.read_bytes()+(SOURCE.parent/'airfield_resolver.lua').read_bytes()+enemy_loadout09.source()).hexdigest()
 
 
 def patch_runtime(raw):
@@ -154,7 +155,7 @@ def patch_runtime(raw):
     marker=b'-- __RED_COUNTER_TASKS__'
     if source.count(marker)!=1:
         raise ValueError('Red counterattack runtime anchor changed')
-    source=source.replace(marker,COUNTER_SOURCE.read_bytes()+b"\n"+OBJECTIVE_SOURCE.read_bytes())
+    source=source.replace(marker,COUNTER_SOURCE.read_bytes()+b"\n"+OBJECTIVE_SOURCE.read_bytes()+b"\n"+PACKAGE_SOURCE.read_bytes())
     native_start=raw.index(b'function territoryCapture.native(s,side)')
     native_end=raw.index(b'function territoryCapture.ground(side)',native_start)
     if raw.count(b'function territoryCapture.native(s,side)')!=1 or raw.count(b'function territoryCapture.ground(side)')!=1:
@@ -186,7 +187,7 @@ def patch_runtime(raw):
 
 # Cumulative receipts within a native mission session. Persist only deltas,
 # so a repeated checkpoint does not count a completed flight twice.
-JOBS=('cap','qrf','strike','recon','delivery','awacs')
+JOBS=('cap','qrf','strike','recon','delivery','awacs','sead','escort')
 OUTCOMES=('returned','lost','held','aborted','contacts','verifiedDuty','assessedDuty')
 
 def counters(v):

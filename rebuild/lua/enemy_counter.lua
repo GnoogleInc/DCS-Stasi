@@ -193,7 +193,7 @@ function enemyAir.counterDeploy(id,origin,now,placed,roster,dest,speed)
     local expected={}
     for _,u in ipairs(units) do expected[u.name]=u.type end
     local record={site=req.site,name=name,uncertain=true,expected=expected,started=now,expansion=req.expansion,
-        groundRoute=dest~=nil,phase=dest and "ground-verifying" or nil}
+        groundRoute=dest~=nil,destination=dest,speed=speed,phase=dest and "ground-verifying" or nil}
     enemyAir.counterGroups[id]=record
     local ok,g=Fleet.ground.spawn(country.id.CJTF_RED,name,units,first,dest,speed)
     if not ok or not g then record.failed=true;enemyAir.counterResults[id]="u";warn("red counterattack team unverified "..id) end
@@ -241,6 +241,42 @@ function enemyAir.counterGround(id,now)
     end
     return false
 end
+-- Keep the same paid group. Two bounded retries for a stalled movement,
+-- first using roads where available, then a different clear arrival point.
+function enemyAir.counterProgress(r,site,g,points,present,now,mutate)
+    if r.uncertain then r.phase="ground-verifying";return false end
+    if present then r.phase="ground-holding";r.lastMove=now;return false end
+    local nearest,best
+    for _,p in ipairs(points) do
+        if garrison.inside(site,p) then r.phase="ground-contested";r.lastMove=now;return false end
+        local d=distance(p,r.destination)
+        if not nearest or d<best then nearest=p;best=d end
+    end
+    if not nearest then return false end
+    if not r.sample or distance(nearest,r.sample)>40^2 then
+        r.sample={x=nearest.x,z=nearest.z};r.lastMove=now;r.phase="ground-moving"
+        return false
+    end
+    if now-r.lastMove<120 then return false end
+    r.phase="ground-stalled"
+    if not mutate or (r.retries or 0)>=2 or g:getID()~=r.groupId then return false end
+    for _,u in pairs(g:getUnits() or {}) do
+        if u:isExist() and (r.unitIds[u:getName()]~=u:getID() or u:getCoalition()~=coalition.side.RED or u:getPlayerName()) then return false end
+    end
+    local controller=g:getController()
+    if not controller then return false end
+    r.retries=(r.retries or 0)+1;r.lastMove=now
+    local dest=r.destination
+    if r.retries==2 or r.expansion then
+        local rs,ps=garrison.airfield(site)
+        if rs then dest=garrison.position({site=site},60+r.retries,{},rs,ps) or dest end
+    end
+    local route=Fleet.ground.movementRoute(nearest,dest,r.speed,not r.expansion and r.retries==1)
+    if controller:setTask({id="Mission",params={route={points=route}}})~=false then
+        r.phase="ground-rerouting";r.destination=dest
+    end
+    return true
+end
 function enemyAir.counterCapturePoll(players,now,mutate)
     if not enemyAir.synced or not next(players) then enemyAir.counterHolds={};return false end
     if now<(enemyAir.counterNextCheck or 0) then return false end
@@ -253,7 +289,7 @@ function enemyAir.counterCapturePoll(players,now,mutate)
         if r.uncertain and not r.failed and now-r.started>=10 then
             local verified=Fleet.ground.verify(r.name,r.expected,coalition.side.RED)
             if verified then
-                r.uncertain=false;r.unitIds={}
+                r.uncertain=false;r.groupId=verified:getID();r.unitIds={}
                 if r.deliveryFlight then
                     r.deliveryFlight.dutyVerified=true;r.deliveryFlight=nil
                 end
@@ -265,7 +301,7 @@ function enemyAir.counterCapturePoll(players,now,mutate)
         end
         local g=Group.getByName(r.name)
         local points={}
-        if site and enemyAir.counterTarget(r,site) and site.openingOwner~="blue" and g and g:isExist() and not r.uncertain then
+        if site and enemyAir.counterTarget(r,site) and site.openingOwner~="blue" and g and g:isExist() and not r.uncertain and g:getID()==r.groupId then
             for _,u in pairs(g:getUnits() or {}) do
                 if u:isExist() and r.unitIds[u:getName()]==u:getID() and u:getLife()>0 and u:getCoalition()==coalition.side.RED and not u:inAir() then points[#points+1]=u:getPoint() end
             end
@@ -273,9 +309,12 @@ function enemyAir.counterCapturePoll(players,now,mutate)
         if not r.uncertain and not enemyAir.counterResults[id] and now-r.started>=1800 then
             enemyAir.counterResults[id]="u";checkpointRequested=true
         end
-        local present=site and Fleet.territory.uncontested(site,points,blue,garrison.inside)
-        if r.groundRoute then
-            r.phase=r.uncertain and "ground-verifying" or (present and "ground-holding" or "ground-moving")
+        local open=not r.failed and not enemyAir.counterResults[id]
+        local present=open and site and Fleet.territory.uncontested(site,points,blue,garrison.inside)
+        if open and r.groundRoute and site then
+            local ok,issued=pcall(enemyAir.counterProgress,r,site,g,points,present,now,mutate)
+            if not ok then warn("Red movement review "..tostring(issued));return true end
+            if issued then return true end
         end
         if Fleet.territory.hold(enemyAir.counterHolds,id,present,now,territoryCapture.holdSeconds) and mutate then
             local reserve=garrison.neutral[site.id]

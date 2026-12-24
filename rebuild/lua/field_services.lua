@@ -11,7 +11,7 @@ local function notify(text)
 end
 local function empty()
     return {blue=0,red=0,saved=0,expired=0,serial=0,nextRun=0,last=0,regroup=0,
-        repairs={},pilots={},auto={},losses={}}
+        repairs={},pilots={},auto={},losses={},sead={}}
 end
 S.state=empty()
 function S.restoreFlight(s,rows,records)
@@ -43,6 +43,9 @@ function S.split(raw)
         elseif tag=="r" or tag=="w" then
             if #v~=2 or not territoryCapture.byId[v[1]] or territoryCapture.byId[v[1]].kind~="airbase" then return nil end
             data.repairs[tag..v[1]]=v[2]
+        elseif tag=="s" and #v==2 then
+            if not territoryCapture.byId[v[1]] or data.sead[v[1]] then return nil end
+            data.sead[v[1]]=v[2]
         elseif tag=="a" and #v==1 then data.auto[v[1]]=true
         elseif tag=="p" and #v==5 then
             -- A player aircraft cannot survive rehosting. Put its passenger
@@ -61,6 +64,9 @@ function S.snapshot()
     for k,v in pairs(s.repairs) do rows[#rows+1]=k:sub(1,1)..":"..k:sub(2)..":"..v end
     for id,p in pairs(s.pilots) do
         rows[#rows+1]=table.concat({"p",id,round(p.x),round(p.z),p.finish,p.carrier and 1 or 0},":")
+    end
+    for id,finish in pairs(s.sead) do
+        if finish>clock() then rows[#rows+1]="s:"..id..":"..finish end
     end
     for id in pairs(s.auto) do rows[#rows+1]="a:"..id end
     for _,at in ipairs(s.losses) do rows[#rows+1]="l:"..at end

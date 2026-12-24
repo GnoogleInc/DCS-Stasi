@@ -142,7 +142,11 @@ function enemyAir.aggregateRecon(aggregate,detected,source,now)
                     contact.group=group:getName();contact.groupId=group:getID()
                 end
                 local attrs=desc.attributes or {}
-                contact.defence=attrs["Air Defence"] or attrs["SAM elements"] or attrs["AAA"]
+                if contact.group and (entry.visible or finite(entry.lastTime)) and (attrs["SAM SR"] or attrs["SAM TR"]) then
+                    contact.radar=true;contact.id=oid
+                    contact.position={x=entry.position.x,z=entry.position.z}
+                end
+                contact.defence=contact.radar or attrs["Air Defence"] or attrs["SAM elements"] or attrs["AAA"]
             end
             row.seen[oid]=contact
         end)
@@ -182,6 +186,8 @@ function enemyAir.commitRecon(aggregate,now)
             if contact.air then row.air=math.min(100,row.air+1)
             else
                 row.ground=math.min(100,row.ground+1)
+                if contact.radar and (not row.radar or contact.at>row.radar.at or
+                        (contact.at==row.radar.at and contact.id<row.radar.id)) then row.radar=contact end
                 if contact.defence then
                     row.airDefence=math.min(100,row.airDefence+1)
                     local observed=campaignOffset+math.floor(contact.at-started)
@@ -248,6 +254,7 @@ function enemyAir.gameZonePrune(now)
     end
 end
 function enemyAir.gameZonePermitted(r,id,o)
+    if not r.returning and r.seadId and (r.seadId==id or (r.seadContacts and r.seadContacts[id])) then return true end
     if r.gameZonePermissions and r.gameZonePermissions[id] then return true end
     -- An explicit investigation assignment can enter its own review cell.
     -- Routine patrol, transport and strike assignments are not exemptions.
@@ -284,6 +291,11 @@ function enemyAir.gameRouteConflict(r,obstacles,position)
     return false
 end
 function enemyAir.refreshGameZones(r,now)
+    if r.escort then
+        local lead=r.escort.lead
+        r.gameRoute=lead.gameRoute
+        r.gameRouteIndex=lead.gameRouteIndex
+    end
     if r.retiring then return end
     local revision=enemyAir.gameZoneRevision
     if r.gameZoneRevision==revision and now<(r.nextGameZoneReview or 0) then return end

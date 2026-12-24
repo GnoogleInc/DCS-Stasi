@@ -100,7 +100,7 @@ function enemyAir.recordOutcome(r,state)
     if not r or r.outcomeRecorded then return end
     r.outcomeRecorded=true
     enemyAir.counterFlightOutcome(r,state)
-    local job=r.delivery and "delivery" or r.awacs and "awacs" or r.recon and "recon" or r.strikeSite and "strike" or r.qrf and "qrf" or "cap"
+    local job=r.seadId and "sead" or r.wasEscort and "escort" or r.delivery and "delivery" or r.awacs and "awacs" or r.recon and "recon" or r.strikeSite and "strike" or r.qrf and "qrf" or "cap"
     local k=r.id..":"..job
     local v=enemyAir.sortieResults[k] or {0,0,0,0,0,0,0}
     local i=state=="l" and 2 or state=="h" and 3 or (r.retryDeparture or r.earlyReturn) and 4 or 1
@@ -140,7 +140,10 @@ function enemyAir.snapshot()
     end
     table.sort(parts)
     local requests={}
-    for id,nonce in pairs(enemyAir.requests) do requests[#requests+1]=id..":"..nonce end
+    for id,nonce in pairs(enemyAir.requests) do
+        local job=enemyAir.assignments[id]
+        requests[#requests+1]=id..":"..nonce..(job and job.kind=="sead" and ":s" or "")
+    end
     table.sort(requests)
     return (#parts>0 and table.concat(parts,"|") or "none").."~"..(#requests>0 and table.concat(requests,"|") or "none").."~"..enemyAir.reconWire().."~"..enemyAir.upgradeWire().."~"..enemyAir.counterWire().."~"..enemyAir.outcomeWire().."~"..enemyAir.trackWire()
 end
@@ -505,7 +508,7 @@ function enemyAir.checkReturn(r,u,now,mutate)
     end
     local heldOperation=r.counterId and not r.delivered and enemyAir.counterBlocked(enemyAir.counterRequests[r.counterId],now)
     local samAvoidance,completedDelivery=false,false
-    if home and not low and not empty and not heldOperation then
+    if home and not low and not empty and not heldOperation and not r.escortFinished and not (r.escort and r.samDirty) then
         if not r.returning and r.samDirty then
             local status=enemyAir.tryGameDiversion(r,u,home,now)
             if status=="diverted" then return true end
@@ -536,6 +539,8 @@ function enemyAir.checkReturn(r,u,now,mutate)
     end
     route=route or enemyAir.returnRoute(p,h,b:getID(),plan,hold)
     if controller:setTask({id="Mission",params={route={points=route}}})==false then return false end
+    local escortReturn=r.escort~=nil or r.escortFinished
+    r.escort=nil;r.escortFinished=nil
     r.returning=true;r.returnBase=id;r.returnAt=now;r.waypointPlan=plan;r.gameRoute=route;r.gameRouteIndex=nil;r.gameReturnTask=hold
     if samAvoidance then
         r.earlyReturn=not r.delivered;r.returnReason="sam-avoidance"
@@ -545,14 +550,14 @@ function enemyAir.checkReturn(r,u,now,mutate)
     r.samDirty=nil
     enemyAir.logWaypointPlan(r.id,plan)
     r.touchAtHome=nil;r.landedAtHome=nil
-    log("Red return assigned "..r.id.." base "..id.." reason "..(samAvoidance and "detected air defence" or completedDelivery and "delivery complete, detected air defence" or not home and "home unavailable" or low and "low fuel" or heldOperation and "operation held" or "stores exhausted"))
+    log("Red return assigned "..r.id.." base "..id.." reason "..(samAvoidance and "detected air defence" or completedDelivery and "delivery complete, detected air defence" or not home and "home unavailable" or low and "low fuel" or heldOperation and "operation held" or escortReturn and "escort released" or "stores exhausted"))
     return true
 end
 function enemyAir.syncFormationRoute(r)
     if not r.formation then return end
     for _,other in pairs(r.formation.members) do
         if other~=r and not other.dead and not other.retiring then
-            for _,key in ipairs({"returning","returnBase","returnAt","waypointPlan","gameRoute","gameReturnTask",
+            for _,key in ipairs({"returning","returnBase","returnAt","escort","escortFinished","waypointPlan","gameRoute","gameReturnTask",
                 "returnReason","samDiverted","samDirty","earlyReturn"}) do other[key]=r[key] end
             other.gameRouteIndex=nil;other.gameZoneRevision=nil
             other.touchAtHome=nil;other.landedAtHome=nil
@@ -797,6 +802,7 @@ function enemyAir.observeSpawn(now,mutate)
                 if r.strikeSite then
                     enemyAir.strikeServed[r.strikeSite]=r.strikeAt
                     enemyAir.strikeCooldown[r.strikeSite]=now+600
+                    if r.seadId then Fleet.services.state.sead[r.strikeSite]=campaignOffset+math.floor(now-started)+600 end
                     enemyAir.lastGroundRole=enemyAir.lastGroundRole or {}
                     enemyAir.lastGroundRole[enemyAir.modelRole(r.model)]=now
                 end
@@ -907,13 +913,17 @@ function enemyAir.launch(r,now,grant,reconTarget,qrf,strikeTarget,peer,peerGrant
         if not site or site.owner~="red" or not grant then return false end
         x,z=site.x,site.z
     end
-    if strikeTarget then x,z=strikeTarget.site.x,strikeTarget.site.z end
+    if strikeTarget then
+        local aim=strikeTarget.position or strikeTarget.site
+        x,z=aim.x,aim.z
+    end
     if reconTarget then
         x,z=reconTarget.x,reconTarget.z
     end
     local profile=grant and enemyAir.profiles[grant.profile]
     if grant and (not profile or profile.model~=r.model or enemyAir.requests[r.id]~=grant.nonce) then return false end
     if profile and profile.role~="fighter" and not strikeTarget then return false end
+    if (profile and profile.sead or false)~=(strikeTarget and strikeTarget.seadId~=nil or false) then return false end
     local role=awacs and "awacs" or reconTarget and "recon" or qrf and "qrf" or strikeTarget and
         (profile and profile.role=="bomber" and "bomber" or "strike") or "cap"
     local target={x=x,z=z}
@@ -950,7 +960,7 @@ function enemyAir.launch(r,now,grant,reconTarget,qrf,strikeTarget,peer,peerGrant
     if grant then
         for index,clsid in pairs(profile.payload) do pylons[index]={CLSID=clsid} end
     end
-    local data={name=groupName,x=stand.x,y=stand.z,task=awacs and "AWACS" or profile and (profile.role=="bomber" and "Pinpoint Strike" or profile.role=="strike" and "CAS" or "CAP") or "Nothing",lateActivation=false,uncontrolled=false,route={points=route},
+    local data={name=groupName,x=stand.x,y=stand.z,task=awacs and "AWACS" or profile and profile.sead and "SEAD" or profile and (profile.role=="bomber" and "Pinpoint Strike" or profile.role=="strike" and "CAS" or "CAP") or "Nothing",lateActivation=false,uncontrolled=false,route={points=route},
         units={{name=name,type=r.model,skill="Excellent",parking=stand.id,x=stand.x,y=stand.z,alt=stand.y,alt_type="BARO",speed=departure.speed,heading=stand.heading,
         callsign=100+enemyAir.serial%900,onboard_num=string.format("%03d",enemyAir.serial%999+1),
         payload={pylons=pylons,fuel=info.desc.fuelMassMax or 2000,flare=0,chaff=0,gun=grant and 100 or 0}}}}
@@ -958,6 +968,7 @@ function enemyAir.launch(r,now,grant,reconTarget,qrf,strikeTarget,peer,peerGrant
         missionTasks={start=takeoffTask,work=patrolTask,finish=landingTask},
         loadout=grant and grant.profile or nil,dutyTracked=not strikeTarget,dutyTarget=target,awacs=awacs,recon=awacs or reconTarget~=nil,reconSite=reconTarget and reconTarget.id,reconReview=reconTarget and reconTarget.review,
         qrf=qrf and qrf.site,qrfAt=qrf and qrf.at,capSite=not (awacs or reconTarget or qrf or strikeTarget) and (guard and guard.id or r.base) or nil,
+        seadId=strikeTarget and strikeTarget.seadId,seadContacts=strikeTarget and strikeTarget.seadContacts,
         strikeSite=strikeTarget and strikeTarget.site.id,strikeAt=strikeTarget and strikeTarget.seconds,
         operationId=strikeTarget and strikeTarget.operationId,cleanRecon=(awacs or reconTarget~=nil) and grant==nil,
         expectedMissiles=profile and profile.category=="missile" and profile.count or nil,
@@ -1138,7 +1149,7 @@ function enemyAir.retaskQrf(now)
     local room=math.min(2-committed,wave and now<wave.untilAt and 2-wave.count or 2)
     for id,r in pairs(enemyAir.flights) do
         local key=r.formation or r
-        if enemyAir.states[id]=="p" and not seen[key] then
+        if enemyAir.states[id]=="p" and not r.escort and not r.escortFinished and not seen[key] then
             seen[key]=true
             local members,usable={},true
             for _,f in pairs(r.formation and r.formation.members or {[r.name]=r}) do
@@ -1211,6 +1222,8 @@ function enemyAir.reportPresence(now)
         if r.delivery then return "delivery",r.delivery end
         if r.awacs then return "awacs",r.base end
         if r.reconSite then return "recon",r.reconSite end
+        if r.wasEscort then return "escort",r.escortSite end
+        if r.seadId then return "sead",r.strikeSite end
         if r.strikeSite then return "strike",r.strikeSite end
         if r.qrf then return "qrf",r.qrf end
         return "cap",r.capSite or r.base or 0
@@ -1313,7 +1326,7 @@ function enemyAir.coverage(skip,nativeOnly)
     local function flight(r)
         if r.returning or r.retiring or r.onGroundAfterFlight then return end
         if r.strikeSite then strikes=strikes+1
-        elseif not r.qrf and not r.recon and not r.delivery then
+        elseif not r.qrf and not r.recon and not r.delivery and not r.escort and not r.escortFinished then
             local key=r.formation or r
             if not seen[key] then caps=caps+1;seen[key]=true end
             bases[r.capSite or r.base]=true
@@ -1328,7 +1341,7 @@ function enemyAir.coverage(skip,nativeOnly)
                 local key=job.package or job
                 if not seen[key] then caps=caps+1;seen[key]=true end
                 bases[job.site]=true
-            elseif job.kind=="strike" then strikes=strikes+1 end
+            elseif job.kind=="strike" or job.kind=="sead" then strikes=strikes+1 end
         end
     end
     return caps,strikes,bases
@@ -1346,7 +1359,7 @@ function enemyAir.pickAircraft(role,now,site,capBases,response,location)
     end
     for id,r in pairs(enemyAir.manifest) do
         local kind=enemyAir.drones[r.model] and "recon" or enemyAir.modelRole(r.model)
-        if (kind==role or role=="ground" and (kind=="strike" or kind=="bomber"))
+        if (kind==role or (role=="sead" and r.model=="Su-25T") or role=="ground" and (kind=="strike" or kind=="bomber"))
             and not enemyAir.requests[id] and enemyAir.readyAircraft(r,now)
             and not (capBases and capBases[r.base])
             and not (enemyAir.samHoldActive and not dest and capBases and enemyAir.samHoldActive(r.base,now)) then
@@ -1488,7 +1501,9 @@ function enemyAir.poll(players,now,mutate)
         enemyAir.reconScan(now)
         if enemyAir.observe(now,mutate) then return true end
         if not mutate or not enemyAir.startupPublished then return false end
+        if enemyAir.retireEscort(now) then return true end
         if enemyAir.retaskQrf(now) then return true end
+        if enemyAir.assignEscort(now) then return true end
         if now<enemyAir.next then return false end
         enemyAir.next=now+15
         local ids={}
@@ -1563,6 +1578,9 @@ function enemyAir.poll(players,now,mutate)
                         if bases[row.base] then enemyAir.releaseRequest(id,now);job=nil
                         else job={kind="cap",site=row.base};enemyAir.assignments[id]=job end
                     end
+                elseif job.kind=="sead" then
+                    target=enemyAir.seadTarget(now,id,job.site,job.radar)
+                    if not target then enemyAir.releaseRequest(id,now);job=nil end
                 elseif job.kind=="strike" then
                     target=enemyAir.strikeTarget(now,id,job.site)
                     if not target then enemyAir.releaseRequest(id,now);job=nil end

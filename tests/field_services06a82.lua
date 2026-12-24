@@ -31,6 +31,9 @@ local b=assert(src:find("function transport.message",a,true))
 assert((loadstring or load)(src:sub(a,b-1).."\n_G.transport=transport"))()
 dofile("rebuild/lua/field_services.lua")
 local S=Fleet.services
+S.state.sead[131]=600
+local _,checkpoint=S.split("none~"..S.snapshot())
+assert(checkpoint.sead[131]==600)
 S.indexFields()
 assert(S.runwayAt({x=998,z=24})==hq and not S.runwayAt({x=0,z=26}))
 Weapon={Category={BOMB=3}}

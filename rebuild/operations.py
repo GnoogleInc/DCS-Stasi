@@ -19,7 +19,7 @@ def parse(wire,seconds,ground,transfers):
         or saved+expired>serial or next_run>seconds+600 or hold>seconds+900 or last>2400):
         raise ValueError('Invalid field service totals')
     result=dict(blue=blue,red=red,saved=saved,expired=expired,serial=serial,
-                nextRun=next_run,last=last,regroup=hold,repairs={},pilots={},auto=[],flight=None,losses=[])
+                nextRun=next_run,last=last,regroup=hold,repairs={},pilots={},auto=[],flight=None,losses=[],sead={})
     def farp(i):
         return 1<=i<=len(ground) and ground[i-1]['recipe'] in ('farp','farp_field')
     for row in rows:
@@ -31,6 +31,11 @@ def parse(wire,seconds,ground,transfers):
             if str(site) not in BASES or key in result['repairs'] or not 0<=end<=seconds+1800:
                 raise ValueError('Invalid base repair')
             result['repairs'][key]=end
+        elif tag=='s':
+            site,end=nums
+            if site in result['sead'] or not any(s['id']==site for s in territory06.SITES) or not 0<=end<=seconds+600:
+                raise ValueError('Invalid Red mission cooldown')
+            result['sead'][site]=end
         elif tag=='p':
             ident,x,z,end,onboard=nums
             if (ident in result['pilots'] or not 1<=ident<=serial or max(abs(x),abs(z))>1000000

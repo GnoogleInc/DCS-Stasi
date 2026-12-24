@@ -964,21 +964,7 @@ function ground.captureOrder(b,q,now)
         local controllerOK,controller=pcall(group.getController,group)
         if not controllerOK or not controller then return "waiting" end
         local p=u:getPoint()
-        local points={}
-        local function add(x,z,action)
-            points[#points+1]={x=x,y=z,alt=land.getHeight({x=x,y=z}),speed=12,type="Turning Point",
-                action=action,task={id="ComboTask",params={tasks={}}}}
-        end
-        add(p.x,p.z,"Off Road")
-        if distance(p,q)>1000^2 and land.getClosestPointOnRoads then
-            local a,x,z=pcall(land.getClosestPointOnRoads,"roads",p.x,p.z)
-            local c,y,w=pcall(land.getClosestPointOnRoads,"roads",q.x,q.z)
-            if a and c and finite(x) and finite(z) and finite(y) and finite(w) and
-                (x-y)^2+(z-w)^2>100^2 and (x-p.x)^2+(z-p.z)^2<1500^2 and (y-q.x)^2+(w-q.z)^2<1500^2 then
-                add(x,z,"On Road");add(y,w,"On Road")
-            end
-        end
-        add(q.x,q.z,"Off Road")
+        local points=Fleet.ground.movementRoute(p,q,12,true)
         return controller:setTask({id="Mission",params={route={points=points}}})~=false and "issued" or "rejected"
     end)
     if ok and result=="waiting" then
