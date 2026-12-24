@@ -19,8 +19,15 @@ def validate(rows,seconds):
         if not isinstance(ident,str) or not ident.isascii() or not ident.isdecimal() or len(ident)>9 or str(int(ident))!=ident:
             raise ValueError('Invalid Red counterattack identity')
         at=int(ident)
-        if not INTERVAL<=at<=seconds or not isinstance(row,dict) or not {'site','status'}<=set(row)<={'site','status','kind','outcome','deployedAt','resolvedAt'} or ('outcome' in row and (row['status']!='spent' or row['outcome'] not in ('won','inconclusive','cancelled'))) or row['site'] not in ELIGIBLE or ('kind' in row and (row['kind']!='expand' or row['site'] not in EXPANSION)) or row['status'] not in ('pending','spent'):
+        if not INTERVAL<=at<=seconds or not isinstance(row,dict) or not {'site','status'}<=set(row)<={'site','status','kind','outcome','deployedAt','resolvedAt','support'} or ('outcome' in row and (row['status']!='spent' or row['outcome'] not in ('won','inconclusive','cancelled'))) or row['site'] not in ELIGIBLE or ('kind' in row and (row['kind']!='expand' or row['site'] not in EXPANSION)) or row['status'] not in ('pending','spent'):
             raise ValueError('Invalid Red counterattack record')
+        if 'support' in row:
+            s=row['support']
+            if (not isinstance(s,dict) or set(s)!={'attempts','finished','returned'}
+                    or type(s['attempts']) is not int or not 1<=s['attempts']<=2
+                    or type(s['finished']) is not int or not at<=s['finished']<=seconds
+                    or type(s['returned']) is not bool):
+                raise ValueError('Invalid operation support history')
         if 'deployedAt' in row and (row['status']!='spent' or type(row['deployedAt']) is not int or not at<=row['deployedAt']<=seconds):
             raise ValueError('Invalid Red deployment clock')
         if 'resolvedAt' in row and ('outcome' not in row or type(row['resolvedAt']) is not int or not row.get('deployedAt',at)<=row['resolvedAt']<=seconds):
@@ -41,7 +48,12 @@ def procure(state,seconds,territory,config,reserve_percent):
     validate(rows,seconds)
     if seconds<INTERVAL or len(rows)>=MAX_RECORDS or (rows and seconds-max(map(int,rows))<INTERVAL):
         return state
+    plan=state.get('commander',{})
+    if plan.get('mode')=='recover':
+        return state
     active_sites={r['site'] for r in rows.values() if r['status']=='pending' or 'outcome' not in r}
+    if plan and plan['mode']=='defend':
+        return state
     floor=max(config.get('cash_reserve',0),config['starting_cash']*reserve_percent//100)
     if state['cash']-COST<floor:
         return state
@@ -68,13 +80,15 @@ def procure(state,seconds,territory,config,reserve_percent):
             age=seconds-state['observations'][k]['seconds']
             report=intel.get(k,{})
             return (enemy_regions25.importance(k)+20*max(0,1-age/1800)
-                    -penalties[k]-report.get('ground',0)*3-report.get('airDefence',0)*8)
+                    +(35 if plan.get('site')==k else 0)-penalties[k]-report.get('ground',0)*3-report.get('airDefence',0)*8)
         site=min(options,key=lambda k:(-score(k),int(k)))
         rows[str(seconds)]=dict(site=site,status='pending')
     else:
         # Select an actual neutral game objective adjacent to existing Red
         # territory. No player census is used; fresh hostile observations
         # postpone expansion until another opportunity.
+        if plan and plan['mode']!='expand':
+            return state
         if not enemy_regions25.strategic_posture(state,seconds,floor)['expansion']:
             return state
         owned=[k for k,v in territory.items() if v=='red']
@@ -92,6 +106,8 @@ def procure(state,seconds,territory,config,reserve_percent):
             if distance>100000:
                 continue
             score=enemy_regions25.importance(k)+activity.get(enemy_regions25.region(k),0)*.25-distance/5000-penalties[k]
+            if plan.get('site')==k:
+                score+=35
             candidates.append((-score,int(k),k))
         if not candidates:
             return state
@@ -111,6 +127,9 @@ def wire(rows,intel=None,seconds=None):
                 token+=':h'
             elif report.get('ground',0):
                 token+=':g'
+            if 'support' in r:
+                s=r['support']
+                token+=f":a:{s['attempts']}:{s['finished']}:{int(s['returned'])}"
         parts.append(token)
     return '|'.join(parts) or 'none'
 
@@ -130,6 +149,21 @@ def confirm(rows,raw,seconds,territory,*,next_territory=None):
         for token in raw.split('|'):
             fields=token.split(':')
             ident=fields[0]
+            if len(fields)==5 and fields[1]=='a':
+                if (ident not in result or ident in seen
+                        or fields[2] not in ('1','2') or not fields[3].isascii()
+                        or not fields[3].isdigit() or fields[4] not in ('0','1')):
+                    raise ValueError('Invalid support receipt')
+                seen.add(ident)
+                incoming=dict(attempts=int(fields[2]),finished=int(fields[3]),returned=fields[4]=='1')
+                if result[ident]['status']=='spent':
+                    # A late report cannot reopen a cancelled or resolved order.
+                    continue
+                old=result[ident].get('support')
+                if old and incoming!=old and (incoming['attempts']<=old['attempts'] or incoming['finished']<old['finished']):
+                    raise ValueError('Regressed support receipt')
+                result[ident]['support']=incoming
+                continue
             if len(fields)>2 or ident not in result or ident in seen or (len(fields)==2 and fields[1] not in ('w','u')):
                 raise ValueError('Unpaid or duplicate counterattack receipt')
             seen.add(ident)
@@ -173,7 +207,7 @@ def validate_ownership(territory,rows,losses):
     territory06.validate_losses(losses)
 
 def summary(rows,territory):
-    return [dict(id=i,site=r['site'],name=SITES[r['site']]['name'],cost=COST,kind=r.get('kind','recapture'),resolvedAt=r.get('resolvedAt'),
+    return [dict(id=i,site=r['site'],name=SITES[r['site']]['name'],cost=COST,support=r.get('support'),kind=r.get('kind','recapture'),resolvedAt=r.get('resolvedAt'),
                  status=('Expanded' if r.get('kind')=='expand' else 'Recaptured') if r.get('outcome')=='won' else 'Cancelled' if r.get('outcome')=='cancelled' else 'Inconclusive' if r.get('outcome')=='inconclusive' else 'Awaiting transport' if r['status']=='pending' else 'Force deployed / result unknown')
             for i,r in sorted(rows.items(),key=lambda item:-int(item[0]))[:30]]
 

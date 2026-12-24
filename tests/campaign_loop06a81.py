@@ -44,7 +44,10 @@ with tempfile.TemporaryDirectory() as folder:
     raw=';'.join(['a:A-10A',key+':applied','','','','none',factory,stock,record,'none'])
     c.commit(60,raw)
     assert c.economy['cash']==CONFIG['starting_cash']-30000
+    before=json.loads(json.dumps(c.enemy['commander']))
     c.begin('def')
+    assert c.enemy['commander']==before
+    assert '~P:' in c.enemy_manifest.read_text()
     assert record in c.packet.read_text()
     assert c.inventory_view['charters'][0]['site']==int(target)
     assert c.services["saved"]==1 and c.services["repairs"]=={"r"+hq:960}

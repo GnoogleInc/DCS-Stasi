@@ -33,6 +33,12 @@ def queue(state,territory,seconds):
         priority+=(min(losses,12)*3*(1-loss_age/TTL) if losses else 0)
         posture=regions.get(enemy_regions25.region(key),{}).get('posture','new')
         priority+=enemy_regions25.importance(key)*.5+(8 if posture=='sustained' else 0)
+        plan=state.get('commander',{})
+        if plan.get('mode')=='defend' and plan['site']==key:
+            priority+=20
+        elif plan.get('probe')==key and not losses and air==1:
+            priority*=.5
+            posture='new'
         result.append(dict(site=key,seconds=at,losses=losses,air=air,
                            name=SITES[key]['name'],age=seconds-at,priority=round(priority,1),posture=posture))
     # Round-robin between active game regions, with greatest reported pressure first

@@ -64,7 +64,12 @@ def procure(state,seconds,territory,losses,config,reserve_percent):
         choices.append((len(row['history']),int(key),index,key,row))
     if not choices:
         return state
-    _,_,index,key,row=min(choices)
+    plan=state.get('commander',{})
+    def rank(option):
+        previous,_,_,site,_=option
+        bonus=3 if site==plan.get('site') else 1 if site==plan.get('prediction') else 0
+        return (previous-bonus,option[:3])
+    _,_,index,key,row=min(choices,key=rank)
     replacement=dict(row,history=row['history']+[dict(at=seconds,source=index)],status='pending')
     return dict(state,cash=state['cash']-COST,upgrades={**rows,key:replacement})
 

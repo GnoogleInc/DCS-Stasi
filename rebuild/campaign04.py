@@ -1,5 +1,6 @@
 """Syria campaign checkpoints. No browser or mission filesystem access required."""
 import hashlib
+import strategy
 import operations as field_services
 import world04
 import inventory05
@@ -244,6 +245,10 @@ class Campaign(Management,world04.HostWorld):
             except OSError:
                 logging.exception('Player treasury display sync deferred')
 
+    def plan_enemy(self,state,territory,seconds,services):
+        floor=max(CONFIG.get('cash_reserve',0),CONFIG['starting_cash']*self.enemy_settings['reservePercent']//100)
+        state['commander']=strategy.decide(state,territory,seconds,floor,services['regroup'])
+
     def begin(self,boot):
         self.activate()
         data=self.load()
@@ -257,9 +262,11 @@ class Campaign(Management,world04.HostWorld):
         self.economy=economy05.initial(data,CONFIG)
         self.weapon_total=self.weapon_committed=self.weapon_refunded=self.weapon_refund_committed=0
         self.publish_player_budget(session)
-        self.enemy=enemy06.initial(dict(data,economy=self.economy),CONFIG)
-        self.enemy_grants={}
         self.enemy_settings=self.read_enemy_settings()
+        self.enemy=enemy06.initial(dict(data,economy=self.economy),CONFIG)
+        if 'commander' not in self.enemy:
+            self.plan_enemy(self.enemy,self.territory,data['seconds'],self.services)
+        self.enemy_grants={}
         flight='|'.join(o['id']+':'+o['kind'] for o in data['orders'] if o['status']=='restart') or 'none' 
         wire=';'.join([boot,session,str(data['seconds']),data['fleet'],flight])
         ammo,manifest=inventory05.restore(data)
@@ -395,12 +402,20 @@ class Campaign(Management,world04.HostWorld):
         next_supplies=supply06.advance(self.supplies,next_territory,orders,next_ground,next_transfers)
         service=field_services.parse(service_wire,seconds,next_ground,next_transfers)
         next_enemy,red_due=field_services.settle(self.services,service,next_enemy,'red',self.services['redDue'])
+        self.plan_enemy(next_enemy,next_territory,seconds,service)
         if seconds>self.saved_seconds:
-            # Aircraft ammunition is purchased on an actual loadout grant.
-            next_enemy=enemy06.procure(next_enemy,seconds,productive,CONFIG,self.enemy_settings,
-                regroup=service['regroup']>seconds,blocked_bases={k[1:] for k,t in service['repairs'].items() if t>seconds})
-            next_enemy=enemy_counter18.procure(next_enemy,seconds,next_territory,CONFIG,self.enemy_settings['reservePercent'])
-            next_enemy=enemy_upgrade16.procure(next_enemy,seconds,next_territory,next_world.get('garrisonLosses',[]),CONFIG,self.enemy_settings['reservePercent'])
+            priority=next_enemy['commander']['priority']
+            reserve=self.enemy_settings['reservePercent']
+            purchases={
+                'air':lambda state:enemy06.procure(state,seconds,productive,CONFIG,self.enemy_settings,
+                    regroup=state['commander']['mode']=='recover',
+                    blocked_bases={k[1:] for k,t in service['repairs'].items() if t>seconds}),
+                'ground':lambda state:enemy_counter18.procure(state,seconds,next_territory,CONFIG,reserve),
+                'reinforce':lambda state:enemy_upgrade16.procure(state,seconds,next_territory,next_world.get('garrisonLosses',[]),CONFIG,reserve),
+            }
+            # A priority changes who can spend first, never the price or reserve.
+            for action in sorted(purchases,key=lambda name:name!=priority):
+                next_enemy=purchases[action](next_enemy)
         next_grants=self.enemy_grants
         if flight_states not in (None,'pending'):
             next_enemy,next_grants=enemy_loadout09.authorize(next_enemy,loadout_requests,self.enemy_grants,next_territory,CONFIG,

@@ -19,7 +19,11 @@ function enemyAir.counterObjectives()
             rows[#rows+1]={id=id,request=req}
         end
     end
-    table.sort(rows,function(a,b)return tonumber(a.id)<tonumber(b.id) end)
+    local plan=enemyAir.currentPlan(timer.getTime())
+    table.sort(rows,function(a,b)
+        if plan and (a.request.site==plan.site)~=(b.request.site==plan.site) then return a.request.site==plan.site end
+        return tonumber(a.id)<tonumber(b.id)
+    end)
     return rows
 end
 function enemyAir.counterObjective()
@@ -71,7 +75,18 @@ function enemyAir.counterStage(id,req,now,skip)
     local current=row and at>=row.seconds and at-row.seconds<900
     local overdue=at-tonumber(id)>=3600
     if enemyAir.counterBlocked(req,now) then return overdue and "inconclusive" or "held-threat" end
-    if req.ground or (current and row.ground>0) then
+    local plan=enemyAir.currentPlan(now)
+    local function needsSurvey(after)
+        local visited=enemyAir.reconObservedVisit[req.site]
+        if visited and now-visited<900 and campaignOffset+math.floor(visited-started)>=after then return false end
+        for ident,air in pairs(enemyAir.manifest) do
+            local base=territoryCapture.byId[air.base]
+            if enemyAir.drones[air.model] and base and base.owner=="red" and air.status~="l" and air.status~="h" and air.status~="x"
+                and enemyAir.states[ident]~="l" and enemyAir.states[ident]~="h" then return true end
+        end
+        return false
+    end
+    if req.ground or (current and row.ground>0) or enemyAir.counterSupport[id] then
         for _,flight in pairs(enemyAir.flights) do
             if flight.strikeSite==req.site and not flight.retiring then return "support-active" end
         end
@@ -84,22 +99,16 @@ function enemyAir.counterStage(id,req,now,skip)
         local outcome=enemyAir.counterSupport[id]
         -- A completed sortie is an attempt, not proof of a cleared objective.
         -- New positive opposition after it requires a fresh decision.
-        if not outcome or not outcome.returned or (current and row.ground>0 and row.seconds>outcome.finished) then
+        if not outcome or (not outcome.returned and (req.ground or (current and row.ground>0)))
+            or (current and row.ground>0 and row.seconds>outcome.finished) then
             if overdue or (outcome and outcome.attempts>=2) then return "inconclusive" end
             if outcome and at-outcome.finished<300 then return "support-cooldown" end
             return "needs-support"
         end
-    elseif not req.expansion and not current then
-        -- If an owned reconnaissance aircraft exists, give it the objective
-        -- before sending the already-purchased ground team into an unknown area.
-        local canRecon=false
-        for ident,air in pairs(enemyAir.manifest) do
-            local base=territoryCapture.byId[air.base]
-            if enemyAir.drones[air.model] and base and base.owner=="red" and air.status~="l" and air.status~="h" and air.status~="x"
-                and enemyAir.states[ident]~="l" and enemyAir.states[ident]~="h" then canRecon=true;break end
-        end
-        local visited=enemyAir.reconObservedVisit[req.site]
-        if canRecon and (not visited or now-visited>=900) then return overdue and "inconclusive" or "awaiting-recon" end
+        -- A returned game sortie does not establish a cleared objective.
+        if needsSurvey(outcome.finished) then return overdue and "inconclusive" or "awaiting-recon" end
+    elseif not current and (not req.expansion or (plan and plan.avoid==req.site)) and needsSurvey(tonumber(id)) then
+        return overdue and "inconclusive" or "awaiting-recon"
     end
     return "ready"
 end
@@ -136,6 +145,11 @@ function territoryCapture.counterPending(site)
 end
 function enemyAir.counterWire()
     local parts={}
+    for id,item in pairs(enemyAir.counterSupport) do
+        if not enemyAir.counterSpent[id] then
+            parts[#parts+1]=table.concat({id,"a",item.attempts,item.finished,item.returned and 1 or 0},":")
+        end
+    end
     for id in pairs(enemyAir.counterSpent) do
         local result=enemyAir.counterResults[id]
         parts[#parts+1]=id..(result and ":"..result or "")
@@ -210,8 +224,11 @@ function enemyAir.counterGround(id,now)
     if not dest then return false end
     local candidates={}
     local radius=req.expansion and 2000 or 16000
+    local plan=enemyAir.currentPlan(now)
     for _,origin in pairs(territoryCapture.byId) do
-        if origin.owner=="red" and origin.id~=req.site then
+        if origin.owner=="red" and origin.id~=req.site
+            and not (Fleet.services and Fleet.services.closed(origin.id,"w"))
+            and not (plan and plan.mode=="defend" and origin.id==plan.site) then
             local d=distance(origin,target.site)
             if d<=radius^2 then candidates[#candidates+1]={site=origin,d=d} end
         end

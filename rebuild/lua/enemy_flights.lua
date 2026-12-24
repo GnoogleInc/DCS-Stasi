@@ -144,8 +144,30 @@ function enemyAir.snapshot()
     table.sort(requests)
     return (#parts>0 and table.concat(parts,"|") or "none").."~"..(#requests>0 and table.concat(requests,"|") or "none").."~"..enemyAir.reconWire().."~"..enemyAir.upgradeWire().."~"..enemyAir.counterWire().."~"..enemyAir.outcomeWire().."~"..enemyAir.trackWire()
 end
+-- An expired plan stops influencing the mission if host updates are interrupted.
+function enemyAir.currentPlan(now)
+    local p=enemyAir.commander
+    if p and campaignOffset+math.floor(now-started)<p.expires then return p end
+end
+function enemyAir.readPlan(wire)
+    if not wire:find("~P:",1,true) then return wire,nil end
+    local body,site,prediction,probe,avoid,mode,expires=wire:match("^(.+)~P:(%d+):(%d+):(%d+):(%d+):(%a+):(%d+)$")
+    if not body or body:find("~P:",1,true) then return nil end
+    if not ({defend=true,expand=true,observe=true,reclaim=true,recover=true})[mode] then return nil end
+    local plan={mode=mode,expires=tonumber(expires)}
+    if plan.expires>1000001800 then return nil end
+    for key,value in pairs({site=site,prediction=prediction,probe=probe,avoid=avoid}) do
+        local id=tonumber(value)
+        if id~=0 and not territoryCapture.byId[id] then return nil end
+        plan[key]=id
+    end
+    return body,plan
+end
 function StasiDebug.enemyAircraft(session,wire)
     if not ready or terminal or session~=debugSession or type(wire)~="string" or #wire>=131072 then return "unavailable" end
+    local plan
+    wire,plan=enemyAir.readPlan(wire)
+    if not wire then return "invalid" end
     local incoming,grants,targets,qrf,upgrades,counter={},{},{},{},{},{}
     local replacementSources,replacementConfirmed={},{}
     local reviews={}
@@ -198,13 +220,20 @@ function StasiDebug.enemyAircraft(session,wire)
                         if counterWire=="none" then counterWire="" end
                         for token in counterWire:gmatch("[^|]+") do
                             local id,raw,status,suffix=token:match("^(%d+):(%d+):([ps])(.*)$")
+                            local support
+                            if suffix and suffix:find(":a:",1,true) then
+                                local before,n,stamp,returned=suffix:match("^(.-):a:([12]):(%d+):([01])$")
+                                if not before or status~="p" or tonumber(stamp)<tonumber(id) or #stamp>9 then return "invalid" end
+                                support={attempts=tonumber(n),finished=tonumber(stamp),returned=returned=="1"}
+                                suffix=before
+                            end
                             local expansion=suffix and suffix:sub(1,2)==":e"
                             if expansion then suffix=suffix:sub(3) end
                             local site=raw and territoryCapture.byId[tonumber(raw)]
                             if not id or #id>9 or not site or (expansion and site.kind=="airbase") or site.openingOwner=="blue" or counter[id]
                                 or (expansion and site.openingOwner~="neutral") or (suffix~="" and suffix~=":h" and suffix~=":g")
                                 or (status=="s" and suffix~="") then return "invalid" end
-                            counter[id]={site=site.id,status=status,expansion=expansion,hold=suffix==":h",ground=suffix==":g"}
+                            counter[id]={site=site.id,status=status,support=support,expansion=expansion,hold=suffix==":h",ground=suffix==":g"}
                         end
                     end
                     if upgradeWire=="none" then upgradeWire="" end
@@ -266,7 +295,10 @@ function StasiDebug.enemyAircraft(session,wire)
     for id in pairs(enemyAir.upgrades) do if not upgrades[id] then return "invalid" end end
     for id,r in pairs(enemyAir.counterRequests) do if not counter[id] or counter[id].site~=r.site or counter[id].expansion~=r.expansion then return "invalid" end end
     enemyAir.counterRequests=counter
-    for id,r in pairs(counter) do if r.status=="s" then enemyAir.counterSpent[id]=true end end
+    for id,r in pairs(counter) do
+        if r.status=="s" then enemyAir.counterSpent[id]=true end
+        if r.support and not enemyAir.counterSupport[id] then enemyAir.counterSupport[id]=r.support end
+    end
     enemyAir.upgrades=upgrades
     enemyAir.upgradeSources=replacementSources
     enemyAir.upgradeConfirmed=replacementConfirmed
@@ -281,6 +313,7 @@ function StasiDebug.enemyAircraft(session,wire)
         local old=enemyAir.grants[id]
         if not old or old.nonce~=grant.nonce then enemyAir.next=math.min(enemyAir.next,timer.getTime());break end
     end
+    enemyAir.commander=plan
     enemyAir.hostDefence=defence;enemyAir.advancedPercent=advanced;enemyAir.hostReviews=reviews
     enemyAir.manifest=incoming;enemyAir.grants=grants;enemyAir.reconTargets=targets;enemyAir.qrfQueue=qrf;enemyAir.synced=true
     return "accepted"
@@ -821,6 +854,41 @@ function enemyAir.observeSpawn(now,mutate)
     end
     return false
 end
+-- Only a spare game patrol may leave its normal station for the plan.
+-- Forward cover stays over a Red site and never creates a Blue track.
+function enemyAir.guardStation(now,home)
+    local plan=enemyAir.currentPlan(now)
+    if not plan or plan.mode=="recover" then return nil end
+    local caps,_,covered=enemyAir.coverage(nil,true)
+    if caps==0 then return nil end
+    local at=campaignOffset+math.floor(now-started)
+    local function eligible(s)
+        return s and s.owner=="red" and not covered[s.id] and distance(home,s)<=100000^2
+            and not enemyAir.samHoldActive(s.id,now) and not enemyAir.hasDefence(s.id,at)
+    end
+    if plan.mode=="defend" then
+        local site=territoryCapture.byId[plan.site]
+        if eligible(site) then return site end
+    end
+    local predicted=territoryCapture.byId[plan.prediction]
+    if eligible(predicted) then return predicted end
+    if plan.mode~="expand" and plan.mode~="reclaim" then return nil end
+    local target=territoryCapture.byId[plan.site]
+    if not target then return nil end
+    local funded=false
+    for id,req in pairs(enemyAir.counterRequests) do
+        if req.site==plan.site and req.status=="p" and not enemyAir.counterSpent[id] then funded=true;break end
+    end
+    if not funded then return nil end
+    local best,range
+    for _,site in pairs(territoryCapture.byId) do
+        local d=distance(site,target)
+        if d<=50000^2 and eligible(site) and (not best or d<range or (d==range and site.id<best.id)) then
+            best,range=site,d
+        end
+    end
+    return best
+end
 function enemyAir.launch(r,now,grant,reconTarget,qrf,strikeTarget,peer,peerGrant)
     if enemyAir.serviceHold(r) then return false end
     local awacs=r.model=="A-50"
@@ -832,6 +900,8 @@ function enemyAir.launch(r,now,grant,reconTarget,qrf,strikeTarget,peer,peerGrant
     if not info or (info.mode~="plane" and info.mode~="large") then return false end
     local p=b:getPoint()
     local x,z=p.x+8000,p.z+8000
+    local guard=grant and not (qrf or strikeTarget or awacs or reconTarget) and enemyAir.guardStation(now,p)
+    if guard then x,z=guard.x,guard.z end
     if qrf then
         local site=territoryCapture.byId[qrf.site]
         if not site or site.owner~="red" or not grant then return false end
@@ -887,7 +957,7 @@ function enemyAir.launch(r,now,grant,reconTarget,qrf,strikeTarget,peer,peerGrant
     local record={name=name,group=groupName,departure=mode,departurePoint=stand,waypointPlan=plan,
         missionTasks={start=takeoffTask,work=patrolTask,finish=landingTask},
         loadout=grant and grant.profile or nil,dutyTracked=not strikeTarget,dutyTarget=target,awacs=awacs,recon=awacs or reconTarget~=nil,reconSite=reconTarget and reconTarget.id,reconReview=reconTarget and reconTarget.review,
-        qrf=qrf and qrf.site,qrfAt=qrf and qrf.at,capSite=not (awacs or reconTarget or qrf or strikeTarget) and r.base or nil,
+        qrf=qrf and qrf.site,qrfAt=qrf and qrf.at,capSite=not (awacs or reconTarget or qrf or strikeTarget) and (guard and guard.id or r.base) or nil,
         strikeSite=strikeTarget and strikeTarget.site.id,strikeAt=strikeTarget and strikeTarget.seconds,
         operationId=strikeTarget and strikeTarget.operationId,cleanRecon=(awacs or reconTarget~=nil) and grant==nil,
         expectedMissiles=profile and profile.category=="missile" and profile.count or nil,
@@ -964,6 +1034,23 @@ function enemyAir.qrfCandidates(now)
     for _,request in ipairs(fresh) do
         if not seen[request.site] then result[#result+1]=request;seen[request.site]=true end
     end
+    local plan=enemyAir.currentPlan(now)
+    if plan then
+        -- Stable ordering keeps regional rotation within each priority.
+        local ordered={}
+        for _,request in ipairs(result) do
+            local id=request.site
+            local priority=1
+            if id==plan.site and plan.mode=="defend" then priority=0
+            elseif id==plan.probe and not request.sustained and not request.alert then priority=2 end
+            ordered[#ordered+1]={value=request,priority=priority,index=#ordered+1}
+        end
+        table.sort(ordered,function(a,b)
+            if a.priority~=b.priority then return a.priority<b.priority end
+            return a.index<b.index
+        end)
+        for i,row in ipairs(ordered) do result[i]=row.value end
+    end
     return result
 end
 -- Quiet campaign: three combat slots; active game reports permit bounded extra sorties.
@@ -1012,10 +1099,13 @@ function enemyAir.pickQrf(now,skip,wanted)
         local wave=(enemyAir.qrfWaves or {})[id]
         local count=occupied[id] or 0
         local first=(enemyAir.qrfServed[id] or -1)<request.at and now>=(enemyAir.qrfCooldown[id] or 0)
-        local follow=wave and now<wave.untilAt and wave.count+(reserved[id] or 0)<2
+        local plan=enemyAir.currentPlan(now)
+        local brief=plan and plan.probe==id and not request.sustained and not request.alert
+            and (enemyAir.intel[id] and enemyAir.intel[id].air or 0)<=1
+        local follow=not brief and wave and now<wave.untilAt and wave.count+(reserved[id] or 0)<2
         -- Pending/paid assignments count before native registration; do not
         -- exceed two concurrent aircraft or launch more than a two-aircraft wave.
-        if (not wanted or id==wanted) and site and site.owner=="red" and count<2
+        if (not wanted or id==wanted) and site and site.owner=="red" and count<(brief and 1 or 2)
             and not (enemyAir.samHoldActive and enemyAir.samHoldActive(id,now))
             and at>=request.at and at-request.at<900 and (first or follow) then
             if wanted then return request end
@@ -1171,11 +1261,16 @@ function enemyAir.strikeTarget(now,skip,wanted)
         if id~=skip and enemyAir.requests[id] and not enemyAir.pendingSpawn[id] and job.kind=="strike" then assigned[job.site]=true end
     end
     local best
-    local operation,request=enemyAir.counterObjective()
-    local support=request and enemyAir.counterStage(operation,request,now,skip)=="needs-support"
+    local plan=enemyAir.currentPlan(now)
+    local operations={}
+    for _,op in ipairs(enemyAir.counterObjectives()) do
+        operations[op.request.site]=op
+    end
     for id,row in pairs(enemyAir.intel) do
         local site=territoryCapture.byId[id]
-        if (not wanted or id==wanted) and (not request or request.site~=id or support) and site and site.owner=="blue" and not assigned[id] and row.groundGroup and at>=row.seconds and at-row.seconds<900
+        local op=operations[id]
+        local support=op and enemyAir.counterStage(op.id,op.request,now,skip)=="needs-support"
+        if (not wanted or id==wanted) and (not op or support) and site and site.owner=="blue" and not assigned[id] and row.groundGroup and at>=row.seconds and at-row.seconds<900
             and not (enemyAir.samHoldActive and enemyAir.samHoldActive(id,now))
             and (enemyAir.strikeServed[id] or -1)<row.seconds and now>=(enemyAir.strikeCooldown[id] or 0)
             and (row.airDefence or 0)==0 and not enemyAir.hasDefence(id,at) and (row.air or 0)<3 then
@@ -1185,10 +1280,11 @@ function enemyAir.strikeTarget(now,skip,wanted)
             end)
             local score=math.min(8,row.ground or 0)*5+(900-(at-row.seconds))/90
                 - (row.airDefence or 0)*12-(row.air or 0)*6
-            local joint=support and request.site==id
+            local joint=support
+            if plan and plan.site==id then score=score+20 end
             if joint then score=score+100 end
             if ok and valid and (not best or score>best.score or (score==best.score and id<best.site.id)) then
-                best={site=site,groupId=row.groundGroupId,seconds=row.seconds,score=score,operationId=joint and operation or nil}
+                best={site=site,groupId=row.groundGroupId,seconds=row.seconds,score=score,operationId=joint and op.id or nil}
             end
         end
     end
@@ -1221,6 +1317,7 @@ function enemyAir.coverage(skip,nativeOnly)
             local key=r.formation or r
             if not seen[key] then caps=caps+1;seen[key]=true end
             bases[r.capSite or r.base]=true
+            bases[r.base]=true
         end
     end
     for _,r in pairs(enemyAir.flights) do flight(r) end
@@ -1258,6 +1355,11 @@ function enemyAir.pickAircraft(role,now,site,capBases,response,location)
             if not dest and capBases then
                 local cell=enemyAir.regionKey(r.base)
                 rank=capBases[r.base] and 2 or cell and capRegions[cell] and 1 or 0
+                local plan=enemyAir.currentPlan(now)
+                if plan and cell then
+                    local focus=plan.mode=="defend" and plan.site or plan.prediction
+                    if focus>0 and cell==enemyAir.regionKey(focus) then rank=rank-0.75 end
+                end
             end
             local age=enemyAir.lastSortie[id] or -1
             local preference=role=="fighter" and ((advanced[r.model]==true)==(wantAdvanced==true)) and 0 or role=="fighter" and 1 or 0

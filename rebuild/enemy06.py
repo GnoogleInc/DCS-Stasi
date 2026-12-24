@@ -4,6 +4,7 @@ Treasury and reserve decisions feed the bounded native DCS dispatcher.
 Unsupported aircraft models remain reserve-only.
 """
 import hashlib
+import strategy
 import math
 import economy05
 import enemy07
@@ -261,6 +262,17 @@ def procure(state, seconds, territory, config, settings=None, *, regroup=False, 
         demand['recon']+=.15
     elif posture in ('expansion','committed') and deliveries:
         demand['transport']+=.15
+    plan=state.get('commander',{})
+    focus=plan.get('site')
+    plan_priority=plan.get('priority')
+    if plan_priority=='ground':
+        demand['transport']+=.35
+        if reports.get(focus,{}).get('ground') and not reports[focus].get('airDefence'):
+            demand['strike']+=.2
+    if plan_priority in ('reinforce','air'):
+        demand['fighter']+=.35
+    if plan_priority=='survey' or plan.get('prediction') or plan.get('avoid'):
+        demand['recon']+=.3
     eligible.sort(key=lambda r:(-1 if emergency and r=='fighter' and executable(r) else 0 if r=='fighter' and counts[r]<min(3,targets[r]) and executable(r) else
                                 .5 if r=='transport' and counts[r]==0 and executable(r) else
                                 1 if executable(r) else 2,counts[r]/targets[r]-demand.get(r,0),priority.index(r)))
@@ -324,6 +336,10 @@ def procure(state, seconds, territory, config, settings=None, *, regroup=False, 
     occupied={a['base'] for a in active}
     pool=([b for b in bases if b in occupied] or bases) if len(occupied)>=8 else bases
     activity=enemy_regions25.scores(state,seconds)
+    # Prefer the campaign region among similarly stocked bases.
+    if focus:
+        cell=enemy_regions25.region(focus)
+        activity[cell]=min(100,activity.get(cell,0)+65)
     base = min(pool, key=lambda key: enemy_regions25.base_rank(key,active,activity,role))
     purchase = dict(at=seconds, base=base, model=model, role=role,
                     cost=price, tier=stage['tier'], discount=discount)
@@ -339,7 +355,7 @@ def policy(config, territory, *, calculate_policy=economy05.site_policy):
 
 def validate(state, config, seconds, losses):
     if (not isinstance(state, dict) or not LEGACY_FIELDS<=set(state)
-            or not set(state)<=FIELDS | {'operations','ammo','adjustment','intel','upgrades','counterattacks','sortieResults','tracks'}
+            or not set(state)<=FIELDS | {'operations','ammo','adjustment','intel','upgrades','counterattacks','sortieResults','tracks','commander'}
             or ('airframes' not in state and set(state)!=LEGACY_FIELDS)):
         raise ValueError('Invalid Red treasury')
     earned, carry, cash = (state[k] for k in ('earned', 'carry', 'cash'))
@@ -351,6 +367,8 @@ def validate(state, config, seconds, losses):
     if type(adjustment) is not int or not -10**12<adjustment<10**12:
         raise ValueError('Invalid Red treasury adjustment')
     enemy07.validate(state.get('operations',{}),state.get('airframes',[]))
+    if 'commander' in state:
+        strategy.validate(state['commander'],seconds)
     enemy07.validate_outcomes(state.get('sortieResults',{}),state.get('airframes',[]))
     enemy_intel13.validate(state.get('intel',{}),state.get('airframes',[]),seconds)
     enemy_tracks.validate(state.get('tracks',{}),state.get('airframes',[]),seconds)
@@ -429,6 +447,8 @@ def advance(previous, old_seconds, seconds, territory, old_losses, new_losses, c
         state['upgrades']=previous['upgrades']
     if 'counterattacks' in previous:
         state['counterattacks']=previous['counterattacks']
+    if 'commander' in previous:
+        state['commander']=previous['commander']
     if 'sortieResults' in previous:
         state['sortieResults']=previous['sortieResults']
     return validate(state, config, seconds, new_losses)
@@ -527,6 +547,7 @@ def summary(state, seconds, territory, losses, config, settings=None):
     settings=validate_settings(default_settings() if settings is None else settings)
     floor=max(config.get('cash_reserve',0),config['starting_cash']*settings['reservePercent']//100)
     return dict(cash=state['cash'], earned=state['earned'], rate=policy(config, territory)['rate'],
+                commander=strategy.summary(state.get('commander')),
                 strategicPosture=enemy_regions25.strategic_posture(state,seconds,floor),
                 spent=sum(row['cost'] for row in rows), progression=stage,
                 ammunition=enemy_ammo08.summary(state,territory,config),

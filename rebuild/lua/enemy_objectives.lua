@@ -22,6 +22,7 @@ end
 -- Native registering flights already occupy coverage; unpaid requests do not.
 function enemyAir.paidQueue(ids,now)
     local nativeCaps=enemyAir.coverage(nil,true)
+    local plan=enemyAir.currentPlan(now)
     local rows={}
     local baseline=false
     for _,id in ipairs(ids) do
@@ -32,6 +33,9 @@ function enemyAir.paidQueue(ids,now)
             elseif job.kind=="qrf" then score,reason=80,"reported-disturbance"
             elseif job.kind=="strike" then
                 score,reason=job.operationId and 85 or 55,job.operationId and "operation-support" or "eligible-site-report"
+            end
+            if plan and job.site==plan.site and (job.kind=="qrf" or job.operationId) then
+                score=score+10
             end
             local grant=enemyAir.grants[id]
             rows[#rows+1]={id=id,kind=job.kind,site=job.site or 0,score=score,reason=reason,
@@ -60,6 +64,12 @@ function enemyAir.chooseCombatObjective(now,extraOnly)
         local target=enemyAir.strikeTarget(now)
         if target and (not extraOnly or target.operationId) then
             add("strike",target.site.id,target.operationId and 85 or 55,target.operationId and "operation-support" or "eligible-site-report",target,"ground")
+        end
+    end
+    local plan=enemyAir.currentPlan(now)
+    if plan then
+        for _,row in ipairs(rows) do
+            if row.site==plan.site and row.site>0 then row.score=row.score+10 end
         end
     end
     if not extraOnly and caps>0 then add("cap",0,30,"reserve-coverage",nil,"fighter") end
@@ -151,7 +161,13 @@ function enemyAir.reconObjectives(now)
                 status=assigned[id] and "assigned" or (enemyAir.reconVisits[id] and now-enemyAir.reconVisits[id]<600 and "cooldown" or nil)}
         end
     end
+    local plan=enemyAir.currentPlan(now)
     for _,row in ipairs(rows) do
+        if plan and row.reason=="routine-survey" then
+            if row.site==plan.site then row.score=row.score+30
+            elseif row.site==plan.prediction then row.score=row.score+25
+            elseif row.site==plan.avoid then row.score=row.score+15 end
+        elseif plan and row.reason=="operation-review" and row.site==plan.site then row.score=99 end
         if not row.status and enemyAir.samHoldActive and enemyAir.samHoldActive(row.site,now,row.target.review) then
             row.status="sam-hold"
         end

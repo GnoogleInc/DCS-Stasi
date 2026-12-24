@@ -1,5 +1,6 @@
 """Persistent native Red flight lifecycle, separate from campaign restore."""
 import hashlib
+import strategy
 import enemy_loadout09
 import enemy_qrf15
 import enemy_upgrade16
@@ -94,6 +95,10 @@ def manifest(session,state,territory,grants=None,seconds=None,commitment=None):
     has_recon=any(row['role']=='recon' and state.get('operations',{}).get(str(row['at'])) not in ('l','h')
                   for row in state.get('airframes',[]))
     targets=enemy_regions25.reconnaissance_targets(state,seconds,territory) if has_recon else []
+    plan=state.get('commander')
+    if plan and has_recon:
+        priority=[plan['site'],plan['prediction'],plan['avoid']]
+        targets=list(dict.fromkeys(k for k in priority+targets if k))[:13]
     defence=enemy_intel13.defence_wire(state.get('intel',{}),seconds) if seconds is not None else 'none'
     reviews=enemy_tracks.review_wire(state.get('tracks',{}),seconds)
     if commitment is not None or defence!='none' or reviews!='none':
@@ -114,6 +119,8 @@ def manifest(session,state,territory,grants=None,seconds=None,commitment=None):
         wire+='~'+enemy_loadout09.wire(grants or {})+'~'+'|'.join(targets)
     elif grants:
         wire+='~'+enemy_loadout09.wire(grants)
+    if plan:
+        wire+=strategy.wire(plan)
     if len(wire)>=131072:
         raise ValueError('Red aircraft manifest exceeds bridge limit')
     return wire.encode('ascii')

@@ -239,7 +239,7 @@ def connection(reader, debug, include_debug=False):
                 if enemy_view[0]==status['session']:
                     data['enemy']=enemy_view[1]
                     if data.get('fogOfWar',True):
-                        data['enemy']={k:v for k,v in data['enemy'].items() if k!='garrisonInventory'}
+                        data['enemy']={k:v for k,v in data['enemy'].items() if k not in ('garrisonInventory','commander')}
             if data.get('release') in release.MARKET and status['session']:
                 data['market']={**market03.summary(debug,CONFIG),'session':status['session'],'transports':dict(debug.transports),'ferryGroups':dict(debug.ferry_groups),
                                 'enabled':status['enabled'] and data['hook']=='active'}

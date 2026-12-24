@@ -94,6 +94,13 @@ function enemyAir.deliveryPoll(players,now,mutate)
     end
     table.sort(sites)
     for _,id in ipairs(sites) do candidates[#candidates+1]={site=id,kind="delivery",score=45,reason="paid-upgrade"} end
+    local plan=enemyAir.currentPlan(now)
+    if plan then
+        for _,candidate in ipairs(candidates) do
+            if candidate.site==plan.site then candidate.score=candidate.counter and 98 or 95
+            elseif not candidate.counter and candidate.site==plan.prediction then candidate.score=60 end
+        end
+    end
     enemyAir.objectiveOrder(candidates)
     enemyAir.objectiveNote("logistics",candidates)
     for _,candidate in ipairs(candidates) do
