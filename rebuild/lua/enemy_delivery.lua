@@ -9,6 +9,7 @@ function enemyAir.deliveryPoint(r,rad)
     end
 end
 function enemyAir.launchDelivery(r,site,now,counterId)
+    if Fleet and Fleet.services and Fleet.services.closed(r.base,"w") then return false end
     if enemyAir.samHoldActive and enemyAir.samHoldActive(site.site.id,now) then return false end
     local b=enemyAir.home(r)
     local info=spec(r.model)

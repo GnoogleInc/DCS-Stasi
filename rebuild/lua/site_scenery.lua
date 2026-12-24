@@ -412,6 +412,7 @@ function garrison.sceneObserve(r)
                 slot.dead=true
                 if slot.production then
                     local finish=campaignOffset+math.floor(timer.getTime()-started)+1800
+                    if Fleet and Fleet.services and not garrison.outages[r.site.id] then Fleet.services.bill(r.site,15000) end
                     garrison.outages[r.site.id]=finish
                     checkpointRequested=true
                     log("production offline "..r.site.id.." until "..finish)

@@ -87,6 +87,7 @@ def summary(bridge,config):
         totals['availableCash']=max(0,totals['availableCash']-max(0,campaign.weapon_total-campaign.weapon_committed-(campaign.weapon_refunded-campaign.weapon_refund_committed)))
     if totals.get('weapon_debt',0):
         totals['availableCash']=0
+    totals['availableCash']=max(0,totals['availableCash']-getattr(getattr(bridge,'campaign',None),'services',{}).get('blueDue',0))
     return dict(orders=orders,stock=stock,revision=len(orders),supplies=supplies,**totals)
 
 
@@ -103,6 +104,11 @@ def prepare(bridge,config,q,key,free=False):
     if not isinstance(kind,str) or not isinstance(items,dict):
         raise ValueError('Invalid model or cargo')
     mass=0
+    repairs=getattr(getattr(bridge,'campaign',None),'services',{}).get('repairs',{})
+    if not free and kind=='Supplies' and 'w'+supply06.HQ in repairs:
+        raise RuntimeError('Rayak warehouse under repair')
+    if not free and kind!='Supplies' and 'r'+supply06.HQ in repairs:
+        raise RuntimeError('Rayak runway under repair')
     if kind=='Supplies':
         if set(items)!={supply06.SKU} or type(items[supply06.SKU]) is not int or items[supply06.SKU]<1:
             raise ValueError('Invalid supply quantity')

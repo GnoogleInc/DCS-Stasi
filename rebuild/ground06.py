@@ -312,7 +312,7 @@ def runtime():
     unit_caps='{'+','.join('['+json.dumps(k)+']='+str(v) for k,v in RULES['transport']['unit_capacity_kg'].items())+'}'
     return ((ROOT/'rebuild/lua/ground_construction.lua').read_text(encoding='ascii')
             .replace('__MANUAL__','{'+','.join('['+json.dumps(k)+']=true' for k in sorted(MANUAL))+'}').replace('__RECIPES__',recipes).replace('__PACKAGES__',packages).replace('__BUILD__',build).replace('__HQ__',HQ)
-            .replace('__LIMIT__',str(LIMIT)).replace('__RADIUS__',str(RULES['deployment']['radius_m'])).replace('-- DEPLOY_ZONES', (ROOT/'rebuild/lua/deploy_zones.lua').read_text(encoding='ascii'))) + '\n' + (ROOT/'rebuild/lua/supply_transport.lua').read_text(encoding='ascii').replace('__CARRIERS__',carriers).replace('__AMOUNTS__',amounts).replace('__UNIT_CARGO__',unit_cargo).replace('__UNIT_CAPS__',unit_caps)
+            .replace('__LIMIT__',str(LIMIT)).replace('__RADIUS__',str(RULES['deployment']['radius_m'])).replace('-- DEPLOY_ZONES', (ROOT/'rebuild/lua/deploy_zones.lua').read_text(encoding='ascii'))) + '\n' + (ROOT/'rebuild/lua/supply_transport.lua').read_text(encoding='ascii').replace('__CARRIERS__',carriers).replace('__AMOUNTS__',amounts).replace('__UNIT_CARGO__',unit_cargo).replace('__UNIT_CAPS__',unit_caps) + '\n' + (ROOT/'rebuild/lua/field_services.lua').read_text(encoding='ascii')
 
 
 def fingerprint():
@@ -327,6 +327,9 @@ def patch_runtime(raw):
          '    local ammo,credit,groundWire=inventory:match("^([^/]+)/(%d+)/([^/]+)$")\n'
          '    local transportWire\n'
          '    if groundWire then groundWire,transportWire=transport.split(groundWire) end\n'
+         '    local restoredServices\n'
+         '    transportWire,restoredServices=Fleet.services.split(transportWire)\n'
+         '    if not restoredServices then return "invalid" end\n'
          '    local restoredOutages\n'
          '    transportWire,restoredOutages=garrison.parseOutages(transportWire,tonumber(seconds),territoryCapture.byId)\n'
          '    if not restoredOutages then return "invalid" end\n'
@@ -337,11 +340,13 @@ def patch_runtime(raw):
          '    if not restoredGround then return "invalid" end\n'
          '    local restoredTransport=transport.parse(transportWire,restoredGround,tonumber(credit))\n'
          '    if not restoredTransport then return "invalid" end\n'
+         '    if not Fleet.services.restoreFlight(restoredServices,restoredTransport,restoredGround) then return "invalid" end\n'
          '    local supplies,secondary=depot.parseSnapshot(ammo,restoredCaptures)'),
-        ('    depot.secondary=secondary','    depot.secondary=secondary\n    ground.records=restoredGround;ground.credit=tonumber(credit)\n    transport.records=restoredTransport\n    ground.resumeJobs=restoredCharters\n    garrison.outages=restoredOutages'),
+        ('    depot.secondary=secondary','    depot.secondary=secondary\n    ground.records=restoredGround;ground.credit=tonumber(credit)\n    transport.records=restoredTransport\n    ground.resumeJobs=restoredCharters\n    garrison.outages=restoredOutages\n    Fleet.services.state=restoredServices'),
         ('..depot.snapshot()','..depot.snapshot()..";"..ground.snapshot().."~"..transport.snapshot()'),
         ('        -- Preserve the normal bridge heartbeat while tests are active.',
          '        if ground.poll(b,now,safe and not busy and now>=pauseSyncUntil) then busy=true end\n'
+         '        if Fleet.services.poll(players,safe and not busy and now>=pauseSyncUntil) then busy=true end\n'
          '        transport.poll(b,now)\n'
          '        ground.pollFarpService(now)\n'
          '        ground.publishMap(now)\n'
@@ -363,6 +368,8 @@ def commander_order(q):
     def integer(n,lo,hi):
         if type(n) is not int or not lo<=n<=hi: raise ValueError('Invalid map coordinate or identity')
         return n
+    if action=='resupply' and set(q)=={'action','unit','enabled'} and type(q['enabled']) is bool:
+        return action,'A%d:%d'%(integer(q['unit'],1,LIMIT),int(q['enabled']))
     if action=='zone_edit' and set(q)=={'action','zone','revision','points'}:
         zone=integer(q['zone'],1,128);revision=integer(q['revision'],0,1000000000)
         points=q['points']

@@ -288,7 +288,7 @@ function supplyRows(){
 }
 function fleetRows(){return Object.entries(fleetContext()||{}).sort(([a],[b])=>airName(a).localeCompare(airName(b))).map(([k,v])=>[esc(airName(k)),esc(k),'Rayak',number(v)])}
 function stagingSite(target,air,sites){
- return sites.filter(s=>s.owner==='blue'&&(s.kind==='airbase'||(!air&&s.kind==='outpost')))
+ return sites.filter(s=>s.owner==='blue'&&!repairTime('w',s.id)&&(s.kind==='airbase'||(!air&&s.kind==='outpost')))
   .sort((a,b)=>mapDistance(target,a)-mapDistance(target,b)||a.id-b.id)[0];
 }
 function productionDelay(site){
@@ -305,7 +305,7 @@ function siteBenefit(s,sites){
   outpost:'Forward ground departures',
   factory:factories>=6?'Factory discount at maximum':factories?'Adds 2 percentage points to the discount':'Unlocks a 10% discount',
   oil:'Includes the oil bonus',
-  sam:'Air defence position'
+  sam:'Intercept alerts for reported aircraft within 40 km'
  };
  return money(yieldCash)+' per payment '+(s.owner==='blue'?'at stake':'if captured')+' · '+(detail[s.kind]||'');
 }
@@ -337,7 +337,10 @@ function operationOffers(sites){
  const air=contacts.filter(u=>['plane','helicopter'].includes(u.category));
  for(const s of blue){
   if(ground.some(u=>insideSite(s,u)))add(s,'Defend','Red ground contact inside the boundary');
-  else if(air.some(u=>mapDistance(s,u)<20000))add(s,'Intercept','Reported Red aircraft within 20 km');
+  else {
+   const range=s.kind==='sam'?40:20;
+   if(air.some(u=>mapDistance(s,u)<range*1000))add(s,'Intercept','Reported Red aircraft within '+range+' km');
+  }
  }
  for(const job of state?.checkpointInventory?.charters||[]){
   const site=byId.get(job.site);
@@ -347,12 +350,15 @@ function operationOffers(sites){
  const ledger=supplyContext();
  if(ledger?.sites){
   const home=ledger.sites[ledger.hq];
-  if(home&&home.stock<home.capacity*0.1)add(byId.get(Number(ledger.hq)),'Restock','HQ stores below 10% · buy supplies');
+  if(home&&!repairTime('w',ledger.hq)&&home.stock<home.capacity*0.1)add(byId.get(Number(ledger.hq)),'Restock','HQ stores below 10% · buy supplies');
   for(const row of state.checkpointInventory?.ground||[]){
    if(!row.alive||!['farp','farp_field'].includes(row.recipe))continue;
    const id='farp:'+row.id,store=ledger.sites[id];
-   if(store&&store.stock<store.capacity*0.2)
-    add({id,name:'FARP '+row.id},'Resupply',number(store.stock)+' points left · deliver from HQ using CTLD');
+   if(store&&store.stock<store.capacity*0.2){
+    const sent=state.services?.flight?.site===row.id,auto=state.services?.auto?.includes(row.id);
+    const advice=sent?'Protect the incoming supply helicopter':auto?'Automatic dispatch enabled':'Deliver with CTLD or enable automatic resupply';
+    add({id,name:'FARP '+row.id},sent?'Escort':'Resupply',number(store.stock)+' points left · '+advice);
+   }
   }
  }
  const options=sites.filter(s=>s.owner!=='blue'&&!used.has(s.id)).map(site=>({
@@ -368,6 +374,39 @@ function operationOffers(sites){
  nearest(s=>s.kind==='airbase','Airfield');
  return offers;
 }
+function repairTime(type,id){
+ return Math.max(0,(state?.services?.repairs?.[type+id]||0)-(state?.elapsed||0));
+}
+function baseRepairs(s){
+ return ['r','w'].map(type=>{
+  const delay=repairTime(type,s.id);
+  return delay?'<p class="warn">'+(type==='r'?'Runway closed':'Warehouse offline')+' · '+playtime(delay)+'</p>':'';
+ }).join('');
+}
+function servicePanel(sites,compact){
+ const v=state?.services;
+ if(!v)return '';
+ const pilots=Object.entries(v.pilots||{}),now=state.elapsed||0;
+ let html='';
+ if(pilots.length){
+  html+='<h3>Pilot rescue</h3><p>Hold a helicopter within 100 m below 30 m AGL for 15 seconds. Land and stop at a friendly airbase or FARP for $5,000.</p>';
+  for(const [id,p] of pilots)html+='<button data-rescue="'+id+'">Pilot '+id+' · '+(p.onboard?'Aboard':'Locate')+' · '+playtime(Math.max(0,p.end-now))+'</button> ';
+ }
+ if(v.flight)html+='<p>250 supplies en route to FARP '+v.flight.site+' · flight time '+playtime(Math.max(0,now-v.flight.departed))+'</p>';
+ const repairs=sites.filter(s=>repairTime('w',s.id)||repairTime('r',s.id));
+ if(repairs.length)html+='<h3>Airbase repairs</h3>'+repairs.map(s=>'<button data-operation="'+s.id+'">'+esc(s.name)+'</button>'+baseRepairs(s)).join('');
+ if(v.blueDue)html+='<p>Outstanding repairs · '+money(v.blueDue)+'</p>';
+ if(!compact&&(v.saved||v.expired||v.blue))html+='<p>Rescued '+v.saved+' · expired '+v.expired+' · repair costs '+money(v.blue)+'</p>';
+ if(v.regroup>now)html+='<p>Red regrouping · '+playtime(v.regroup-now)+'</p>';
+ return html;
+}
+function rescueMarkers(xy){
+ if(networkError||state?.status!=='recent')return '';
+ return Object.entries(state.services?.pilots||{}).map(([id,p])=>{
+  const [x,y]=xy(p.x,p.z);
+  return '<g transform="translate('+x+' '+y+') scale('+(1/zoom)+')"><circle r="7" fill="#17232c" stroke="#ffc773" stroke-width="1.5"/><path stroke="#ffc773" stroke-width="2" d="M-4 0H4 M0 -4V4"/><text x="10" y="3" fill="#ffc773" font-size="10">Pilot '+id+(p.onboard?' aboard':'')+'</text></g>';
+ }).join('');
+}
 function operationsPanel(sites,compact=false){
  if(!sites.length||networkError||!state?.territoryReady||state.status!=='recent')return '';
  const goals=campaignGoals(sites),next=goals.find(g=>!g.done);
@@ -375,7 +414,7 @@ function operationsPanel(sites,compact=false){
  const jobs=offers.map(o=>'<div class="stock-links"><button data-operation="'+o.site.id+'">'+esc(o.label)+' · '+esc(o.site.name)+'</button></div><p>'+esc(o.detail)+'</p>').join('');
  const repairs=sites.filter(s=>productionDelay(s)).map(s=>[s.name,playtime(productionDelay(s))]);
  const inventory=state.checkpointInventory;
- return '<h3>Suggested operations</h3><p>'+(next?esc(next.name)+' · '+next.n+' / '+next.target+' '+esc(next.unit):'Syria secured · continue freely')+'</p>'+
+ return servicePanel(sites,compact)+'<h3>Suggested operations</h3><p>'+(next?esc(next.name)+' · '+next.n+' / '+next.target+' '+esc(next.unit):'Syria secured · continue freely')+'</p>'+
   jobs+(compact?'<button data-tab="Overview">All objectives</button>':
   '<h3>Optional objectives</h3><p>Progress follows current control. Reaching a goal keeps the campaign running.</p>'+
   table(['Objective','Current control','Status'],goals.map(g=>[g.name,g.n+' / '+g.target+' '+g.unit,g.done?'Held':'Open']))+
@@ -415,11 +454,11 @@ function aircraftPurchaseMarkup(){
 function mapPurchasePanel(){
  const v=supplyContext(),m=marketData(),price=m.catalog.supplies?.price||0;
  const max=price?Math.max(0,Math.min(v?.free||0,Math.floor(m.availableCash/price))):0;
- const n=Math.min(max||1,Math.max(1,Math.floor(Number(supplyAmount)||1))),disabled=busy||!m.connected||!max;
+ const n=Math.min(max||1,Math.max(1,Math.floor(Number(supplyAmount)||1))),disabled=busy||!m.connected||!max||repairTime('w',headquarters()?.id)>0;
  return '<h4>Purchase supplies</h4><p>Instant HQ stock · '+money(price)+' per point · '+money(m.availableCash)+' available</p>'+
  '<div class="toolbar"><label>Quantity<input id="supplyBuyAmount" type="number" min="1" max="'+Math.max(1,max)+'" step="1" value="'+n+'" '+(disabled?'disabled':'')+'></label><button id="supplyBuyMax" '+(disabled?'disabled':'')+'>Max '+number(max)+'</button></div>'+
  '<p>Total <strong id="supplyBuyTotal">'+money(n*price)+'</strong></p><button id="supplyBuy" '+(disabled?'disabled':'')+'>Buy supplies</button><p role="status">'+esc(marketMessage)+'</p>'+
- '<details '+(mapAircraftOpen?'open':'')+' id="mapAircraft"><summary>Purchase aircraft</summary>'+aircraftPurchaseMarkup()+'</details>';
+ (repairTime('r',headquarters()?.id)?'<p>Aircraft orders paused until the runway reopens.</p>':'<details '+(mapAircraftOpen?'open':'')+' id="mapAircraft"><summary>Purchase aircraft</summary>'+aircraftPurchaseMarkup()+'</details>');
 }
 function debugAircraftPurchaseView(){
  return '<h3>Free debug aircraft deliveries</h3><p role="status">'+esc(marketMessage)+'</p>'+aircraftPurchaseMarkup();
@@ -767,7 +806,9 @@ function farpSite(g){
 }
 function farpPanel(g,hq){
  const f=farpSite(g);
- return f?'<div class="tag" style="color:'+siteColors.blue+'">blue · FARP</div><h3>'+esc(f.name)+'</h3>'+localSiteInventory(f,hq)+'<hr>':'';
+ const id=Number(f?.id.slice(5)),on=state?.services?.auto?.includes(id);
+ const toggle='<h4>Automatic resupply</h4><p>Below 500 points, dispatch 250 from Rayak by helicopter. One flight at a time across all bases.</p><button id="autoSupply" data-unit="'+id+'" '+(groundCanSubmit()?'':'disabled')+'>'+(on?'Disable':'Enable')+' resupply</button>';
+ return f?'<div class="tag" style="color:'+siteColors.blue+'">blue · FARP</div><h3>'+esc(f.name)+'</h3>'+localSiteInventory(f,hq)+toggle+'<hr>':'';
 }
 function sitePanel(s,hq,sites){
  if(!s)return '';
@@ -777,8 +818,8 @@ function sitePanel(s,hq,sites){
  return '<div class="tag" style="color:'+siteColors[s.owner]+'">'+esc(s.owner)+' · '+esc(kindNames[s.kind]||s.kind)+'</div><h3>'+esc(s.name)+'</h3>'+
  '<p>'+(s.id===hq?.id?'Headquarters':hq?km(mapDistance(s,hq))+' from HQ':'')+' · '+esc(siteBenefit(s,sites))+'</p>'+
  '<div class="stock-links"><button id="zoomSite">Zoom to site</button>'+'<button id="clearPick">Clear</button></div>'+
- localSiteInventory(s,hq)+(atHq?mapPurchasePanel():'')+
- (s.owner==='neutral'&&capture?'<h4>Capture site</h4><div class="stock-links"><button id="captureGround" '+(canCapture?'':'disabled')+'>Ground · '+money(capture.ground)+'</button><button id="captureAir" '+(canCapture?'':'disabled')+'>Helicopter · '+money(capture.air)+'</button></div><p>Ground from '+esc(stagingSite(s,false,sites)?.name)+' where terrain permits. Helicopter from '+esc(stagingSite(s,true,sites)?.name)+'. Hold with friendly ground units for 20 uncontested seconds.</p>':'')+
+ baseRepairs(s)+localSiteInventory(s,hq)+(atHq?mapPurchasePanel():'')+
+ (s.owner==='neutral'&&capture?'<h4>Capture site</h4><div class="stock-links"><button id="captureGround" '+(canCapture?'':'disabled')+'>Ground · '+money(capture.ground)+'</button><button id="captureAir" '+(canCapture?'':'disabled')+'>Helicopter · '+money(capture.air)+'</button></div><p>Ground from '+esc(stagingSite(s,false,sites)?.name||'no available base')+' where terrain permits. Helicopter from '+esc(stagingSite(s,true,sites)?.name||'no available base')+'. Hold with friendly ground units for 20 uncontested seconds.</p>':'')+
  (blocked?'<p>Capture blocked: '+esc(blocked.reason.replaceAll('_',' '))+'</p>':'')+'<hr>';
 }
 function mapZoneShape(s,xy,scale,active){
@@ -1200,6 +1241,11 @@ function refreshMapLiveLayer(){
   const shapes=deployZoneShapes(mapTransform().xy);
   if(zoneLayer.stasiMarkup!==shapes){zoneLayer.innerHTML=shapes;zoneLayer.stasiMarkup=shapes}
  }
+ const rescue=$('mapRescue');
+ if(rescue){
+  const shapes=rescueMarkers(mapTransform().xy);
+  if(rescue.stasiMarkup!==shapes){rescue.innerHTML=shapes;rescue.stasiMarkup=shapes}
+ }
  const routes=$('mapLiveRoutes');
  if(routes){const xy=mapTransform().xy,routeMarkup=charterMapShapes(xy)+fireMapShapes(xy);if(routeMarkup!==mapRouteMarkup){routes.innerHTML=routeMarkup;mapRouteMarkup=routeMarkup}}
  const apply=$('charterApply');if(apply)apply.disabled=!charterDraftFresh(charterCurrent())||!charterCanEdit(charterCurrent());
@@ -1283,7 +1329,7 @@ function mapView(){
  selector('mapKind','Site type',[['all','All types'],...Object.entries(kindNames)],mapKind)+
  selector('mapOwner','Owner',[['all','All owners'],['blue','Blue'],['red','Red'],['neutral','Neutral']],mapOwner)+
  '<button id="resetFilters">Clear filters</button><button id="expandMap">'+(mapWide?'Exit full map':'Full map')+'</button></div>'+
- '<div class="maplayout"><div class="stage"><svg id="theatre" class="'+(measuring||groundMode?'measuring':'')+'" viewBox="'+mapBox()+'" role="group" aria-label="Syria campaign map"><g pointer-events="none">'+cells+grid+fronts+zones.join('')+mapLayoutShapes(xy,scale)+planned+'</g><g id="mapLiveRoutes" pointer-events="none">'+routes+'</g>'+marks.join('')+'<g id="mapLiveUnits">'+objects+'</g><g id="mapLiveDeployZones" pointer-events="none">'+deployZoneShapes(xy)+'</g><g pointer-events="none">'+labels.join('')+measure+draftMarks+previewHeading+'</g></svg>'+
+ '<div class="maplayout"><div class="stage"><svg id="theatre" class="'+(measuring||groundMode?'measuring':'')+'" viewBox="'+mapBox()+'" role="group" aria-label="Syria campaign map"><g pointer-events="none">'+cells+grid+fronts+zones.join('')+mapLayoutShapes(xy,scale)+planned+'</g><g id="mapLiveRoutes" pointer-events="none">'+routes+'</g>'+marks.join('')+'<g id="mapLiveUnits">'+objects+'</g><g id="mapLiveDeployZones" pointer-events="none">'+deployZoneShapes(xy)+'</g><g pointer-events="none">'+labels.join('')+'<g id="mapRescue">'+rescueMarkers(xy)+'</g>'+measure+draftMarks+previewHeading+'</g></svg>'+
  '<div class="maptools"><button id="zoomOut" aria-label="Zoom out">−</button><button id="zoomIn" aria-label="Zoom in">+</button><button id="zoomReset">Fit</button><button data-hq>HQ</button><button id="mapLabels" aria-pressed="'+showLabels+'">Labels</button><button id="measure" aria-pressed="'+measuring+'">Measure</button></div>'+
  '<div class="north">↑<br>N</div><div class="scale">'+(measuring?distanceText+' · Esc to clear':'Grid '+km(gridKm*1000)+' · '+zoom.toFixed(1)+'×')+'</div></div>'+
  '<aside class="inspector" id="mapInfo">'+(!selected&&!g?operationsPanel(sites,true):'')+sitePanel(selected,hq,sites)+farpPanel(g,hq)+(g&&!farpSite(g)?mapDetails(groups,units):'')+firePanel(g)+captureRoutePanel(selected)+mapGroundPanel(g,selected)+mapAirDefencePanel(selected)+
@@ -1304,6 +1350,10 @@ function bindMap(){
    clearPick();siteSelected=s.id;groundZone=deployZones().find(z=>z.site===s.id)?.id||0;focusPoint(s,min);
  }
  const click=(id,fn)=>{if($(id))$(id).onclick=fn};
+ click('autoSupply',()=>{
+  const unit=Number($('autoSupply').dataset.unit);
+  postGround({action:'resupply',unit,enabled:!state.services?.auto?.includes(unit)});
+ });
  if($('groundZone'))$('groundZone').onchange=e=>{groundZone=Number(e.target.value);zoneEditId=0;if(groundMode.startsWith('zone_'))groundMode='';render(true)};
  const startZone=id=>{if(!id||!zoneCanEdit())return;groundZone=zoneEditId=id;groundMode='zone_add';measuring=false;followUnit=false;render(true)};
  click('zoneNew',()=>startZone(newZoneId()));
@@ -1358,14 +1408,16 @@ function bindMap(){
   const updateSupply=()=>{
    const n=Number($('supplyBuyAmount').value),m=marketData(),price=m.catalog.supplies?.price||0;
    supplyAmount=n;const max=price?Math.min(supplyContext()?.free||0,Math.floor(m.availableCash/price)):0;
-   const valid=Number.isInteger(n)&&n>0&&n<=max;
+   const valid=Number.isInteger(n)&&n>0&&n<=max&&!repairTime('w',headquarters()?.id);
    $('supplyBuyTotal').textContent=valid?money(n*price):'—';$('supplyBuy').disabled=busy||!m.connected||!valid;
   };
   $('supplyBuyAmount').oninput=updateSupply;
   click('supplyBuyMax',()=>{$('supplyBuyAmount').value=$('supplyBuyAmount').max;updateSupply()});
   click('supplyBuy',buyMapSupplies);
-  $('mapAircraft').ontoggle=e=>{mapAircraftOpen=e.target.open};
-  bindAircraftPurchase();
+  if($('mapAircraft')){
+   $('mapAircraft').ontoggle=e=>{mapAircraftOpen=e.target.open};
+   bindAircraftPurchase();
+  }
  }
  click('clearPick',()=>{clearPick();render()});
  click('follow',()=>{followUnit=!followUnit;render()});
@@ -1829,6 +1881,11 @@ function render(preserveMap=false){
  main.className=tab==='Map'?'mapping'+(mapWide?' mapwide':''):'';
  $('body').innerHTML=(state?.status==='preview'?'<div class="stock-preview">READ-ONLY OFFLINE PREVIEW · '+esc(state.previewLabel||'Example data')+' · no game orders can be sent.</div>':'')+'<h2>'+esc(parent)+'</h2>'+(links?'<div class="subviews">'+links+'</div>':'')+body;
  document.querySelectorAll?.('[data-tab]').forEach(el=>{el.onclick=()=>{openSection(el.dataset.tab)}});
+ document.querySelectorAll('[data-rescue]').forEach(el=>{el.onclick=()=>{
+  const p=state.services?.pilots?.[el.dataset.rescue];if(!p)return;
+  resetFilters();clearPick();measuring=false;ruler=[];
+  mapCenter=mapTransform().xy(p.x,p.z);zoom=24;openSection('Map');
+ }});
  document.querySelectorAll('[data-operation]').forEach(el=>{el.onclick=()=>{
   const id=el.dataset.operation;
   if(id.startsWith('farp:')){
@@ -1863,7 +1920,7 @@ async function get(path){
 }
 function viewSignature(s,section){
  if(['Market','Debug','Campaign','Enemy','Intelligence'].includes(section))return lastSignature;
- const fields=[section,s.outages,s.status,s.admitted,s.startup,s.hq,s.depot,s.depotUnavailable,
+ const fields=[section,s.services,s.outages,s.status,s.admitted,s.startup,s.hq,s.depot,s.depotUnavailable,
   s.airbaseAmmo,s.warehouseCandidates,s.checkpointInventory,s.market?.supplies,s.stock,
   s.available,s.parked,s.occupied,s.held,s.lost,s.cash,s.territoryReady,s.territory,
   s.garrisons,s.captures,s.captureRoutes,s.fireOrders,s.unitMap,s.recoveryControl,

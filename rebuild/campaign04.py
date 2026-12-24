@@ -1,5 +1,6 @@
 """Syria campaign checkpoints. No browser or mission filesystem access required."""
 import hashlib
+import operations as field_services
 import world04
 import inventory05
 import economy05
@@ -86,6 +87,7 @@ def validate(data):
         raise ValueError('Ground records require a supply ledger')
     elif any(supply06.quantity(o) for o in data['orders']):
         raise ValueError('Missing supply ledger')
+    field_services.validate(data)
     if data["version"]>=2:
         world04.valid_world(data)
     if data['version']==5:
@@ -158,6 +160,7 @@ class Campaign(Management,world04.HostWorld):
         self.enemy={}
         self.enemy_settings=enemy06.default_settings()
         self.territory=territory06.opening()
+        self.services=field_services.validate(dict(seconds=0))
         self.outages={}
         self.boot=self.session=None
         self.message='Damaged selection. Choose a backup or start fresh.' if self.blocked else 'Waiting for Foundation '+release.CURRENT
@@ -234,7 +237,7 @@ class Campaign(Management,world04.HostWorld):
                         reserved+=order['cost']
             cash=self.economy['cash']
             debt=self.economy.get('weapon_debt',0)
-            allowance=max(0,cash-reserved-CONFIG['cash_reserve']-debt)
+            allowance=max(0,cash-reserved-CONFIG['cash_reserve']-debt-self.services['blueDue'])
             wire=f"{session}|{cash}|{debt}|{discount}|{allowance}|{self.weapon_committed}|{self.weapon_refund_committed}"
             try:
                 atomic(self.player_budget,wire.encode('ascii'))
@@ -246,6 +249,7 @@ class Campaign(Management,world04.HostWorld):
         data=self.load()
         session=secrets.token_hex(16)
         self.territory=territory06.initial(data)
+        self.services=field_services.validate(data)
         self.outages=data.get('outages',{})
         self.supplies=supply06.initial(data)
         self.ground=ground06.validate(data.get('ground',[]),self.territory)
@@ -260,7 +264,7 @@ class Campaign(Management,world04.HostWorld):
         wire=';'.join([boot,session,str(data['seconds']),data['fleet'],flight])
         ammo,manifest=inventory05.restore(data)
         credit=supply06.construction_credit(self.supplies,self.ground)
-        wire+=';'+';'.join(world04.wire(data)+[ammo+'/'+str(credit)+'/'+ground06.wire(self.ground)+'~'+transport07.wire(self.transfers)+"~"+data.get("charters","none")+"~"+economy05.outage_wire(self.outages),manifest])
+        wire+=';'+';'.join(world04.wire(data)+[ammo+'/'+str(credit)+'/'+ground06.wire(self.ground)+'~'+transport07.wire(self.transfers)+"~"+data.get("charters","none")+"~"+economy05.outage_wire(self.outages)+"~"+data.get("services",{}).get("wire",field_services.EMPTY),manifest])
         wire+=';'+territory06.loss_wire(data)+';'+territory06.capture_wire(self.territory,data.get("enemy",{}).get("counterattacks",{}))
         wire+=';%d:0'%self.economy['carry']
         with self.b.lock:
@@ -343,9 +347,10 @@ class Campaign(Management,world04.HostWorld):
         # Settle the elapsed period with the previous verified owners.
         charters="none"
         cargo_wire=None
+        service_wire=field_services.EMPTY
         next_outages=self.outages
         if ground_wire is not None:
-            ground_wire,cargo_wire,charters,damage_wire=ground_wire.split('~')
+            ground_wire,cargo_wire,charters,damage_wire,service_wire=ground_wire.split('~')
             next_outages=economy05.parse_outages(damage_wire,seconds)
         earning=economy05.productive(self.territory,self.outages)
         productive=economy05.productive(next_territory,next_outages)
@@ -381,9 +386,19 @@ class Campaign(Management,world04.HostWorld):
             next_enemy['upgrades']=upgrades
         if counter:
             next_enemy['counterattacks']=counter
+        if ground_wire is None and self.ground:
+            raise ValueError('Ground snapshot missing')
+        if cargo_wire is None and self.transfers:
+            raise ValueError('Supply transport snapshot missing')
+        next_ground=ground06.advance(self.ground,ground06.parse(ground_wire,next_territory) if ground_wire is not None else [],next_territory)
+        next_transfers=transport07.advance(self.transfers,transport07.parse(cargo_wire,next_ground) if cargo_wire is not None else [],next_ground,len(self.ground))
+        next_supplies=supply06.advance(self.supplies,next_territory,orders,next_ground,next_transfers)
+        service=field_services.parse(service_wire,seconds,next_ground,next_transfers)
+        next_enemy,red_due=field_services.settle(self.services,service,next_enemy,'red',self.services['redDue'])
         if seconds>self.saved_seconds:
             # Aircraft ammunition is purchased on an actual loadout grant.
-            next_enemy=enemy06.procure(next_enemy,seconds,productive,CONFIG,self.enemy_settings)
+            next_enemy=enemy06.procure(next_enemy,seconds,productive,CONFIG,self.enemy_settings,
+                regroup=service['regroup']>seconds,blocked_bases={k[1:] for k,t in service['repairs'].items() if t>seconds})
             next_enemy=enemy_counter18.procure(next_enemy,seconds,next_territory,CONFIG,self.enemy_settings['reservePercent'])
             next_enemy=enemy_upgrade16.procure(next_enemy,seconds,next_territory,next_world.get('garrisonLosses',[]),CONFIG,self.enemy_settings['reservePercent'])
         next_grants=self.enemy_grants
@@ -392,13 +407,6 @@ class Campaign(Management,world04.HostWorld):
                 commitment=enemy06.progression(next_territory,self.enemy_settings,seconds=seconds)['commitment'],seconds=seconds)
         enemy_view=enemy06.summary(next_enemy,seconds,next_territory,next_world.get('garrisonLosses',[]),CONFIG,self.enemy_settings)
         enemy_view['rate']=enemy06.policy(CONFIG,productive)['rate']
-        if ground_wire is None and self.ground:
-            raise ValueError('Ground snapshot missing')
-        if cargo_wire is None and self.transfers:
-            raise ValueError('Supply transport snapshot missing')
-        next_ground=ground06.advance(self.ground,ground06.parse(ground_wire,next_territory) if ground_wire is not None else [],next_territory)
-        next_transfers=transport07.advance(self.transfers,transport07.parse(cargo_wire,next_ground) if cargo_wire is not None else [],next_ground,len(self.ground))
-        next_supplies=supply06.advance(self.supplies,next_territory,orders,next_ground,next_transfers)
         with self.b.lock:
             # Re-read reservations while holding the same lock as Market.
             # Do not debit cash that has already been committed to other orders.
@@ -412,8 +420,10 @@ class Campaign(Management,world04.HostWorld):
             weapon_cut=self.weapon_total
             refund_cut=self.weapon_refunded
             next_economy=player_economy.settle(next_economy,weapon_cut-self.weapon_committed,reserved,refund_cut-self.weapon_refund_committed)
+            next_economy,blue_due=field_services.settle(self.services,service,next_economy,'blue',self.services['blueDue'],reserved)
+            receipt=dict(wire=service_wire,blueDue=blue_due,redDue=red_due)
             data=validate(dict(version=5,release=release.CURRENT,opening_policy=territory06.OPENING_POLICY,territory=next_territory,inventory=stock,theatre='Syria',seconds=seconds,fleet=rows,orders=orders,
-                           world=next_world,economy=next_economy,enemy=next_enemy,airbase_inventory=secondary,supply_ledger=next_supplies,ground=next_ground,charters=charters,outages=next_outages))
+                           world=next_world,economy=next_economy,enemy=next_enemy,airbase_inventory=secondary,supply_ledger=next_supplies,ground=next_ground,charters=charters,outages=next_outages,services=receipt))
             self.store(data)
             self.checkpoint_data=data
             self.economy=next_economy
@@ -427,6 +437,7 @@ class Campaign(Management,world04.HostWorld):
             self.enemy_grants=next_grants
             self.b.enemy_view=(self.session,enemy_view)
             self.territory=next_territory
+            self.services=dict(service,blueDue=blue_due,redDue=red_due)
             self.outages=next_outages
             self.b.territory_view=(self.session,next_territory.copy())
             self.b.economy_view=(self.session,next_economy.copy(),orders,seconds)

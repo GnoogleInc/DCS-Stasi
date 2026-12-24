@@ -1201,10 +1201,10 @@ end
 -- Depart from an eligible friendly staging point. An airborne charter
 -- needs an airfield. A ground charter can also use a held outpost.
 function ground.charterSource(target,air)
-    local best=territoryCapture.byId[ground.hq]
-    local closest=distance(best,target)
+    local best,closest=nil,math.huge
     for _,site in ipairs(territoryMap.sites) do
-        if site.owner=="blue" and (site.kind=="airbase" or (not air and site.kind=="outpost")) then
+        if site.owner=="blue" and (site.kind=="airbase" or (not air and site.kind=="outpost"))
+            and not (Fleet and Fleet.services and Fleet.services.closed(site.id,"w")) then
             local d=distance(site,target)
             if d<closest or (d==closest and site.id<best.id) then best=site;closest=d end
         end
@@ -1231,6 +1231,7 @@ function ground.captureCharter(b,q,now)
     local dest=rs and garrison.position({site=s},1,{},rs,ps)
     if not dest then reject("No suitable game arrival point at this site");return false end
     local source=ground.charterSource(s,q.air)
+    if not source and not q.origin then reject("No staging warehouse available");return false end
     local home=q.origin or (source.id==ground.hq and b:getPoint() or {x=source.x,z=source.z})
     local name="Stasi Blue Capture "..q.charter.." "..q.request:sub(1,12)
     local unit=name.." 1"
@@ -1263,7 +1264,7 @@ function ground.captureCharter(b,q,now)
                     rec=ground.planPositions(b,{x=home.x+offset*math.cos(a),z=home.z+offset*math.sin(a),radius=60},source.id,ground.packages.m113)
                     if rec then break end
                 end
-                if rec or source.id==ground.hq then break end
+                if rec or source.id==ground.hq or (Fleet and Fleet.services and Fleet.services.closed(ground.hq,"w")) then break end
                 source=territoryCapture.byId[ground.hq];home=b:getPoint()
             end
         end
@@ -1272,7 +1273,7 @@ function ground.captureCharter(b,q,now)
         position=p
         ok,result=Fleet.ground.spawn(country.id.CJTF_BLUE,name,{{name=unit,type=model,x=p.x,y=p.z,heading=0,skill="Average",playerCanDrive=false}},p,dest,12)
     end
-    ground.captureJobs[q.charter]={request=q.request,site=q.charter,group=name,name=unit,model=model,air=q.air,dest=dest,started=now,accepted=ok and result~=nil,plan=plan,position=position,revision=1,nextPoint=2,resuming=q.origin~=nil,age=q.age or 0,source=source.name}
+    ground.captureJobs[q.charter]={request=q.request,site=q.charter,group=name,name=unit,model=model,air=q.air,dest=dest,started=now,accepted=ok and result~=nil,plan=plan,position=position,revision=1,nextPoint=2,resuming=q.origin~=nil,age=q.age or 0,source=source and source.name or "Resumed"}
     log("game capture charter "..q.charter.." pending")
     -- Native addGroup can be asynchronous. Do not charge or query handles here.
     return true
@@ -1566,6 +1567,9 @@ end
 -- DEPLOY_ZONES
 function ground.manualDeploy(b,q)
     local site=q.actualSite or (q.site==0 and ground.hq or 5000+q.site)
+    if site<5000 and Fleet and Fleet.services and Fleet.services.closed(site,"w") then
+        debugAck(q.request,"rejected","Warehouse under repair");return false
+    end
     local records,cost={},0
     local services={}
     for _,r in ipairs(ground.records) do if r.site==site and ground.recipes[r.recipe].farpSupport then services[r.recipe]=true end end
@@ -1774,8 +1778,18 @@ end
 function StasiDebug.commanderGround(session,id,action,cargo)
     if not ready or terminal or session~=debugSession or type(id)~="string" or #id~=32 or not id:match("^[a-f0-9]+$") then return "invalid" end
     if debugSeen[id] then return "duplicate" end
-    if type(cargo)~="string" or #cargo>3000 or (action~="place" and action~="move" and action~="relocate" and action~="capture" and action~="capture_route" and action~="fire_order" and action~="zone_edit") then return "invalid" end
+    if type(cargo)~="string" or #cargo>3000 or (action~="place" and action~="move" and action~="relocate" and action~="capture" and action~="capture_route" and action~="fire_order" and action~="resupply" and action~="zone_edit") then return "invalid" end
     local q={request=id}
+    if action=="resupply" then
+        local unit,value=cargo:match("^A(%d+):([01])$")
+        unit=tonumber(unit)
+        if not unit or unit<1 or unit>ground.limit then return "invalid" end
+        debugSeen[id]=true
+        local ok,detail=Fleet.services.setAuto(unit,value=="1")
+        local result=ok and "applied" or "rejected"
+        debugAck(id,result,detail)
+        return result
+    end
     if action=="zone_edit" then
         local zone,revision,body=cargo:match("^Z(%d+):(%d+);(.+)$")
         zone,revision=tonumber(zone),tonumber(revision)

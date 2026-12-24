@@ -54,7 +54,7 @@ function transport.parse(raw,records,credit)
             end
             stock[d]=(stock[d] or 0)+n
         elseif d~=0 then return nil end
-        rows[i]={id=i,amount=n,state=state=="l" and "x" or state,destination=d,x=x,z=z}
+        rows[i]={id=i,amount=n,state=state=="l" and "x" or state,destination=d,x=x,z=z,wasLoaded=state=="l"}
         end
     end
     for _,r in ipairs(records) do
@@ -70,7 +70,7 @@ end
 function transport.snapshot()
     local parts={}
     for i,r in ipairs(transport.records) do parts[i]=table.concat({r.id,r.amount,r.state,r.destination},":")..(r.recipe and ":"..r.recipe or (r.state=="f" or r.state=="b") and (":"..r.x..":"..r.z) or "") end
-    return (#parts>0 and table.concat(parts,"|") or "none").."~"..ground.charterSnapshot(timer.getTime()).."~"..garrison.outageSnapshot(timer.getTime())
+    return (#parts>0 and table.concat(parts,"|") or "none").."~"..ground.charterSnapshot(timer.getTime()).."~"..garrison.outageSnapshot(timer.getTime()).."~"..Fleet.services.snapshot()
 end
 function transport.stock(id)
     local base=ground.records[id]
@@ -154,6 +154,9 @@ function transport.command(args)
         end
         if not transport.stationary(u) then transport.message(args.gid,"Land and stop before handling supplies");return end
         local p=u:getPoint()
+        if (args.action=="load" or args.action=="load_unit") and Fleet.services.closed(ground.hq,"w") then
+            transport.message(args.gid,"Rayak warehouse under repair");return
+        end
         if args.action=="load_unit" then
             local spec=transport.unitCargo[args.recipe]
             local cap=transport.unitCaps[u:getTypeName()] or 0

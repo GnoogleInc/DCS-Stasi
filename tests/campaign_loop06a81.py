@@ -39,18 +39,19 @@ with tempfile.TemporaryDirectory() as folder:
     book=bridge.root/('market-'+c.session+'.json')
     book.write_text(json.dumps(dict(session=c.session,orders=[order])))
     trip=key+':'+target+':air:60:-2100:3000:800:900'
-    record='none~none~'+trip+'~'+factory+':1860'
+    record='none~none~'+trip+'~'+factory+':1860~v:20000:10000:1:0:1:0:0:0|r:'+hq+':960'
     stock=inventory05.counts(inventory05.stock_for(dict(orders=[])))
     raw=';'.join(['a:A-10A',key+':applied','','','','none',factory,stock,record,'none'])
     c.commit(60,raw)
-    assert c.economy['cash']==CONFIG['starting_cash']-15000
+    assert c.economy['cash']==CONFIG['starting_cash']-30000
     c.begin('def')
     assert record in c.packet.read_text()
     assert c.inventory_view['charters'][0]['site']==int(target)
+    assert c.services["saved"]==1 and c.services["repairs"]=={"r"+hq:960}
     assert c.outages=={factory:1860}
     assert c.player_budget.read_text().split('|')[3]=='0'
     c.commit(120,raw.replace(key+':applied','').replace(trip,'none'))
-    assert c.economy['cash']==CONFIG['starting_cash']-15000
+    assert c.economy['cash']==CONFIG['starting_cash']-30000
     c.begin('fff')
     assert trip not in c.packet.read_text()
 print('Campaign economy, Red purchase, full ledger, paid charter, outage and rehost passed')

@@ -287,11 +287,13 @@ function StasiDebug.enemyAircraft(session,wire)
 end
 function enemyAir.change(id,state)
     if enemyAir.states[id]==state then return end
+    if state=="l" and Fleet and Fleet.services then Fleet.services.redLoss() end
     enemyAir.states[id]=state;checkpointRequested=true
     log("red airframe "..id.." "..(state or "available"))
 end
 function enemyAir.home(r)
     local base=r.returnBase or r.base
+    if Fleet and Fleet.services and Fleet.services.closed(base,"r") then return nil end
     local site=territoryCapture.byId[base]
     if not site or site.owner~="red" or not territoryCapture.nativeReady[base] then return nil end
     local b=territoryCapture.resolveAirbase(site)
@@ -392,7 +394,7 @@ function enemyAir.returnField(r,p,preferNearest)
     end
     local best,bestId,bestDistance
     for id,site in pairs(territoryCapture.byId) do
-        if site.kind=="airbase" and site.owner=="red" and territoryCapture.nativeReady[id] then
+        if site.kind=="airbase" and site.owner=="red" and territoryCapture.nativeReady[id] and not (Fleet and Fleet.services and Fleet.services.closed(id,"r")) then
             local b=territoryCapture.resolveAirbase(site)
             if b and b:getCoalition()==coalition.side.RED then
                 local d=distance(p,b:getPoint())
@@ -820,6 +822,7 @@ function enemyAir.observeSpawn(now,mutate)
     return false
 end
 function enemyAir.launch(r,now,grant,reconTarget,qrf,strikeTarget,peer,peerGrant)
+    if enemyAir.serviceHold(r) then return false end
     local awacs=r.model=="A-50"
     if awacs and (grant or qrf or strikeTarget or reconTarget) then return false end
     local b=enemyAir.home(r)
@@ -1197,8 +1200,11 @@ function enemyAir.modelRole(model)
 end
 -- Session-local job reservations. The paid loadout handshake remains
 -- unchanged; jobs are chosen before sending the request, not at its reply.
+function enemyAir.serviceHold(r)
+    return Fleet and Fleet.services and (Fleet.services.closed(r.base,"w") or Fleet.services.resting(enemyAir.modelRole(r.model)))
+end
 function enemyAir.readyAircraft(r,now)
-    return r and (r.status=="a" or r.status=="f" or r.status=="p" or r.status=="r" or r.status=="q")
+    return r and not enemyAir.serviceHold(r) and (r.status=="a" or r.status=="f" or r.status=="p" or r.status=="r" or r.status=="q")
         and (not enemyAir.relocated[r.id] or enemyAir.relocated[r.id]==r.base)
         and not enemyAir.states[r.id] and not enemyAir.pendingSpawn[r.id]
         and not (enemyAir.flights or {})[r.id] and not (enemyAir.quarantine or {})[r.id]

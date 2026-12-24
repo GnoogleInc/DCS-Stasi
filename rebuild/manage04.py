@@ -23,7 +23,7 @@ RELEASE_DIR=re.compile(r'[0-9]{2}[a-z]?[0-9]*')
 
 
 def verify_orders(data):
-    if (set(data)-({'enemy','airbase_inventory','supply_ledger','ground','charters','outages','opening_policy','release'} if data['version']==5 else set()))!=({'version','theatre','seconds','fleet','orders'} | ({'world'} if data['version']>=2 else set()) | ({'inventory'} if data['version']>=3 else set()) | ({'economy'} if data['version']>=4 else set()) | ({'territory'} if data['version']==5 else set())) or type(data['version']) is not int or not isinstance(data['orders'],list):
+    if (set(data)-({'enemy','airbase_inventory','supply_ledger','ground','charters','outages','services','opening_policy','release'} if data['version']==5 else set()))!=({'version','theatre','seconds','fleet','orders'} | ({'world'} if data['version']>=2 else set()) | ({'inventory'} if data['version']>=3 else set()) | ({'economy'} if data['version']>=4 else set()) | ({'territory'} if data['version']==5 else set())) or type(data['version']) is not int or not isinstance(data['orders'],list):
         raise ValueError('Invalid campaign structure')
     if 'opening_policy' in data and (type(data['opening_policy']) is not int or data['opening_policy']!=territory06.OPENING_POLICY):
         raise ValueError('Unknown opening territory policy')

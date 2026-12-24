@@ -14,7 +14,7 @@ import secrets
 import threading
 import time
 
-GROUND_ACTIONS = frozenset(('place', 'move', 'relocate', 'capture', 'capture_route', 'fire_order', 'zone_edit'))
+GROUND_ACTIONS = frozenset(('place', 'move', 'relocate', 'capture', 'capture_route', 'fire_order', 'zone_edit', 'resupply'))
 GROUND_HISTORY_LIMIT = 32
 
 _LIVE=release.alt(release.LIVE).encode()

@@ -194,7 +194,7 @@ def reserves(state, territory):
             and state.get('operations',{}).get(str(r['at'])) not in ('l','h')]
 
 
-def procure(state, seconds, territory, config, settings=None):
+def procure(state, seconds, territory, config, settings=None, *, regroup=False, blocked_bases=()):
     """Buy at most one unspawned reserve aircraft per decision interval.
 
     Purchases lock in the current factory price at dispatch. The
@@ -207,7 +207,7 @@ def procure(state, seconds, territory, config, settings=None):
     paid=[r for r in rows if not r.get('opening')]
     if seconds<1 or (paid and seconds-paid[-1]['at']<interval) or (rows and rows[-1].get('opening') and seconds<interval):
         return state
-    bases = sorted(key for key in AIRBASES if territory[key] == 'red')
+    bases = sorted(key for key in AIRBASES if territory[key] == 'red' and key not in blocked_bases)
     if not bases:
         return state
     active = reserves(state, territory)
@@ -231,6 +231,8 @@ def procure(state, seconds, territory, config, settings=None):
     # proportional reserve shortfalls. Expensive or missing models must not
     # stall purchases of other affordable roles.
     priority=('fighter','transport','recon','awacs','strike','attack helicopter','bomber')
+    if regroup:
+        priority=('fighter','transport','recon','awacs')
     eligible=[r for r in priority if counts[r]<targets[r] and r in stage['preferred']]
     supported={p['model'] for p in enemy_loadout09.PROFILES.values()}
     live_models=supported|set(UAV_MODELS)|{'Mi-8MT','A-50'}
@@ -320,7 +322,7 @@ def procure(state, seconds, territory, config, settings=None):
     # Concentrate reserve aircraft at up to eight operating bases before
     # spreading further; ammunition can then be pooled at their home fields.
     occupied={a['base'] for a in active}
-    pool=[b for b in bases if b in occupied] if len(occupied)>=8 else bases
+    pool=([b for b in bases if b in occupied] or bases) if len(occupied)>=8 else bases
     activity=enemy_regions25.scores(state,seconds)
     base = min(pool, key=lambda key: enemy_regions25.base_rank(key,active,activity,role))
     purchase = dict(at=seconds, base=base, model=model, role=role,

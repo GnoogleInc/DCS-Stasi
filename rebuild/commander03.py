@@ -212,6 +212,14 @@ def connection(reader, debug, include_debug=False):
             outages=getattr(getattr(debug,'campaign',None),'outages',{})
             data['outages']={key:end for key,end in outages.items()
                              if data.get('fogOfWar') is False or getattr(debug.campaign,'territory',{}).get(key)=='blue'}
+            campaign=getattr(debug,'campaign',None)
+            services=dict(getattr(campaign,'services',{})) if campaign and campaign.session==status['session'] else {}
+            if data.get('fogOfWar') is not False:
+                for key in ('red','redDue','losses','regroup'):
+                    services.pop(key,None)
+                services['repairs']={k:v for k,v in services.get('repairs',{}).items()
+                                     if getattr(campaign,'territory',{}).get(k[1:])=='blue'}
+            data['services']=services
             data.update(intelligence_snapshot(debug, status, lines, data.get('elapsed')))
             if include_debug:
                 data['debug']=status
