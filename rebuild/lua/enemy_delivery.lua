@@ -17,7 +17,9 @@ function enemyAir.launchDelivery(r,site,now,counterId)
     local dest=enemyAir.deliveryPoint(site,info.rad)
     if not dest then return false end
     local home=b:getPoint()
-    local plan=enemyAir.planWaypoints(info,"delivery","routine",home,dest,home)
+    local stand,departure,mode=enemyAir.departure(b,info,r.id,0,dest.x,dest.z,nil)
+    if not stand then return false end
+    local plan=enemyAir.planWaypoints(info,"delivery","routine",stand,dest,home,false,{now=now})
     if not plan then return false end
     enemyAir.serial=enemyAir.serial+1
     local name="STASI-RED-"..debugSession:sub(1,8).."-"..r.id.."-"..enemyAir.serial
@@ -28,9 +30,8 @@ function enemyAir.launchDelivery(r,site,now,counterId)
         if landing then list[2]={number=2,enabled=true,auto=false,id="Land",params={point={x=dest.x,y=dest.z},durationFlag=true,duration=120}} end
         return {id="ComboTask",params={tasks=list}}
     end
-    local stand,departure,mode=enemyAir.departure(b,info,r.id,plan.speed,dest.x,dest.z,tasks())
-    if not stand then return false end
     local start,work,finish=tasks(),tasks(true),tasks()
+    departure.task=start
     local route=enemyAir.sortieRoute(departure,dest,home,b:getID(),plan,start,work,finish)
     local data={name=groupName,x=stand.x,y=stand.z,task="Transport",lateActivation=false,uncontrolled=false,route={points=route},
         units={{name=name,type=r.model,skill="Excellent",parking=stand.id,x=stand.x,y=stand.z,alt=stand.y,alt_type="BARO",speed=departure.speed,heading=stand.heading,

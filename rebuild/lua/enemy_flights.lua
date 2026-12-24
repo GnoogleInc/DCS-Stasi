@@ -423,40 +423,63 @@ function enemyAir.retireGround(r,u,now,nextMode)
 end
 -- Return through DCS's native flight task. The purchased identity and fleet
 -- accounting stay unchanged until a stationary landing is actually recovered.
-function enemyAir.returnField(r,p,preferNearest)
-    if not preferNearest then
-        local home=enemyAir.home(r)
-        if home then return home,r.returnBase or r.base end
+function enemyAir.recoveryRoute(r,p,home,low,hold,now)
+    local info=spec(r.model)
+    local zones=enemyAir.routeZones(now,{returning=true})
+    local function try(b)
+        return enemyAir.gameReturnDiversion(p,b:getPoint(),b:getID(),info,r.recon and not r.awacs,hold,zones)
     end
-    local best,bestId,bestDistance
+    if home and not low then
+        local route,plan=try(home)
+        if route then return home,r.returnBase or r.base,route,plan end
+    end
+    local candidates={}
     for id,site in pairs(territoryCapture.byId) do
-        if site.kind=="airbase" and site.owner=="red" and territoryCapture.nativeReady[id] and not (Fleet and Fleet.services and Fleet.services.closed(id,"r")) then
+        if site.kind=="airbase" and site.owner=="red" and territoryCapture.nativeReady[id]
+            and (low or not home or id~=(r.returnBase or r.base))
+            and not (Fleet and Fleet.services and Fleet.services.closed(id,"r")) then
             local b=territoryCapture.resolveAirbase(site)
             if b and b:getCoalition()==coalition.side.RED then
-                local d=distance(p,b:getPoint())
-                if not bestDistance or d<bestDistance or (d==bestDistance and id<bestId) then
-                    best,bestId,bestDistance=b,id,d
-                end
+                candidates[#candidates+1]={base=b,id=id,d=math.sqrt(distance(p,b:getPoint()))}
             end
         end
     end
-    return best,bestId
+    table.sort(candidates,function(a,b)
+        if a.d~=b.d then return a.d<b.d end
+        return a.id<b.id
+    end)
+    local best,route,plan
+    for i=1,math.min(#candidates,6) do
+        local c=candidates[i]
+        if plan and c.d>=plan.length then break end
+        local path,proposal=try(c.base)
+        if path and (not plan or proposal.length<plan.length) then
+            best,route,plan=c,path,proposal
+        end
+    end
+    if best then return best.base,best.id,route,plan end
+    -- Preserve the existing native landing task if every approach is blocked.
+    -- Only a fuel emergency or loss of home permits a last-resort landing.
+    if (low or not home) and candidates[1] then
+        local c=candidates[1]
+        route,plan=enemyAir.gameReturnDiversion(p,c.base:getPoint(),c.base:getID(),info,r.recon and not r.awacs,hold,{})
+        if route then
+            log("Red emergency recovery "..r.id.." no clear approach to available fields")
+            return c.base,c.id,route,plan
+        end
+    end
 end
 function enemyAir.tryGameDiversion(r,u,home,now)
     if not r.samDirty then return "clear" end
     local target=r.dutyTarget or r.dest
     local p=u:getPoint()
     if not target or not p or not r.missionTasks or not r.waypointPlan then return "blocked" end
-    local obstacles={}
-    for id,o in pairs(r.samObstacles or {}) do
-        if now-o.at>=300 then r.samObstacles[id]=nil else obstacles[#obstacles+1]=o end
-    end
-    table.sort(obstacles,function(a,b)if a.x~=b.x then return a.x<b.x end;return a.z<b.z end)
+    local obstacles=enemyAir.routeZones(now,r)
     if #obstacles==0 then r.samDirty=nil;return "clear" end
     -- A completed ground delivery must not be issued a second time.
     if r.delivered then return "completed" end
     local route,plan=enemyAir.gameDiversionRoute(p,target,home:getPoint(),home:getID(),spec(r.model),
-        r.waypointPlan,r.missionTasks,obstacles,r.samDiverted)
+        r.waypointPlan,r.missionTasks,obstacles,r.samDiverted or r.waypointPlan.detour)
     if not route then
         if plan=="clear" then r.samDirty=nil;r.returnReason=nil end
         return plan
@@ -475,20 +498,14 @@ function enemyAir.checkReturn(r,u,now,mutate)
     if r.returning and home then
         if not r.samDirty then return false end
         local p=u:getPoint()
-        local obstacles={}
-        for _,o in pairs(r.samObstacles or {}) do if now-o.at<300 then obstacles[#obstacles+1]=o end end
-        if not p or #obstacles==0 then r.samDirty=nil;return false end
         local hold=r.gameReturnTask
-        if not hold then r.samDirty=nil;return false end
-        local route,plan=enemyAir.gameReturnDiversion(p,home:getPoint(),home:getID(),spec(r.model),r.recon and not r.awacs,hold,obstacles)
-        if not route then
-            -- Keep the accepted landing assignment if no valid alternate
-            -- game route exists. Do not reset the native controller.
-            r.samDirty=nil;return false
-        end
+        if not p or not hold then return false end
+        local b,id,route,plan=enemyAir.recoveryRoute(r,p,home,false,hold,now)
+        if not route then return false end
         local controller=u:getGroup():getController()
         if not controller or controller:setTask({id="Mission",params={route={points=route}}})==false then return false end
-        r.gameRoute=route;r.gameRouteIndex=nil;r.waypointPlan=plan;r.samDirty=nil
+        if id~=(r.returnBase or r.base) then r.touchAtHome=nil;r.landedAtHome=nil end
+        r.returnBase=id;r.gameRoute=route;r.gameRouteIndex=nil;r.waypointPlan=plan;r.samDirty=nil
         enemyAir.logWaypointPlan(r.id,plan)
         log("Red return route revalidated "..r.id)
         return true
@@ -519,25 +536,13 @@ function enemyAir.checkReturn(r,u,now,mutate)
     end
     local p=u:getPoint()
     if not p then return false end
-    local b,id=enemyAir.returnField(r,p,low or not home)
-    if not b then return false end
     local g=u:getGroup()
     local controller=g and g:getController()
     if not controller then return false end
-    local info=spec(r.model)
-    local h=b:getPoint()
-    local plan=enemyAir.planWaypoints(info,"returning","routine",p,h,h,r.recon and not r.awacs)
-    if not plan then return false end
     local roe={number=1,enabled=true,auto=false,id="WrappedAction",params={action={id="Option",params={name=AI.Option.Air.id.ROE,value=AI.Option.Air.val.ROE.WEAPON_HOLD}}}}
     local hold={id="ComboTask",params={tasks={roe}}}
-    local route
-    if samAvoidance or completedDelivery or next(r.samObstacles or {}) then
-        local obstacles={}
-        for _,o in pairs(r.samObstacles or {}) do if now-o.at<300 then obstacles[#obstacles+1]=o end end
-        local diverted,adjusted=enemyAir.gameReturnDiversion(p,h,b:getID(),info,r.recon and not r.awacs,hold,obstacles)
-        if diverted then route=diverted;plan=adjusted end
-    end
-    route=route or enemyAir.returnRoute(p,h,b:getID(),plan,hold)
+    local b,id,route,plan=enemyAir.recoveryRoute(r,p,home,low,hold,now)
+    if not b then return false end
     if controller:setTask({id="Mission",params={route={points=route}}})==false then return false end
     local escortReturn=r.escort~=nil or r.escortFinished
     r.escort=nil;r.escortFinished=nil
@@ -927,7 +932,12 @@ function enemyAir.launch(r,now,grant,reconTarget,qrf,strikeTarget,peer,peerGrant
     local role=awacs and "awacs" or reconTarget and "recon" or qrf and "qrf" or strikeTarget and
         (profile and profile.role=="bomber" and "bomber" or "strike") or "cap"
     local target={x=x,z=z}
-    local plan=enemyAir.planWaypoints(info,role,enemyAir.routeUrgency(qrf,now),p,target,p)
+    local stand,departure,mode=enemyAir.departure(b,info,r.id,0,x,z,nil)
+    if not stand then return false end
+    local assignment={dutyTarget=target,reconReview=reconTarget and reconTarget.review,
+        seadId=strikeTarget and strikeTarget.seadId,seadContacts=strikeTarget and strikeTarget.seadContacts}
+    local plan=enemyAir.planWaypoints(info,role,enemyAir.routeUrgency(qrf,now),stand,target,p,false,
+        {now=now,assignment=assignment})
     if not plan then return false end
     local altitude,speed=plan.altitude,plan.station
     local takeoffTask,patrolTask,landingTask=enemyAir.patrolTasks(grant~=nil,x,z,altitude,speed)
@@ -953,8 +963,7 @@ function enemyAir.launch(r,now,grant,reconTarget,qrf,strikeTarget,peer,peerGrant
     local name="STASI-RED-"..debugSession:sub(1,8).."-"..r.id.."-"..enemyAir.serial
     local groupName=name.."-GROUP"
     if Group.getByName(groupName) or Unit.getByName(name) then return false end
-    local stand,departure,mode=enemyAir.departure(b,info,r.id,plan.speed,x,z,takeoffTask)
-    if not stand then return false end
+    departure.task=takeoffTask
     local route=enemyAir.sortieRoute(departure,target,p,b:getID(),plan,takeoffTask,patrolTask,landingTask)
     local pylons={}
     if grant then
@@ -1193,7 +1202,7 @@ function enemyAir.retaskQrf(now)
     local controller=g and g:getController()
     if not controller or not home then return false end
     local p,h=u:getPoint(),home:getPoint()
-    local plan=enemyAir.planWaypoints(spec(best.model),"qrf",enemyAir.routeUrgency(request,now),p,site,h)
+    local plan=enemyAir.planWaypoints(spec(best.model),"qrf",enemyAir.routeUrgency(request,now),p,site,h,false,{now=now})
     if not plan then return false end
     local start,patrol,finish=enemyAir.patrolTasks(true,site.x,site.z,plan.altitude,plan.station)
     local departure=enemyAir.routePoint(p,p.y,plan.speed,start)
@@ -1229,8 +1238,10 @@ function enemyAir.reportPresence(now)
         return "cap",r.capSite or r.base or 0
     end
     local function report(id,phase,age,fuel,kind,site,plan,reason,record)
+        if record and record.escort then plan=record.escort.lead.waypointPlan end
+        local geometry=plan and plan.pointCount and (" route="..math.floor(plan.length)..","..plan.pointCount..","..(plan.detour and "detour" or "direct")) or ""
         local suffix=plan and (" "..plan.role.." "..plan.urgency.." "..math.floor(plan.altitude).." "..math.floor(plan.speed).." "..math.floor(plan.station)) or ""
-        log("red live flight "..debugSession.." "..id.." "..phase.." "..at.." "..age.." "..fuel.." "..kind.." "..site..suffix..(reason and " "..reason or "")..(record and " group="..record.group.." loadout="..(record.loadout or "clean") or ""))
+        log("red live flight "..debugSession.." "..id.." "..phase.." "..at.." "..age.." "..fuel.." "..kind.." "..site..suffix..(reason and " "..reason or "")..(record and " group="..record.group.." loadout="..(record.loadout or "clean") or "")..geometry)
     end
     for id,r in pairs(enemyAir.pendingSpawn) do
         pending=pending+1
@@ -1458,7 +1469,8 @@ function enemyAir.reuseSurvey(now)
             local p=u:getPoint()
             local h=home:getPoint()
             local info=spec(candidate.model)
-            local plan=enemyAir.planWaypoints(info,"recon","routine",p,o.target,h)
+            local plan=enemyAir.planWaypoints(info,"recon","routine",p,o.target,h,false,
+                {now=now,assignment={reconReview=o.target.review,dutyTarget=o.target}})
             if plan then
                 local hold={number=1,enabled=true,auto=false,id="WrappedAction",params={action={id="Option",params={name=AI.Option.Air.id.ROE,value=AI.Option.Air.val.ROE.WEAPON_HOLD}}}}
                 local start={id="ComboTask",params={tasks={hold}}}

@@ -269,7 +269,10 @@ function enemyAir.gameRouteConflict(r,obstacles,position)
         -- Find the closest not-yet-completed leg. Progress never moves back
         -- on an accepted route; a retask clears the progress index.
         local best,closest
-        for i=math.max(2,r.gameRouteIndex or 2),#route do
+        local plan=r.escort and r.escort.lead.waypointPlan or r.waypointPlan
+        local limit=plan and plan.workIndex
+        if r.returning or r.dutyVerified or r.delivered or not limit then limit=#route end
+        for i=math.max(2,r.gameRouteIndex or 2),limit do
             local a,b=route[i-1],route[i]
             local dx,dz=b.x-a.x,b.y-a.y
             local norm=dx*dx+dz*dz
@@ -280,7 +283,7 @@ function enemyAir.gameRouteConflict(r,obstacles,position)
         first=best or first
         -- Orbit/duty paths revisit coordinates. Only advance when close to
         -- the planned line, and never skip the objective before verification.
-        if closest and closest<1000^2 and (r.dutyVerified or r.returning) then r.gameRouteIndex=first
+        if closest and closest<1000^2 then r.gameRouteIndex=first
         else first=math.max(2,r.gameRouteIndex or 2) end
     end
     for i=first,#route do

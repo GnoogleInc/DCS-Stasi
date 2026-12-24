@@ -18,7 +18,13 @@ and save/rehost in that order. Fix failures in these systems before expanding
 the engine or optimising further. No native DCS verification is claimed for
 offline fixtures.
 
-## Current test · Foundation 06a84
+## Current test · Foundation 06a85
+
+[Terrain-aware flight routes, diversions and alternate recovery](docs/native06a85.md)
+
+Run `Start Stasi.cmd` and host the Syria mission shown in Commander. This build starts a fresh campaign and preserves earlier save folders.
+
+### Foundation 06a84
 
 [Red escorts, radar suppression and ground team recovery](docs/native06a84.md)
 

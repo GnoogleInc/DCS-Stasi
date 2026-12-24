@@ -562,7 +562,7 @@ class DebugBridge:
     def enemy_live_flights(self,session,elapsed,lines):
         if not session or not isinstance(elapsed,(int,float)):
             return {}
-        pattern=re.compile(re.escape(release.prefix())+rb'red live flight ([a-f0-9]{32}) (\d{1,12}) (airborne|returning|departing|landed|retiring|planned|registering) (\d+) (\d+) (-?\d+)(?: (cap|qrf|strike|sead|escort|recon|delivery|awacs) (\d+)(?: (cap|qrf|strike|bomber|recon|delivery|returning|awacs) (routine|priority) (\d+) (\d+) (\d+))?)?(?: (sam-avoidance|sam-detected|sam-diverted|sam-return-diverted))?(?: group=([\w-]+) loadout=([\w-]+))?\r?$')
+        pattern=re.compile(re.escape(release.prefix())+rb'red live flight ([a-f0-9]{32}) (\d{1,12}) (airborne|returning|departing|landed|retiring|planned|registering) (\d+) (\d+) (-?\d+)(?: (cap|qrf|strike|sead|escort|recon|delivery|awacs) (\d+)(?: (cap|qrf|strike|bomber|recon|delivery|returning|awacs) (routine|priority) (\d+) (\d+) (\d+))?)?(?: (sam-avoidance|sam-detected|sam-diverted|sam-return-diverted))?(?: group=([\w-]+) loadout=([\w-]+))?(?: route=(\d{1,9}),(\d{1,4}),(direct|detour))?\r?$')
         result={}
         for line in lines:
             m=pattern.search(line)
@@ -576,6 +576,9 @@ class DebugBridge:
                         altitude,speed,station=map(int,m.groups()[10:13])
                         if 0<=altitude<=50000 and 0<speed<=1500 and 0<station<=1500:
                             result[m[2].decode()]['routePlan']=dict(role=m[9].decode(),urgency=m[10].decode(),altitude=altitude,speed=speed,station=station)
+                            if m[17] is not None:
+                                result[m[2].decode()]['routePlan'].update(
+                                    metres=int(m[17]),points=int(m[18]),path=m[19].decode())
                     if m[14] is not None:
                         result[m[2].decode()]['returnReason']=m[14].decode()
                     if m[15] is not None:

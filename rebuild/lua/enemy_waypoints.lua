@@ -27,8 +27,7 @@ function enemyAir.waypointSpeed(info,wanted,fallback)
     if hi<lo then return nil end
     return math.max(lo,math.min(hi,wanted))
 end
--- A bounded centreline terrain query; never a tactical path search. Choose a
--- conservative common altitude across both legs, including routine return.
+-- Sample each candidate leg in map coordinates.
 function enemyAir.routeTerrain(a,b)
     local dx,dz=b.x-a.x,b.z-a.z
     local length=math.sqrt(dx*dx+dz*dz)
@@ -42,25 +41,116 @@ function enemyAir.routeTerrain(a,b)
     end
     return highest
 end
-function enemyAir.planWaypoints(info,role,urgency,origin,target,home,slowReturn,legs)
+-- Snapshot only the current campaign's observed map exclusions. Stable ordering
+-- keeps equal-cost alternatives independent of Lua table iteration order.
+function enemyAir.routeZones(now,assignment)
+    local zones={}
+    if now then
+        for id,o in pairs(enemyAir.gameZones or {}) do
+            if now>=o.at and now-o.at<300 and not enemyAir.gameZonePermitted(assignment or {},id,o) then
+                zones[#zones+1]=o
+            end
+        end
+    end
+    table.sort(zones,function(a,b)
+        if a.x~=b.x then return a.x<b.x end
+        if a.z~=b.z then return a.z<b.z end
+        return a.radius<b.radius
+    end)
+    return zones
+end
+
+-- Evaluate the shortest open corridor first. If terrain forces a climb,
+-- try a bounded pair of lateral alternatives before rejecting the aircraft.
+function enemyAir.routeCorridor(a,b,zones,level,clearance,ceiling,priority)
+    local path,changed=enemyAir.gameDetour(a,b,zones)
+    if not path then return nil end
+    local function evaluate(points)
+        local highest,length=-math.huge,0
+        for i=2,#points do
+            local p,q=points[i-1],points[i]
+            local h=enemyAir.routeTerrain(p,q)
+            if not h then return nil end
+            highest=math.max(highest,h+clearance)
+            length=length+math.sqrt(distance(p,q))
+        end
+        if highest>ceiling then return nil end
+        local climb=math.max(0,highest-level)
+        return {points=points,length=length,peak=highest,
+            score=length+climb*(priority and 2 or 7)+(#points-2)*350}
+    end
+    local best=evaluate(path)
+    local d=math.sqrt(distance(a,b))
+    if d>=8000 and (not best or best.peak>level+250) then
+        local width=math.min(18000,d*0.22)
+        for _,side in ipairs({-1,1}) do
+            local m={x=(a.x+b.x)/2+side*width*(b.z-a.z)/d,z=(a.z+b.z)/2-side*width*(b.x-a.x)/d}
+            if enemyAir.gameSegmentClear(a,m,zones,true) and enemyAir.gameSegmentClear(m,b,zones,false) then
+                local candidate=evaluate({a,m,b})
+                if candidate and (not best or candidate.score<best.score) then best=candidate;changed=true end
+            end
+        end
+    end
+    if best then best.detour=changed end
+    return best
+end
+
+-- Add cruise and arrival gates on long straight sections. Carry the higher
+-- terrain floor of both adjoining sections at each internal turning point.
+function enemyAir.routeProfile(corridor,level,clearance,slow,arrival)
+    local points=corridor.points
+    local gates={{p=points[1],alt=0}}
+    local spacing=slow and 12000 or 30000
+    for i=2,#points do
+        local a,b=points[i-1],points[i]
+        local d=math.sqrt(distance(a,b))
+        local n=math.min(6,math.max(1,math.ceil(d/spacing)))
+        if d>=spacing*0.6 then n=math.max(n,2) end
+        for j=1,n do
+            local p=j==n and b or {x=a.x+(b.x-a.x)*j/n,z=a.z+(b.z-a.z)*j/n}
+            local prev=gates[#gates]
+            local h=enemyAir.routeTerrain(prev.p,p)
+            if not h then return nil end
+            local floor=h+clearance
+            prev.alt=math.max(prev.alt,floor)
+            gates[#gates+1]={p=p,alt=floor,corner=j==n and i<#points}
+        end
+    end
+    local travelled=0
+    for i=2,#gates do
+        local g=gates[i]
+        travelled=travelled+math.sqrt(distance(gates[i-1].p,g.p))
+        local desired=level
+        if i<#gates and finite(points[1].y) then
+            desired=math.min(level,points[1].y+travelled*(slow and 0.08 or 0.12))
+        end
+        if arrival then
+            local remaining=math.sqrt(distance(g.p,points[#points]))
+            desired=math.min(desired,(points[#points].y or 0)+remaining*0.065)
+        end
+        g.alt=math.max(desired,g.alt)
+    end
+    -- Spread large altitude changes over adjacent waypoints where possible.
+    for i=#gates-1,2,-1 do
+        local g,nextGate=gates[i],gates[i+1]
+        g.alt=math.max(g.alt,nextGate.alt-math.sqrt(distance(g.p,nextGate.p))*0.09)
+    end
+    if #gates>2 and finite(points[1].y) then
+        gates[2].alt=math.max(gates[2].alt,points[1].y-math.sqrt(distance(points[1],gates[2].p))*0.07)
+    end
+    for i=3,#gates do
+        local g,prev=gates[i],gates[i-1]
+        g.alt=math.max(g.alt,prev.alt-math.sqrt(distance(g.p,prev.p))*0.07)
+    end
+    return gates
+end
+
+function enemyAir.planWaypoints(info,role,urgency,origin,target,home,slowReturn,options)
     local preset=enemyAir.waypointPresets[role]
     if not preset or not info or not origin or not target or not home then return nil end
     for _,p in ipairs({origin,target,home}) do
         if not finite(p.x) or not finite(p.z) then return nil end
     end
-    local outbound,back
-    if legs then
-        outbound=-math.huge;back=-math.huge
-        for i=2,#legs do
-            local height=enemyAir.routeTerrain(legs[i-1],legs[i])
-            if not height then return nil end
-            outbound=math.max(outbound,height)
-        end
-        back=outbound
-    else
-        outbound,back=enemyAir.routeTerrain(origin,target),enemyAir.routeTerrain(target,home)
-    end
-    if not outbound or not back then return nil end
     local slow=role=="recon" or role=="delivery" or info.mode=="helicopter" or slowReturn
     local fallback=slow and 55 or 130
     local preferred=urgency=="priority" and role=="qrf" and preset.transit+30 or preset.transit
@@ -71,45 +161,65 @@ function enemyAir.planWaypoints(info,role,urgency,origin,target,home,slowReturn,
     if not cruise or not station or not returning then return nil end
     local level,clearance=preset.level,preset.clearance
     if info.mode=="helicopter" and role=="returning" then level,clearance=1200,500 end
-    local altitude=math.max(level,outbound+clearance,back+clearance)
-    if finite(origin.y) then altitude=math.max(altitude,origin.y) end
+    options=options or {}
     local ceiling=tonumber((info.desc or {}).Hmax)
-    if finite(ceiling) and ceiling>0 then
-        if altitude>ceiling then return nil end
+    if not finite(ceiling) or ceiling<=0 then ceiling=math.huge end
+    if level>ceiling then level=ceiling end
+    local zones=options.obstacles or enemyAir.routeZones(options.now,options.assignment)
+    local recovery=role=="returning"
+    local outbound=enemyAir.routeCorridor(origin,target,zones,level,clearance,ceiling,urgency=="priority")
+    if not outbound then return nil end
+    local out=enemyAir.routeProfile(outbound,level,clearance,slow,recovery)
+    if not out then return nil end
+    local altitude=recovery and out[math.max(2,#out-1)].alt or out[#out].alt
+    local back,inbound
+    if not recovery then
+        inbound=enemyAir.routeCorridor(target,home,zones,level,clearance,ceiling,false)
+        if not inbound then return nil end
+        back=enemyAir.routeProfile(inbound,level,clearance,slow,true)
+        if not back then return nil end
+        altitude=math.max(altitude,back[1].alt)
+        out[#out].alt=altitude
     end
-    return {role=role,urgency=urgency,altitude=altitude,speed=cruise,station=station,returnSpeed=returning,
+    for _,list in ipairs({out,back}) do
+        for _,g in ipairs(list) do if g.alt>ceiling then return nil end end
+    end
+    local length=outbound.length+(inbound and inbound.length or 0)
+    local detour=outbound.detour or (inbound and inbound.detour) or false
+    local approach=enemyAir.waypointSpeed(info,slow and 45 or 115,fallback)
+    return {role=role,urgency=urgency,out=out,back=back,length=length,detour=detour,approach=approach,
+        pointCount=#out+(back and #back-1 or 0),altitude=altitude,speed=cruise,station=station,returnSpeed=returning,
         landing=info.mode=="helicopter" and 30 or slowReturn and 35 or preset.landing}
 end
 function enemyAir.routePoint(p,alt,speed,task)
     return {type="Turning Point",action="Turning Point",x=p.x,y=p.z,alt=alt,alt_type="BARO",
         speed=speed,speed_locked=true,ETA_locked=false,task=task}
 end
-function enemyAir.routeMiddle(a,b)
-    local dx,dz=b.x-a.x,b.z-a.z
-    if dx*dx+dz*dz<16000^2 then return nil end
-    return {x=(a.x+b.x)/2,z=(a.z+b.z)/2}
+function enemyAir.appendGates(route,gates,speed,task,approach,turnSpeed)
+    for i=2,#gates-1 do
+        local g=gates[i]
+        local wanted=i==#gates-1 and approach or speed
+        if g.corner and turnSpeed then wanted=math.min(wanted,turnSpeed) end
+        route[#route+1]=enemyAir.routePoint(g.p,g.alt,wanted,task)
+    end
 end
--- Keep all existing DCS tasks on their original semantic waypoints. Native
--- takeoff and landing are left unlocked and are always performed by DCS.
+function enemyAir.appendLanding(route,home,baseId,plan,task)
+    route[#route+1]={type="Land",action="Landing",airdromeId=baseId,x=home.x,y=home.z,alt=home.y,alt_type="BARO",speed=plan.landing,task=task}
+    return route
+end
 function enemyAir.sortieRoute(departure,target,home,baseId,plan,start,work,finish)
     local route={departure}
-    local mid=enemyAir.routeMiddle({x=departure.x,z=departure.y},target)
-    if mid then route[#route+1]=enemyAir.routePoint(mid,plan.altitude,plan.speed,start) end
+    enemyAir.appendGates(route,plan.out,plan.speed,start,nil,plan.station)
     local speed=(plan.role=="cap" or plan.role=="qrf") and plan.speed or plan.station
-    route[#route+1]=enemyAir.routePoint(target,plan.altitude,speed,work)
-    mid=enemyAir.routeMiddle(target,home)
-    if mid then route[#route+1]=enemyAir.routePoint(mid,plan.altitude,plan.returnSpeed,finish) end
-    route[#route+1]={type="Land",action="Landing",airdromeId=baseId,x=home.x,y=home.z,alt=home.y,alt_type="BARO",speed=plan.landing,task=finish}
-    return route
+    plan.workIndex=#route+1
+    route[plan.workIndex]=enemyAir.routePoint(target,plan.altitude,speed,work)
+    enemyAir.appendGates(route,plan.back,plan.returnSpeed,finish,plan.approach)
+    return enemyAir.appendLanding(route,home,baseId,plan,finish)
 end
 function enemyAir.returnRoute(p,home,baseId,plan,hold)
     local route={enemyAir.routePoint(p,p.y,plan.speed,hold)}
-    local mid={x=(p.x+home.x)/2,z=(p.z+home.z)/2}
-    if (p.x-home.x)^2+(p.z-home.z)^2>1000^2 then
-        route[#route+1]=enemyAir.routePoint(mid,plan.altitude,plan.speed,hold)
-    end
-    route[#route+1]={type="Land",action="Landing",airdromeId=baseId,x=home.x,y=home.z,alt=home.y,alt_type="BARO",speed=plan.landing,task=hold}
-    return route
+    enemyAir.appendGates(route,plan.out,plan.speed,hold,plan.approach)
+    return enemyAir.appendLanding(route,home,baseId,plan,hold)
 end
 -- Generic bounded game-map obstacle router. All exclusions are fictional
 -- scenario geometry, not actual weapon envelopes. Nodes are abstract map
@@ -139,21 +249,22 @@ function enemyAir.gameDetour(a,b,obstacles)
     local nodes={a,b}
     for _,o in ipairs(obstacles) do
         if distance(b,o)<o.radius^2 then return nil end
-        local offset=o.radius*1.25
-        for _,dx in ipairs({-offset,offset}) do
-            for _,dz in ipairs({-offset,offset}) do nodes[#nodes+1]={x=o.x+dx,z=o.z+dz} end
+        for k=0,7 do
+            local angle=k*math.pi/4
+            local node={x=o.x+math.cos(angle)*o.radius*1.14,z=o.z+math.sin(angle)*o.radius*1.14}
+            if enemyAir.gameSegmentClear(node,node,obstacles,false) then nodes[#nodes+1]=node end
         end
     end
-    local cost,prev,done={[1]=0},{},{}
+    local cost,prev,done,estimate={[1]=0},{},{},{[1]=0}
     for _=1,#nodes do
         local best
-        for i=1,#nodes do if not done[i] and cost[i] and (not best or cost[i]<cost[best]) then best=i end end
+        for i=1,#nodes do if not done[i] and cost[i] and (not best or estimate[i]<estimate[best]) then best=i end end
         if not best or best==2 then break end
         done[best]=true
         for i=2,#nodes do
             if not done[i] and i~=best and enemyAir.gameSegmentClear(nodes[best],nodes[i],obstacles,best==1) then
                 local nextCost=cost[best]+math.sqrt(distance(nodes[best],nodes[i]))
-                if not cost[i] or nextCost<cost[i] then cost[i]=nextCost;prev[i]=best end
+                if not cost[i] or nextCost<cost[i] then cost[i]=nextCost;prev[i]=best;estimate[i]=nextCost+math.sqrt(distance(nodes[i],b)) end
             end
         end
     end
@@ -163,15 +274,9 @@ function enemyAir.gameDetour(a,b,obstacles)
     return result,true
 end
 function enemyAir.gameDiversionRoute(p,target,home,baseId,info,oldPlan,tasks,obstacles,wasDiverted)
-    local outbound,changed=enemyAir.gameDetour(p,target,obstacles)
-    local inbound,backChanged=enemyAir.gameDetour(target,home,obstacles)
-    if not outbound or not inbound then return nil,"blocked" end
-    if not changed and not backChanged and not wasDiverted then return nil,"clear" end
-    local legs={}
-    for _,v in ipairs(outbound) do legs[#legs+1]=v end
-    for i=2,#inbound do legs[#legs+1]=inbound[i] end
-    local plan=enemyAir.planWaypoints(info,oldPlan.role,oldPlan.urgency,p,target,home,false,legs)
+    local plan=enemyAir.planWaypoints(info,oldPlan.role,oldPlan.urgency,p,target,home,false,{obstacles=obstacles})
     if not plan then return nil,"blocked" end
+    if not plan.detour and not wasDiverted then return nil,"clear" end
     -- Clone the original work task, only update its existing orbit altitude.
     local function copy(t)
         if type(t)~="table" then return t end
@@ -180,24 +285,15 @@ function enemyAir.gameDiversionRoute(p,target,home,baseId,info,oldPlan,tasks,obs
         if dst.id=="Orbit" and dst.params then dst.params.altitude=plan.altitude;dst.params.speed=plan.station end
         return dst
     end
-    local route={enemyAir.routePoint(p,p.y,plan.speed,tasks.start)}
-    for i=2,#outbound-1 do route[#route+1]=enemyAir.routePoint(outbound[i],plan.altitude,plan.speed,tasks.start) end
-    local workSpeed=(plan.role=="cap" or plan.role=="qrf") and plan.speed or plan.station
-    route[#route+1]=enemyAir.routePoint(target,plan.altitude,workSpeed,copy(tasks.work))
-    for i=2,#inbound-1 do route[#route+1]=enemyAir.routePoint(inbound[i],plan.altitude,plan.returnSpeed,tasks.finish) end
-    route[#route+1]={type="Land",action="Landing",airdromeId=baseId,x=home.x,y=home.z,alt=home.y,alt_type="BARO",speed=plan.landing,task=tasks.finish}
-    return route,plan
+    local departure=enemyAir.routePoint(p,p.y,plan.speed,tasks.start)
+    return enemyAir.sortieRoute(departure,target,home,baseId,plan,tasks.start,copy(tasks.work),tasks.finish),plan
 end
 function enemyAir.gameReturnDiversion(p,home,baseId,info,slow,hold,obstacles)
-    local path=enemyAir.gameDetour(p,home,obstacles)
-    if not path then return nil end
-    local plan=enemyAir.planWaypoints(info,"returning","routine",p,home,home,slow,path)
+    local plan=enemyAir.planWaypoints(info,"returning","routine",p,home,home,slow,{obstacles=obstacles})
     if not plan then return nil end
-    local route={enemyAir.routePoint(p,p.y,plan.speed,hold)}
-    for i=2,#path-1 do route[#route+1]=enemyAir.routePoint(path[i],plan.altitude,plan.speed,hold) end
-    route[#route+1]={type="Land",action="Landing",airdromeId=baseId,x=home.x,y=home.z,alt=home.y,alt_type="BARO",speed=plan.landing,task=hold}
-    return route,plan
+    return enemyAir.returnRoute(p,home,baseId,plan,hold),plan
 end
 function enemyAir.logWaypointPlan(id,plan)
+    log("Red route "..id.." length_m="..math.floor(plan.length).." detour="..tostring(plan.detour).." points="..plan.pointCount)
     log("red waypoint plan "..debugSession.." "..id.." "..plan.role.." "..plan.urgency.." "..math.floor(plan.altitude).." "..math.floor(plan.speed).." "..math.floor(plan.station))
 end
