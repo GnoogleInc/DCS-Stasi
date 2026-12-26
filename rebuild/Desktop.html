@@ -103,10 +103,18 @@ time{color:#88b5c7}.archive{max-height:275px;overflow:auto}.archive button{displ
 <div id="connectionInfo" class="inset"></div>
 <button id="copy">Copy mission path</button>
 <details id="auth"><summary>Connection passwords</summary><div id="credentials" class="inset"></div></details>
-<p>Close DCS normally to finish saving and return to campaign selection. Closing this window while hosting minimises it.</p>
-<button id="map">Open strategic map</button>
+<p>Keep DCS unpaused for a final save. Closing this window while hosting minimises it.</p>
+<div class="actions"><button id="map">Open strategic map</button>
+<button id="stopHost" disabled>Save &amp; shut down DCS</button></div>
 </div>
 <div id="message" role="status">Starting dashboard…</div>
+<div id="appControls" hidden>
+<h3>Application</h3>
+<div class="line"><div class="actions"><button id="checkUpdate">Check for updates</button>
+<button id="installUpdate" hidden>Pull &amp; restart</button></div>
+<button id="quitApp">Exit Stasi</button></div>
+<p id="updateHint" hidden>Updating may start a fresh campaign. Existing saves stay on disk.</p>
+</div>
 </section>
 <section>
 <div class="line"><h2 id="report">Campaign overview</h2><small id="clock"></small></div>
@@ -143,7 +151,12 @@ function update(){
  for(const btn of document.querySelectorAll('[data-mode]'))btn.setAttribute('aria-pressed',btn.dataset.mode===mode);
  $('dedicated').hidden=mode!=='dedicated';
  text('hint',mode==='local'?'Launch DCS World, then host the prepared Syria mission in Multiplayer. The map stays in this window.':'Start DCS Server with the selected mission. Connect from your PC over the LAN.');
- $('start').disabled=!choice||busy||phase!=='idle';
+ $('start').disabled=!choice||busy||phase!=='idle'||!!host.checking;
+ $('appControls').hidden=phase!=='idle';
+ $('stopHost').disabled=phase!=='running'||busy||!!host.stopping;
+ $('checkUpdate').disabled=$('quitApp').disabled=$('installUpdate').disabled=busy||!!host.checking;
+ text('checkUpdate',host.checking?'Checking…':'Check for updates');
+ $('installUpdate').hidden=$('updateHint').hidden=!host.update;
  text('start',!choice?'Choose a campaign':mode==='local'?'Launch DCS World':'Launch dedicated server');
  if(phase==='idle')stats([['Playtime',duration(selected?.seconds)],['Treasury',cash(selected?.cash)],['Aircraft',fmt(selected?.available)]]);
 }
@@ -181,6 +194,22 @@ $('file').onchange=async()=>{
 $('map').onclick=()=>navigate('Map');
 $('copy').onclick=async()=>{try{await navigator.clipboard.writeText(host.mission);text('message','Mission path copied.')}catch{text('message',host.mission)}};
 $('refresh').onclick=()=>refresh(true);
+async function control(action){
+ if(busy)return;
+ if(action==='stop'&&!confirm('Save the campaign and close DCS for everyone on this host?'))return;
+ if(action==='update'&&!confirm('Close Stasi, pull '+host.update+' from GitHub and restart?'))return;
+ busy=true;update();
+ try{
+  const res=await fetch('/control',{method:'POST',headers:{'Content-Type':'application/json','X-Stasi-Desktop':'__DESKTOP_TOKEN__'},body:JSON.stringify({action})});
+  const result=await res.json();if(!res.ok)throw Error(result.error);
+  await refresh();
+ }catch(e){text('message',e.message)}
+ finally{busy=false;update()}
+}
+$('checkUpdate').onclick=()=>control('check');
+$('installUpdate').onclick=()=>control('update');
+$('quitApp').onclick=()=>control('quit');
+$('stopHost').onclick=()=>control('stop');
 $('start').onclick=async()=>{
  if(busy||phase!=='idle'||!choice)return;
  busy=true;update();

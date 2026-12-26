@@ -140,9 +140,9 @@ local nextRamp=started+5
 local warned={}
 local retryAt={}
 local lastRampReport=""
-local function log(s) env.info("[STASI-06a90] "..s) end
+local function log(s) env.info("[STASI-06a91] "..s) end
 local function warn(s)
-    if not warned[s] then warned[s]=true;env.warning("[STASI-06a90] "..s) end
+    if not warned[s] then warned[s]=true;env.warning("[STASI-06a91] "..s) end
 end
 -- Generated from sites06.json; legacy Crossfire circle/quad rendering.
 local territoryMap={sites={
@@ -690,7 +690,7 @@ local function status(event)
     local parts={}
     for k,n in pairs(stock) do parts[#parts+1]=k..":"..n end
     table.sort(parts)
-    local line=string.format("[STASI-06a90] elapsed=%.1f %s Rayak | stock=%s | occupied=%d | parked=%d | held=%d | lost=%d",
+    local line=string.format("[STASI-06a91] elapsed=%.1f %s Rayak | stock=%s | occupied=%d | parked=%d | held=%d | lost=%d",
         (terminalTime or timer.getTime()-started+campaignOffset),event,table.concat(parts,","),sum.occupied,sum.parked,sum.held,sum.lost)
     env.info(line);return line
 end
@@ -1310,7 +1310,7 @@ function StasiDebug.submit(session,id,action,kind,quantity,manifest)
         if manifest=="batch" then log("debug flight session="..debugSession.." id="..id.." type="..kind.." state=queued") end
     end
     if cargo then log("debug flight session="..debugSession.." id="..id.." type="..kind.." state=queued") end
-    debugAck(id,"queued",(manifest=="batch" or cargo) and "Accepted; collecting compatible arrival orders" or "awaiting mission poll")
+    debugAck(id,"queued",cargo and "Accepted; collecting compatible arrival orders" or "awaiting mission poll")
     return "queued"
 end
 local supplierTypes={["C-130"]=true,["C-130J-30"]=true,["C-17A"]=true,["IL-76MD"]=true}
@@ -1379,6 +1379,7 @@ end
 local function prepareArrival(b,now,q)
     local info=q and spec(q.kind)
     if not info then return false,"arrival model unavailable" end
+    if q.action=="aircraft" then return true end
     -- An airborne arrival does not need a parking reservation at departure.
     -- Do not mutate an unverified ramp; the landing handoff still checks it.
     if rampDisabled then log("arrival dispatch without ramp reservation: ramp checks unavailable");return true end
@@ -2021,6 +2022,9 @@ function supplierOptions.isTransport(q)
     return q.action=="supplier" or supplierTypes[q.kind] or (info and info.mode=="large")
 end
 function supplierOptions.groupLimit(q)
+    -- Each bought plane needs an independent route to retire on touchdown.
+    -- Deleting one member of a shared group can strand the other aircraft.
+    if q.action=="aircraft" then return 1 end
     return supplierOptions.isTransport(q) and 2 or supplierOptions.batchLimit
 end
 function supplierOptions.compatibleFerry(a,c)
@@ -2220,7 +2224,7 @@ local function startSupplier(b,q,now)
         payload={pylons={},fuel=math.min(18000,tonumber(info.desc and info.desc.fuelMassMax) or 18000),flare=0,chaff=0,gun=0}}}}
     if q.testCase then return landingTests.spawn(b,q,now,groupData,plan) end
     local orders={q}
-    if plan and not candidate and q.batchOrders then
+    if not delivery and plan and not candidate and q.batchOrders then
         -- Keep unplaceable members queued. Check both sides of the leader.
         local leader=groupData.units[1]
         local used={}
@@ -2724,7 +2728,7 @@ local function trackFlight(b,now,safe,busy)
     for _,f in pairs(debugFlights) do f.readyToRetire=nil end
     -- Observe only after settling; never interrogate a freshly created controller.
     for _,f in pairs(debugFlights) do
-        if not f.finished and f.state~="uncertain_spawn" and f.state~="review" and (f.destroyed or now-f.started>=60) then
+        if not f.finished and f.state~="uncertain_spawn" and f.state~="review" and (f.destroyed or f.touchAtBase or now-f.started>=60) then
             local ok,err=pcall(function()
                 if f.destroyed then
                     f.finished=true;flightReport(f,"lost");return
@@ -2829,6 +2833,26 @@ local function trackFlight(b,now,safe,busy)
                         else f.groundSince=nil end
                     end
                 end
+                -- Never destroy from a DCS event callback. Confirm the live
+                -- paid ferry on the next safe poll and use the normal receipt
+                -- only after DCS confirms the group has gone.
+                if f.aircraft and not f.helicopter and not f.grouped and not airborne
+                    and (f.touchAtBase or f.groundSince) then
+                    local p=u:getPoint()
+                    if distance(p,b:getPoint())<4000^2 and math.abs(p.y-land.getHeight({x=p.x,y=p.z}))<=15 then
+                        if u:getName()~=f.unitName or u:getTypeName()~=f.kind or g:getSize()~=1 then
+                            flightReport(f,"review");return
+                        end
+                        f.landed=true;f.touched=true
+                        if safe and not busy then
+                            f.handoff=true;f.retireAt=now
+                            flightReport(f,"retiring")
+                            busy=true
+                            g:destroy()
+                        else transition(f,"touchdown") end
+                        return
+                    end
+                end
                 if f.origin and f.landed and airborne then
                     f.stopped=nil
                     transition(f,"outbound")
@@ -2852,9 +2876,7 @@ local function trackFlight(b,now,safe,busy)
                         log(string.format("arrival %s %s x=%.1f z=%.1f",f.name,why,point.x,point.z))
                     end
                 end
-                -- Stock-only handoff is permitted only after confirmed landing,
-                -- a stationary observation outside the runway, and a verified
-                -- clear local position. Never credit a vanished inbound unit.
+                -- Freight and helicopters still use stationary handoff.
                 local reserveStop=(f.aircraft or not f.origin) and f.landed and not airborne and (why=="off stand" or why=="runway stop") and point and
                     distance(point,b:getPoint())<4000^2 and clear(point,spec(f.kind).rad,u:getName())
                 if stand or reserveStop then
@@ -2909,7 +2931,7 @@ local function trackFlight(b,now,safe,busy)
     end
     if #debugQueue==0 or not safe or busy then return busy end
     local head=debugQueue[1]
-    if (head.action=="aircraft" or head.action=="supplier") and head.batchAt and not head.resumePoint then
+    if head.action=="supplier" and head.batchAt and not head.resumePoint then
         head.batchOrders=supplierOptions.collectFerries(head)
         if now-head.batchAt<supplierOptions.batchWindow and #head.batchOrders<supplierOptions.groupLimit(head)-1 then return busy end
     end

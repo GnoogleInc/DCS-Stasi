@@ -4,6 +4,8 @@ import json
 import logging
 import os
 import secrets
+import subprocess
+import desktop_update
 import sys
 import threading
 import time
@@ -59,6 +61,9 @@ class Desktop:
         self.notify = notify
         self.lock = threading.RLock()
         self.phase = 'idle'
+        self.campaign = None
+        self.stopping = self.checking = False
+        self.available = self.install = None
         self.message = 'Choose your campaign.'
         self.details = {}
         self.events = []
@@ -77,13 +82,17 @@ class Desktop:
     def view(self, scan=False):
         with self.lock:
             data = dict(phase=self.phase, message=self.message, release=release.CURRENT,
-                        events=self.events, paths=self.paths, **self.details)
+                        events=self.events, paths=self.paths, stopping=self.stopping,
+                        checking=self.checking, update=self.available[1][:12] if self.available else None,
+                        **self.details)
         if scan and data['phase']=='idle':
             data['saves'] = [row for row,_ in checkpoints(self.profiles)]
         return data
 
     def stage(self, campaign):
         # Called under the target profile's exclusive lock, before the first MIZ.
+        self.campaign=campaign
+        (campaign.b.root/'shutdown.txt').unlink(missing_ok=True)
         self.select_campaign(campaign)
         clock=getattr(self,'clock',None)
         if clock is not None:
@@ -124,7 +133,7 @@ class Desktop:
         if not isinstance(choice,str) or not choice or not isinstance(q.get('path',''),str):
             raise ValueError('Choose a campaign first.')
         with self.lock:
-            if self.phase!='idle':
+            if self.phase!='idle' or self.checking:
                 raise RuntimeError('A host is already running.')
             clock=q.get('clock')
             if clock is not None and (type(clock) is not int or not 0<=clock<86400):
@@ -132,6 +141,7 @@ class Desktop:
             self.clock=clock
             self.choice=choice
             self.imported=q.get('file')
+            self.available=None
             self.phase='starting'
             self.details={'mode':mode}
             self.notify('B')
@@ -168,11 +178,89 @@ class Desktop:
             message='Could not start or maintain the host. '+str(exc)
         finally:
             with self.lock:
+                self.stopping=False
+                self.campaign=None
                 self.imported=None
                 self.details={}
                 self.phase='idle'
                 self.note(message)
                 self.notify('I')
+
+    def control(self, action):
+        with self.lock:
+            if action=='stop':
+                c=self.campaign
+                if self.phase!='running' or self.stopping or not c:
+                    raise RuntimeError('No active campaign to shut down.')
+                token=c.command(dict(action='save',revision=c.revision,session=c.session))['request']
+                self.stopping=True
+                self.note('Saving before shutdown. Keep the simulation unpaused.')
+                threading.Thread(target=self.finish_stop,args=(c,c.session,token),daemon=True).start()
+                return
+            if self.phase!='idle' or self.checking:
+                raise RuntimeError('Wait until hosting and update checks have finished.')
+            if action=='check':
+                self.checking=True
+                self.available=None
+                self.note('Checking GitHub main for updates…')
+                threading.Thread(target=self.check_update,daemon=True).start()
+            elif action in ('update','quit'):
+                if action=='update':
+                    if not self.available:
+                        raise RuntimeError('Check for updates first.')
+                    self.install=self.available
+                self.phase='closing'
+                self.notify('Q')
+            else:
+                raise ValueError('Unknown desktop action.')
+
+    def check_update(self):
+        try:
+            revisions=desktop_update.check()
+            message=('Update available · '+revisions[1][:12]+'. Pull and restart to install.'
+                     if revisions else 'Up to date with GitHub main.')
+        except (OSError,RuntimeError) as exc:
+            revisions=None
+            message=str(exc)
+        with self.lock:
+            self.available=revisions
+            self.checking=False
+            self.note(message)
+
+    def finish_stop(self,c,session,token):
+        path=c.b.root/'shutdown.txt'
+        try:
+            deadline=time.monotonic()+48
+            while time.monotonic()<deadline:
+                with self.lock:
+                    if self.campaign is not c:
+                        return
+                    if c.session!=session:
+                        raise RuntimeError('Campaign session changed. Shutdown cancelled.')
+                    if c.confirmed==token:
+                        campaign04.atomic(path,session.encode('ascii'))
+                        self.note('Save confirmed. Waiting for DCS to close…')
+                        break
+                    if c.waiting!=token:
+                        raise RuntimeError('Save was not confirmed. DCS was left running.')
+                time.sleep(.25)
+            else:
+                raise RuntimeError('Save timed out. Unpause DCS and try again.')
+            deadline=time.monotonic()+55
+            while time.monotonic()<deadline:
+                if self.campaign is not c:
+                    return
+                time.sleep(.5)
+            raise RuntimeError('Save confirmed. DCS has not closed yet. Close it normally if prompted.')
+        except (RuntimeError,OSError) as exc:
+            with self.lock:
+                if self.campaign is c:
+                    self.stopping=False
+                    self.note(str(exc))
+        finally:
+            with self.lock:
+                if self.campaign is c:
+                    path.unlink(missing_ok=True)
 
     def started(self,mission,port,lan,password,address,game_password,reader):
         local='http://127.0.0.1:'+str(port)
@@ -219,7 +307,7 @@ def handler(desktop):
             self.send_error(404)
 
         def do_POST(self):
-            if (not self.valid() or self.path!='/host' or
+            if (not self.valid() or self.path not in ('/host','/control') or
                 self.headers.get('Origin')!='http://'+self.headers['Host'] or
                 self.headers.get('X-Stasi-Desktop')!=token or self.headers.get('Transfer-Encoding')):
                 return self.send_error(403)
@@ -228,9 +316,15 @@ def handler(desktop):
                 if not 0<n<=MAX+16384:
                     raise ValueError('Request too large.')
                 self.connection.settimeout(10)
-                desktop.start(json.loads(self.rfile.read(n)))
+                q=json.loads(self.rfile.read(n))
+                if self.path=='/host':
+                    desktop.start(q)
+                elif isinstance(q,dict) and set(q)=={'action'}:
+                    desktop.control(q['action'])
+                else:
+                    raise ValueError('Expected a desktop action.')
                 self.reply(202,{'ok':True})
-            except (ValueError,RuntimeError,TypeError,RecursionError) as exc:
+            except (ValueError,RuntimeError,TypeError,RecursionError,OSError) as exc:
                 self.reply(400,{'error':str(exc)})
         def log_message(self,*args):
             pass
@@ -258,6 +352,14 @@ def main():
         notify('P'+str(server.server_port))
         while win.WaitForSingleObject(parent,0)==258:
             server.handle_request()
+    if desktop.install:
+        # Run separately so a loaded campaign DLL cannot block a fast-forward.
+        try:
+            subprocess.Popen([sys.executable,'-I',str(ROOT/'rebuild/desktop_update.py'),
+                              str(os.getpid()),*desktop.install],cwd=ROOT,
+                             creationflags=subprocess.CREATE_NO_WINDOW)
+        except OSError as exc:
+            ctypes.windll.user32.MessageBoxW(None,str(exc),'Stasi updater could not start',0x10)
 
 if __name__=='__main__':
     main()

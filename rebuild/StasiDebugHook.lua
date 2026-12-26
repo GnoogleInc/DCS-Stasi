@@ -271,6 +271,18 @@ function callbacks.onSimulationFrame()
     end
     -- Ordinary orders cannot reach the mission before slot admission.
     if resume or startupStage~="ready" then return end
+    -- The local desktop writes this only after persisting the matching checkpoint.
+    local shutdownPath=lfs.writedir().."StasiDebug/shutdown.txt"
+    local stop=io.open(shutdownPath,"rb")
+    if stop then
+        local session=stop:read(33);stop:close()
+        if session and #session==32 and session==startupSession and DCS.exitProcess then
+            if os.remove(shutdownPath) then
+                pcall(DCS.exitProcess)
+                return
+            end
+        end
+    end
     local save=io.open(lfs.writedir().."StasiDebug/save-now.txt","rb")
     if save then
         local line=save:read(66);save:close()

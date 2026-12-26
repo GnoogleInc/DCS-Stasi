@@ -102,6 +102,7 @@ static void poll_host(void){
                 if(port>0&&port<=65535)open_view(port);
             }else if(line[0]=='B')hosting=TRUE;
             else if(line[0]=='I')hosting=FALSE;
+            else if(line[0]=='Q'&&!hosting){PostMessageW(window,WM_CLOSE,0,0);return;}
         }else if(used<39)line[used++]=ch;
     }
     if(WaitForSingleObject(backend,0)==WAIT_OBJECT_0)

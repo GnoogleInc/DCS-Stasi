@@ -196,6 +196,9 @@ function playerEconomy.observe(u,now)
         playerEconomy.publish()
         checkpointRequested=true
     end
+    -- Keep sampling for refunds, but only show a receipt on entry or a purchase.
+    if old.receiptPlayer==player and charge==0 then return end
+    old.receiptPlayer=player
     local message="Faction funds: "..playerEconomy.money(math.max(0,playerEconomy.balance-math.max(0,playerEconomy.total-playerEconomy.committed-(playerEconomy.refunded-playerEconomy.refundCommitted))))
         .."\nWeapons loaded: "..playerEconomy.money(value)..(estimated and " (estimated items)" or "")
         .."\nWeapons billed this aircraft: "..playerEconomy.money(old.charged)

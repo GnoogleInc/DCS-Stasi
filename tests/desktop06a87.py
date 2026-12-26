@@ -33,6 +33,7 @@ def test_browser(host):
         host.phase='running'
     with ThreadingHTTPServer(('127.0.0.1',0),desktop.handler(host)) as app, \
          ThreadingHTTPServer(('127.0.0.1',0),commander03.handler(commander03.Reader(Path('missing.log')))) as web, \
+         patch.object(desktop.desktop_update,'check',return_value=('a'*40,'b'*40)), \
          patch.object(host,'start',record),sync_playwright() as pw:
         for server in (app,web):
             threading.Thread(target=server.serve_forever,daemon=True).start()
@@ -44,6 +45,10 @@ def test_browser(host):
         assert page.request.post(base+'/host',data={}).status==403
         page.goto(base)
         page.wait_for_function('phase==="idle"')
+        assert page.request.post(base+'/control',data={'action':'quit'}).status==403
+        page.click('#checkUpdate',timeout=5000)
+        page.wait_for_selector('#installUpdate',timeout=6000)
+        assert page.locator('#quitApp').is_enabled()
         assert page.locator('#resume').is_enabled()
         rail=page.locator('nav').bounding_box()
         page.click('#load')
@@ -64,6 +69,10 @@ def test_browser(host):
         assert page.locator('nav').bounding_box()==rail
         page.click('[data-page=home]')
         assert page.locator('nav').bounding_box()==rail
+        assert page.locator('#stopHost').is_enabled()
+        page.once('dialog',lambda dlg:dlg.dismiss())
+        page.click('#stopHost',timeout=5000)
+        assert host.phase=='running'
         assert 'Test.miz' not in page.locator('#connectionInfo').inner_text()
         host.phase='idle';host.details={}
         page.wait_for_function('phase==="idle"')

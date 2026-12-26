@@ -18,7 +18,15 @@ and save/rehost in that order. Fix failures in these systems before expanding
 the engine or optimising further. No native DCS verification is claimed for
 offline fixtures.
 
-## Current test · Foundation 06a90
+## Current test · Foundation 06a91
+
+Start a fresh campaign. Previous saves are retained. Purchased fixed-wing aircraft arrive separately and are removed on confirmed touchdown at the receiving base. The fleet credits each aircraft once its removal is confirmed. Cargo and helicopter deliveries retain their existing procedures. The weapons balance appears for five seconds on slot entry and after a new charge.
+
+From the Host dashboard, use **Save & shut down DCS** while the mission is ready and unpaused. Stasi waits for the save confirmation before requesting DCS exit. Once idle, choose **Exit Stasi** to close the app.
+
+For the first installation, close Stasi and run `git pull --ff-only origin main` from your main checkout. Future updates use **Check for updates** and **Pull & restart** while idle. This requires Git for Windows, a clean main branch and existing GitHub access to the private repository. ZIP downloads cannot update in place.
+
+### Foundation 06a90
 
 Red starts at full readiness. Its opening inventory includes advanced fighter pairs, Su-25Ts, Tu-160s, an A-50, UAVs and transports. Modern garrisons are available immediately. The first paid ground operation is eligible on the first advancing checkpoint, then another every five campaign minutes subject to funds and suitable objectives. Rayak remains Blue HQ and can be attacked. There is no scripted first strike or guaranteed launch.
 
