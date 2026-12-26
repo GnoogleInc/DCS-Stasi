@@ -181,6 +181,64 @@ function ground.editDeployZone(id,revision,points)
     ground.publishZones(timer.getTime())
     return true,#points==0 and "Zone outline removed; equipment retained" or "Zone markers updated in DCS"
 end
+function ground.zoneFits(vertices,p,rad)
+    for _,o in ipairs({{0,0},{1,0},{-1,0},{0,1},{0,-1},{0.71,0.71},{-0.71,0.71},{0.71,-0.71},{-0.71,-0.71}}) do
+        if not ground.zoneInside(vertices,{x=p.x+o[1]*rad,z=p.z+o[2]*rad}) then return false end
+    end
+    return true
+end
+-- Plan against the same live positions used for the zone replacement.
+-- Excluded from the player's order limit, included in native and save limits.
+function ground.coverZone(b,vertices,site,zone,records,merge)
+    local model=ground.recipes.ammo_truck.native
+    local desc=Unit.getDescByName(model)
+    if not desc or desc.category~=Unit.Category.GROUND_UNIT then return false,"M818 model unavailable" end
+    local rad,context=footprint(desc,10),{fields={}}
+    local occupied,targets,trucks={},{},{}
+    local function include(r,p)
+        local native=ground.recipes[r.recipe].native
+        occupied[#occupied+1]={x=p.x,z=p.z,rad=footprint(Unit.getDescByName(native),10)}
+        if native~=model then targets[#targets+1]=p
+        elseif ground.zoneInside(vertices,p) then trucks[#trucks+1]=p end
+    end
+    for _,r in ipairs(merge and merge.records or {}) do
+        include(r,merge.units[ground.name(r.id).." 1"].p)
+    end
+    for _,r in ipairs(records) do include(r,r) end
+    local function cover(p)
+        for i=#targets,1,-1 do
+            if distance(p,targets[i])<=ground.ammoRange^2 then table.remove(targets,i) end
+        end
+    end
+    for _,p in ipairs(trucks) do cover(p) end
+    local function fits(p)
+        for _,q in ipairs(occupied) do if distance(p,q)<(rad+q.rad+4)^2 then return false end end
+        return ground.zoneFits(vertices,p,rad) and ground.sitePosition(b,p,desc,false,site,false,false,false,context)
+    end
+    while #targets>0 do
+        if #ground.records+#records>=ground.buildLimit() then return false,"No construction slots for free ammunition support" end
+        local anchor,best,score=targets[1],nil,0
+        -- Prefer one shared truck. Only probe terrain for better candidates.
+        for _,radius in ipairs({40,80,120,160,195,26}) do
+            for j=0,15 do
+                local a=j*math.pi/8
+                local p={x=math.floor(anchor.x+radius*math.cos(a)+0.5),z=math.floor(anchor.z+radius*math.sin(a)+0.5)}
+                local n=0
+                for _,q in ipairs(targets) do if distance(p,q)<=ground.ammoRange^2 then n=n+1 end end
+                if n>score and distance(p,anchor)<=ground.ammoRange^2 and fits(p) then best,score=p,n end
+                if score==#targets then break end
+            end
+            if score==#targets then break end
+        end
+        if not best then return false,"No safe M818 position within range. Enlarge the zone or free some space." end
+        local id=#ground.records+#records+1
+        records[#records+1]={id=id,manualGroup=id,site=site,zone=zone,recipe="ammo_truck",
+            alive=true,x=best.x,z=best.z,health=10000,heading=0}
+        best.rad=rad;occupied[#occupied+1]=best
+        cover(best)
+    end
+    return true
+end
 function ground.zonePlan(b,vertices,site,items)
     local minX,maxX,minZ,maxZ=math.huge,-math.huge,math.huge,-math.huge
     for _,p in ipairs(vertices) do
@@ -198,10 +256,7 @@ function ground.zonePlan(b,vertices,site,items)
         for attempt=0,1023 do
             local k=(i*53+attempt*137)%1024
             local p={x=math.floor(minX+(maxX-minX)*((k%32)+0.5)/32+0.5),z=math.floor(minZ+(maxZ-minZ)*(math.floor(k/32)+0.5)/32+0.5)}
-            local valid=true
-            for _,o in ipairs({{0,0},{1,0},{-1,0},{0,1},{0,-1},{0.71,0.71},{-0.71,0.71},{0.71,-0.71},{-0.71,-0.71}}) do
-                if not ground.zoneInside(vertices,{x=p.x+o[1]*rad,z=p.z+o[2]*rad}) then valid=false;break end
-            end
+            local valid=ground.zoneFits(vertices,p,rad)
             if valid then
                 for _,q in ipairs(placed) do if distance(p,q)<(rad+q.rad+4)^2 then valid=false;break end end
             end
@@ -247,5 +302,5 @@ function ground.zoneDeploy(b,q)
     if site==0 and farp then
         return ground.manualDeploy(b,{site=0,items=items,request=q.request})
     end
-    return ground.manualDeploy(b,{actualSite=site,site=site>=5000 and site-5000 or 0,deployZone=q.zone,items=items,request=q.request})
+    return ground.manualDeploy(b,{actualSite=site,site=site>=5000 and site-5000 or 0,deployZone=q.zone,vertices=v,items=items,request=q.request})
 end

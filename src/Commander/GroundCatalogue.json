@@ -585,7 +585,7 @@
       "id": "ammo_truck",
       "label": "M818 ammunition truck",
       "category": "Logistics",
-      "points": 80,
+      "points": 0,
       "status": "single_unit_runtime_candidate",
       "native": "M 818",
       "faction": "blue",
@@ -635,7 +635,7 @@
     "red_model": "Ural-375",
     "mode": "native",
     "automatic": "construction_only",
-    "replacement_points": 80,
+    "replacement_points": 0,
     "coverage_hint_m": 200
   },
   "farp": {

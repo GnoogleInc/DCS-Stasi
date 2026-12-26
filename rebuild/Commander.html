@@ -1285,6 +1285,7 @@ function mapGroundPanel(g,selectedSite){
  (components.length?'<div class="component-list"><p><strong>'+esc(system.label)+'</strong> · quantities to <em>add</em>, not replace</p><div class="stock-links"><button id="groundSelectAll">Preset quantities</button><button id="groundSelectNone">Set all to zero</button></div>'+
  components.map((c,i)=>'<label style="display:flex;gap:8px;align-items:center;margin:8px 0"><input style="width:64px" type="number" min="0" max="24" step="1" data-ground-count="'+i+'" value="'+groundZoneCounts[system.id][i]+'"><span>'+esc(c.native)+'</span><small>'+number(c.item.points)+' supplies each · '+liveRows.filter(u=>u.type===c.native).length+' assigned to zone group</small></label>').join('')+'</div>':'<p>No placeable components.</p>')+
  '<p>'+total+' additional unit(s) · '+number(cost)+' supplies'+(zone?.site>=5000?' from selected FARP':' from HQ construction stock')+'</p>'+
+ '<p>Free M818 ammunition trucks are included with ground units. Each deployment checks the whole zone for 200 m coverage.</p>'+
  '<button id="groundZoneDeploy" '+(enabled&&permitted?'':'disabled')+'>Add equipment to zone</button>'+
  (zone&&!zone.local&&zone.site===0?'<p>Zone must be within a friendly location to add ground equipment. A field FARP is subject to local field supply checks.</p>':'')+
  (total>24?'<p>Maximum 24 additions per order. Submit another order to expand further.</p>':'')+

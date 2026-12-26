@@ -1,5 +1,5 @@
 -- Native game construction. Candidate models are checked at runtime.
-local ground={manual=__MANUAL__,recipes=__RECIPES__,packages=__PACKAGES__,build=__BUILD__,hq=__HQ__,limit=__LIMIT__,radius=__RADIUS__,
+local ground={ammoRange=__AMMO_RANGE__,manual=__MANUAL__,recipes=__RECIPES__,packages=__PACKAGES__,build=__BUILD__,hq=__HQ__,limit=__LIMIT__,radius=__RADIUS__,
     records={},credit=0,seen={},queue={},blocked=false}
 function ground.cost(records)
     local total=0
@@ -107,7 +107,7 @@ function ground.parse(raw,credit)
     end
     local zoneCounts={}
     for _,r in ipairs(records) do
-        if r.zone and r.alive then
+        if r.zone and r.alive and r.recipe~="ammo_truck" then
             local key=r.site..":"..r.zone
             local group=zoneCounts[key] or {n=0,fire=false}
             group.n=group.n+1;group.fire=group.fire or ground.recipes[r.recipe].fireSupport
@@ -454,7 +454,12 @@ function ground.zoneFinish(t,success,detail)
                 r.spawnAmmo=ground.ammoSignature(Unit.getByName(name))
             end
         end
-        for _,r in ipairs(t.additions) do ground.records[r.id]=r end
+        local trucks=0
+        for _,r in ipairs(t.additions) do
+            ground.records[r.id]=r
+            if r.recipe=="ammo_truck" then trucks=trucks+1 end
+        end
+        if trucks>0 then detail=detail.." | Free M818s added: "..trucks end
         checkpointRequested=true
     end
     for _,r in ipairs(t.merge and t.merge.records or {}) do r.regrouping=nil end
@@ -500,7 +505,7 @@ function ground.zoneMergePoll(now,mutate)
         end
     elseif t.phase=="verify" then
         if now>=t.after and ground.zoneVerified(t,false) then
-            ground.zoneFinish(t,true,"Placed "..#t.additions.." selected items in the shared deploy zone group");return false
+            ground.zoneFinish(t,true,"Placed "..#t.additions.." units including support in the shared deploy zone group");return false
         elseif now>=t.deadline and mutate then
             -- A failed creation may have left some native objects. Clear the
             -- attempted replacement only, then restore the saved old group.
@@ -608,7 +613,8 @@ function ground.repair(b,q)
     if not ok or result~="ok" or not checked or not full then
         ground.blocked=true;ground.recoveryReply(q,"review","Native repair not verified; no supply charge; construction paused");return true
     end
-    r.health=10000;r.repairSpent=(r.repairSpent or 0)+cost
+    r.health=10000
+    if cost>0 then r.repairSpent=(r.repairSpent or 0)+cost end
     checkpointRequested=true
     ground.recoveryReply(q,"applied","Repaired #"..r.id.." | "..cost.." supplies pending save")
     return true
@@ -695,7 +701,7 @@ function ground.hasAmmoSupplier(r)
     for _,candidate in ipairs(ground.records) do
         if candidate.alive and candidate.spawned and ground.recipes[candidate.recipe].native=="M 818" then
             local u=Unit.getByName(ground.name(candidate.id).." 1")
-            if u and u:isExist() and u:getLife()>0 and u:getCoalition()==BLUE and distance(r,u:getPoint())<=200^2 then return true end
+            if u and u:isExist() and u:getLife()>0 and u:getCoalition()==BLUE and distance(r,u:getPoint())<=ground.ammoRange^2 then return true end
         end
     end
     return false
@@ -704,7 +710,7 @@ function ground.provisionAmmo(b,r)
     if ground.hasAmmoSupplier(r) then return end
     local recipe=ground.recipes.ammo_truck
     if #ground.records>=ground.buildLimit() or ground.siteAvailable(r.site)<recipe.points then
-        ground.say("No nearby ammunition truck; build ammo_truck when supplies permit");return
+        ground.say("No construction slot for the free ammunition truck");return
     end
     local desc=Unit.getDescByName(recipe.native)
     if not desc or desc.category~=Unit.Category.GROUND_UNIT then ground.say("Native ammunition truck unavailable");return end
@@ -1603,8 +1609,7 @@ function ground.manualDeploy(b,q)
     if #ground.records+#records>ground.buildLimit() or ground.siteAvailable(site)<cost then
         debugAck(q.request,"rejected","Insufficient supplies or construction slots");return false
     end
-    -- Spawn uses exact coordinates and validates every object. No search,
-    -- automatic displacement, generated support units or preset package.
+    -- Keep all purchased positions fixed while planning zone support.
     local merged,waiting=nil,nil
     local toSpawn=records
     local zone=records[1].zone
@@ -1614,15 +1619,21 @@ function ground.manualDeploy(b,q)
         local existing=0
         for _,r in ipairs(ground.records) do
             if r.alive and r.site==site and r.zone==zone then
-                existing=existing+1;fire=fire or ground.recipes[r.recipe].fireSupport
+                if r.recipe~="ammo_truck" then existing=existing+1 end;fire=fire or ground.recipes[r.recipe].fireSupport
             end
         end
-        if fire and existing+#records>1 then
+        local selected=0
+        for _,r in ipairs(records) do if r.recipe~="ammo_truck" then selected=selected+1 end end
+        if fire and existing+selected>1 then
             debugAck(q.request,"rejected","Dedicated fire-support equipment requires its own deploy zone");return false
         end
     end
     if zone or defenceDraft then
         local merge,reason=ground.siteMerge(site,zone)
+        if zone and merge then
+            local covered,why=ground.coverZone(b,q.vertices,site,zone,records,merge)
+            if not covered then debugAck(q.request,"rejected",why);return false end
+        end
         if merge and #merge.records>0 then
             merged=merge;toSpawn={}
             for _,r in ipairs(merge.records) do toSpawn[#toSpawn+1]=r end
@@ -1657,7 +1668,14 @@ function ground.fireOrder(q)
         debugAck(q.request,"rejected","Select a live player-owned game fire support unit");return false
     end
     local g=u:getGroup()
-    local c=g and g:isExist() and #g:getUnits()==1 and g:getController()
+    local c=g and g:isExist() and g:getController()
+    if c then
+        for _,member in ipairs(g:getUnits()) do
+            if member:getName()~=u:getName() and (not r.zone or member:getTypeName()~=ground.recipes.ammo_truck.native) then
+                c=nil;break
+            end
+        end
+    end
     if not c then debugAck(q.request,"rejected","Dedicated native game group unavailable");return false end
     if #q.firePoints==0 then
         if c:resetTask()==false then debugAck(q.request,"rejected","Native game order could not be cancelled");return false end

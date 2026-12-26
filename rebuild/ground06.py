@@ -210,7 +210,7 @@ def validate(records,territory):
         if r['alive'] and 'zone' in r:
             zone_members.setdefault((r['site'],r['zone']),[]).append(r)
     for members in zone_members.values():
-        if len(members)>1 and any(RECIPES[r['recipe']].get('fire_support') for r in members):
+        if sum(r['recipe']!='ammo_truck' for r in members)>1 and any(RECIPES[r['recipe']].get('fire_support') for r in members):
             raise ValueError('Dedicated fire support requires its own zone')
     return [dict(r) for r in records]
 
@@ -312,7 +312,7 @@ def runtime():
     unit_caps='{'+','.join('['+json.dumps(k)+']='+str(v) for k,v in RULES['transport']['unit_capacity_kg'].items())+'}'
     return ((ROOT/'rebuild/lua/ground_construction.lua').read_text(encoding='ascii')
             .replace('__MANUAL__','{'+','.join('['+json.dumps(k)+']=true' for k in sorted(MANUAL))+'}').replace('__RECIPES__',recipes).replace('__PACKAGES__',packages).replace('__BUILD__',build).replace('__HQ__',HQ)
-            .replace('__LIMIT__',str(LIMIT)).replace('__RADIUS__',str(RULES['deployment']['radius_m'])).replace('-- DEPLOY_ZONES', (ROOT/'rebuild/lua/deploy_zones.lua').read_text(encoding='ascii'))) + '\n' + (ROOT/'rebuild/lua/supply_transport.lua').read_text(encoding='ascii').replace('__CARRIERS__',carriers).replace('__AMOUNTS__',amounts).replace('__UNIT_CARGO__',unit_cargo).replace('__UNIT_CAPS__',unit_caps) + '\n' + (ROOT/'rebuild/lua/field_services.lua').read_text(encoding='ascii')
+            .replace('__AMMO_RANGE__',str(RULES['resupply']['coverage_hint_m'])).replace('__LIMIT__',str(LIMIT)).replace('__RADIUS__',str(RULES['deployment']['radius_m'])).replace('-- DEPLOY_ZONES', (ROOT/'rebuild/lua/deploy_zones.lua').read_text(encoding='ascii'))) + '\n' + (ROOT/'rebuild/lua/supply_transport.lua').read_text(encoding='ascii').replace('__CARRIERS__',carriers).replace('__AMOUNTS__',amounts).replace('__UNIT_CARGO__',unit_cargo).replace('__UNIT_CAPS__',unit_caps) + '\n' + (ROOT/'rebuild/lua/field_services.lua').read_text(encoding='ascii')
 
 
 def fingerprint():

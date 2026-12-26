@@ -18,7 +18,13 @@ and save/rehost in that order. Fix failures in these systems before expanding
 the engine or optimising further. No native DCS verification is claimed for
 offline fixtures.
 
-## Current test · Foundation 06a91
+## Current test · Foundation 06a92
+
+Start a fresh campaign. Deploying or expanding a friendly ground zone checks every live member against M818 trucks in that zone. The planner uses the catalogue's 200 m coverage radius and adds free trucks in the same group. Free trucks use construction slots but do not count towards the 24 requested items. Unsafe or incomplete layouts are rejected before replacing the group. Markers alone spawn nothing. Static FARP foundations keep their separate service package.
+
+Coverage is checked at deployment time. Combat losses and subsequent movement can leave gaps. Order a free replacement or expand the zone to recalculate coverage. Actual rearming is handled by DCS.
+
+### Foundation 06a91
 
 Start a fresh campaign. Previous saves are retained. Purchased fixed-wing aircraft arrive separately and are removed on confirmed touchdown at the receiving base. The fleet credits each aircraft once its removal is confirmed. Cargo and helicopter deliveries retain their existing procedures. The weapons balance appears for five seconds on slot entry and after a new charge.
 
