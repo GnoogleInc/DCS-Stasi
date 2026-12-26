@@ -1,4 +1,5 @@
 """Bounded DCS map telemetry and a dependency-free, host-rendered relief map."""
+import native_campaign as native
 import re
 import struct
 import threading
@@ -28,14 +29,17 @@ def tracks(session, flights, lines):
         if not row or 'path' in row or row['seconds'] != int(m[2]):
             continue
         try:
-            points = []
-            for raw in m[5].split(b','):
-                if len(points) >= 129 or len(raw)>32:
-                    raise ValueError
-                x,z,y,speed = map(int,raw.split(b':'))
-                if max(abs(x),abs(z))>1000000 or not -1000<=y<=50000 or not 0<=speed<=1500:
-                    raise ValueError
-                points.append(dict(x=x,z=z,y=y,speed=speed))
+            if native.lib:
+                points = native.route(m[5])
+            else:
+                points = []
+                for raw in m[5].split(b','):
+                    if len(points) >= 129 or len(raw)>32:
+                        raise ValueError
+                    x,z,y,speed = map(int,raw.split(b':'))
+                    if max(abs(x),abs(z))>1000000 or not -1000<=y<=50000 or not 0<=speed<=1500:
+                        raise ValueError
+                    points.append(dict(x=x,z=z,y=y,speed=speed))
             if 2<=len(points) and int(m[4])<len(points):
                 row.update(position=points[0],path=points[1:],workIndex=int(m[4]))
         except ValueError:
@@ -66,6 +70,12 @@ def journeys(session, elapsed, lines):
 def relief(rows):
     def chunk(name,data):
         return struct.pack('>I',len(data))+name+data+struct.pack('>I',zlib.crc32(name+data))
+    pixels=native.pixels(rows,native.lib) if native.lib else _pixels(rows)
+    return (b'\x89PNG\r\n\x1a\n'+chunk(b'IHDR',struct.pack('>IIBBBBB',224,224,8,6,0,0,0))+
+            chunk(b'IDAT',zlib.compress(pixels,3))+chunk(b'IEND',b''))
+
+
+def _pixels(rows):
     pixels=bytearray()
     above=None
     for i in range(224):
@@ -82,8 +92,7 @@ def relief(rows):
                     shade=max(-17,min(22,slope*2))
                     pixels.extend((39+h+shade,61+h//2+shade,57+h//2+shade,255))
         above=row
-    return (b'\x89PNG\r\n\x1a\n'+chunk(b'IHDR',struct.pack('>IIBBBBB',224,224,8,6,0,0,0))+
-            chunk(b'IDAT',zlib.compress(pixels,3))+chunk(b'IEND',b''))
+    return pixels
 
 
 class Terrain:

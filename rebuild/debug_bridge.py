@@ -1,4 +1,5 @@
 """Local host-only typed debug bridge. No arbitrary commands or mission file access."""
+import native_campaign as native
 import logging
 import json
 import market03
@@ -186,7 +187,7 @@ class DebugBridge:
         if end<0:
             return []
         # Every report consumed by this bridge and the unit map is tagged.
-        return [line for line in raw[:end+1].splitlines() if b'[STASI-' in line]
+        return native.read_log(raw[:end+1])
 
     def _progress(self):
         if self.last['result'] == 'queued':
@@ -233,6 +234,8 @@ class DebugBridge:
             snapshot=self.reader.snapshot()
         if lines is None:
             lines=self._read()
+        if isinstance(lines,native.Reports):
+            lines=lines.control
         session=None
         for line in reversed(lines):
             m=READY.search(line)
@@ -642,7 +645,7 @@ class DebugBridge:
         prefix=re.escape(release.prefix())+rb'fire '
         index=re.compile(prefix+rb'orders ([a-f0-9]{32}) (\d+) ([0-9,]+|none)\r?$')
         row=re.compile(prefix+rb'order ([a-f0-9]{32}) (\d+) (\d+) ([-0-9:,]+)\r?$')
-        for i in range(len(lines)-1,-1,-1):
+        for i in native.reverse_indices(lines,b'fire'):
             m=index.search(lines[i])
             if not m or m[1].decode()!=session: continue
             if not -15<=elapsed-int(m[2])<=30 or m[3]==b'none': return {}
@@ -676,7 +679,7 @@ class DebugBridge:
             x,z,y=map(int,raw.split(b':'))
             if abs(x)>1000000 or abs(z)>1000000 or not -1000<=y<=30000: raise ValueError()
             return dict(x=x,z=z,y=y)
-        for i in range(len(lines)-1,-1,-1):
+        for i in native.reverse_indices(lines,b'capture'):
             m=index.search(lines[i])
             if not m or m[1].decode()!=session: continue
             seconds=int(m[2])

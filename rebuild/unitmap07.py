@@ -1,4 +1,5 @@
 """Read-only DCS native object census, isolated from campaign accounting."""
+import native_campaign as native
 import re
 import zlib
 import release
@@ -10,9 +11,13 @@ MAX_ROWS=5000
 def parse(raw,fog=False):
     if raw==b'none':
         return []
-    rows=raw.split(b'|')
-    if len(raw)>LIMIT or len(rows)>MAX_ROWS:
+    if len(raw)>LIMIT or (count:=raw.count(b'|')+1)>MAX_ROWS:
         raise ValueError('Oversize native census')
+    if native.lib:
+        result=native.units(raw,fog,count)
+        if result is not None:
+            return result
+    rows=raw.split(b'|')
     result=[]
     seen=set()
     for row in rows:

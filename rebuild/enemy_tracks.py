@@ -1,8 +1,10 @@
 """Bounded game contact memory. Native object IDs are session-local only."""
+import native_campaign as native
 import re
 import territory06
 
 SITES={str(s['id']):s for s in territory06.SITES}
+GEOGRAPHY=native.Geography(SITES)
 LIMIT=128
 TTL=1800
 KINDS={'a':'Aircraft','g':'Ground','d':'Air defence','u':'Unidentified'}
@@ -70,6 +72,12 @@ def summary(rows,seconds):
 def review_sites(rows,seconds):
     """Nearest named *search area*, never a claim the contact is in that site."""
     result={}
+    if native.lib:
+        reports=[r for r in rows.values() if r['site']=='0' and 0<=seconds-r['seconds']<900]
+        if reports:
+            for r,key in zip(reports,GEOGRAPHY.nearest(reports)):
+                result[key]=max(result.get(key,0),25*(1-(seconds-r['seconds'])/900))
+        return result
     for r in rows.values():
         age=seconds-r['seconds']
         if r['site']!='0' or not 0<=age<900:

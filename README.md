@@ -18,7 +18,17 @@ and save/rehost in that order. Fix failures in these systems before expanding
 the engine or optimising further. No native DCS verification is claimed for
 offline fixtures.
 
-## Current test · Foundation 06a88
+## Current test · Foundation 06a89
+
+Open **Stasi.exe** from the full checkout with 64-bit Python on Windows. Local and dedicated hosting both use the included Windows x64 campaign DLL and economy worker. Check the host log for **C++ campaign library enabled** and **C++ worker available**. The app still needs Python for hosting, saves and the DCS connection. DCS runs its own Lua mission. This release starts a fresh campaign and leaves existing saves on disk.
+
+The C++ library indexes DCS reports, decodes unit and route data, shades the terrain map, finds nearby sites, scores reconnaissance targets and forecasts repeated campaign events. Commander still enforces admission and fog of war. Save files and command receipts stay under the existing host's control.
+
+The host checks bundled binaries against the source and binary digests in `rebuild/native/campaign.json`. If the library is missing or out of date, the launcher can build a local copy with a C++20 compiler. Python handles the work when the native code is unavailable. Set `STASI_PYTHON_ONLY=1` to disable the new library for comparisons. The separate economy worker keeps its existing fallback.
+
+Developers can regenerate both Windows binaries with `python tools/package_campaign.py` using ziglang 0.13.0. Run `python tests/native06a89.py` for parity checks. Set `STASI_BENCH=1` to time the synthetic workloads.
+
+### Foundation 06a88
 
 The desktop dashboard and Commander share a fixed sidebar. In the browser, the sidebar stays in place as you switch sections. Open **Map → Stock & orders** to buy at HQ, check orders, review supplies or inspect the warehouse. Close the panel to return to the map. This release starts a fresh campaign and leaves previous saves on disk.
 

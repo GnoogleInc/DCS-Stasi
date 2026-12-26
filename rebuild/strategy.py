@@ -1,4 +1,5 @@
 """Persistent Red campaign priorities. All times use the saved mission clock."""
+import native_campaign as native
 from collections import Counter
 import enemy_regions25 as regions
 import enemy_intel13 as intel
@@ -87,6 +88,9 @@ def remember(events, state, now):
 
 
 def forecast(events, now):
+    if native.lib and len(events)<=MAX_EVENTS and type(now) is int and 0<=now<2**53 and all(
+            type(e[k]) is int and 0<=e[k]<2**53 for e in events for k in ('first','last')):
+        return native.prediction(events,now)
     # Learn repeated site transitions. Simultaneous reports have no ordering.
     seq = sorted((e for e in events if e['kind']!='air'), key=lambda e:e['first'])
     if not seq or now-seq[-1]['last'] >= 900:

@@ -4,6 +4,7 @@ Derived entirely from existing persisted game reports and own reserve records.
 No player position census, no new save format, no synthetic combat outcomes.
 The coarse regions are UI/game scheduling buckets, not territorial boundaries.
 """
+import native_campaign as native
 import territory06
 import enemy_intel13
 import enemy_tracks
@@ -154,6 +155,16 @@ def reconnaissance_targets(state, seconds, territory):
     reviews=enemy_tracks.review_sites(state.get("tracks",{}),seconds)
     known.update(reviews)
     recent={k for k,v in reports.items() if k in SITES and 0<=seconds-v['seconds']<TTL}
+    if native.lib and known<=SITES.keys():
+        contacts=enemy_intel13.fresh(intel,seconds)
+        def report(k):
+            contact=contacts.get(k,{})
+            return (k in known,SITES[k]['owner']=='neutral',k in recent,
+                    seconds-reports.get(k,{}).get('seconds',-TTL),
+                    seconds-intel.get(k,{}).get('seconds',-TTL),
+                    min(20,contact.get('air',0)*4)+min(24,contact.get('airDefence',0)*12),
+                    reviews.get(k,0),importance(k),k==hq,k in pending)
+        return enemy_tracks.GEOGRAPHY.targets(report)
     # Neutral opening locations near a known event merit reconnaissance;
     # the actual current owner of a previously neutral site is not consulted.
     for k,s in SITES.items():

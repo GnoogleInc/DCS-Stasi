@@ -1,4 +1,5 @@
 """Stasi Commander. Read-only campaign data and optional local host debug bridge."""
+import native_campaign as native
 from debug_bridge import GROUND_ACTIONS
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from pathlib import Path
@@ -143,14 +144,14 @@ def intelligence_snapshot(debug, status, lines, elapsed):
                     redIntelligence=None, blueIntelligence=None)
     session = status['session']
     return dict(
-        enemyObjectives=debug.enemy_objectives(session, elapsed, lines),
-        enemyPresence=debug.enemy_presence(session, elapsed, lines),
-        enemyHoldReasons=debug.enemy_hold_reasons(session, lines),
-        enemyOperationPlans=debug.enemy_operation_plans(session, elapsed, lines),
-        enemySectorAlerts=debug.enemy_sector_alerts(session, elapsed, lines),
-        enemyLiveFlights=debug.enemy_live_flights(session, elapsed, lines),
-        redIntelligence=debug.red_intelligence(session, elapsed, lines),
-        blueIntelligence=debug.blue_intelligence(session, elapsed, lines),
+        enemyObjectives=debug.enemy_objectives(session, elapsed, native.select(lines,b'red objectives')),
+        enemyPresence=debug.enemy_presence(session, elapsed, native.select(lines,b'red presence')),
+        enemyHoldReasons=debug.enemy_hold_reasons(session, native.select(lines,b'red hold')),
+        enemyOperationPlans=debug.enemy_operation_plans(session, elapsed, native.select(lines,b'red operation')),
+        enemySectorAlerts=debug.enemy_sector_alerts(session, elapsed, native.select(lines,b'red sector')),
+        enemyLiveFlights=debug.enemy_live_flights(session, elapsed, native.select(lines,b'red live')),
+        redIntelligence=debug.red_intelligence(session, elapsed, native.select(lines,b'red intel')),
+        blueIntelligence=debug.blue_intelligence(session, elapsed, native.select(lines,b'blue intel')),
     )
 
 
@@ -163,23 +164,23 @@ def map_snapshot(debug, status, lines, data):
     fog = data.get('fogOfWar', True)
     units = None
     if live and data.get('release') == release.CURRENT:
-        units = unitmap07.latest(lines, session, elapsed, fog)
+        units = unitmap07.latest(native.select(lines,b'unitmap'), session, elapsed, fog)
     ground = dict(session=session, enabled=enabled, results=dict(debug.ground_results),
                   last=last if last and last.get('action') in GROUND_ACTIONS else None)
     recovery = dict(session=session, enabled=bool(units and enabled),
                     last=last if last and last.get('action') in ('recover', 'repair') else None)
     return dict(
         groundControl=ground, recoveryControl=recovery, unitMap=units,
-        garrisons=debug.garrison_status(session, lines),
-        garrisonDetails=debug.garrison_details(session, lines) if admitted and fog is False else {},
-        captures=debug.capture_status(session, lines),
-        civilianTraffic=debug.civilian_status(session, lines),
-        airbaseBounds=debug.airbase_bounds(session, lines) if admitted else {},
-        airbaseLayouts=debug.airbase_layouts(session, lines) if admitted else {},
+        garrisons=debug.garrison_status(session, native.select(lines,b'garrison status')),
+        garrisonDetails=debug.garrison_details(session, native.select(lines,b'garrison detail')) if admitted and fog is False else {},
+        captures=debug.capture_status(session, native.select(lines,b'capture')),
+        civilianTraffic=debug.civilian_status(session, native.select(lines,b'civilian')),
+        airbaseBounds=debug.airbase_bounds(session, native.select(lines,b'airbase bounds')) if admitted else {},
+        airbaseLayouts=debug.airbase_layouts(session, native.select(lines,b'airbase layout')) if admitted else {},
         fireOrders=debug.fire_orders(session, elapsed, lines) if admitted and live else {},
-        journeys=commander_map.journeys(session,elapsed,lines) if admitted and live else [],
+        journeys=commander_map.journeys(session,elapsed,native.select(lines,b'blue journeys')) if admitted and live else [],
         captureRoutes=debug.capture_routes(session, elapsed, lines) if admitted and live else [],
-        deployZones=debug.deploy_zones(session, lines) if admitted and live else [],
+        deployZones=debug.deploy_zones(session, native.select(lines,b'deploy')) if admitted and live else [],
     )
 
 
@@ -228,9 +229,9 @@ def connection(reader, debug, include_debug=False):
             data.update(intelligence_snapshot(debug, status, lines, data.get('elapsed')))
             if data['admitted'] and status['session'] and data['hook']=='active' and data.get('status')=='recent':
                 if hasattr(reader,'terrain'):
-                    data['terrainRows']=reader.terrain.collect(status['session'],lines)
+                    data['terrainRows']=reader.terrain.collect(status['session'],native.select(lines,b'terrain'))
                 if data.get('fogOfWar') is False:
-                    commander_map.tracks(status['session'],data['enemyLiveFlights'],lines)
+                    commander_map.tracks(status['session'],data['enemyLiveFlights'],native.select(lines,b'red path'))
             if include_debug:
                 data['debug']=status
             last = status['last']
