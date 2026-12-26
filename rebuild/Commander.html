@@ -225,6 +225,15 @@ function nav(){
   jump.value=parentTab(tab);
   $('body').setAttribute('aria-label',tab);
 }
+let desktopParent='';
+window.addEventListener('message',event=>{
+ if(window.parent===window||event.source!==window.parent||!/^http:\/\/127\.0\.0\.1:\d+$/.test(event.origin))return;
+ if(!['Map','Campaign','Enemy'].includes(event.data?.tab))return;
+ desktopParent=event.origin;
+ const site=event.data.tab==='Map'&&siteCatalogue.find(s=>s.id===event.data.site);
+ if(site&&!mapEditing())focusBase(site);
+ else openSection(event.data.tab);
+});
 function header(){
   const s=state||{},live=!networkError&&s.status==='recent'&&s.hook==='active',historical=s.status==='historical',stale=s.status==='stale';
   $('connection').textContent=networkError?'Web server offline · Check the Stasi Commander window and Commander.log':
@@ -252,6 +261,15 @@ function header(){
   $('status').textContent=s.status==='preview'?'Offline preview · read only':networkError?'Commander connection lost — showing last report':s.startup==='ready'&&!live?'Slots unlocked · Mission heartbeat unavailable — check DCS':s.startup?startupText[s.startup]+(s.startup==='ready'&&live?' · Heartbeat '+number(Math.floor(s.age||0))+'s ago':''):live?'Recent mission heartbeat · '+number(Math.floor(s.age||0))+'s ago':historical?'Historical report — waiting for a new heartbeat':stale?'Stale report · '+number(Math.floor(s.age||0))+'s ago':s.message||'Waiting for DCS';
   $('notice').textContent=(live?'Recent session data':networkError||stale||historical?'Last reported data — not live':'No current session data')+' · '+(s.autosave||'Waiting for campaign storage');
   $('topMetrics').innerHTML=[['Treasury',money(s.cash)],['Headquarters',s.hq||'—'],['Available aircraft',number(s.available)],['Aircraft on ramp',number(s.parked)]].map(([k,v])=>'<div class="metric"><small>'+esc(k)+'</small><strong>'+esc(v)+'</strong></div>').join('');
+ if(desktopParent){
+  const sites=Object.values(s.territory||{});
+  const activity=activeJourneys().map(j=>({site:j.site,label:'Capture · '+siteName(j.site)+' · '+j.mode+' · '+j.phase}));
+  if(redVisible())for(const o of (s.enemyObjectives||[]).filter(o=>o.site&&o.status==='selected').slice(0,3)){
+   activity.push({site:o.site,label:'Red · '+o.action.toUpperCase()+' · '+siteName(o.site)+' · '+o.reason.replaceAll('-',' ')});
+  }
+  window.parent.postMessage({type:'campaign',activity,status:$('status').textContent,save:$('notice').textContent,elapsed:s.elapsed,
+   cash:s.cash,aircraft:s.available,blue:sites.filter(v=>v==='blue').length,red:sites.filter(v=>v==='red').length,teams:s.journeys?.length},desktopParent);
+ }
 }
 const pendingStates=new Set(['submitted','queued','dispatched','applied','inbound','parked','landed','retiring','restart','delivered']);
 function incoming(kind,key){

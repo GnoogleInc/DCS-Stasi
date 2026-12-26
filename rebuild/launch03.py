@@ -171,7 +171,7 @@ def lan_binding(value):
     return value,secrets.token_urlsafe(18)
 
 
-def main():
+def main(argv=None,desktop=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--dcs", type=Path, help="DCS executable or installation folder (dedicated mode)")
     parser.add_argument("--log", type=Path, help="Override the normal client log path (not used in dedicated mode)")
@@ -186,7 +186,8 @@ def main():
     parser.add_argument("--port", type=int, default=8765)
     parser.add_argument("--lan", nargs="?", const="auto", metavar="ADDRESS", help="Allow private LAN access with temporary browser credentials. Optionally specify the host IPv4 address.")
     parser.add_argument("--fog-of-war", action="store_true", help="Normal campaign: native F10 fog of war. Default is unrestricted development visibility.")
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
+    args.desktop=desktop
     if os.name != "nt":
         raise RuntimeError("This launcher is intended for Windows.")
     if sys.version_info < (3, 9):
@@ -235,9 +236,9 @@ def main():
             report("Civilian arrival liveries: "+(", ".join(
                 k+" ["+", ".join(v)+"]" for k,v in debug.arrival_liveries.items()) or "none found; using DCS defaults"))
             server.RequestHandlerClass=handler(reader,debug,lan_address=lan_address,lan_password=password)
-            with installed_debug_hook(debug), autosave(debug):
+            with installed_debug_hook(debug), autosave(debug,desktop.stage if desktop else None):
                 campaign=debug.campaign
-                if campaign.world_error and not campaign.blocked:
+                if campaign.world_error and (desktop or not campaign.blocked):
                     raise RuntimeError(campaign.world_error)
                 with ExitStack() as local:
                     if lan_address:
@@ -275,6 +276,7 @@ def run_server(server,args,mission,reader,password=None):
             try: open_app(server.server_port)
             except OSError: report(f"Open http://127.0.0.1:{server.server_port} on this computer.")
         game_address=getattr(args,'game_address',server.server_address[0])
+        desktop=getattr(args,"desktop",None)
         game_password=None
         if mission:
             if args.dedicated:
@@ -300,11 +302,14 @@ def run_server(server,args,mission,reader,password=None):
             dcs = subprocess.Popen(command, cwd=str(args.dcs.resolve().parent))
             report(f"Launched {args.dcs} (PID {dcs.pid})")
         except OSError as exc:
-            if args.dedicated:
-                raise RuntimeError(f"Could not start dedicated server: {exc}") from exc
+            if args.dedicated or desktop:
+                raise RuntimeError(f"Could not start DCS: {exc}") from exc
             report(f"Start DCS manually. Could not launch {args.dcs}: {exc}")
         try:
-            if not args.dedicated:
+            if desktop:
+                desktop.started(mission,server.server_port,url if password else None,password,
+                                game_address,game_password,reader)
+            elif not args.dedicated:
                 webbrowser.open(url)
         except Exception as exc:
             print("Open Commander manually:", url, "(", exc, ")", flush=True)

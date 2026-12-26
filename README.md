@@ -18,7 +18,13 @@ and save/rehost in that order. Fix failures in these systems before expanding
 the engine or optimising further. No native DCS verification is claimed for
 offline fixtures.
 
-## Current test · Foundation 06a86
+## Current test · Foundation 06a87
+
+[Desktop dashboard, save selection and local or dedicated hosting](docs/native06a87.md)
+
+Open **Stasi.exe** in the full checkout. Choose a campaign, then host locally or start the dedicated server. The strategic map and Commander controls stay inside the app. Dedicated mode can also open a browser and share Commander on your trusted LAN. This release uses a fresh save folder.
+
+### Foundation 06a86
 
 [Windows app, laptop hosting, map orders and Red AI overlay](docs/native06a86.md)
 

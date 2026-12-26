@@ -682,12 +682,14 @@ class Campaign(Management,world04.HostWorld):
 
 
 @contextmanager
-def autosave(bridge):
+def autosave(bridge, select_campaign=None):
     campaign=bridge.campaign=Campaign(bridge)
     campaign.setup_world()
     from development_build import fingerprint
     if campaign.stage_development_build(fingerprint()):
         logging.info('New development build: fresh campaign selected; previous saves retained')
+    if select_campaign is not None:
+        select_campaign(campaign)
     campaign.refresh_world()
     # Ignore the previous run's log. DCS rotates or truncates at startup.
     try:
