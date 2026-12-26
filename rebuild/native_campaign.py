@@ -20,14 +20,14 @@ def prepare(report):
         return
     if lib is not None:
         return
-    from economy_worker import compile_target
+    from native_bundle import compile_library
     source = ROOT / 'next/engine/campaign.cpp'
     try:
         version = source_digest(source)[:16]
         suffix = '.dll' if sys.platform == 'win32' else '.so'
         name = f'StasiCampaign-{version}-{ct.sizeof(ct.c_void_p)*8}{suffix}'
         path = packaged(source, 'StasiCampaign.dll') or ROOT / 'out/stasi-next' / name
-        if not path.exists() and not compile_target(report, source, name, shared=True):
+        if not path.exists() and not compile_library(report, source, name):
             return
         dll = ct.CDLL(str(path))
         if dll.campaign_abi() != 1:

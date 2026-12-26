@@ -21,7 +21,6 @@ from http.server import ThreadingHTTPServer
 
 import release
 import dedicated_host
-from economy_worker import prepare_worker
 import native_campaign
 import liveries07
 from commander03 import Reader, default_log, handler, CONFIG, private_ipv4
@@ -221,7 +220,7 @@ def main(argv=None,desktop=None):
             raise RuntimeError("Close DCS and its updater before launching Stasi.")
         if args.dedicated:
             args.dcs=dedicated_host.server_executable(args.log.parent.parent,args.dcs)
-        prepare_worker(report)
+        report("Campaign economy: in-process Python")
         native_campaign.prepare(report)
         # Bind before starting DCS; never attach to or kill an unrelated server.
         reader=Reader(args.log)

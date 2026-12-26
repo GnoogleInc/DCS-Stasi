@@ -18,7 +18,11 @@ and save/rehost in that order. Fix failures in these systems before expanding
 the engine or optimising further. No native DCS verification is claimed for
 offline fixtures.
 
-## Current test · Foundation 06a93
+## Current test · Foundation 06a94
+
+Safe Web blocked a previous ZIP download and identified StasiWorker.exe. The detection is unresolved. Leave any flagged files quarantined. This version removes that executable from the checkout and release packaging. Local and dedicated hosts perform income and site policy calculations directly in Python. They no longer search for, build or launch the standalone economy worker. The separate campaign DLL is unchanged. Start a fresh campaign. Previous saves stay on disk.
+
+### Foundation 06a93
 
 Start a fresh campaign. Red ground units inside Red-owned sites now share free Ural-375 ammunition trucks within the same 200 m planning radius as Blue. The mission checks actual ground positions, including existing trucks and newly arrived units. Support is added in small batches when the mission can safely spawn units. Blocked terrain is logged and retried. DCS controls actual rearming.
 
@@ -48,11 +52,11 @@ Use **Map → Red AI** with fog of war off to inspect priority reasons, forecast
 
 ### Foundation 06a89
 
-Open **Stasi.exe** from the full checkout with 64-bit Python on Windows. Local and dedicated hosting both use the included Windows x64 campaign DLL and economy worker. Check the host log for **C++ campaign library enabled** and **C++ worker available**. The app still needs Python for hosting, saves and the DCS connection. DCS runs its own Lua mission. This release starts a fresh campaign and leaves existing saves on disk.
+Open **Stasi.exe** from the full checkout with 64-bit Python on Windows. Local and dedicated hosting both use the included Windows x64 campaign DLL. Check the host log for **C++ campaign library enabled**. The app still needs Python for hosting, saves and the DCS connection. DCS runs its own Lua mission. This release starts a fresh campaign and leaves existing saves on disk.
 
 The C++ library indexes DCS reports, decodes unit and route data, shades the terrain map, finds nearby sites, scores reconnaissance targets and forecasts repeated campaign events. Commander still enforces admission and fog of war. Save files and command receipts stay under the existing host's control.
 
-The host checks bundled binaries against the source and binary digests in `rebuild/native/campaign.json`. If the library is missing or out of date, the launcher can build a local copy with a C++20 compiler. Python handles the work when the native code is unavailable. Set `STASI_PYTHON_ONLY=1` to disable the new library for comparisons. The separate economy worker keeps its existing fallback.
+The host checks bundled binaries against the source and binary digests in `rebuild/native/campaign.json`. If the library is missing or out of date, the launcher can build a local copy with a C++20 compiler. Python handles the work when the native code is unavailable. Set `STASI_PYTHON_ONLY=1` to disable the new library for comparisons.
 
 Developers can regenerate both Windows binaries with `python tools/package_campaign.py` using ziglang 0.13.0. Run `python tests/native06a89.py` for parity checks. Set `STASI_BENCH=1` to time the synthetic workloads.
 

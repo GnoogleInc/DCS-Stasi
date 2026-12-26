@@ -6,7 +6,6 @@ import world04
 import inventory05
 import economy05
 import player_economy
-from economy_worker import EconomyWorker
 import enemy06
 import enemy07
 import enemy_loadout09
@@ -658,16 +657,6 @@ class Campaign(Management,world04.HostWorld):
                 logging.exception('Campaign persistence failure')
 
     def watch(self,stop):
-        with EconomyWorker() as worker:
-            self.calculate_income=worker.income
-            self.calculate_policy=worker.policy
-            try:
-                self.watch_loop(stop)
-            finally:
-                self.calculate_income=economy05.income
-                self.calculate_policy=economy05.site_policy
-
-    def watch_loop(self,stop):
         while True:
             try:
                 self.poll()
