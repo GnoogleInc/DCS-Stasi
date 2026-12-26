@@ -595,8 +595,9 @@
       "id": "ammo_truck_red",
       "label": "Ural-375 ammunition truck",
       "category": "Logistics",
-      "points": 80,
-      "status": "enemy_integration_pending",
+      "points": 0,
+      "status": "site_support",
+      "native": "Ural-375",
       "faction": "red",
       "ammo_supplier": true
     },

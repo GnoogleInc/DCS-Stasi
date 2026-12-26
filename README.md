@@ -18,7 +18,13 @@ and save/rehost in that order. Fix failures in these systems before expanding
 the engine or optimising further. No native DCS verification is claimed for
 offline fixtures.
 
-## Current test · Foundation 06a92
+## Current test · Foundation 06a93
+
+Start a fresh campaign. Red ground units inside Red-owned sites now share free Ural-375 ammunition trucks within the same 200 m planning radius as Blue. The mission checks actual ground positions, including existing trucks and newly arrived units. Support is added in small batches when the mission can safely spawn units. Blocked terrain is logged and retried. DCS controls actual rearming.
+
+Extra service groups cannot hold or capture territory. They retire when defenders unload or ownership changes. A verified truck loss delays replacement in that area for five simulation minutes while the site stays deployed. These extra trucks and their timers are rebuilt on deployment or reload. Paid garrison casualties and aircraft ammunition remain separate.
+
+### Foundation 06a92
 
 Start a fresh campaign. Deploying or expanding a friendly ground zone checks every live member against M818 trucks in that zone. The planner uses the catalogue's 200 m coverage radius and adds free trucks in the same group. Free trucks use construction slots but do not count towards the 24 requested items. Unsafe or incomplete layouts are rejected before replacing the group. Markers alone spawn nothing. Static FARP foundations keep their separate service package.
 

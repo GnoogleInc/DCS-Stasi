@@ -140,9 +140,9 @@ local nextRamp=started+5
 local warned={}
 local retryAt={}
 local lastRampReport=""
-local function log(s) env.info("[STASI-06a92] "..s) end
+local function log(s) env.info("[STASI-06a93] "..s) end
 local function warn(s)
-    if not warned[s] then warned[s]=true;env.warning("[STASI-06a92] "..s) end
+    if not warned[s] then warned[s]=true;env.warning("[STASI-06a93] "..s) end
 end
 -- Generated from sites06.json; legacy Crossfire circle/quad rendering.
 local territoryMap={sites={
@@ -690,7 +690,7 @@ local function status(event)
     local parts={}
     for k,n in pairs(stock) do parts[#parts+1]=k..":"..n end
     table.sort(parts)
-    local line=string.format("[STASI-06a92] elapsed=%.1f %s Rayak | stock=%s | occupied=%d | parked=%d | held=%d | lost=%d",
+    local line=string.format("[STASI-06a93] elapsed=%.1f %s Rayak | stock=%s | occupied=%d | parked=%d | held=%d | lost=%d",
         (terminalTime or timer.getTime()-started+campaignOffset),event,table.concat(parts,","),sum.occupied,sum.parked,sum.held,sum.lost)
     env.info(line);return line
 end
@@ -1030,7 +1030,13 @@ function territoryCapture.ground(side)
                 if u:isExist() and u:getLife()>0 then
                     local p=u:getPoint()
                     assert(point(p),"invalid ground unit point")
-                    if u:getCoalition()==side and not u:inAir() then out[#out+1]=p end
+                    if u:getCoalition()==side and not u:inAir() then
+                        if side~=coalition.side.RED then out[#out+1]=p
+                        elseif not garrison.ammo.groups[g:getName()] then
+                            p.redModel=u:getTypeName()
+                            out[#out+1]=p
+                        end
+                    end
                 end
             end
         end
@@ -1088,6 +1094,7 @@ function territoryCapture.poll(players,now,mutate)
     territoryCapture.nextPoll=now+5
     local ok,blue,red=pcall(function()return territoryCapture.ground(BLUE),territoryCapture.ground(coalition.side.RED)end)
     if not ok then territoryCapture.hold={};warn("capture census unavailable");return false end
+    territoryCapture.redPoints=red;territoryCapture.redAt=now
     local chosen
     for _,s in ipairs(territoryMap.sites) do
         if territoryCapture.eligible(s,blue,red) then
