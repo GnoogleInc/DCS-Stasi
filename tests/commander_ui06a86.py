@@ -42,8 +42,21 @@ with sync_playwright() as pw:
  state['fogOfWar']=True
  page.wait_for_function("!document.querySelector('#deskShapes polyline')")
  assert 'Repeated contacts' not in page.locator('#redPanel').inner_text()
- for name in ('Orders','Supplies','Warehouse','Map'):
+ rail=page.locator('#tabs').bounding_box()
+ assert 'Logistics' not in page.locator('#tabs').inner_text()
+ for name in ('Overview','Ground forces','Enemy','Intelligence','Campaign','Treasury','Quick reference','Debug','Map'):
     page.get_by_role('tab',name=name,exact=True).click()
+    page.locator('.content').evaluate('(e)=>e.scrollTop=500')
+    assert page.locator('#tabs').bounding_box()==rail,name
+ page.click('#mapStock')
+ view=page.locator('#theatre').get_attribute('viewBox')
+ for name in ('Orders','Supplies','Warehouse','Buy'):
+    page.click(f'[data-stock-page="{name}"]')
+    assert page.locator(f'[data-stock-page="{name}"]').get_attribute('aria-pressed')=='true'
+    assert page.locator('#theatre').get_attribute('viewBox')==view
+    assert page.locator('#tabs').bounding_box()==rail
+ assert page.locator('#supplyBuyAmount').is_visible()
+ page.click('#stockClose')
  page.set_viewport_size(dict(width=820,height=800))
  page.click('#toggleCapture')
  assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")

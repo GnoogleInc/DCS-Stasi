@@ -45,6 +45,7 @@ def test_browser(host):
         page.goto(base)
         page.wait_for_function('phase==="idle"')
         assert page.locator('#resume').is_enabled()
+        rail=page.locator('nav').bounding_box()
         page.click('#load')
         page.locator('#list button:enabled').first.click()
         page.click('[data-mode=dedicated]')
@@ -53,9 +54,16 @@ def test_browser(host):
         page.click('#start')
         page.frame_locator('#embed').locator('#theatre').wait_for(timeout=8000)
         assert requests[0]['share'] and requests[0]['mode']=='dedicated'
+        frame=page.frame_locator('#embed')
+        frame.locator('#tabs').wait_for(state='hidden',timeout=5000)
+        frame.locator('#mapStock').click(timeout=5000)
+        frame.locator('#stockClose').wait_for(timeout=5000)
+        assert page.locator('nav').bounding_box()==rail
         page.click('[data-page=Campaign]')
         page.frame_locator('#embed').locator('#campaignDetail').wait_for(timeout=5000)
+        assert page.locator('nav').bounding_box()==rail
         page.click('[data-page=home]')
+        assert page.locator('nav').bounding_box()==rail
         assert 'Test.miz' not in page.locator('#connectionInfo').inner_text()
         host.phase='idle';host.details={}
         page.wait_for_function('phase==="idle"')

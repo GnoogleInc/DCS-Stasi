@@ -18,7 +18,11 @@ and save/rehost in that order. Fix failures in these systems before expanding
 the engine or optimising further. No native DCS verification is claimed for
 offline fixtures.
 
-## Current test · Foundation 06a87
+## Current test · Foundation 06a88
+
+The desktop dashboard and Commander share a fixed sidebar. In the browser, the sidebar stays in place as you switch sections. Open **Map → Stock & orders** to buy at HQ, check orders, review supplies or inspect the warehouse. Close the panel to return to the map. This release starts a fresh campaign and leaves previous saves on disk.
+
+### Foundation 06a87
 
 [Desktop dashboard, save selection and local or dedicated hosting](docs/native06a87.md)
 
