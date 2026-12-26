@@ -9,7 +9,7 @@ import logging
 import time
 from logging.handlers import RotatingFileHandler
 import os
-from contextlib import contextmanager
+from contextlib import contextmanager, ExitStack
 from pathlib import Path
 import subprocess
 import sys
@@ -180,6 +180,8 @@ def main():
     parser.add_argument("--game-port", type=int, default=dedicated_host.SERVER_PORT)
     parser.add_argument("--server-name", default="Stasi Syria")
     parser.add_argument("--max-players", type=int, default=8)
+    parser.add_argument("--private-commander",action="store_true",help="Allow LAN game clients but keep Commander on this computer")
+    parser.add_argument("--app-window",action="store_true",help="Open a laptop Commander window")
     parser.add_argument("--local-only", action="store_true", help="Bind Commander and the game to loopback only (dedicated mode)")
     parser.add_argument("--port", type=int, default=8765)
     parser.add_argument("--lan", nargs="?", const="auto", metavar="ADDRESS", help="Allow private LAN access with temporary browser credentials. Optionally specify the host IPv4 address.")
@@ -221,6 +223,9 @@ def main():
         # Bind before starting DCS; never attach to or kill an unrelated server.
         reader=Reader(args.log)
         address,password=lan_binding(args.lan)
+        args.game_address=address
+        if args.private_commander:
+            address,password='127.0.0.1',None
         lan_address=address if password else None
         with ThreadingHTTPServer((address,args.port),handler(reader,lan_address=lan_address,lan_password=password)) as server:
             debug=DebugBridge(reader,CONFIG['aircraft_prices'])
@@ -234,7 +239,26 @@ def main():
                 campaign=debug.campaign
                 if campaign.world_error and not campaign.blocked:
                     raise RuntimeError(campaign.world_error)
-                return run_server(server,args,campaign.ready_path,reader,password)
+                with ExitStack() as local:
+                    if lan_address:
+                        # Same host and command queue, separate loopback listener.
+                        laptop=local.enter_context(ThreadingHTTPServer(('127.0.0.1',server.server_port),handler(reader,debug)))
+                        worker=threading.Thread(target=laptop.serve_forever,daemon=True)
+                        worker.start()
+                        local.callback(worker.join)
+                        local.callback(laptop.shutdown)
+                        report(f"Laptop Commander: http://127.0.0.1:{server.server_port}")
+                    return run_server(server,args,campaign.ready_path,reader,password)
+
+def open_app(port):
+    url=f'http://127.0.0.1:{port}'
+    for root in ('ProgramFiles(x86)','ProgramFiles','LOCALAPPDATA'):
+        if not os.environ.get(root): continue
+        edge=Path(os.environ[root])/'Microsoft/Edge/Application/msedge.exe'
+        if edge.is_file():
+            subprocess.Popen([str(edge), '--app='+url])
+            return
+    webbrowser.open(url)
 
 def run_server(server,args,mission,reader,password=None):
     thread = threading.Thread(target=server.serve_forever, daemon=True)
@@ -247,12 +271,16 @@ def run_server(server,args,mission,reader,password=None):
             print("Temporary Commander password: "+password,flush=True)
             print("Use only on your trusted private network. Do not forward this port to the internet.",flush=True)
         report(f"Reading: {args.log}")
+        if getattr(args,'app_window',False):
+            try: open_app(server.server_port)
+            except OSError: report(f"Open http://127.0.0.1:{server.server_port} on this computer.")
+        game_address=getattr(args,'game_address',server.server_address[0])
         game_password=None
         if mission:
             if args.dedicated:
-                game_password=dedicated_host.prepare(args.log.parent.parent,mission,server.server_address[0],name=args.server_name,port=args.game_port,players=args.max_players)
+                game_password=dedicated_host.prepare(args.log.parent.parent,mission,game_address,name=args.server_name,port=args.game_port,players=args.max_players)
                 report(f"Dedicated mission: {mission}")
-                report(f"DCS direct connect: {server.server_address[0]}:{args.game_port}")
+                report(f"DCS direct connect: {game_address}:{args.game_port}")
                 print("Temporary DCS game password: "+game_password,flush=True)
                 print("Join as spectator, wait for Campaign READY, then select an aircraft.",flush=True)
             else:

@@ -1171,9 +1171,14 @@ function ground.publishCharterRoutes(now)
     if now<(ground.charterReportAt or 0) then return end
     ground.charterReportAt=now+5
     local seconds=campaignOffset+math.floor(now-started)
+    local journeys={}
     local ids={}
     local function xyz(p)return table.concat({math.floor(p.x+0.5),math.floor(p.z+0.5),math.floor(p.y or 0)},":") end
     for id,j in pairs(ground.captureJobs) do
+        if j.position then
+            local phase=j.deployed and "deployed" or j.missing and "missing" or not j.confirmed and "pending" or j.landing and "landing" or "moving"
+            journeys[#journeys+1]=table.concat({id,j.air and "air" or "ground",phase,math.floor(j.position.x),math.floor(j.position.z)},":")
+        end
         if j.air and j.plan and j.position then
             local nodes={}
             for _,p in ipairs(j.plan) do nodes[#nodes+1]=xyz(p) end
@@ -1182,6 +1187,7 @@ function ground.publishCharterRoutes(now)
             ids[#ids+1]=j.request
         end
     end
+    log("blue journeys "..debugSession.." "..seconds.." "..(#journeys>0 and table.concat(journeys,"|") or "none"))
     log("capture routes "..debugSession.." "..seconds.." "..(#ids>0 and table.concat(ids,",") or "none"))
 end
 -- Depart from an eligible friendly staging point. An airborne charter

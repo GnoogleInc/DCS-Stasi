@@ -140,9 +140,9 @@ local nextRamp=started+5
 local warned={}
 local retryAt={}
 local lastRampReport=""
-local function log(s) env.info("[STASI-06a85] "..s) end
+local function log(s) env.info("[STASI-06a86] "..s) end
 local function warn(s)
-    if not warned[s] then warned[s]=true;env.warning("[STASI-06a85] "..s) end
+    if not warned[s] then warned[s]=true;env.warning("[STASI-06a86] "..s) end
 end
 -- Generated from sites06.json; legacy Crossfire circle/quad rendering.
 local territoryMap={sites={
@@ -690,7 +690,7 @@ local function status(event)
     local parts={}
     for k,n in pairs(stock) do parts[#parts+1]=k..":"..n end
     table.sort(parts)
-    local line=string.format("[STASI-06a85] elapsed=%.1f %s Rayak | stock=%s | occupied=%d | parked=%d | held=%d | lost=%d",
+    local line=string.format("[STASI-06a86] elapsed=%.1f %s Rayak | stock=%s | occupied=%d | parked=%d | held=%d | lost=%d",
         (terminalTime or timer.getTime()-started+campaignOffset),event,table.concat(parts,","),sum.occupied,sum.parked,sum.held,sum.lost)
     env.info(line);return line
 end
@@ -723,6 +723,29 @@ end})
 -- Host debug controls, called via typed hook messages. Native operations run on mission tick.
 local debugSession=""
 for i=1,8 do debugSession=debugSession..string.format("%04x",math.random(0,65535)) end
+-- Sample one row per tick, then replay cached rows for a late host.
+do
+    local rows,index,session={},0,debugSession
+    local alphabet="0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz-_"
+    local function terrain(_,now)
+        if session~=debugSession then session=debugSession;index=0 end
+        if not rows[index] then
+            local row={}
+            for col=0,223 do
+                local p={x=446000-index*4000,y=-446000+col*4000}
+                local h=land.getHeight(p)
+                local water=land.getSurfaceType(p)
+                local band=(water==2 or water==3) and 0 or math.max(1,math.min(63,1+math.floor(h/55)))
+                row[col+1]=alphabet:sub(band+1,band+1)
+            end
+            rows[index]=table.concat(row)
+        end
+        log("terrain "..debugSession.." "..index.." "..rows[index])
+        index=(index+1)%224
+        return now+(rows[223] and 1 or 0.2)
+    end
+    timer.scheduleFunction(terrain,{},timer.getTime()+5)
+end
 local debugQueue={}
 local debugSeen={}
 local debugTotal=0

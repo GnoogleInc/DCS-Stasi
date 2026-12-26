@@ -18,7 +18,13 @@ and save/rehost in that order. Fix failures in these systems before expanding
 the engine or optimising further. No native DCS verification is claimed for
 offline fixtures.
 
-## Current test · Foundation 06a85
+## Current test · Foundation 06a86
+
+[Windows app, laptop hosting, map orders and Red AI overlay](docs/native06a86.md)
+
+On the Windows laptop, open **Stasi.exe** from the full project folder. Keep LAN players enabled and select **Share Commander on my trusted LAN** to use the map from another PC. The dedicated host still requires Python 3.9+ and DCS World Server with Syria. This release starts a new campaign and preserves older save folders.
+
+### Foundation 06a85
 
 [Terrain-aware flight routes, diversions and alternate recovery](docs/native06a85.md)
 

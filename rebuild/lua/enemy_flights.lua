@@ -1221,6 +1221,22 @@ function enemyAir.retaskQrf(now)
     log("Red airborne patrol reassigned "..best.id.." site "..request.site.." members "..#bestMembers)
     return true
 end
+-- DCS mission points use y for east. Live Vec3s use z for east.
+function enemyAir.reportPath(r,at)
+    local owner=r.escort and r.escort.lead or r
+    local route=owner.gameRoute
+    if not route or #route<2 or #route>128 then return end
+    local u=enemyAir.unit(r)
+    if not u then return end
+    local p=u:getPoint()
+    local function node(x,z,h,s)
+        return string.format("%d:%d:%d:%d",math.floor(x),math.floor(z),math.floor(h or 0),math.floor(s or 0))
+    end
+    local points={node(p.x,p.z,p.y,0)}
+    for _,v in ipairs(route) do points[#points+1]=node(v.x,v.y,v.alt,v.speed) end
+    local work=owner.waypointPlan and owner.waypointPlan.workIndex or 0
+    log("red path "..debugSession.." "..at.." "..r.id.." "..work.." "..table.concat(points,","))
+end
 -- Report native presence separately from the durable operations ledger.
 function enemyAir.reportPresence(now)
     if now<(enemyAir.nextPresence or 0) then return end
@@ -1264,6 +1280,7 @@ function enemyAir.reportPresence(now)
             local read,value=pcall(function()return enemyAir.unit(r):getFuel()end)
             if read and finite(value) then fuel=math.max(0,math.min(200,math.floor(value*100+0.5))) end
             local age=r.airborneSince and math.max(0,math.floor(now-r.airborneSince)) or 0
+            if phase~="landed" and phase~="retiring" then pcall(enemyAir.reportPath,r,at) end
             local kind,site=job(r);report(r.id,phase,age,fuel,kind,site,r.waypointPlan,r.returnReason or (not r.returning and r.samDirty and "sam-detected" or nil),r)
         else missing=missing+1 end
     end

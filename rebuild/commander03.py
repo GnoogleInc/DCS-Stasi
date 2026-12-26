@@ -3,6 +3,8 @@ from debug_bridge import GROUND_ACTIONS
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from pathlib import Path
 import logging
+import commander_map
+import gzip
 import market03
 import world04
 import territory06
@@ -52,6 +54,8 @@ def parse_tail(raw):
 
 class Reader:
     def __init__(self,path,clock=time.monotonic):
+        self.shared=commander_map.Snapshot()
+        self.terrain=commander_map.Terrain()
         self.path=Path(path);self.clock=clock;self.key=None;self.seen=None;self.lock=threading.Lock()
     def snapshot(self):
         with self.lock:
@@ -173,6 +177,7 @@ def map_snapshot(debug, status, lines, data):
         airbaseBounds=debug.airbase_bounds(session, lines) if admitted else {},
         airbaseLayouts=debug.airbase_layouts(session, lines) if admitted else {},
         fireOrders=debug.fire_orders(session, elapsed, lines) if admitted and live else {},
+        journeys=commander_map.journeys(session,elapsed,lines) if admitted and live else [],
         captureRoutes=debug.capture_routes(session, elapsed, lines) if admitted and live else [],
         deployZones=debug.deploy_zones(session, lines) if admitted and live else [],
     )
@@ -221,6 +226,11 @@ def connection(reader, debug, include_debug=False):
                                      if getattr(campaign,'territory',{}).get(k[1:])=='blue'}
             data['services']=services
             data.update(intelligence_snapshot(debug, status, lines, data.get('elapsed')))
+            if data['admitted'] and status['session'] and data['hook']=='active' and data.get('status')=='recent':
+                if hasattr(reader,'terrain'):
+                    data['terrainRows']=reader.terrain.collect(status['session'],lines)
+                if data.get('fogOfWar') is False:
+                    commander_map.tracks(status['session'],data['enemyLiveFlights'],lines)
             if include_debug:
                 data['debug']=status
             last = status['last']
@@ -270,6 +280,7 @@ def handler(reader,debug=None,lan_address=None,lan_password=None):
     if lan_address is not None and (not private_ipv4(lan_address) or not lan_password):
         raise ValueError('LAN mode requires a private IPv4 address and password')
     expected_auth=(b'Basic '+base64.b64encode(('stasi:'+lan_password).encode('ascii'))) if lan_address else None
+    shared=getattr(reader,"shared",commander_map.Snapshot())
     class Handler(BaseHTTPRequestHandler):
         def authorised(self):
             port=self.server.server_port
@@ -296,8 +307,29 @@ def handler(reader,debug=None,lan_address=None,lan_password=None):
                 except OSError:
                     html=HTML
                 body=html.replace('__STASI_DEBUG_TOKEN__',debug.token if debug else '').encode();kind='text/html; charset=utf-8'
-            elif self.path in ('/api/state','/api/state?debug=1'):
-                self.reply_json(200,connection(reader,debug,include_debug=self.path.endswith('?debug=1')))
+            elif self.path.startswith('/api/terrain.png?'):
+                body=getattr(getattr(reader,'terrain',None),'png',None)
+                if not body:
+                    self.send_error(404);return
+                kind='image/png'
+            elif self.path=='/api/state':
+                def build():
+                    raw=json.dumps(connection(reader,debug),allow_nan=False,separators=(',',':')).encode()
+                    return raw,gzip.compress(raw,compresslevel=1) if len(raw)>4096 else None
+                body,packed=shared.read(build)
+                if packed and 'gzip' in self.headers.get('Accept-Encoding','').lower().split(', '):
+                    body=packed
+                    self.send_response(200)
+                    self.send_header('Content-Encoding','gzip')
+                    self.send_header('Vary','Accept-Encoding')
+                    self.send_header('Content-Type','application/json')
+                    self.send_header('Content-Length',str(len(body)))
+                    self.send_header('Cache-Control','no-store')
+                    self.end_headers();self.wfile.write(body)
+                    return
+                kind='application/json'
+            elif self.path=='/api/state?debug=1':
+                self.reply_json(200,connection(reader,debug,include_debug=True))
                 return
             elif self.path=='/api/catalog': body=json.dumps(catalog()).encode();kind='application/json'
             elif self.path=='/api/sites': body=json.dumps(frontline21.catalogue(),allow_nan=False).encode();kind='application/json'
@@ -310,8 +342,10 @@ def handler(reader,debug=None,lan_address=None,lan_password=None):
             elif self.path=='/api/reference': body=json.dumps(REFERENCE,allow_nan=False).encode();kind='application/json'
             elif self.path=='/api/debug': body=json.dumps(debug.status() if debug else {'enabled':False,'message':'Launch Commander with Start Stasi.cmd to enable host debug.'},allow_nan=False).encode();kind='application/json'
             else: self.send_error(404);return
-            self.send_response(200);self.send_header('Content-Type',kind);self.send_header('Content-Length',str(len(body)));self.send_header('Cache-Control','no-store');self.send_header('X-Content-Type-Options','nosniff');self.end_headers();self.wfile.write(body)
+            self.send_response(200);self.send_header('Content-Type',kind);self.send_header('Content-Length',str(len(body)));self.send_header('Cache-Control','private, max-age=300' if kind=='image/png' else 'no-store');self.send_header('X-Content-Type-Options','nosniff');self.end_headers();self.wfile.write(body)
         def reply_json(self,code,data):
+            if self.command=='POST' and code<300:
+                shared.invalidate()
             body=json.dumps(data,allow_nan=False).encode()
             self.send_response(code);self.send_header('Content-Type','application/json');self.send_header('Content-Length',str(len(body)));self.send_header('Cache-Control','no-store');self.send_header('X-Content-Type-Options','nosniff');self.end_headers();self.wfile.write(body)
         def do_POST(self):
