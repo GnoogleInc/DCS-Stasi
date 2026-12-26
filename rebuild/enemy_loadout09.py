@@ -167,10 +167,10 @@ def authorize(state,requests,previous,territory,config,*,commitment=None,seconds
             preferred=[choice for choice in options if (choice[2].get('quality',1)>1)==newer]
             options=preferred or options
         # Both game sizes are valid. Routine sorties alternate between the
-        # two; with time, larger game presets become more frequent. An
+        # two when commitment is reduced by host settings. An
         # unaffordable preferred size falls back to the one we can buy.
         if commitment is not None:
-            full_percent=40+commitment['advancedWeapons']*40//100
+            full_percent=40+commitment['advancedWeapons']*60//100
             full=(int(ident)*29+serial*53)%100<full_percent
             size_options=[choice for choice in options if (choice[2].get('size','full')=='full')==full]
             options=size_options or options

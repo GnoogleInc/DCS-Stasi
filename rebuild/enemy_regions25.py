@@ -83,7 +83,7 @@ def strategic_posture(state, seconds, floor):
     if low_cash and (failed or disturbed>=2):
         return dict(mode='recovery',reason='Low discretionary cash after recent campaign setbacks',expansion=False)
     if disturbed>=2 or pressure_cells>=2:
-        return dict(mode='defensive',reason='Recent reports across multiple sites or regions',expansion=False)
+        return dict(mode='defensive',reason='Multiple reports, reserve funds for defence',expansion=state['cash']>=floor+40000)
     if any(r['status']=='pending' for r in state.get('counterattacks',{}).values()):
         return dict(mode='committed',reason='An existing paid operation is awaiting completion',expansion=True)
     if not disturbed and not pressure_cells and not failed and not low_cash:
@@ -140,6 +140,18 @@ def importance(key):
 def nearby(key, other):
     a,b=SITES[key],SITES[other]
     return (a['x']-b['x'])**2+(a['z']-b['z'])**2
+
+
+def frontier_score(key,owned,activity):
+    """Shared expansion utility for strategic selection and actual dispatch."""
+    links=[nearby(key,r) for r in owned]
+    nearest=min(links,default=float('inf'))**.5
+    if nearest>100000:
+        return None
+    # A cluster of supporting positions offers more departure options.
+    support=min(3,sum(d<=16000**2 for d in links))
+    return (importance(key)+min(12,activity.get(region(key),0)*.25)
+            +support*3-nearest/5000)
 
 
 def reconnaissance_targets(state, seconds, territory):

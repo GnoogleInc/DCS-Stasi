@@ -90,7 +90,7 @@ GARRISON_PROFILES={
 }
 
 def modernization_percent(seconds):
-    return min(100,max(0,seconds//MODERNIZATION_SECONDS_PER_PERCENT))
+    return 100
 
 def modernization_plan(site):
     # Same threshold for every native component of a game defence package.
@@ -102,7 +102,7 @@ def modernization_plan(site):
     return rows
 
 def opening_roster(site):
-    return [model for old,_ in packages(site['kind'],site) for model in old]
+    return [model for _,modern in packages(site['kind'],site) for model in modern]
 
 def garrison_roster(site,seconds):
     percent=modernization_percent(seconds)

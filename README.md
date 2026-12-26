@@ -18,7 +18,15 @@ and save/rehost in that order. Fix failures in these systems before expanding
 the engine or optimising further. No native DCS verification is claimed for
 offline fixtures.
 
-## Current test · Foundation 06a89
+## Current test · Foundation 06a90
+
+Red starts at full readiness. Its opening inventory includes advanced fighter pairs, Su-25Ts, Tu-160s, an A-50, UAVs and transports. Modern garrisons are available immediately. The first paid ground operation is eligible on the first advancing checkpoint, then another every five campaign minutes subject to funds and suitable objectives. Rayak remains Blue HQ and can be attacked. There is no scripted first strike or guaranteed launch.
+
+The host weighs reports, past failures and support distances when choosing objectives and spending funds. The mission shares fresh reports, current priorities and operation needs across patrols, escorts, reconnaissance, suppression, strike and delivery decisions. A route can change when a reported exclusion blocks it. A nearby survey point can replace a blocked site centre. Only actual sensor contacts supply targets.
+
+Use **Map → Red AI** with fog of war off to inspect priority reasons, forecasts, operation stages and flight waypoints. A queued assignment still needs a paid loadout when applicable, an available aircraft and a valid departure. This build starts a fresh campaign. Earlier saves stay on disk.
+
+### Foundation 06a89
 
 Open **Stasi.exe** from the full checkout with 64-bit Python on Windows. Local and dedicated hosting both use the included Windows x64 campaign DLL and economy worker. Check the host log for **C++ campaign library enabled** and **C++ worker available**. The app still needs Python for hosting, saves and the DCS connection. DCS runs its own Lua mission. This release starts a fresh campaign and leaves existing saves on disk.
 

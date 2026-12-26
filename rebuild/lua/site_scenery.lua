@@ -90,7 +90,7 @@ end
 function garrison.rosterDue(r,seconds)
     local plan=garrison.modernization and garrison.modernization[r.site.id]
     if not plan or r.rosterPercent==nil then return false end
-    local percent=math.min(100,math.floor(seconds/garrison.modernizationSeconds))
+    local percent=100
     for _,row in ipairs(plan) do
         if row[2]>r.rosterPercent and row[2]<=percent then return true end
     end
@@ -100,7 +100,7 @@ function garrison.refreshRoster(r,seconds)
     local plan=garrison.modernization and garrison.modernization[r.site.id]
     if not plan or (r.phase~="dormant" and r.phase~="cleared") then return false end
     local base=(garrison.siteOpening or {})[r.site.id] or garrison.profiles[r.site.kind]
-    local percent=math.min(100,math.max(0,math.floor(seconds/garrison.modernizationSeconds)))
+    local percent=100
     local models={}
     for i,row in ipairs(plan) do
         models[i]=row[2]>0 and row[2]<=percent and row[1] or base[i]

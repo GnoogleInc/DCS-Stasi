@@ -26,8 +26,8 @@ LEGACY_FIELDS = {'earned', 'carry', 'cash', 'observations'}
 FIELDS = LEGACY_FIELDS | {'airframes'}
 BUY_INTERVAL = 60
 # Campaign balancing only. These are existing shared-market model IDs.
-# One configurable list. Time-based game modernization sets replacement shares.
-TIERS = ((0, 'Modernising', {'fighter': ('MiG-21Bis', 'MiG-29A', 'MiG-29S', 'Su-27', 'J-11A'),
+# One configurable list. Use all supported cohorts from the opening turn.
+TIERS = ((0, 'Full readiness', {'fighter': ('MiG-21Bis', 'MiG-29A', 'MiG-29S', 'Su-27', 'J-11A'),
     'strike': ('L-39ZA', 'Su-25', 'Su-25T'), 'transport': ('Mi-8MT',),
     'bomber': ('Tu-95MS', 'Tu-160'), 'recon': ('RQ-1A Predator', 'MQ-9 Reaper'), 'awacs': ('A-50',)}),)
 ROLE_SEQUENCE = ('transport', 'fighter', 'strike', 'attack helicopter', 'bomber')
@@ -81,7 +81,10 @@ def opening_airframes(config):
     supported={p['model'] for p in enemy_loadout09.PROFILES.values()}|set(UAV_MODELS)|{'Mi-8MT','A-50'}
     prices=config.get('aircraft_prices', {})
     for role, count in zip(ROLES, RESERVE_TARGETS[0]):
-        models=[m for m in COHORTS[role][0] if m in supported and prices.get(m,0)>0] if role in COHORTS else [m for m in TIERS[0][2].get(role, ()) if m in supported and prices.get(m,0)>0]
+        pool=COHORTS[role][-1] if role in COHORTS else TIERS[0][2].get(role, ())
+        models=[m for m in pool if m in supported and prices.get(m,0)>0]
+        if not models:
+            models=[m for m in TIERS[0][2].get(role, ()) if m in supported and prices.get(m,0)>0]
         if not models:
             continue
         for i in range(count):
@@ -146,7 +149,7 @@ def progression(territory, settings=None, *, seconds=0):
     unlocked = {role: tuple(dict.fromkeys(model for tier in tiers[:index+1]
                                          for model in tier['roles'][role]['models']))
                 for role in models}
-    percent=min(100,territory06.modernization_percent(seconds)+min(20,captured))
+    percent=territory06.modernization_percent(seconds)
     commitment={key:percent*value//100 for key,value in tiers[index]['commitment'].items()}
     return dict(tier=index+1, label=TIERS[index][1], captured=captured, modernizationPercent=percent,
                 nextThreshold=tiers[index+1]['threshold'] if index+1 < len(tiers) else None,
@@ -206,7 +209,7 @@ def procure(state, seconds, territory, config, settings=None, *, regroup=False, 
     interval = settings['buyInterval']
     rows = state.get('airframes', [])
     paid=[r for r in rows if not r.get('opening')]
-    if seconds<1 or (paid and seconds-paid[-1]['at']<interval) or (rows and rows[-1].get('opening') and seconds<interval):
+    if seconds<1 or (paid and seconds-paid[-1]['at']<interval) or (rows and rows[-1].get('opening') and seconds<=len(rows)):
         return state
     bases = sorted(key for key in AIRBASES if territory[key] == 'red' and key not in blocked_bases)
     if not bases:
@@ -283,7 +286,10 @@ def procure(state, seconds, territory, config, settings=None, *, regroup=False, 
         demand['transport']+=.35
         if reports.get(focus,{}).get('ground') and not reports[focus].get('airDefence'):
             demand['strike']+=.2
-    if plan_priority in ('reinforce','air'):
+    if plan_priority=='air' and reports.get(focus,{}).get('ground'):
+        demand['strike']+=.45
+        demand['recon']+=.2
+    elif plan_priority in ('reinforce','air'):
         demand['fighter']+=.35
     if plan_priority=='survey' or plan.get('prediction') or plan.get('avoid'):
         demand['recon']+=.3

@@ -414,8 +414,13 @@ class Campaign(Management,world04.HostWorld):
                 'reinforce':lambda state:enemy_upgrade16.procure(state,seconds,next_territory,next_world.get('garrisonLosses',[]),CONFIG,reserve),
             }
             # A priority changes who can spend first, never the price or reserve.
-            for action in sorted(purchases,key=lambda name:name!=priority):
+            previous_orders=len(next_enemy.get('counterattacks',{}))
+            first='air' if priority=='survey' else priority
+            for action in sorted(purchases,key=lambda name:name!=first):
                 next_enemy=purchases[action](next_enemy)
+            if len(next_enemy.get('counterattacks',{}))!=previous_orders:
+                # Put a newly funded operation into this same outgoing plan.
+                self.plan_enemy(next_enemy,next_territory,seconds,service)
         next_grants=self.enemy_grants
         if flight_states not in (None,'pending'):
             next_enemy,next_grants=enemy_loadout09.authorize(next_enemy,loadout_requests,self.enemy_grants,next_territory,CONFIG,

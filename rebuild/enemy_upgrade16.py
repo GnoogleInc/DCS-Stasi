@@ -29,7 +29,7 @@ def validate(rows,seconds,losses=None):
             if not isinstance(purchase,dict) or set(purchase)!={'at','source'}:
                 raise ValueError('Invalid Red replacement purchase')
             at,source=purchase['at'],purchase['source']
-            if type(at) is not int or not INTERVAL<=at<=seconds or type(source) is not int or not 1<=source<=baseline(key)+i or source in seen:
+            if type(at) is not int or not 1<=at<=seconds or type(source) is not int or not 1<=source<=baseline(key)+i or source in seen:
                 raise ValueError('Invalid Red replacement purchase')
             if losses is not None and f'{key}:{source}' not in losses:
                 raise ValueError('Replacement without confirmed casualty')
@@ -51,7 +51,7 @@ def procure(state,seconds,territory,losses,config,reserve_percent):
     validate(rows,seconds,losses)
     last=max((p['at'] for r in rows.values() for p in r['history']),default=0)
     floor=max(config.get('cash_reserve',0),config['starting_cash']*reserve_percent//100)
-    if seconds-last<INTERVAL or state['cash']-COST<floor:
+    if seconds<1 or (last and seconds-last<INTERVAL) or state['cash']-COST<floor:
         return state
     choices=[]
     for token in losses:

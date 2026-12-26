@@ -22,7 +22,6 @@ end
 -- Native registering flights already occupy coverage; unpaid requests do not.
 function enemyAir.paidQueue(ids,now)
     local nativeCaps=enemyAir.coverage(nil,true)
-    local plan=enemyAir.currentPlan(now)
     local rows={}
     local baseline=false
     for _,id in ipairs(ids) do
@@ -35,15 +34,13 @@ function enemyAir.paidQueue(ids,now)
             elseif job.kind=="strike" then
                 score,reason=job.operationId and 85 or 55,job.operationId and "operation-support" or "eligible-site-report"
             end
-            if plan and job.site==plan.site and (job.kind=="qrf" or job.operationId) then
-                score=score+10
-            end
             local grant=enemyAir.grants[id]
             rows[#rows+1]={id=id,kind=job.kind,site=job.site or 0,score=score,reason=reason,
                 started=enemyAir.requestStarted[id] or now,
                 status=grant and grant.nonce==enemyAir.requests[id] and "grant-ready" or "awaiting-payment"}
         end
     end
+    for _,row in ipairs(rows) do enemyAir.rateObjective(row,now) end
     table.sort(rows,function(a,b)
         if a.score~=b.score then return a.score>b.score end
         if a.status~=b.status then return a.status=="grant-ready" end
@@ -63,23 +60,18 @@ function enemyAir.chooseCombatObjective(now,extraOnly)
     if qrf then add("qrf",qrf.site,80,"reported-disturbance",qrf,"fighter") end
     do
         local radar=enemyAir.seadTarget(now)
-        if radar and not extraOnly then add("sead",radar.site.id,78,"confirmed-radar",radar,"sead") end
+        if radar then add("sead",radar.site.id,78,"confirmed-radar",radar,"sead") end
         local target=enemyAir.strikeTarget(now)
         if target and (not extraOnly or target.operationId) then
             add("strike",target.site.id,target.operationId and 85 or 55,target.operationId and "operation-support" or "eligible-site-report",target,"ground")
         end
     end
-    local plan=enemyAir.currentPlan(now)
-    if plan then
-        for _,row in ipairs(rows) do
-            if row.site==plan.site and row.site>0 then row.score=row.score+10 end
-        end
-    end
     if not extraOnly and caps>0 then add("cap",0,30,"reserve-coverage",nil,"fighter") end
+    for _,o in ipairs(rows) do enemyAir.rateObjective(o,now) end
     enemyAir.objectiveOrder(rows)
     local selected,assignment
     for _,o in ipairs(rows) do
-        local r=enemyAir.pickAircraft(o.role,now,o.site~=0 and o.site or nil,o.kind=="cap" and bases or nil,o.kind=="qrf" and o.target or nil)
+        local r=enemyAir.pickAircraft(o.role,now,o.site~=0 and o.site or nil,o.kind=="cap" and bases or nil,o.kind=="qrf" and o.target or nil,o.target and o.target.position,o.target)
         if not r then o.status="no-ready-aircraft"
         elseif selected then o.status="deferred"
         else
@@ -87,7 +79,7 @@ function enemyAir.chooseCombatObjective(now,extraOnly)
             assignment={kind=o.kind,site=o.site~=0 and o.site or r.base,radar=o.kind=="sead" and o.target.seadId or nil,operationId=o.kind=="strike" and o.target.operationId or nil}
         end
     end
-    enemyAir.objectiveNote("combat",rows)
+    if not extraOnly then enemyAir.objectiveNote("combat",rows) end
     return selected,assignment
 end
 function enemyAir.nearestSearchSite(p)
@@ -164,13 +156,14 @@ function enemyAir.reconObjectives(now)
                 status=assigned[id] and "assigned" or (enemyAir.reconVisits[id] and now-enemyAir.reconVisits[id]<600 and "cooldown" or nil)}
         end
     end
-    local plan=enemyAir.currentPlan(now)
+    local zones=enemyAir.routeZones(now)
     for _,row in ipairs(rows) do
-        if plan and row.reason=="routine-survey" then
-            if row.site==plan.site then row.score=row.score+30
-            elseif row.site==plan.prediction then row.score=row.score+25
-            elseif row.site==plan.avoid then row.score=row.score+15 end
-        elseif plan and row.reason=="operation-review" and row.site==plan.site then row.score=99 end
+        enemyAir.rateObjective(row,now)
+        if not row.status and not row.target.review and #zones>0 then
+            local target=enemyAir.surveyPoint(row.target,zones)
+            if not target then row.status="route-blocked"
+            elseif target~=row.target then row.target=target;row.reason="survey-site-edge" end
+        end
         if not row.status and enemyAir.samHoldActive and enemyAir.samHoldActive(row.site,now,row.target.review) then
             row.status="sam-hold"
         end
@@ -198,7 +191,7 @@ function enemyAir.reportObjectives(at)
     local wire={}
     for _,domain in ipairs({"combat","recon","logistics","queue","reuse"}) do
         for _,r in ipairs(enemyAir.objectiveNotes[domain] or {}) do
-            wire[#wire+1]=table.concat({domain,r.kind,r.site,r.score,r.status,r.reason},":")
+            if #wire<32 then wire[#wire+1]=table.concat({domain,r.kind,r.site,r.score,r.status,r.reason},":") end
         end
     end
     log("red objectives "..debugSession.." "..at.." "..(#wire>0 and table.concat(wire,"|") or "none"))

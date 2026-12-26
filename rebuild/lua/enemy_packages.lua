@@ -29,7 +29,7 @@ function enemyAir.seadTarget(now,skip,wanted,radar)
                     if u:isExist() and u:getID()==contact.id and u:getLife()>0 then return true end
                 end
             end)
-            local score=(paid[id] and 2 or 0)+(plan and id==plan.site and 1 or 0)
+            local score=enemyAir.rateObjective({kind="sead",site=id,score=78},now).score
             if ok and valid and (not best or score>best.score or (score==best.score and id<best.site.id)) then
                 -- Only positively observed members of this same DCS group
                 -- share the assignment. Other reported game zones still apply.
@@ -83,13 +83,17 @@ end
 function enemyAir.assignEscort(now)
     if now<(enemyAir.nextEscort or 0) then return false end
     enemyAir.nextEscort=now+15
-    local lead,leadGroup,position
+    local lead,leadGroup,position,priority
     for _,r in pairs(enemyAir.flights) do
         if (r.strikeSite or r.delivery) and not r.hadEscort and not r.delivered and not r.dutyVerified
             and not r.samDiverted and not r.seadId then
             local u,g=airborne(r)
-            if u and (not lead or r.started<lead.started or (r.started==lead.started and r.id<lead.id)) then
-                lead,leadGroup,position=r,g,u:getPoint()
+            local site=r.strikeSite or r.delivery
+            local s=enemyAir.picture(now).site(site)
+            local score=(s.paid and 30 or 0)+(s.focus and 15 or 0)+math.min(12,s.air*3)
+            if u and (not lead or score>priority or (score==priority and
+                (r.started<lead.started or (r.started==lead.started and r.id<lead.id)))) then
+                lead,leadGroup,position,priority=r,g,u:getPoint(),score
             end
         end
     end

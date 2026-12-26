@@ -8,8 +8,8 @@ import territory06
 SITES = regions.SITES
 MODES = ('recover', 'defend', 'reclaim', 'expand', 'observe')
 MEMORY = 4 * 3600
-REVIEW = 300
-TERM = 1800
+REVIEW = 60
+TERM = 900
 MAX_EVENTS = 192
 MAX_HISTORY = 12
 REASONS = {
@@ -21,6 +21,7 @@ REASONS = {
     'lost': 'Review a previously defended site for recapture',
     'quiet': 'Extend control from the current frontier',
     'watch': 'Recheck a reported contact before committing more forces',
+    'pressure': 'Confirmed opposition at a campaign objective',
     'reserve': 'Maintain coverage and rebuild readiness',
 }
 
@@ -156,7 +157,24 @@ def decide(state, territory, now, floor, regroup=0):
         result = 'recovered'
     emergency = threats and latest[threats[0]]['kind']=='damage' and mode!='defend'
     changes = dict(events=events, prediction=prediction, confidence=confidence, probe=probe, avoid=avoid)
-    funded_change = pending and mode in ('expand','reclaim','observe') and current not in pending
+    funded_change = pending and mode in ('expand','reclaim','observe') and (
+        current not in pending or old.get('reason')!='paid')
+    # New confirmed opposition is actionable before the next periodic review.
+    reports=intel.fresh(state.get('intel',{}),now)
+    contacts=[k for k,r in reports.items() if k not in owned and k in SITES and r['ground']]
+    focus=max(contacts,key=lambda k:(regions.importance(k)+min(10,reports[k]['ground'])
+              +12*bool(reports[k]['airDefence'])+8*(k==prediction),reports[k]['seconds'],-int(k)),default='')
+    emergency=emergency or (focus and mode=='observe' and current!=focus)
+    # Revisit urgent paid work when a fresh report changes its requirements.
+    def support(k):
+        report=reports.get(k,{})
+        if report.get('airDefence') or report.get('ground'):
+            return 'air'
+        if k==avoid and not report:
+            return 'survey'
+        return 'ground'
+    if current in pending and old.get('priority')!=support(current):
+        funded_change=True
     if old and not result and now<old['review'] and not (crisis and mode!='recover') and not emergency and not funded_change:
         return dict(old, **changes)
 
@@ -170,10 +188,12 @@ def decide(state, territory, now, floor, regroup=0):
     elif pending:
         target = pending[0]
         expansion = any(r.get('kind')=='expand' and r['site']==target and 'outcome' not in r for r in operations.values())
-        chosen = 'expand' if expansion else 'reclaim', target, 'paid', 'ground'
+        chosen = 'expand' if expansion else 'reclaim', target, 'paid', support(target)
     elif lost:
         target = min(lost,key=lambda k:(-regions.importance(k),-state['observations'][k]['seconds'],int(k)))
         chosen = 'reclaim', target, 'lost', 'ground'
+    elif focus:
+        chosen = 'observe', focus, 'pressure', 'air'
     elif latest:
         target = min(latest,key=lambda k:(k==probe,rank(k)))
         chosen = 'observe', target, 'watch', 'survey'
@@ -182,19 +202,22 @@ def decide(state, territory, now, floor, regroup=0):
         # Ground purchase eligibility is checked separately by the mission.
         options = []
         if owned and state['cash']>=floor+10000:
+            activity=regions.scores(state,now)
             for k in territory06.NEUTRAL_FIELDS-owned:
                 if failed[k] or any(r['site']==k and now-int(i)<1800 for i,r in operations.items()):
                     continue
-                d = min(regions.nearby(k,r) for r in owned)**.5
-                if d<=100000:
-                    options.append((d/5000-regions.importance(k),int(k),k))
+                if reports.get(k,{}).get('ground'):
+                    continue
+                score=regions.frontier_score(k,owned,activity)
+                if score is not None:
+                    options.append((-score,int(k),k))
         chosen = ('expand',min(options)[2],'quiet','ground') if options else ('observe','','reserve','survey')
     new_mode, target, reason, priority = chosen
     same = (mode,current)==(new_mode,target)
     if old and not result and now<old['until'] and not crisis:
         # Keep a funded objective through short distractions and quiet intervals.
         if mode in ('expand','reclaim') and current in pending and not threats:
-            return dict(old,review=min(now+REVIEW,old['until']),reason='paid',**changes)
+            return dict(old,review=min(now+REVIEW,old['until']),reason='paid',priority=support(current),**changes)
         if mode=='defend' and current in threats and now-old['since']<600:
             return dict(old,review=min(now+REVIEW,old['until']),**changes)
     renew = not same or result is not None or now>=old.get('until',0)

@@ -134,8 +134,9 @@ function enemyAir.aggregateRecon(aggregate,detected,source,now)
             if not site then return end
             local row=aggregate[site]
             if not row then row={airframe=source,seconds=at,air=0,ground=0,airDefence=0,seen={}};aggregate[site]=row end
-            if row.seen[oid] then return end
-            local contact={air=air,at=entry.lastTime and math.min(now,entry.lastTime) or now}
+            local prior=row.seen[oid]
+            if prior and prior.at>=math.min(now,entry.lastTime or now) then return end
+            local contact={source=source,air=air,at=entry.lastTime and math.min(now,entry.lastTime) or now}
             if ground then
                 local group=o:getGroup()
                 if group and group:isExist() then
@@ -156,6 +157,7 @@ end
 -- One partial scan must not immediately overwrite another source's contacts.
 enemyAir.reconMemory={}
 function enemyAir.commitRecon(aggregate,now)
+    enemyAir.pictureCache=nil
     enemyAir.trackRows(now)
     local memory=enemyAir.reconMemory
     local location,total={},0
@@ -174,15 +176,32 @@ function enemyAir.commitRecon(aggregate,now)
             -- A moving contact belongs to only its currently reported area.
             local other=location[oid]
             local previous=other and memory[other] and memory[other][oid]
-            if (not previous and total<512) or (previous and contact.at>=previous.at) then
-                if previous then memory[other][oid]=nil else total=total+1 end
+            if (not previous and total<512) or (previous and (contact.at>previous.at or
+                    (contact.at==previous.at and site<=other))) then
+                if previous then
+                    memory[other][oid]=nil
+                    local old=enemyAir.intel[other]
+                    if site~=other and old then
+                        -- Retain historical counts but retire moved targeting references.
+                        if old.radar and old.radar.id==oid then old.radar=nil end
+                        if previous.groupId and old.groundGroupId==previous.groupId then
+                            old.groundGroup=nil;old.groundGroupId=nil
+                        end
+                    end
+                else total=total+1 end
                 known[oid]=contact;location[oid]=site
             end
         end
         row.seen=nil
-        local count=0
+    end
+    -- Finish reconciling movement before counting any site.
+    for site,row in pairs(aggregate) do
+        local known=memory[site]
+        local count,newest=0,nil
         for _,contact in pairs(known) do
             count=count+1
+            if not newest or contact.at>newest.at or (contact.at==newest.at and
+                    tostring(contact.source)<tostring(newest.source)) then newest=contact end
             if contact.air then row.air=math.min(100,row.air+1)
             else
                 row.ground=math.min(100,row.ground+1)
@@ -193,20 +212,29 @@ function enemyAir.commitRecon(aggregate,now)
                     local observed=campaignOffset+math.floor(contact.at-started)
                     enemyAir.localDefence[site]=math.max(enemyAir.localDefence[site] or 0,observed)
                 end
-                if contact.group and not row.groundGroup then row.groundGroup=contact.group;row.groundGroupId=contact.groupId end
+                if contact.group and (not row.groupAt or contact.at>row.groupAt or
+                        (contact.at==row.groupAt and contact.groupId<row.groundGroupId)) then
+                    row.groundGroup=contact.group;row.groundGroupId=contact.groupId;row.groupAt=contact.at
+                end
             end
+        end
+        if newest then
+            row.seconds=math.max(0,campaignOffset+math.floor(newest.at-started))
+            row.airframe=newest.source or row.airframe
         end
         row.airDefence=math.min(row.ground,row.airDefence)
         local old=enemyAir.intel[site]
         if count>0 and (not old or row.seconds>old.seconds) then
-            if not old or old.air~=row.air or old.ground~=row.ground or old.airDefence~=row.airDefence then meaningful=true end
+            if not old or old.air~=row.air or old.ground~=row.ground or old.airDefence~=row.airDefence
+                or old.groundGroupId~=row.groundGroupId or (old.radar and old.radar.id)~=(row.radar and row.radar.id) then meaningful=true end
             enemyAir.intel[site]=row
         end
     end
     -- Publish changed knowledge promptly, but avoid constant checkpoint
     -- requests from rotating sensors observing the same contacts.
+    if meaningful then enemyAir.next=math.min(enemyAir.next,now) end
     if meaningful and now>=(enemyAir.nextIntelCheckpoint or 0) then
-        enemyAir.nextIntelCheckpoint=now+30
+        enemyAir.nextIntelCheckpoint=now+12
         checkpointRequested=true
     end
 end
@@ -244,6 +272,7 @@ function enemyAir.gameZoneRecord(id,p,now)
     end
     zones[id]={x=p.x,z=p.z,radius=5000,at=now}
     enemyAir.gameZoneRevision=enemyAir.gameZoneRevision+1
+    enemyAir.pictureCache=nil
 end
 function enemyAir.gameZonePrune(now)
     for id,o in pairs(enemyAir.gameZones) do
@@ -363,7 +392,7 @@ function enemyAir.noteSamContact(r,entry,now)
 end
 function enemyAir.reconScan(now)
     if now<enemyAir.nextRecon then return end
-    enemyAir.nextRecon=now+10
+    enemyAir.nextRecon=now+5
     enemyAir.gameZonePrune(now)
     for key,untilAt in pairs(enemyAir.samHolds) do if now>=untilAt then enemyAir.samHolds[key]=nil end end
     local aggregate={}
@@ -374,7 +403,7 @@ function enemyAir.reconScan(now)
             local detected=Fleet.intel.detect(u,coalition.side.BLUE)
             if not detected then return end
             if r.reconSite and not r.returning then
-                local site=r.dutyTarget or territoryCapture.byId[r.reconSite]
+                local site=r.reconReview and r.dutyTarget or territoryCapture.byId[r.reconSite]
                 local point=u:getPoint()
                 if site and point and distance(point,site)<=6000^2 then
                     if r.dutyTracked then r.dutyVerified=true;r.dutyVerifiedAt=r.dutyVerifiedAt or now end

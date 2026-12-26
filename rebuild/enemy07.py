@@ -12,6 +12,7 @@ import territory06
 from pathlib import Path
 
 SOURCE=Path(__file__).resolve().parent/'lua'/'enemy_flights.lua'
+DIRECTOR_SOURCE=SOURCE.with_name('enemy_director.lua')
 PATROL_SOURCE=SOURCE.with_name('enemy_patrol.lua')
 WAYPOINT_SOURCE=SOURCE.with_name('enemy_waypoints.lua')
 RECON_SOURCE=SOURCE.with_name('enemy_recon.lua')
@@ -128,7 +129,7 @@ def manifest(session,state,territory,grants=None,seconds=None,commitment=None):
 
 
 def fingerprint():
-    return hashlib.sha256(SOURCE.read_bytes()+PATROL_SOURCE.read_bytes()+WAYPOINT_SOURCE.read_bytes()+RECON_SOURCE.read_bytes()+UPGRADE_SOURCE.read_bytes()+DELIVERY_SOURCE.read_bytes()+COUNTER_SOURCE.read_bytes()+OBJECTIVE_SOURCE.read_bytes()+PACKAGE_SOURCE.read_bytes()+(SOURCE.parent/'airfield_resolver.lua').read_bytes()+enemy_loadout09.source()).hexdigest()
+    return hashlib.sha256(SOURCE.read_bytes()+DIRECTOR_SOURCE.read_bytes()+PATROL_SOURCE.read_bytes()+WAYPOINT_SOURCE.read_bytes()+RECON_SOURCE.read_bytes()+UPGRADE_SOURCE.read_bytes()+DELIVERY_SOURCE.read_bytes()+COUNTER_SOURCE.read_bytes()+OBJECTIVE_SOURCE.read_bytes()+PACKAGE_SOURCE.read_bytes()+(SOURCE.parent/'airfield_resolver.lua').read_bytes()+enemy_loadout09.source()).hexdigest()
 
 
 def patch_runtime(raw):
@@ -155,7 +156,7 @@ def patch_runtime(raw):
     marker=b'-- __RED_COUNTER_TASKS__'
     if source.count(marker)!=1:
         raise ValueError('Red counterattack runtime anchor changed')
-    source=source.replace(marker,COUNTER_SOURCE.read_bytes()+b"\n"+OBJECTIVE_SOURCE.read_bytes()+b"\n"+PACKAGE_SOURCE.read_bytes())
+    source=source.replace(marker,DIRECTOR_SOURCE.read_bytes()+b"\n"+COUNTER_SOURCE.read_bytes()+b"\n"+OBJECTIVE_SOURCE.read_bytes()+b"\n"+PACKAGE_SOURCE.read_bytes())
     native_start=raw.index(b'function territoryCapture.native(s,side)')
     native_end=raw.index(b'function territoryCapture.ground(side)',native_start)
     if raw.count(b'function territoryCapture.native(s,side)')!=1 or raw.count(b'function territoryCapture.ground(side)')!=1:

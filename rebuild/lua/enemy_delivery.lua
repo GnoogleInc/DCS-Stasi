@@ -19,7 +19,7 @@ function enemyAir.launchDelivery(r,site,now,counterId)
     local home=b:getPoint()
     local stand,departure,mode=enemyAir.departure(b,info,r.id,0,dest.x,dest.z,nil)
     if not stand then return false end
-    local plan=enemyAir.planWaypoints(info,"delivery","routine",stand,dest,home,false,{now=now})
+    local plan=enemyAir.planWaypoints(info,"delivery",enemyAir.operationUrgency(site.site.id,now),stand,dest,home,false,{now=now})
     if not plan then return false end
     enemyAir.serial=enemyAir.serial+1
     local name="STASI-RED-"..debugSession:sub(1,8).."-"..r.id.."-"..enemyAir.serial
@@ -61,7 +61,7 @@ function enemyAir.deliveryObserve(r,u,now,mutate)
 end
 function enemyAir.deliveryPoll(players,now,mutate)
     if not mutate or not enemyAir.startupPublished or not enemyAir.synced or now<enemyAir.nextDelivery then return false end
-    enemyAir.nextDelivery=now+120
+    enemyAir.nextDelivery=now+15
     enemyAir.counterReview(now)
     local reserved,reservedSites={},{}
     for _,flights in ipairs({enemyAir.flights,enemyAir.pendingSpawn,enemyAir.quarantine or {}}) do
@@ -95,13 +95,7 @@ function enemyAir.deliveryPoll(players,now,mutate)
     end
     table.sort(sites)
     for _,id in ipairs(sites) do candidates[#candidates+1]={site=id,kind="delivery",score=45,reason="paid-upgrade"} end
-    local plan=enemyAir.currentPlan(now)
-    if plan then
-        for _,candidate in ipairs(candidates) do
-            if candidate.site==plan.site then candidate.score=candidate.counter and 98 or 95
-            elseif not candidate.counter and candidate.site==plan.prediction then candidate.score=60 end
-        end
-    end
+    for _,candidate in ipairs(candidates) do enemyAir.rateObjective(candidate,now) end
     enemyAir.objectiveOrder(candidates)
     enemyAir.objectiveNote("logistics",candidates)
     for _,candidate in ipairs(candidates) do
@@ -120,8 +114,8 @@ function enemyAir.deliveryPoll(players,now,mutate)
             local target=record.site
             table.sort(available,function(a,b)
                 local sa,sb=territoryCapture.byId[a.base],territoryCapture.byId[b.base]
-                local da=sa and distance(sa,target) or math.huge
-                local db=sb and distance(sb,target) or math.huge
+                local da=sa and enemyAir.travelCost(sa,target,now) or math.huge
+                local db=sb and enemyAir.travelCost(sb,target,now) or math.huge
                 if da~=db then return da<db end
                 return tonumber(a.id)<tonumber(b.id)
             end)

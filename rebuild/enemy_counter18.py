@@ -7,7 +7,7 @@ SITES={str(s['id']):s for s in territory06.SITES}
 ELIGIBLE={k for k,s in SITES.items() if s['owner']=='red'} | territory06.NEUTRAL_FIELDS
 EXPANSION=territory06.NEUTRAL_FIELDS
 COST=10000
-INTERVAL=900
+INTERVAL=300
 MAX_RECORDS=512
 
 
@@ -19,7 +19,7 @@ def validate(rows,seconds):
         if not isinstance(ident,str) or not ident.isascii() or not ident.isdecimal() or len(ident)>9 or str(int(ident))!=ident:
             raise ValueError('Invalid Red counterattack identity')
         at=int(ident)
-        if not INTERVAL<=at<=seconds or not isinstance(row,dict) or not {'site','status'}<=set(row)<={'site','status','kind','outcome','deployedAt','resolvedAt','support'} or ('outcome' in row and (row['status']!='spent' or row['outcome'] not in ('won','inconclusive','cancelled'))) or row['site'] not in ELIGIBLE or ('kind' in row and (row['kind']!='expand' or row['site'] not in EXPANSION)) or row['status'] not in ('pending','spent'):
+        if not 1<=at<=seconds or not isinstance(row,dict) or not {'site','status'}<=set(row)<={'site','status','kind','outcome','deployedAt','resolvedAt','support'} or ('outcome' in row and (row['status']!='spent' or row['outcome'] not in ('won','inconclusive','cancelled'))) or row['site'] not in ELIGIBLE or ('kind' in row and (row['kind']!='expand' or row['site'] not in EXPANSION)) or row['status'] not in ('pending','spent'):
             raise ValueError('Invalid Red counterattack record')
         if 'support' in row:
             s=row['support']
@@ -46,14 +46,12 @@ def outcome_at(ident,row):
 def procure(state,seconds,territory,config,reserve_percent):
     rows={k:v.copy() for k,v in state.get('counterattacks',{}).items()}
     validate(rows,seconds)
-    if seconds<INTERVAL or len(rows)>=MAX_RECORDS or (rows and seconds-max(map(int,rows))<INTERVAL):
+    if seconds<1 or len(rows)>=MAX_RECORDS or (rows and seconds-max(map(int,rows))<INTERVAL):
         return state
     plan=state.get('commander',{})
     if plan.get('mode')=='recover':
         return state
     active_sites={r['site'] for r in rows.values() if r['status']=='pending' or 'outcome' not in r}
-    if plan and plan['mode']=='defend':
-        return state
     floor=max(config.get('cash_reserve',0),config['starting_cash']*reserve_percent//100)
     if state['cash']-COST<floor:
         return state
@@ -87,8 +85,6 @@ def procure(state,seconds,territory,config,reserve_percent):
         # Select an actual neutral game objective adjacent to existing Red
         # territory. No player census is used; fresh hostile observations
         # postpone expansion until another opportunity.
-        if plan and plan['mode']!='expand':
-            return state
         if not enemy_regions25.strategic_posture(state,seconds,floor)['expansion']:
             return state
         owned=[k for k,v in territory.items() if v=='red']
@@ -102,10 +98,10 @@ def procure(state,seconds,territory,config,reserve_percent):
             report=intel.get(k,{})
             if report.get('ground',0) or report.get('airDefence',0):
                 continue
-            distance=min(enemy_regions25.nearby(k,r) for r in owned)**.5
-            if distance>100000:
+            score=enemy_regions25.frontier_score(k,owned,activity)
+            if score is None:
                 continue
-            score=enemy_regions25.importance(k)+activity.get(enemy_regions25.region(k),0)*.25-distance/5000-penalties[k]
+            score-=penalties[k]
             if plan.get('site')==k:
                 score+=35
             candidates.append((-score,int(k),k))

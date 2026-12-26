@@ -297,6 +297,11 @@ function StasiDebug.enemyAircraft(session,wire)
     end
     for id in pairs(enemyAir.upgrades) do if not upgrades[id] then return "invalid" end end
     for id,r in pairs(enemyAir.counterRequests) do if not counter[id] or counter[id].site~=r.site or counter[id].expansion~=r.expansion then return "invalid" end end
+    for id,req in pairs(counter) do
+        if req.status=="p" and not enemyAir.counterRequests[id] then
+            enemyAir.nextDelivery=0;enemyAir.next=0
+        end
+    end
     enemyAir.counterRequests=counter
     for id,r in pairs(counter) do
         if r.status=="s" then enemyAir.counterSpent[id]=true end
@@ -316,6 +321,7 @@ function StasiDebug.enemyAircraft(session,wire)
         local old=enemyAir.grants[id]
         if not old or old.nonce~=grant.nonce then enemyAir.next=math.min(enemyAir.next,timer.getTime());break end
     end
+    enemyAir.pictureCache=nil
     enemyAir.commander=plan
     enemyAir.hostDefence=defence;enemyAir.advancedPercent=advanced;enemyAir.hostReviews=reviews
     enemyAir.manifest=incoming;enemyAir.grants=grants;enemyAir.reconTargets=targets;enemyAir.qrfQueue=qrf;enemyAir.synced=true
@@ -936,7 +942,8 @@ function enemyAir.launch(r,now,grant,reconTarget,qrf,strikeTarget,peer,peerGrant
     if not stand then return false end
     local assignment={dutyTarget=target,reconReview=reconTarget and reconTarget.review,
         seadId=strikeTarget and strikeTarget.seadId,seadContacts=strikeTarget and strikeTarget.seadContacts}
-    local plan=enemyAir.planWaypoints(info,role,enemyAir.routeUrgency(qrf,now),stand,target,p,false,
+    local objective=qrf and qrf.site or strikeTarget and strikeTarget.site.id or reconTarget and reconTarget.id
+    local plan=enemyAir.planWaypoints(info,role,enemyAir.operationUrgency(objective,now,qrf),stand,target,p,false,
         {now=now,assignment=assignment})
     if not plan then return false end
     local altitude,speed=plan.altitude,plan.station
@@ -1073,7 +1080,7 @@ function enemyAir.qrfCandidates(now)
     end
     return result
 end
--- Quiet campaign: three combat slots; active game reports permit bounded extra sorties.
+-- Regional coverage is derived from active and reserved assignments.
 function enemyAir.regionKey(id)
     local site=territoryCapture.byId[id]
     if not site then return nil end
@@ -1299,7 +1306,7 @@ function enemyAir.strikeTarget(now,skip,wanted)
     for _,flight in pairs(enemyAir.flights) do if flight.strikeSite then assigned[flight.strikeSite]=true end end
     for _,flight in pairs(enemyAir.pendingSpawn) do if flight.strikeSite then assigned[flight.strikeSite]=true end end
     for id,job in pairs(enemyAir.assignments) do
-        if id~=skip and enemyAir.requests[id] and not enemyAir.pendingSpawn[id] and job.kind=="strike" then assigned[job.site]=true end
+        if id~=skip and enemyAir.requests[id] and not enemyAir.pendingSpawn[id] and (job.kind=="strike" or job.kind=="sead") then assigned[job.site]=true end
     end
     local best
     local plan=enemyAir.currentPlan(now)
@@ -1311,7 +1318,7 @@ function enemyAir.strikeTarget(now,skip,wanted)
         local site=territoryCapture.byId[id]
         local op=operations[id]
         local support=op and enemyAir.counterStage(op.id,op.request,now,skip)=="needs-support"
-        if (not wanted or id==wanted) and (not op or support) and site and site.owner=="blue" and not assigned[id] and row.groundGroup and at>=row.seconds and at-row.seconds<900
+        if (not wanted or id==wanted) and (not op or support) and site and (site.owner=="blue" or support) and not assigned[id] and row.groundGroup and (not row.groupAt or now-row.groupAt<=120) and at>=row.seconds and at-row.seconds<900
             and not (enemyAir.samHoldActive and enemyAir.samHoldActive(id,now))
             and (enemyAir.strikeServed[id] or -1)<row.seconds and now>=(enemyAir.strikeCooldown[id] or 0)
             and (row.airDefence or 0)==0 and not enemyAir.hasDefence(id,at) and (row.air or 0)<3 then
@@ -1321,6 +1328,8 @@ function enemyAir.strikeTarget(now,skip,wanted)
             end)
             local score=math.min(8,row.ground or 0)*5+(900-(at-row.seconds))/90
                 - (row.airDefence or 0)*12-(row.air or 0)*6
+            local picture=enemyAir.picture(now).site(id)
+            score=score+math.floor(picture.confidence/10)+(picture.predicted and 6 or 0)-(picture.avoid and 12 or 0)
             local joint=support
             if plan and plan.site==id then score=score+20 end
             if joint then score=score+100 end
@@ -1374,11 +1383,10 @@ function enemyAir.coverage(skip,nativeOnly)
     end
     return caps,strikes,bases
 end
-function enemyAir.pickAircraft(role,now,site,capBases,response,location)
+function enemyAir.pickAircraft(role,now,site,capBases,response,location,assignment)
     local best,bestRank,bestAge,bestPreference
     local advanced={["MiG-29A"]=true,["MiG-29S"]=true,["Su-27"]=true,["J-11A"]=true}
-    local wantAdvanced=response and response.sustained and
-        ((tonumber(response.site)+(enemyAir.requestSerial or 0)*37)%100)<(enemyAir.advancedPercent or 0)
+    local wantAdvanced=(((tonumber(site) or 0)+(enemyAir.requestSerial or 0)*37)%100)<(enemyAir.advancedPercent or 0)
     local dest=location or (site and territoryCapture.byId[site])
     local capRegions={}
     for base in pairs(capBases or {}) do
@@ -1392,7 +1400,7 @@ function enemyAir.pickAircraft(role,now,site,capBases,response,location)
             and not (capBases and capBases[r.base])
             and not (enemyAir.samHoldActive and not dest and capBases and enemyAir.samHoldActive(r.base,now)) then
             local base=territoryCapture.byId[r.base]
-            local rank=dest and base and distance(dest,base) or 0
+            local rank=dest and base and enemyAir.travelCost(base,dest,now,assignment) or 0
             if not dest and capBases then
                 local cell=enemyAir.regionKey(r.base)
                 rank=capBases[r.base] and 2 or cell and capRegions[cell] and 1 or 0
@@ -1469,7 +1477,7 @@ function enemyAir.reuseSurvey(now)
     local candidate
     for _,r in pairs(enemyAir.flights) do
         if r.recon and not r.awacs and not r.returning and not r.retiring and not r.samDirty
-            and not r.surveyReused and r.dutyVerifiedAt and now-r.dutyVerifiedAt>=600 then
+            and not r.surveyReused and r.dutyVerifiedAt and now-r.dutyVerifiedAt>=180 then
             local u=enemyAir.unit(r)
             local fuel=u and u:getFuel()
             if u and u:inAir() and finite(fuel) and fuel>0.35 and (not candidate or tonumber(r.id)<tonumber(candidate.id)) then candidate=r end
@@ -1482,11 +1490,11 @@ function enemyAir.reuseSurvey(now)
     local controller=u and u:getGroup():getController()
     if not controller or not home then return false end
     for _,o in ipairs(objectives) do
-        if not o.status then
+        if not o.status and (o.score>=85 or now-candidate.dutyVerifiedAt>=600) then
             local p=u:getPoint()
             local h=home:getPoint()
             local info=spec(candidate.model)
-            local plan=enemyAir.planWaypoints(info,"recon","routine",p,o.target,h,false,
+            local plan=enemyAir.planWaypoints(info,"recon",enemyAir.operationUrgency(o.site,now),p,o.target,h,false,
                 {now=now,assignment={reconReview=o.target.review,dutyTarget=o.target}})
             if plan then
                 local hold={number=1,enabled=true,auto=false,id="WrappedAction",params={action={id="Option",params={name=AI.Option.Air.id.ROE,value=AI.Option.Air.val.ROE.WEAPON_HOLD}}}}
@@ -1534,7 +1542,7 @@ function enemyAir.poll(players,now,mutate)
         if enemyAir.retaskQrf(now) then return true end
         if enemyAir.assignEscort(now) then return true end
         if now<enemyAir.next then return false end
-        enemyAir.next=now+15
+        enemyAir.next=now+5
         local ids={}
         for id in pairs(enemyAir.requests) do
             if not enemyAir.pendingSpawn[id] then ids[#ids+1]=id end
@@ -1670,10 +1678,11 @@ function enemyAir.poll(players,now,mutate)
             end
         end
         enemyAir.objectiveNote("queue",queue)
-        -- Issue at most one new assignment package per scheduler tick, without
-        -- limiting the number of independent jobs already in progress.
-        local row,job=enemyAir.planRequest(now,false)
-        if row and job and not enemyAir.requests[row.id] and not enemyAir.pendingSpawn[row.id] and not enemyAir.flights[row.id] then
+        -- One checkpoint can fund several independent demands. Re-evaluate
+        -- coverage after each reservation; never bulk spawn native groups.
+        for pass=1,3 do
+            local row,job=enemyAir.planRequest(now,pass>1)
+            if not row or not job or enemyAir.requests[row.id] or enemyAir.pendingSpawn[row.id] or enemyAir.flights[row.id] then break end
             enemyAir.reserveJob(row,job,now)
         end
         if not reconTried then

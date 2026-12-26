@@ -60,28 +60,40 @@ function enemyAir.routeZones(now,assignment)
     return zones
 end
 
--- Evaluate the shortest open corridor first. If terrain forces a climb,
--- try a bounded pair of lateral alternatives before rejecting the aircraft.
+function enemyAir.routeMargin(a,b,zones)
+    -- Prefer open space around reported game zones when the extra distance is small.
+    local dx,dz=b.x-a.x,b.z-a.z
+    local norm=dx*dx+dz*dz
+    local penalty=0
+    for _,o in ipairs(zones) do
+        local x,z=o.x-a.x,o.z-a.z
+        local t=norm>0 and math.min(1,math.max(0,(x*dx+z*dz)/norm)) or 0
+        local gap=math.sqrt((x-dx*t)^2+(z-dz*t)^2)-o.radius
+        penalty=penalty+math.max(0,o.radius-math.max(0,gap))
+    end
+    return penalty
+end
 function enemyAir.routeCorridor(a,b,zones,level,clearance,ceiling,priority)
     local path,changed=enemyAir.gameDetour(a,b,zones)
     if not path then return nil end
     local function evaluate(points)
-        local highest,length=-math.huge,0
+        local highest,length,margin=-math.huge,0,0
         for i=2,#points do
             local p,q=points[i-1],points[i]
             local h=enemyAir.routeTerrain(p,q)
             if not h then return nil end
             highest=math.max(highest,h+clearance)
             length=length+math.sqrt(distance(p,q))
+            margin=math.max(margin,enemyAir.routeMargin(p,q,zones))
         end
         if highest>ceiling then return nil end
         local climb=math.max(0,highest-level)
-        return {points=points,length=length,peak=highest,
-            score=length+climb*(priority and 2 or 7)+(#points-2)*350}
+        return {points=points,length=length,peak=highest,margin=margin,
+            score=length+margin*(priority and 0.4 or 2)+climb*(priority and 2 or 7)+(#points-2)*350}
     end
     local best=evaluate(path)
     local d=math.sqrt(distance(a,b))
-    if d>=8000 and (not best or best.peak>level+250) then
+    if d>=8000 and (not best or best.margin>0 or best.peak>level+250) then
         local width=math.min(18000,d*0.22)
         for _,side in ipairs({-1,1}) do
             local m={x=(a.x+b.x)/2+side*width*(b.z-a.z)/d,z=(a.z+b.z)/2-side*width*(b.x-a.x)/d}

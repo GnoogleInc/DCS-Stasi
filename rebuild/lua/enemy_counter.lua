@@ -19,9 +19,12 @@ function enemyAir.counterObjectives()
             rows[#rows+1]={id=id,request=req}
         end
     end
-    local plan=enemyAir.currentPlan(timer.getTime())
+    local now=timer.getTime()
+    for _,r in ipairs(rows) do
+        r.score=enemyAir.rateObjective({kind="delivery",site=r.request.site,score=70},now).score
+    end
     table.sort(rows,function(a,b)
-        if plan and (a.request.site==plan.site)~=(b.request.site==plan.site) then return a.request.site==plan.site end
+        if a.score~=b.score then return a.score>b.score end
         return tonumber(a.id)<tonumber(b.id)
     end)
     return rows
@@ -53,12 +56,10 @@ function enemyAir.counterFlightOutcome(r,state)
 end
 function enemyAir.counterBlocked(req,now)
     if not req then return true end
-    local at=campaignOffset+math.floor(now-started)
-    local row=enemyAir.intel[req.site]
-    local current=row and at>=row.seconds and at-row.seconds<900
+    local picture=enemyAir.picture(now).site(req.site)
     local site=territoryCapture.byId[req.site]
     return req.status~="p" or not site or not enemyAir.counterTarget(req,site)
-        or req.hold or enemyAir.hasDefence(req.site,at) or (current and row.ground>=8)
+        or req.hold or picture.defended or picture.ground>=8
 end
 function enemyAir.counterStage(id,req,now,skip)
     if not req or req.status~="p" or enemyAir.counterSpent[id] then return "resolved" end
@@ -187,7 +188,7 @@ function enemyAir.counterDeploy(id,origin,now,placed,roster,dest,speed)
         if not point then return false end
         first=first or point
         placed[#placed+1]=point
-        units[#units+1]={name=name.."-"..i,type=kind,x=point.x,y=point.z,heading=0,skill="Average",playerCanDrive=false}
+        units[#units+1]={name=name.."-"..i,type=kind,x=point.x,y=point.z,heading=0,skill="Excellent",playerCanDrive=false}
     end
     enemyAir.counterSpent[id]=true;checkpointRequested=true
     local expected={}
@@ -230,7 +231,11 @@ function enemyAir.counterGround(id,now)
             and not (Fleet.services and Fleet.services.closed(origin.id,"w"))
             and not (plan and plan.mode=="defend" and origin.id==plan.site) then
             local d=distance(origin,target.site)
-            if d<=radius^2 then candidates[#candidates+1]={site=origin,d=d} end
+            if d<=radius^2 then
+                local picture=enemyAir.picture(now).site(origin.id)
+                local cost=math.sqrt(d)+math.min(5,picture.ground)*1500+(picture.defended and 5000 or 0)
+                candidates[#candidates+1]={site=origin,d=cost}
+            end
         end
     end
     table.sort(candidates,function(a,b)if a.d~=b.d then return a.d<b.d end;return a.site.id<b.site.id end)
