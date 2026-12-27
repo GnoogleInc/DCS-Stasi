@@ -392,7 +392,8 @@ end
         local blueGround={}
         local sampledGround,points=pcall(territoryCapture.ground,BLUE)
         if sampledGround and points then blueGround=points end
-        local streamed=garrison.poll(streamPlayers,now,sampled and type(nativePlayers)=="table",blueGround)
+        local dispatchTurn=enemyAir.dispatchTurn(now)
+        local streamed=garrison.poll(streamPlayers,now,not dispatchTurn and sampled and type(nativePlayers)=="table",blueGround)
         local players=roster(b)
         playerEconomy.poll(now)''')
     replace(b'        local busy=updateDisplays(now,players)',

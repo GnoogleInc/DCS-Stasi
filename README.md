@@ -18,7 +18,17 @@ and save/rehost in that order. Fix failures in these systems before expanding
 the engine or optimising further. No native DCS verification is claimed for
 offline fixtures.
 
-## Current test · Foundation 06a101
+## Current test · Foundation 06a102
+
+Start a fresh campaign using the updated host. Keep the host running and open Commander → Enemy. Timed saves do not replay the opener.
+
+- The bomber checks departure availability before requesting a paid loadout. The opening orders and aircraft registration share time with garrison streaming.
+- The launcher waits for a verified Red group and its controller. Only an explicit refusal triggers another attempt, up to three attempts total. Accepted orders stay single.
+- Commander displays the release count and first shot time for each opening order. An unconfirmed order can still receive a late DCS shot event. No damage or weapon release is scripted.
+- QRF dispatch ignores stale reports after the last tracked aircraft moves to a new site.
+- Offline tests cover both maps with simulated DCS groups, aircraft, controllers and events. Live DCS verification is pending. If a release does not appear, check the Enemy panel and the Red opening entries in dcs.log.
+
+### Foundation 06a101
 
 Start a fresh campaign from the updated host. Previous releases keep their own saves.
 

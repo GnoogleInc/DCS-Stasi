@@ -36,88 +36,135 @@ with TemporaryDirectory() as folder:
 if release.CAUCASUS:
     assert all(term not in source for term in ('Rayak','RAYAK','Syria','"04","22"','pref=="04"'))
     assert 'ipairs({"31","13"})' in source
+def block(begin,end):
+    start=source.index(begin)
+    return source[start:source.index(end,start)]
+
 lua=lua51.LuaRuntime()
-start=source.index('local enemyAir={')
-end=source.index('world.addEventHandler',source.index('function enemyAir.poll(',start))
 lua.execute('''
-StasiDebug={};ready=true;campaignOffset=0;started=0;timer={getTime=function()return 1 end}
-territoryCapture={byId={}}
-function finite(n) return type(n)=="number" and n==n end
-function distance(a,b) return (a.x-b.x)^2+(a.z-b.z)^2 end
-function point(a) return a and finite(a.x) and finite(a.z) end
+StasiDebug={};ready=true;campaignOffset=0;started=0;now=10;timer={getTime=function()return now end}
+territoryCapture={byId={},nativeReady={}}
 function log(s) output=s end
 function warn(s) error(s) end
-''' +source[start:end]+'\nred=enemyAir')
+country={id={CJTF_RED=1}}
+AI={Option={Air={id={ROE=1},val={ROE={WEAPON_HOLD=0,OPEN_FIRE=1}}}}}
+Weapon={Category={MISSILE=1},flag={CruiseMissile=123}}
+E={S_EVENT_SHOT=1}
+Object={Category={UNIT=1,STATIC=2}}
+world={VolumeType={SPHERE=1},searchObjects=function()end,addEventHandler=function(h) handler=h end}
+land={getHeight=function()return 100 end,getSurfaceType=function()return 1 end}
+Fleet={};garrison={};groups={};units={};spawns=0;tasks=0
+Group={Category={GROUND=2,AIRPLANE=0},getByName=function(n)return groups[n] end}
+Unit={Category={GROUND_UNIT=2,AIRPLANE=0},getByName=function(n)return units[n] end,
+    getDescByName=function(t)return {category=t=="Scud_B" and 2 or 0}end}
+local c={pushTask=function(_,t)
+    local h=red.openingHQ()
+    assert(t.id=="FireAtPoint" and t.params.point.x==h.x and t.params.point.y==h.z)
+    tasks=tasks+1
+    if tasks==1 then return false end
+end}
+coalition={side={RED=1,BLUE=2},addGroup=function(side,category,data)
+    spawns=spawns+1
+    local id=spawns
+    local spec=data.units[1]
+    local group={getName=function()return data.name end,getID=function()return id end,
+        isExist=function()return true end,getController=function()if now>=12 then return c end end}
+    local u={isExist=group.isExist,getID=group.getID,getName=function()return spec.name end,
+        getTypeName=function()return spec.type end,getCoalition=function()return side end,
+        getGroup=function()return group end,getPlayerName=function()end,inAir=function()return false end,
+        getAmmo=function()return {{desc={category=1},count=6}}end}
+    group.getUnits=function()return {u}end
+    units[spec.name]=u;groups[data.name]=group
+    if category==0 then plane=data else launcher=u end
+    return group
+end}
+function territoryCapture.resolveAirbase(s)
+    local p={x=s.x,z=s.z,y=100}
+    return {getID=function()return s.id end,getPoint=function()return p end,getCoalition=function()return 1 end,
+        getWarehouse=function()return {getItemCount=function()return 1 end}end,
+        getParking=function()return {{vTerminalPos=p,Term_Index=1,Term_Type=104}}end}
+end
+''' +block('local Parking={}','local fleet=Fleet.new()')+
+block('local radii={','local function blocks()')+
+block('Fleet.aircraft={serial=0}','Fleet.territory={}')+
+block('function garrison.inside(', 'function garrison.siteRoll(')+
+block('local enemyAir={','-- Approximate ownership boundaries')+'\nred=enemyAir')
 g=lua.globals()
 g.debugSession=session
 for s in territory06.SITES:
-    g.territoryCapture.byId[s['id']]=lua.table_from(dict(s,openingOwner=s['owner']))
+    g.territoryCapture.byId[s['id']]=lua.table_from(dict(s,openingOwner=s['owner'],vertices=[]),recursive=True)
+    g.territoryCapture.nativeReady[s['id']]=True
 assert g.StasiDebug.enemyAircraft(session,wire.decode().split('|',1)[1])=='accepted'
 lua.execute('''
-red.home=function() return true end
-country={id={CJTF_RED=1}}
-AI={Option={Air={id={ROE=1},val={ROE={WEAPON_HOLD=0,OPEN_FIRE=1}}}}}
-garrison={position=function(r) return r.site end}
-local spawns,tasks=0,0
-local h=red.openingHQ()
-local c={pushTask=function(_,t)
-    assert(t.id=="FireAtPoint" and t.params.point.x==h.x and t.params.point.y==h.z)
-    tasks=tasks+1
-end}
-Group={getByName=function()return {isExist=function() return true end,getController=function()return c end}end}
-Fleet={ground={spawn=function(side,name,units,p)
-    assert(units[1].type=="Scud_B" and p.owner=="red")
-    spawns=spawns+1;return true,{}
-end}}
-assert(red.openingOrders(10) and red.openingOrders(11))
-assert(not red.openingOrders(12) and spawns==1 and tasks==1)
-local id=red.opening.id
-assert(red.assignments[id].opening and red.modelRole(red.manifest[id].model)=="bomber")
-local _,work=red.openingTasks(h)
-assert(work.params.tasks[2].id=="Bombing" and work.params.tasks[2].params.point.y==h.z)
+red.startupPublished=true
+assert(red.dispatchTurn(10) and not red.dispatchTurn(12))
+assert(red.poll({},10,true) and spawns==1)
+now=11;assert(not red.openingOrders(now) and tasks==0)
+now=12;assert(red.openingOrders(now) and tasks==1)
+now=13;assert(not red.openingOrders(now))
+now=18;assert(red.openingOrders(now) and tasks==2)
+assert(not red.openingOrders(19) and spawns==1 and tasks==2)
 assert(red.opening.ballistic=="tasked")
-red.openingShot("unrelated");assert(red.opening.ballistic=="tasked")
-red.openingShot(red.opening.name.."-1");assert(red.opening.ballistic=="fired")
-red.reportPresence(12)
+red.reportPresence(22)
 ''')
-presence=debug_bridge.DebugBridge.enemy_presence(None,session,12,[release.prefix()+g.output.encode()])
-assert presence['ballistic']=='fired' and presence['cruise']=='requested'
+presence=debug_bridge.DebugBridge.enemy_presence(None,session,22,[release.prefix()+g.output.encode()])
+assert presence['ballistic']=='tasked' and presence['cruise']=='requested'
 key=g.red.opening.id
-paid,grant=enemy_loadout09.authorize(red,{key:g.red.requests[key]},{},owners,config,
-    commitment=enemy06.progression(owners,seconds=0)['commitment'],seconds=12)
+requests=enemy_loadout09.split('~'.join(g.red.snapshot().split('~')[:2]))[1]
+paid,grant=enemy_loadout09.authorize(red,requests,{},owners,config,
+    commitment=enemy06.progression(owners,seconds=0)['commitment'],seconds=22)
 assert key in grant and paid['cash']<red['cash']
-g.grant=lua.table_from(grant[key])
+wire=enemy07.manifest(session,paid,owners,grant,seconds=22,commitment=enemy06.progression(owners,seconds=22)['commitment'])
+assert g.StasiDebug.enemyAircraft(session,wire.decode().split('|',1)[1])=='accepted'
 lua.execute('''
 local id=red.opening.id
-local home=territoryCapture.byId[red.manifest[id].base]
-local p={x=home.x,z=home.z,y=100}
-red.home=function()return {getID=function()return 1 end,getPoint=function()return p end}end
-red.departure=function()return p,{speed=0,x=p.x,y=p.z},"parking" end
-Group={getByName=function()end,Category={AIRPLANE=0}};Unit={getByName=function()end}
-function spec(model)return {mode="large",desc={}} end
-land={getHeight=function()return 100 end}
-red.grants[id]=grant
-local called=false
-red.beginSpawn=function(row,record,data)
-    assert(row.id==id and record.expectedMissiles==6)
-    local route=data.route.points
-    local task=route[record.waypointPlan.workIndex].task.params.tasks[2]
-    assert(task.id=="Bombing" and task.params.point.y==red.openingHQ().z)
-    assert(route[#route].type=="Land")
-    called=true
-    return true
+now=24
+assert(red.poll({},now,true) and plane,output)
+local record=red.pendingSpawn[id]
+assert(record.expectedMissiles==6 and spawns==2)
+local route=plane.route.points
+local task=route[record.waypointPlan.workIndex].task.params.tasks[2]
+assert(task.id=="Bombing" and task.params.point.y==red.openingHQ().z and task.params.weaponType==123)
+assert(route[#route].type=="Land")
+assert(red.dispatchTurn(36))
+now=36;assert(red.poll({},now,true) and red.flights[id],output)
+red.openingProgress(40)
+assert(red.opening.cruise=="departing")
+red.openingProgress(1300)
+assert(red.opening.cruise=="unconfirmed" and red.opening.ballistic=="unconfirmed")
+local function shot(unit,category)
+    handler:onEvent({id=1,initiator=unit,weapon={getDesc=function()return {category=category}end}})
 end
-red.reportPresence=function()end
-red.startupPublished=true
-red.observeSpawn=function()return false end
-red.reconScan=function()end
-red.observe=function()return false end
-red.assignEscort=function()return false end
-red.retireEscort=function()return false end
-red.retaskQrf=function()return false end
-assert(red.poll({},20,true) and called,output)
-red.flights[id]={name="opening"}
-red.openingShot("opening");assert(red.opening.cruise=="fired")
+now=1301
+shot(launcher,0)
+shot({getName=launcher.getName,getID=function()return 99 end},1)
+assert(red.opening.ballistic=="unconfirmed")
+shot(launcher,1)
+shot(units[record.name],1);shot(units[record.name],1)
+assert(red.opening.ballistic=="fired" and red.opening.cruise=="fired")
+red.reportPresence(now)
+''')
+lines=native_campaign.read_log(release.prefix()+g.output.encode()+b'\n')
+presence=debug_bridge.DebugBridge.enemy_presence(None,session,1301,native_campaign.select(lines,b'red presence'))
+assert presence['ballisticCount']==1 and presence['cruiseCount']==2 and presence['cruiseAt']==1301
+lua.execute('''
+-- After the opener the normal CAP, radar and reconnaissance queues remain usable.
+local row,job=red.planRequest(1302,false)
+assert(row and job.kind=="cap")
+red.reserveJob(row,job,1302)
+assert(red.coverage()==1 and red.pickAircraft("awacs",1302))
+assert(red.pickAircraft("recon",1302))
+-- An absent launcher is never treated as a receipt. A different group with
+-- the expected name but the wrong unit must not be tasked.
+local previous=red.opening
+local original=groups[previous.name]
+groups[previous.name]=nil
+red.opening={cruise="unavailable",ballistic="registering",site=previous.site,name=previous.name,spawn=100}
+assert(not red.openingOrders(161) and red.opening.ballistic=="unavailable")
+red.opening.ballistic="registering"
+groups[previous.name]={isExist=function()return true end,getUnits=function()return {units[plane.units[1].name]} end}
+assert(not red.openingOrders(162) and red.opening.ballistic=="unavailable" and tasks==2)
+groups[previous.name]=original
 campaignOffset=60;red.opening={ballistic="waiting",cruise="waiting"}
 assert(not red.openingOrders(1) and red.openingHQ()==nil)
 campaignOffset=0;red.assignments={};red.requests={};red.commander=nil
@@ -125,7 +172,18 @@ territoryCapture.byId={}
 for i,x in ipairs({0,99000,101000,250000,400000,600000,800000}) do
     territoryCapture.byId[i]={id=i,owner="red",x=x,z=0}
 end
-red.regionOrigin=nil;red.qrfQueue={{site=2,at=10},{site=3,at=10},{site=4,at=10}}
+red.regionOrigin=nil;red.flights={};red.qrfQueue={{site=2,at=1}}
+local function airReport(at)
+    return {seconds=at,air=0,ground=0,airDefence=0,seen={[77]={air=true,at=at,source="1"}}}
+end
+red.commitRecon({[2]=airReport(1)},1)
+assert(red.pickQrf(1).site==2)
+red.commitRecon({[4]=airReport(2)},2)
+assert(not red.pickQrf(2,nil,2) and red.pickQrf(2).site==4)
+red.commitRecon({[2]=airReport(3)},3)
+assert(red.pickQrf(3).site==2)
+red.intel={};red.reconMemory={};red.vacatedAir={}
+red.qrfQueue={{site=2,at=10},{site=3,at=10},{site=4,at=10}}
 assert(red.pickQrf(11).site==2)
 red.flights={a={qrf=2},b={qrf=2}}
 assert(red.pickQrf(11).site==4)

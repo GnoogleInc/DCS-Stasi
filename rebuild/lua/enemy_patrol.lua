@@ -43,6 +43,7 @@ end
 function enemyAir.openingTasks(site)
     local start,work,finish=enemyAir.strikeTasks(0)
     work.params.tasks[2]={number=2,enabled=true,auto=false,id="Bombing",params={
-        point={x=site.x,y=site.z},expend="All",attackQty=1,attackQtyLimit=true}}
+        point={x=site.x,y=site.z},weaponType=Weapon and Weapon.flag and Weapon.flag.CruiseMissile,
+        expend=AI.Task and AI.Task.WeaponExpend and AI.Task.WeaponExpend.ALL or "All",attackQty=1,attackQtyLimit=true}}
     return start,work,finish
 end

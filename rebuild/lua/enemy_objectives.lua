@@ -41,10 +41,14 @@ function enemyAir.paidQueue(ids,now)
                 status=grant and grant.nonce==enemyAir.requests[id] and "grant-ready" or "awaiting-payment"}
         end
     end
-    for _,row in ipairs(rows) do enemyAir.rateObjective(row,now) end
+    for _,row in ipairs(rows) do
+        enemyAir.rateObjective(row,now)
+        if row.reason=="opening-order" and row.status=="grant-ready" then row.score=100 end
+    end
     table.sort(rows,function(a,b)
         if a.score~=b.score then return a.score>b.score end
         if a.status~=b.status then return a.status=="grant-ready" end
+        if (a.reason=="opening-order")~=(b.reason=="opening-order") then return a.reason=="opening-order" end
         if a.started~=b.started then return a.started<b.started end
         return tonumber(a.id)<tonumber(b.id)
     end)

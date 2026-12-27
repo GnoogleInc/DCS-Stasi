@@ -1,6 +1,7 @@
 -- Game intelligence: positive native sensor observations only.
 -- No coalition player roster or global object census is used by this module.
 enemyAir.intel={}
+enemyAir.vacatedAir={}
 enemyAir.nextRecon=0
 enemyAir.localDefence={}
 function enemyAir.hasDefence(id,at)
@@ -182,7 +183,15 @@ function enemyAir.commitRecon(aggregate,now)
                     memory[other][oid]=nil
                     local old=enemyAir.intel[other]
                     if site~=other and old then
-                        -- Retain historical counts but retire moved targeting references.
+                        -- Keep historical reports, but a positively relocated
+                        -- aircraft must not leave a second response behind.
+                        if previous.air then
+                            local remains=false
+                            for _,track in pairs(memory[other]) do
+                                if track.air then remains=true;break end
+                            end
+                            if not remains then enemyAir.vacatedAir[other]=old.seconds end
+                        end
                         if old.radar and old.radar.id==oid then old.radar=nil end
                         if previous.groupId and old.groundGroupId==previous.groupId then
                             old.groundGroup=nil;old.groundGroupId=nil

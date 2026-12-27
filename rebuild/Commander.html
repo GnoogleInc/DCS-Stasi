@@ -2012,7 +2012,7 @@ function strategyPanel(e){
  const labels={recover:'Recover',defend:'Defend',reclaim:'Recapture',expand:'Expand',observe:'Observe'};
  const budgets={air:'Aircraft',ground:'Ground operations',reinforce:'Replacements',survey:'Reconnaissance aircraft'};
  const time=at=>playtime(Math.max(0,at-e.seconds));
- const decisions=p.history.map(r=>[playtime(r.at),labels[r.mode],esc(r.site||'Theatre'),esc(r.result)]);
+ const decisions=(p.history||[]).map(r=>[playtime(r.at),labels[r.mode],esc(r.site||'Theatre'),esc(r.result)]);
  return '<h3>Red strategic commander</h3><p><strong>'+labels[p.mode]+' · '+esc(p.site||'Theatre')+'</strong> · '+esc(p.reason)+'</p>'+
   metrics([['Spending priority',budgets[p.priority]],['Next review',time(p.review)],['Plan ends',time(p.until)],['Recent incidents',p.episodes]])+
   (p.prediction?'<p>Survey forecast · '+esc(p.prediction)+' · pattern score '+p.confidence+'/100</p>':'')+
@@ -2024,8 +2024,13 @@ function drawEnemy(){
  const e=state?.enemy;
  if($('enemyReport')){
   const stage=e?.progression,p=!networkError?state?.enemyPresence:null;
+  const openingStatus=kind=>{
+   if(p[kind]==='fired')return number(p[kind+'Count'])+' fired · first at '+playtime(p[kind+'At']);
+   const descriptions={waiting:'Checking availability',requested:'Waiting for weapons budget',funded:'Paid · waiting for departure',registering:'Checking DCS group',tasked:'Ordered · awaiting shot',departing:'Registered · awaiting takeoff',airborne:'Airborne · awaiting shot',unconfirmed:'No shot confirmed',unavailable:'Unavailable · see DCS log',rejected:'DCS refused order'};
+   return esc(descriptions[p[kind]]||p[kind]);
+  };
   $('enemyReport').innerHTML=e?metrics([['Red cash',money(e.cash)],['Income / 10 min',money(e.rate)],['Red sites',number(e.sites)],['Surviving defenders',number(e.survivingDefenders)],['Confirmed losses',number(e.confirmedLosses)],['Airframe spending',money(e.spent)],['Saved active sorties',number(e.activeAircraft||0)],['Active CAP',number(e.activePatrols||0)],['QRF aircraft',number(e.activeQrf||0)+' / 4'],['Active strikes',number(e.activeStrikes||0)],['Active bombers',number(e.activeBombers||0)],['Replacement transports',number(e.activeDeliveries||0)],['Active recon UAVs',number(e.activeRecon||0)],['Aircraft lost',number(e.lostAircraft||0)],['Held aircraft',number(e.heldAircraft||0)],['Red ammunition spending',money(e.ammunition?.spent||0)],['Usable Red ammunition',number(e.ammunition?.stock||0)],['Issued ammunition',number(e.ammunition?.issued||0)]])+'<p>Verified checkpoint at '+number(e.seconds)+'s · '+number(e.observations)+' observed sites. Native paid CAP, strike and bomber profiles are enabled, subject to DCS verification. Opening missile orders use the starting HQ. Later strikes require a recent ground report. Nearby alerts share a QRF group. UAV reconnaissance and Mi-8 deliveries have separate controllers. Unsupported models are excluded from new procurement. Candidate missions are proposals, not launches. Reserve purchase targets do not increase native simultaneous sortie limits.</p>'+
-  (p?.cruise?metrics([['Opening cruise missiles',esc(p.cruise)],['Opening ballistic missile',esc(p.ballistic)]])+'<p>Only “fired” confirms a DCS weapon release.</p>':'')+
+  (p?.cruise?metrics([['Opening cruise missiles',openingStatus('cruise')],['Opening ballistic missile',openingStatus('ballistic')]])+'<p>Counts reflect DCS missile release events. Times show campaign time at first release.</p>':'')+
   strategyPanel(e)+
   (p?'<h3>Recent native aircraft report · '+number(p.seconds)+'s</h3>'+metrics([['Pending verification',number(p.pending)],['Verified present',number(p.verified)],['Airborne',number(p.airborne)],['Tracked but not observed',number(p.missing)]]):'<p>Native aircraft presence report unavailable; the counts above are checkpoint records.</p>')+
   (stage?'<h3>Red aircraft inventory</h3><p>'+number(e.operationalAircraft)+' / '+number(stage.target)+' usable owned / target aircraft (includes active flights). '+number(e.availableAircraft)+' in reserve. Held, lost and captured-base reserves do not satisfy the target.</p>'+

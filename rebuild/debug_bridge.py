@@ -392,7 +392,7 @@ class DebugBridge:
     def enemy_presence(self,session,elapsed,lines):
         if not session or not isinstance(elapsed,(int,float)):
             return None
-        pattern=re.compile(re.escape(release.prefix())+rb'red presence ([a-f0-9]{32}) (\d+) (\d+) (\d+) (\d+) (\d+)(?: ([a-z]+) ([a-z]+))?\r?$')
+        pattern=re.compile(re.escape(release.prefix())+rb'red presence ([a-f0-9]{32}) (\d+) (\d+) (\d+) (\d+) (\d+)(?: ([a-z]+) ([a-z]+) (\d{1,4}) (\d{1,4}) (\d{1,10}) (\d{1,10}))?\r?$')
         for line in reversed(lines):
             m=pattern.search(line)
             if m and m[1].decode()==session:
@@ -401,7 +401,9 @@ class DebugBridge:
                     return None
                 result=dict(seconds=seconds,pending=pending,verified=verified,airborne=airborne,missing=missing)
                 if m[7]:
-                    result.update(cruise=m[7].decode(),ballistic=m[8].decode())
+                    result.update(cruise=m[7].decode(),ballistic=m[8].decode(),
+                                  cruiseCount=int(m[9]),ballisticCount=int(m[10]),
+                                  cruiseAt=int(m[11]),ballisticAt=int(m[12]))
                 return result
         return None
 

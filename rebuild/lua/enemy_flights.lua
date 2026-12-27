@@ -834,7 +834,7 @@ function enemyAir.observeSpawn(now,mutate)
                 enemyAir.flights[id]=r;enemyAir.lastSortie[id]=now
                 if r.reconReview then enemyAir.reviewVisits[r.reconReview]=now
                 elseif r.reconSite then enemyAir.reconVisits[r.reconSite]=now end
-                if enemyAir.opening.id==id then enemyAir.opening.cruise="tasked" end
+                if enemyAir.opening.id==id then enemyAir.opening.cruise=r.airborne and "airborne" or "departing" end
                 if r.strikeSite then
                     enemyAir.strikeServed[r.strikeSite]=r.strikeAt
                     enemyAir.strikeCooldown[r.strikeSite]=now+600
@@ -1054,7 +1054,8 @@ function enemyAir.qrfCandidates(now)
     local fresh={}
     for id,row in pairs(enemyAir.intel) do
         local site=territoryCapture.byId[id]
-        if site and site.owner=="red" and row.air>0 and at>=row.seconds and at-row.seconds<900 then
+        if site and site.owner=="red" and row.air>0 and row.seconds>(enemyAir.vacatedAir[id] or -1)
+            and at>=row.seconds and at-row.seconds<300 then
             fresh[#fresh+1]={site=id,at=row.seconds,air=row.air}
         end
     end
@@ -1079,7 +1080,7 @@ function enemyAir.qrfCandidates(now)
     -- Retain the host's regional round-robin ordering. New native reports
     -- can enter directly until the host has incorporated them.
     for _,request in ipairs(enemyAir.qrfQueue) do
-        if at>=request.at and at-request.at<900 then
+        if at>=request.at and at-request.at<300 and request.at>(enemyAir.vacatedAir[request.site] or -1) then
             local site=territoryCapture.byId[request.site]
             if site and site.owner=="red" then
                 local row=enemyAir.intel[request.site]
@@ -1332,8 +1333,9 @@ function enemyAir.reportPresence(now)
     end
     enemyAir.reportCounterPlans(now,at)
     enemyAir.reportObjectives(at)
+    local o=enemyAir.opening
     log("red presence "..debugSession.." "..(campaignOffset+math.floor(now-started)).." "..pending.." "..verified.." "..airborne.." "..missing..
-        (campaignOffset==0 and (" "..enemyAir.opening.cruise.." "..enemyAir.opening.ballistic) or ""))
+        (campaignOffset==0 and (" "..table.concat({o.cruise,o.ballistic,o.cruiseCount or 0,o.ballisticCount or 0,o.cruiseAt or 0,o.ballisticAt or 0}," ")) or ""))
 end
 function enemyAir.strikeTarget(now,skip,wanted)
     local at=campaignOffset+math.floor(now-started)
@@ -1418,7 +1420,7 @@ function enemyAir.coverage(skip,nativeOnly)
     end
     return caps,strikes,bases
 end
-function enemyAir.pickAircraft(role,now,site,capBases,response,location,assignment)
+function enemyAir.pickAircraft(role,now,site,capBases,response,location,assignment,usable)
     local best,bestRank,bestAge,bestPreference
     local advanced={["MiG-29A"]=true,["MiG-29S"]=true,["Su-27"]=true,["J-11A"]=true}
     local wantAdvanced=(((tonumber(site) or 0)+(enemyAir.requestSerial or 0)*37)%100)<(enemyAir.advancedPercent or 0)
@@ -1432,7 +1434,7 @@ function enemyAir.pickAircraft(role,now,site,capBases,response,location,assignme
         local kind=enemyAir.drones[r.model] and "recon" or enemyAir.modelRole(r.model)
         if (kind==role or (role=="sead" and r.model=="Su-25T") or role=="ground" and (kind=="strike" or kind=="bomber"))
             and not enemyAir.requests[id] and enemyAir.readyAircraft(r,now)
-            and not (capBases and capBases[r.base])
+            and not (capBases and capBases[r.base]) and (not usable or usable(r))
             and not (capBases and role=="fighter" and enemyAir.unsafeResponse(r.base,now))
             and not (response and distance(territoryCapture.byId[r.base],dest)>200000^2) then
             local base=territoryCapture.byId[r.base]
@@ -1577,87 +1579,171 @@ function enemyAir.openingHQ()
         if s.openingOwner=="blue" and s.owner=="blue" and s.kind=="airbase" then return s end
     end
 end
-function enemyAir.openingOrders(now)
+-- Poll only while registration or funding is pending. Share time with site
+-- streaming even when no usable bomber stand is available.
+function enemyAir.dispatchTurn(now)
     local o=enemyAir.opening
-    if campaignOffset~=0 or not Fleet.ground then return false end
-    local hq=enemyAir.openingHQ()
-    if not hq then return false end
-    if o.cruise=="waiting" then
-        local row=enemyAir.pickAircraft("bomber",now,hq.id)
-        if row then
-            enemyAir.reserveJob(row,{kind="strike",site=hq.id,opening=true},now)
-            o.cruise="requested";o.id=row.id
-            log("Red opening bomber loadout requested "..row.id)
-        elseif now-started>300 then o.cruise="unavailable" end
+    if not enemyAir.synced or not enemyAir.startupPublished or now<(o.turn or 0) then return false end
+    -- Share the scheduler after the opening too. Waiting beyond the native
+    -- registration deadline could otherwise quarantine a valid flight.
+    for _,r in pairs(enemyAir.pendingSpawn) do
+        if now>=r.checkAt then o.turn=now+4;return true end
     end
+    if campaignOffset~=0 then return false end
+    local pending=o.ballistic=="waiting" or o.ballistic=="registering" or
+        o.cruise=="waiting" or o.id and enemyAir.requests[o.id] and not enemyAir.pendingSpawn[o.id] and enemyAir.grants[o.id]
+    if not pending then return false end
+    o.turn=now+4
+    return true
+end
+function enemyAir.openingBomber(hq,now)
+    local o=enemyAir.opening
+    if o.cruise~="waiting" or now<(o.check or 0) then return end
+    o.check=now+10
+    local function usable(r)
+        local b=enemyAir.home(r)
+        local info=spec(r.model)
+        if not info or not b then return false end
+        local ok,stand=pcall(enemyAir.departure,b,info,r.id,0,hq.x,hq.z,nil)
+        return ok and stand~=nil
+    end
+    local row=enemyAir.pickAircraft("bomber",now,hq.id,nil,nil,nil,nil,usable)
+    if row then
+        enemyAir.reserveJob(row,{kind="strike",site=hq.id,opening=true},now)
+        o.cruise="requested";o.id=row.id;o.requested=now
+        log("Red opening bomber loadout requested "..row.id.." base "..row.base)
+    elseif now-o.since>=300 then
+        o.cruise="unavailable"
+        log("Red opening bomber unavailable: no ready aircraft with a clear departure")
+    end
+end
+function enemyAir.openingLauncher(hq,now)
+    local o=enemyAir.opening
     if o.ballistic=="waiting" then
-        o.ballistic="unavailable"
         local sites={}
-        for id,s in pairs(territoryCapture.byId) do
+        for _,s in pairs(territoryCapture.byId) do
             if s.owner=="red" and s.kind=="outpost" and distance(s,hq)>80000^2 and distance(s,hq)<220000^2 then
                 sites[#sites+1]=s
             end
         end
-        table.sort(sites,function(a,b)return distance(a,hq)<distance(b,hq)end)
+        table.sort(sites,function(a,b)
+            local da,db=distance(a,hq),distance(b,hq)
+            return da<db or da==db and a.id<b.id
+        end)
         for _,s in ipairs(sites) do
             local p=garrison.position({site=s},99,{},{},{})
             if p then
                 o.name="STASI-OPEN-"..debugSession:sub(1,8)
                 local ok,group=Fleet.ground.spawn(country.id.CJTF_RED,o.name,{{name=o.name.."-1",type="Scud_B",
                     x=p.x,y=p.z,heading=0,skill="Excellent",playerCanDrive=false}},p)
-                if ok and group then
-                    o.ballistic="registering";o.spawn=now;o.site=s
-                    log("Red opening scenario launcher registered at "..s.id)
-                else log("Red opening launcher unavailable "..tostring(group)) end
+                -- An uncertain native result must never create a duplicate.
+                o.ballistic="registering";o.spawn=now;o.site=s
+                if not ok or not group then log("Red opening launcher registration uncertain "..tostring(group)) end
                 return true
             end
         end
+        o.ballistic="unavailable"
         log("Red opening launcher unavailable: no valid placement")
     elseif o.ballistic=="registering" and now>o.spawn then
-        local g=Group.getByName(o.name)
-        local c=g and g:isExist() and g:getController()
-        if c and o.site.owner=="red" then
-            o.ballistic="unavailable"
-            if c:pushTask({id="FireAtPoint",params={point={x=hq.x,y=hq.z},radius=0,expendQty=1,expendQtyEnabled=true}})~=false then
-                o.ballistic="tasked"
+        local name=o.name.."-1"
+        local g,why=Fleet.ground.verify(o.name,{[name]="Scud_B"},coalition.side.RED)
+        if o.site.owner~="red" or why=="identity mismatch" then
+            o.ballistic="unavailable";log("Red opening launcher ownership or identity changed")
+            return false
+        end
+        local c=g and g:getController()
+        if c and now>=(o.retry or 0) then
+            local unit=g:getUnits()[1]
+            o.launcherId=unit:getID()
+            local task={id="FireAtPoint",params={point={x=hq.x,y=hq.z},radius=0,expendQty=1,expendQtyEnabled=true}}
+            o.attempts=(o.attempts or 0)+1
+            o.taskAt=now;o.ballistic="tasked"
+            local ok,result=pcall(c.pushTask,c,task)
+            if not ok then
+                -- The controller might already have consumed the order.
+                o.ballistic="unconfirmed"
+                log("Red opening controller error "..tostring(result))
+            elseif result==false and o.ballistic~="fired" then
+                o.ballistic=o.attempts<3 and "registering" or "rejected"
+                o.retry=now+5
             end
-            log("Red opening ballistic "..o.ballistic)
+            log("Red opening ballistic "..o.ballistic.." site "..o.site.id)
             return true
-        elseif now-o.spawn>30 then o.ballistic="unavailable" end
+        elseif now-o.spawn>=60 then
+            o.ballistic="unavailable";log("Red opening registration timed out: "..tostring(why or "controller missing"))
+        end
     end
     return false
 end
-function enemyAir.openingShot(name)
+function enemyAir.openingOrders(now)
+    local o=enemyAir.opening
+    if campaignOffset~=0 or not Fleet.ground then return false end
+    o.since=o.since or now
+    local hq=enemyAir.openingHQ()
+    if not hq then
+        o.cruise="unavailable";o.ballistic="unavailable";log("Red opening HQ unavailable")
+        return false
+    end
+    local ok,err=pcall(enemyAir.openingBomber,hq,now)
+    if not ok then o.cruise="unavailable";warn("Opening bomber: "..tostring(err)) end
+    local safe,changed=pcall(enemyAir.openingLauncher,hq,now)
+    if not safe then o.ballistic="unavailable";warn("Opening launcher: "..tostring(changed));return true end
+    return changed
+end
+-- Absence of a shot event is not proof of failure. Keep listening for late
+-- events without reissuing an accepted native task or paying a second time.
+function enemyAir.openingProgress(now)
+    local o=enemyAir.opening
+    if campaignOffset~=0 then return end
+    if o.ballistic=="tasked" and now-o.taskAt>=600 then
+        o.ballistic="unconfirmed";log("Red opening ballistic: no shot event after 600s")
+    end
+    if not o.id or o.cruise=="fired" or o.cruise=="unconfirmed" then return end
+    local r=enemyAir.flights[o.id]
+    if r then
+        if r.returning or now-r.started>=1200 then
+            o.cruise="unconfirmed";log("Red opening bomber: no shot event before return or timeout")
+        else o.cruise=r.airborne and "airborne" or "departing" end
+    elseif enemyAir.pendingSpawn[o.id] then o.cruise="registering"
+    elseif enemyAir.requests[o.id] then
+        local grant=enemyAir.grants[o.id]
+        if grant and grant.nonce==enemyAir.requests[o.id] then o.cruise="funded"
+        else
+            o.cruise="requested"
+            if now>=(o.refresh or o.requested+30) then o.refresh=now+30;checkpointRequested=true end
+        end
+    end
+end
+function enemyAir.openingShot(name,id,now)
     local o=enemyAir.opening
     local kind
-    if o.name and name==o.name.."-1" then kind="ballistic"
-    elseif o.id and enemyAir.flights[o.id] and enemyAir.flights[o.id].name==name then kind="cruise" end
-    if kind then
-        o[kind]="fired"
-        log("Red opening "..kind.." shot confirmed by DCS")
-    end
+    local r=o.id and enemyAir.flights[o.id]
+    if o.launcherId and o.launcherId==id and name==o.name.."-1" then kind="ballistic"
+    elseif r and r.unitId==id and r.name==name then kind="cruise" end
+    if not kind then return end
+    local count=kind.."Count"
+    o[count]=(o[count] or 0)+1
+    o[kind]="fired"
+    o[kind.."At"]=o[kind.."At"] or math.max(0,math.floor(now-started))
+    enemyAir.nextPresence=0
+    log("Red opening "..kind.." shot confirmed by DCS count="..o[count])
 end
 function enemyAir.poll(players,now,mutate)
     if not enemyAir.synced then return false end
-    enemyAir.reportPresence(now)
+    enemyAir.openingProgress(now)
+    local reported,problem=pcall(enemyAir.reportPresence,now)
+    if not reported then warn("Red presence report: "..tostring(problem)) end
     local ok,busy=pcall(function()
+        local o=enemyAir.opening
+        if mutate and enemyAir.startupPublished and not o.complete then
+            local changed=enemyAir.openingOrders(now)
+            o.complete=campaignOffset~=0 or (o.cruise~="waiting" and o.ballistic~="waiting" and o.ballistic~="registering")
+            if changed then return true end
+        end
         if enemyAir.observeSpawn(now,mutate) then return true end
         enemyAir.reconScan(now)
         if enemyAir.observe(now,mutate) then return true end
         if not mutate or not enemyAir.startupPublished then return false end
-        if not enemyAir.opening.complete then
-            local ok,changed=pcall(enemyAir.openingOrders,now)
-            local o=enemyAir.opening
-            if not ok then
-                warn("Opening scenario orders unavailable: "..tostring(changed))
-                o.complete=true
-                if o.ballistic=="registering" or o.ballistic=="waiting" then o.ballistic="unavailable" end
-                if o.cruise=="waiting" then o.cruise="unavailable" end
-                return true
-            end
-            o.complete=campaignOffset~=0 or (o.cruise~="waiting" and o.ballistic~="waiting" and o.ballistic~="registering")
-            if changed then return true end
-        end
         if enemyAir.retireEscort(now) then return true end
         if enemyAir.retaskQrf(now) then return true end
         if enemyAir.assignEscort(now) then return true end
@@ -1753,7 +1839,7 @@ function enemyAir.poll(players,now,mutate)
         -- A successful paid launch gives the independent survey queue the
         -- next dispatch opportunity. The baseline patrol keeps first priority.
         local reconTried=false
-        if enemyAir.preferRecon and not baseline then
+        if enemyAir.preferRecon and not baseline and o.cruise~="funded" then
             reconTried=true;enemyAir.preferRecon=false
             if enemyAir.tryRecon(now) then return true end
         end
@@ -1826,7 +1912,13 @@ end
 world.addEventHandler({onEvent=function(_,e)
     if E.S_EVENT_SHOT and e.id==E.S_EVENT_SHOT and e.initiator and e.weapon then
         pcall(function()
-            if e.weapon:getDesc().category==Weapon.Category.MISSILE then enemyAir.openingShot(e.initiator:getName()) end
+            local o=enemyAir.opening
+            local r=o.id and enemyAir.flights[o.id]
+            local id=e.initiator:getID()
+            if id~=o.launcherId and not (r and id==r.unitId) then return end
+            if e.weapon:getDesc().category==Weapon.Category.MISSILE then
+                enemyAir.openingShot(e.initiator:getName(),id,timer.getTime())
+            end
         end)
         return
     end

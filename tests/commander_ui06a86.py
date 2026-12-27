@@ -7,6 +7,8 @@ from playwright.sync_api import sync_playwright
 s=frontline21.catalogue()
 state=dict(status='recent',hook='active',admitted=True,territoryReady=True,elapsed=460,territory={str(k['id']):k['owner'] for k in s['sites']},cash=90000,groundControl=dict(session='a'*32,enabled=True),terrainRows=224,fogOfWar=False,deployZones=[],journeys=[],enemyObjectives=[dict(site=120,action='cap',score=83,reason='guard-base',status='selected')],enemy=dict(seconds=460,commander=dict(mode='defend',reason='Repeated contacts',priority='air',site=release.HQ.upper(),review=900)),enemyLiveFlights={'15':dict(group='G',site=120,job='cap',phase='airborne',position=dict(x=60000,z=50000),fuel=88,path=[dict(x=60000,z=60000,y=0,speed=0),dict(x=-120000,z=32000,y=5000,speed=160),dict(x=40000,z=-20000,y=0,speed=90)],workIndex=2)})
 state['territory']['120']='neutral'
+state['enemyPresence']=dict(seconds=460,verified=1,pending=0,airborne=1,missing=0,
+                            cruise='fired',cruiseCount=2,cruiseAt=123,ballistic='tasked')
 orders=[]
 errors=[]
 def serve(route):
@@ -29,6 +31,10 @@ with sync_playwright() as pw:
     page.wait_for_function("groundRequest !== null")
     assert orders[-1]=={'action':'capture','site':120,'mode':mode.lower()}
     assert page.locator('#captureAir').is_disabled()
+ page.get_by_role('tab',name='Enemy',exact=True).click()
+ report=page.locator('#enemyReport').inner_text()
+ assert '2 fired · first at 00:02:03' in report and 'Ordered · awaiting shot' in report,report[:1100]
+ page.get_by_role('tab',name='Map',exact=True).click()
  page.click('#toggleRed')
  page.select_option('#redFlight','15')
  page.click('#redFocus')
