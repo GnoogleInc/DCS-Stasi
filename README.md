@@ -18,7 +18,17 @@ and save/rehost in that order. Fix failures in these systems before expanding
 the engine or optimising further. No native DCS verification is claimed for
 offline fixtures.
 
-## Current test · Foundation 06a95
+## Current test · Foundation 06a96
+
+Start a fresh campaign. Earlier saves remain on disk. The app checks the packaged x64 library at startup, so the campaign picker can use C++ before hosting. The local and dedicated host logs identify the active implementation.
+
+- Hosting uses Windows process enumeration, launches DCS and tracks the child process in C++. The host waits for 30 seconds of confirmed absence before closing. The dedicated server configuration and its backup use verified temporary writes.
+- Saves use C++ log filtering, chunk assembly, checksum verification, bounded reads and flushed, verified writes. The host still checks SHA-256, validates the campaign schema, atomically replaces the destination and reopens the saved checkpoint before confirming a save.
+- Commander uses C++ for heartbeat and aircraft stock parsing, capture journeys, terrain rows, deployment geometry, runway and parking layouts. Python still serves HTTP, manages access and coordinates campaign actions. The browser draws the interface and Lua runs the mission in DCS.
+
+The launcher can fall back to Python. Set `STASI_PYTHON_ONLY=1` to test this path. Run `python tests/host06a96.py` to compare both implementations. The Windows process calls are simulated in this test. Verify local hosting, dedicated startup, saving and shutdown in live DCS.
+
+### Foundation 06a95
 
 Start a fresh campaign. Existing saves remain on disk. Both hosting modes use the Windows x64 campaign library for territory income, factory discounts, Red expansion scoring, aircraft base allocation and operation history. Strategic planning and dispatch use the same scoring function. The launcher logs **Campaign economy: in-process C++** when the library passes its checks. Python remains the fallback. The standalone worker stays out of the release.
 

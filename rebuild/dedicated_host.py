@@ -105,6 +105,7 @@ cfg = {
 
 
 def prepare(profile,mission,address,*,name='Stasi Syria',port=SERVER_PORT,players=8,password=None):
+    from campaign04 import atomic
     password=password or secrets.token_urlsafe(9)
     settings=server_settings(mission,address,password,name=name,port=port,players=players)
     config=profile/'Config'
@@ -113,10 +114,8 @@ def prepare(profile,mission,address,*,name='Stasi Syria',port=SERVER_PORT,player
     if destination.exists():
         # Preserve the previous profile configuration, including DCS edits.
         backup=config/'serverSettings.stasi.previous.lua'
-        backup.write_bytes(destination.read_bytes())
-    stage=config/'serverSettings.stasi.tmp'
-    stage.write_text(settings,encoding='utf8')
-    stage.replace(destination)
+        atomic(backup,destination.read_bytes())
+    atomic(destination,settings.encode('utf8'))
     return password
 
 

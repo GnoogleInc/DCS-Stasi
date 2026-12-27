@@ -13,7 +13,7 @@ import enemy_regions25 as regions
 import enemy06, commander03, strategy, territory06
 
 native.prepare(print)
-assert native.lib and native.lib.campaign_abi()==2
+assert native.lib and native.lib.campaign_abi()==3
 rng=random.Random(95)
 keys=sorted(regions.SITES,key=int)
 bases=[k for k in keys if regions.SITES[k]['kind']=='airbase']

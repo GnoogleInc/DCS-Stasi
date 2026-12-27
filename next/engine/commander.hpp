@@ -1,0 +1,185 @@
+// Decode bounded Commander wire records. All offsets refer to the caller's bytes.
+#pragma once
+namespace commander {
+static bool integer(View text,int& result,int digits,int limit,bool sign=false) noexcept {
+    if (text.empty()) return false;
+    bool negative=sign && text.front()=='-';
+    if (negative) text.remove_prefix(1);
+    if (text.empty() || text.size()>static_cast<size_t>(digits)) return false;
+    result=0;
+    for (char c:text) {
+        if (c<'0' || c>'9') return false;
+        result=result*10+(c-'0');
+        if (result>limit) return false;
+    }
+    if (negative) result=-result;
+    return true;
+}
+static bool split(View& text,View sep,View& value) noexcept {
+    auto p=text.find(sep);
+    if (p==View::npos) return false;
+    value=text.substr(0,p);
+    text.remove_prefix(p+sep.size());
+    return true;
+}
+static bool stock(View text,const char* data,int* out,int cap,int& count,int& total) noexcept {
+    count=0; total=0;
+    for (;;) {
+        auto comma=text.find(',');
+        View pair=text.substr(0,comma),name;
+        if (count>=cap || !split(pair,":",name) || name.empty()) return false;
+        for (char c:name) {
+            if ((c>='a' && c<='z') || (c>='A' && c<='Z') || (c>='0' && c<='9') ||
+                c=='_' || c==' ' || c=='/' || c=='.' || c=='-') continue;
+            return false;
+        }
+        for (int i=0;i<count;++i)
+            if (name==View(data+out[3*i],out[3*i+1])) return false;
+        int amount;
+        if (!integer(pair,amount,4300,10000)) return false;
+        out[count*3]=static_cast<int>(name.data()-data);
+        out[count*3+1]=static_cast<int>(name.size());
+        out[count*3+2]=amount;
+        ++count;
+        total+=amount;
+        if (comma==View::npos) return true;
+        text.remove_prefix(comma+1);
+    }
+}
+}
+
+// Find the newest complete current-release heartbeat. Unusual records that
+// exceed the normal output buffer are passed back to the reference reader.
+API int heartbeat(const char* data,int size,const char* prefix,int* out,int cap) noexcept {
+    using namespace commander;
+    View raw(data,size),marker(prefix);
+    auto end=raw.rfind('\n');
+    while (end!=View::npos && end>0) {
+        auto before=raw.rfind('\n',end-1);
+        auto start=before==View::npos ? 0 : before+1;
+        View line=raw.substr(start,end-start);
+        end=before;
+        auto pos=line.find(marker);
+        if (pos==View::npos) continue;
+        line.remove_prefix(pos+marker.size());
+        if (line.find(marker)!=View::npos) return -2;
+        if (!line.starts_with("elapsed=")) continue;
+        line.remove_prefix(8);
+        View elapsed,event,items,field;
+        if (!split(line," ",elapsed) || !split(line," Rayak | stock=",event) ||
+            (event!="heartbeat" && event!="status") || !split(line," | occupied=",items)) continue;
+        const auto dot=elapsed.find('.');
+        int seconds;
+        if (!integer(elapsed.substr(0,dot),seconds,9,999999999)) return -2;
+        if (dot!=View::npos) {
+            View fraction=elapsed.substr(dot+1);
+            if (fraction.empty() || fraction.size()>6 || fraction.find_first_not_of("0123456789")!=View::npos) return -2;
+        }
+        int count,total;
+        if (!stock(items,data,out+9,cap,count,total)) return -2;
+        while (!line.empty() && View(" \r\t\v\f").find(line.back())!=View::npos) line.remove_suffix(1);
+        if (!split(line," | parked=",field) || !integer(field,out[4],4300,10000) ||
+            !split(line," | held=",field) || !integer(field,out[5],4300,10000) ||
+            !split(line," | lost=",field) || !integer(field,out[6],4300,10000) ||
+            !integer(line,out[7],4300,10000) || out[5]>total) continue;
+        out[0]=static_cast<int>(start);
+        out[1]=static_cast<int>(elapsed.data()-data);
+        out[2]=static_cast<int>(elapsed.size());
+        out[3]=event=="heartbeat";
+        out[8]=total;
+        return count;
+    }
+    return -1;
+}
+
+API int journeys(const char* data,int size,int* out) noexcept {
+    using namespace commander;
+    constexpr View phase[]={"pending","moving","missing","landing","deployed"};
+    View raw(data,size);
+    int count=0;
+    for (;;) {
+        auto end=raw.find('|');
+        View job=raw.substr(0,end),part;
+        if (count==4 || !split(job,":",part) || !integer(part,out[0],6,999999)) return 0;
+        if (!split(job,":",part) || (part!="air" && part!="ground")) return 0;
+        out[1]=part=="ground";
+        if (!split(job,":",part)) return 0;
+        int i=0;
+        while (i<5 && phase[i]!=part) ++i;
+        if (i==5) return 0;
+        out[2]=i;
+        if (!split(job,":",part) || !integer(part,out[3],7,1000000,true) ||
+            !integer(job,out[4],7,1000000,true)) return 0;
+        out+=5;
+        ++count;
+        if (end==View::npos) return count;
+        raw.remove_prefix(end+1);
+    }
+}
+
+API int terrain_row(const char* data,int size,Byte* out) noexcept {
+    if (size!=224) return 0;
+    for (int i=0;i<size;++i) {
+        char c=data[i];
+        if (c>='0' && c<='9') out[i]=c-'0';
+        else if (c>='A' && c<='Z') out[i]=10+c-'A';
+        else if (c>='a' && c<='z') out[i]=36+c-'a';
+        else if (c=='-' || c=='_') out[i]=62+(c=='_');
+        else return 0;
+    }
+    return 1;
+}
+
+// Strictly bounded arrays for live zone corners and the ordered hull. Only
+// decode the mission report; purchase authority stays in the command handler.
+API int zone_points(const char* data,int size,int width,int* out,int capacity) noexcept {
+    if (width!=2 && width!=3) return -1;
+    View raw(data,size);
+    if (raw=="none") return 0;
+    int count=0;
+    for (;;) {
+        if (count>=capacity) return -1;
+        auto comma=raw.find(',');
+        View row=raw.substr(0,comma);
+        for (int i=0;i<width;++i) {
+            View field=row;
+            if (i+1<width && !commander::split(row,":",field)) return -1;
+            if (!commander::integer(field,out[i],4300,1000000,true)) return -1;
+        }
+        if (width==3 && (out[0]<1 || out[0]>16)) return -1;
+        out+=width;
+        ++count;
+        if (comma==View::npos) return count;
+        raw.remove_prefix(comma+1);
+    }
+}
+
+// Normal DCS layout records are signed decimal integers. Return -1 for
+// non-standard encodings so the host can apply its full legacy parser.
+API int airfield_layout(const char* data,int size,double cx,double cz,int* out,int capacity) noexcept {
+    View raw(data,size);
+    int count=0;
+    for (;;) {
+        auto end=raw.find('|');
+        View row=raw.substr(0,end),kind;
+        if (!commander::split(row,":",kind)) return -1;
+        int n=kind=="r"?5:kind=="p"?2:0;
+        if (!n) return -1;
+        int v[5]{};
+        for (int i=0;i<n;++i) {
+            View field=row;
+            if (i+1<n && !commander::split(row,":",field)) return -1;
+            if (!commander::integer(field,v[i],8,99999999,true)) return -1;
+        }
+        double dx=v[0]-cx,dz=v[1]-cz;
+        bool valid=n==2 || (std::abs(v[2])<=10000 && v[3]>0 && v[3]<=10000 && v[4]>0 && v[4]<=1000);
+        if (valid && dx*dx+dz*dz<=15000.0*15000.0) {
+            if (count>=capacity) return -2;
+            std::copy_n(v,5,out);
+            out+=5;
+            ++count;
+        }
+        if (end==View::npos) return count;
+        raw.remove_prefix(end+1);
+    }
+}

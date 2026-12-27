@@ -1,4 +1,4 @@
-// Stateless host calculations. No simulator, filesystem or save access.
+// Campaign calculations and local host services. No access to DCS memory.
 #include <algorithm>
 #include <array>
 #include <charconv>
@@ -14,7 +14,7 @@
 
 using View = std::string_view;
 using Byte = std::uint8_t;
-API int campaign_abi() noexcept { return 2; }
+API int campaign_abi() noexcept { return 3; }
 
 // Keep original tagged-line order for protocols with bounded lookback windows.
 // A second tag on a line requires the full Python search semantics.
@@ -315,3 +315,5 @@ API int operation_history(int n, const int* rows, int count, Byte* ready, double
         ready[i]=ready[i] && age[i]>=1800+std::min(2,failures[i])*900;
     return 1;
 }
+#include "host.hpp"
+#include "commander.hpp"

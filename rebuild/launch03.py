@@ -34,7 +34,10 @@ HOOK_MARKER = b'-- Stasi local debug bridge.'
 
 
 def processes():
-    # Reuse the legacy launcher process guard, not its sandbox modifications.
+    if sys.platform=='win32' and native_campaign.lib:
+        snapshot=native_campaign.processes()
+        if snapshot is not None:
+            return snapshot
     out = subprocess.check_output(
         ["tasklist", "/FO", "CSV", "/NH"], text=True, errors="replace", timeout=8,
         creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
@@ -52,9 +55,8 @@ def report(message):
 
 
 def monitor(child, reader, server_thread):
-    missing = None
+    status=native_campaign.HostStatus(child is not None)
     previous = None
-    seen = child is not None
     while server_thread.is_alive():
         try:
             current = processes()
@@ -63,21 +65,10 @@ def monitor(child, reader, server_thread):
             current = None
             if previous != ("unknown", None):
                 report(f"Cannot check DCS processes: {exc}")
-        if current and any(name != "dcs_updater.exe" for name, _ in current):
-            seen = True
-        if not seen or (child is not None and child.poll() is None):
-            missing = None
-        elif current == []:
-            if missing is None:
-                missing = time.monotonic()
-            if time.monotonic() - missing >= 30:
-                report("No DCS process for 30 seconds. Stopping Commander.")
-                return 0
-        else:
-            missing = None
-        label = ("unknown" if current is None else
-                 "running" if any(name != "dcs_updater.exe" for name, _ in current) else
-                 "updating" if current else "waiting for DCS")
+        label=status.update(current,child is not None and child.poll() is None,time.monotonic())
+        if label=='stopped':
+            report("No DCS process for 30 seconds. Stopping Commander.")
+            return 0
         reader.process_status = label
         if (label, current) != previous:
             report(f"DCS {label} {current or ''}")
@@ -216,12 +207,12 @@ def main(argv=None,desktop=None):
     args.log=args.log.resolve()
     args.log.parent.mkdir(parents=True,exist_ok=True)
     with profile_authority(args.log):
+        native_campaign.prepare(report)
         if processes():
             raise RuntimeError("Close DCS and its updater before launching Stasi.")
         if args.dedicated:
             args.dcs=dedicated_host.server_executable(args.log.parent.parent,args.dcs)
-        native_campaign.prepare(report)
-        report("Campaign economy: in-process " + ("C++" if native_campaign.lib else "Python"))
+        report("Host, saves, Commander and economy: " + ("C++ library enabled" if native_campaign.lib else "Python fallback"))
         # Bind before starting DCS; never attach to or kill an unrelated server.
         reader=Reader(args.log)
         address,password=lan_binding(args.lan)
@@ -300,7 +291,11 @@ def run_server(server,args,mission,reader,password=None):
             return monitor(None,reader,thread)
         try:
             command=dedicated_host.command(args.dcs,args.profile) if args.dedicated else [str(args.dcs.resolve())]
-            dcs = subprocess.Popen(command, cwd=str(args.dcs.resolve().parent))
+            directory=str(args.dcs.resolve().parent)
+            if sys.platform=='win32' and native_campaign.lib:
+                dcs=native_campaign.DcsChild(command,directory)
+            else:
+                dcs=subprocess.Popen(command,cwd=directory)
             report(f"Launched {args.dcs} (PID {dcs.pid})")
         except OSError as exc:
             if args.dedicated or desktop:
@@ -314,7 +309,11 @@ def run_server(server,args,mission,reader,password=None):
                 webbrowser.open(url)
         except Exception as exc:
             print("Open Commander manually:", url, "(", exc, ")", flush=True)
-        return monitor(dcs, reader, thread)
+        try:
+            return monitor(dcs, reader, thread)
+        finally:
+            if isinstance(dcs,native_campaign.DcsChild):
+                dcs.close()
     finally:
         server.shutdown()
         thread.join()

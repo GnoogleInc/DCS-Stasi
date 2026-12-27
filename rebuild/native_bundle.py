@@ -14,7 +14,12 @@ DIRECTORY = ROOT / 'rebuild/native'
 
 
 def source_digest(source):
-    return hashlib.sha256(source.read_bytes().replace(b'\r\n',b'\n')).hexdigest()
+    digest=hashlib.sha256()
+    for path in (source,source.with_name("host.hpp"),source.with_name("commander.hpp")):
+        data=path.read_bytes().replace(b'\r\n',b'\n')
+        digest.update(len(data).to_bytes(8,'little'))
+        digest.update(data)
+    return digest.hexdigest()
 
 
 def packaged(source, filename):

@@ -443,10 +443,14 @@ class DebugBridge:
             ident,site,revision=map(int,m.group(3,4,5))
             if ident not in wanted or ident in result or not 0<=site<=ground06.FARP_SITE_OFFSET+ground06.LIMIT or not 1<=revision<=1000000000: continue
             try:
-                points=[] if m[6]==b'none' else [list(map(int,p.split(b':'))) for p in m[6].split(b',')]
-                hull=[] if m[7]==b'none' else [list(map(int,p.split(b':'))) for p in m[7].split(b',')]
-                if len(points)>256 or any(len(p)!=3 or not 1<=p[0]<=16 or max(abs(p[1]),abs(p[2]))>1000000 for p in points): return []
-                if len(hull)>16 or any(len(p)!=2 or max(map(abs,p))>1000000 for p in hull): return []
+                if native.lib:
+                    points=native.zone_points(m[6],3)
+                    hull=native.zone_points(m[7],2)
+                else:
+                    points=[] if m[6]==b'none' else [list(map(int,p.split(b':'))) for p in m[6].split(b',')]
+                    hull=[] if m[7]==b'none' else [list(map(int,p.split(b':'))) for p in m[7].split(b',')]
+                    if len(points)>256 or any(len(p)!=3 or not 1<=p[0]<=16 or max(abs(p[1]),abs(p[2]))>1000000 for p in points): return []
+                    if len(hull)>16 or any(len(p)!=2 or max(map(abs,p))>1000000 for p in hull): return []
                 result[ident]=dict(id=ident,site=site,revision=revision,points=[dict(corner=c,x=x,z=z) for c,x,z in points],vertices=hull)
             except ValueError: return []
             if set(result)==wanted: return [result[i] for i in sorted(result)]
@@ -462,6 +466,12 @@ class DebugBridge:
             if not match or match[1].decode()!=session: continue
             ident=int(match[2]);site=sites.get(ident)
             if not site or ident in result: continue
+            if native.lib:
+                decoded=native.layout(match[3],site)
+                if decoded is not NotImplemented:
+                    if decoded is not None:
+                        result[ident]=decoded
+                    continue
             runways=[];parking=[]
             try:
                 for row in match[3].decode('ascii').split('|'):

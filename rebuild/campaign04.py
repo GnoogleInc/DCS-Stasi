@@ -1,5 +1,7 @@
 """Syria campaign checkpoints. No browser or mission filesystem access required."""
 import hashlib
+import native_campaign as native
+import tempfile
 import strategy
 import operations as field_services
 import world04
@@ -27,7 +29,7 @@ import secrets
 import threading
 import time
 import zlib
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 
 ID = re.compile(r'[0-9a-f]{32}')
 ROW = re.compile(r'[aohlr]:[A-Za-z0-9_ /.-]{1,80}')
@@ -39,14 +41,30 @@ def checksum(text):
 
 
 def atomic(path, data):
-    tmp = path.with_suffix('.tmp')
-    with tmp.open('wb') as f:
-        f.write(data)
-        f.flush()
-        os.fsync(f.fileno())
-    if tmp.read_bytes()!=data:
-        raise OSError('Checkpoint verification failed')
-    os.replace(tmp,path)
+    # Exclusive same-directory staging keeps concurrent writers separate.
+    fd,name=tempfile.mkstemp(dir=path.parent,prefix=path.name+'.',suffix='.tmp')
+    try:
+        with os.fdopen(fd,'w+b',buffering=0) as f:
+            if native.lib:
+                native.write_verified(fd,data)
+            else:
+                if f.write(data)!=len(data):
+                    raise OSError('Incomplete checkpoint write')
+                os.fsync(fd)
+                f.seek(0)
+                if f.read()!=data:
+                    raise OSError('Checkpoint verification failed')
+        os.replace(name,path)
+    except BaseException:
+        with suppress(FileNotFoundError):
+            os.unlink(name)
+        raise
+
+
+def envelope_bytes(data):
+    payload=encode(data)
+    digest=hashlib.sha256(payload).hexdigest().encode('ascii')
+    return b'{"data":'+payload+b',"sha256":"'+digest+b'"}'
 
 
 def validate(data):
@@ -104,9 +122,7 @@ def encode(data):
 
 
 def read(path):
-    if path.stat().st_size>MAX:
-        raise ValueError('File too large')
-    return unpack(json.loads(path.read_bytes()))
+    return unpack(json.loads(native.read_checkpoint(path,MAX)))
 
 
 def unpack(envelope):
@@ -167,7 +183,7 @@ class Campaign(Management,world04.HostWorld):
         self.pos=0
         self.identity=None
         self.partial=b''
-        self.parts={}
+        self.parts=native.Checkpoint()
         self.latest=0
         self.saved_seconds=None
         self.inventory_view=None
@@ -292,7 +308,7 @@ class Campaign(Management,world04.HostWorld):
         self.session,self.boot=session,boot
         self.garrison_losses=data.get('world',{}).get('garrisonLosses',[])
         self.baseline={o["id"]:o["status"] for o in data["orders"]}
-        self.parts={}
+        self.parts=native.Checkpoint()
         self.latest=0
         self.saved_seconds=data['seconds']
         self.checkpoint_data=data if data.get('version')==5 else None
@@ -530,7 +546,7 @@ class Campaign(Management,world04.HostWorld):
         files=self.files(self.root)
         index=int(files[0].stem[5:])+1 if files else 1
         dest=self.root/('save-%012d.json'%index)
-        encoded=encode(dict(data=data,sha256=hashlib.sha256(encode(data)).hexdigest()))
+        encoded=envelope_bytes(data)
         if len(encoded)>MAX:
             raise ValueError('Campaign exceeds supported size')
         atomic(dest,encoded)
@@ -598,33 +614,16 @@ class Campaign(Management,world04.HostWorld):
         if part!='end':
             if not rest.endswith('!') or len(rest)>701 or not 1<=int(part)<=1497:
                 raise ValueError('Bad checkpoint chunk')
-            # Lua emits one complete sequence at a time. A missing end line
-            # must not retain abandoned snapshots for the rest of a long host.
-            if self.parts:
-                pending = next(iter(self.parts))[0]
-                if seq < pending:
-                    return
-                if seq > pending:
-                    self.parts.clear()
-            self.parts[(seq,int(part))]=rest[:-1]
+            self.parts.add(seq,int(part),rest[:-1])
             return
         fields=rest.split()
+        if len(fields) not in (3,4):
+            raise ValueError('Bad checkpoint footer')
         count,seconds,digest=fields[:3]
         request=fields[3] if len(fields)==4 else None
-        if not 1<=int(count)<=1497:
-            raise ValueError('Bad checkpoint size')
-        if self.parts and seq < next(iter(self.parts))[0]:
+        raw=self.parts.finish(seq,int(count),digest)
+        if raw is None:
             return
-        pieces=self.parts
-        self.parts={}
-        if len(pieces)!=int(count) or any((seq,i) not in pieces for i in range(1,int(count)+1)):
-            raise ValueError('Incomplete mission checkpoint')
-        raw=''.join(pieces[seq,i] for i in range(1,int(count)+1))
-        if checksum(raw)!=digest:
-            raise ValueError('Incomplete mission checkpoint')
-        # Fleet, receipts, three world fields, losses, captures, warehouses.
-        if raw.count(';') not in (8,9):
-            raise ValueError('Missing '+release.CURRENT+' warehouse snapshot')
         self.commit(int(seconds),raw)
         self.latest=seq
         if self.waiting and request==self.waiting:
@@ -646,9 +645,10 @@ class Campaign(Management,world04.HostWorld):
                 self.pos=f.tell()
         except FileNotFoundError:
             return
-        lines=(self.partial+chunk).split(b'\n')
-        self.partial=lines.pop()[-4096:]
-        for line in lines:
+        raw=self.partial+chunk
+        split=raw.rfind(b'\n')+1
+        self.partial=raw[split:][-4096:]
+        for line in native.save_lines(raw[:split]):
             try:
                 with self.guard:
                     self.line(line)

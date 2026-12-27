@@ -1,4 +1,4 @@
-"""Optional stateless C++ host. All buffers belong to a single call."""
+"""C++ campaign host bridge. Python owns all buffers and file handles."""
 import ctypes as ct
 from native_bundle import packaged, source_digest
 import os
@@ -12,7 +12,7 @@ ROOT = Path(__file__).resolve().parents[1]
 lib = None
 
 
-def prepare(report):
+def prepare(report, *, packaged_only=False):
     global lib
     if os.environ.get('STASI_PYTHON_ONLY') == '1':
         lib = None
@@ -23,16 +23,21 @@ def prepare(report):
     from native_bundle import compile_library
     source = ROOT / 'next/engine/campaign.cpp'
     try:
-        version = source_digest(source)[:16]
-        suffix = '.dll' if sys.platform == 'win32' else '.so'
-        name = f'StasiCampaign-{version}-{ct.sizeof(ct.c_void_p)*8}{suffix}'
-        path = packaged(source, 'StasiCampaign.dll') or ROOT / 'out/stasi-next' / name
-        if not path.exists() and not compile_library(report, source, name):
-            return
+        path = packaged(source, 'StasiCampaign.dll')
+        if not path:
+            if packaged_only:
+                return
+            version = source_digest(source)[:16]
+            suffix = '.dll' if sys.platform == 'win32' else '.so'
+            name = f'StasiCampaign-{version}-{ct.sizeof(ct.c_void_p)*8}{suffix}'
+            path = ROOT / 'out/stasi-next' / name
+            if not path.exists() and not compile_library(report, source, name):
+                return
         dll = ct.CDLL(str(path))
-        if dll.campaign_abi() != 2:
+        if dll.campaign_abi() != 3:
             raise ValueError('Campaign library version mismatch')
         buf, num, text = ct.c_void_p, ct.c_int, ct.c_char_p
+        configure_host(dll)
         dll.territory_yield.argtypes = [num,num,num,ct.c_int64,buf]
         dll.campaign_income.argtypes = [ct.c_int64]*4+[buf]
         dll.frontier.argtypes = [buf,num,buf,buf,buf]
@@ -53,9 +58,235 @@ def prepare(report):
         if not dll.territory_yield(9,1,2,100,result) or tuple(result)!=(915,12):
             raise ValueError('Campaign economy self-test failed')
         lib = dll
-        report('C++ campaign library enabled (Commander, terrain, units, reconnaissance, strategy, economy, operations)')
+        report('C++ campaign library enabled (Commander, terrain, units, reconnaissance, strategy, economy, operations, host, saves)')
     except (AttributeError, OSError, ValueError, ct.ArgumentError) as exc:
         report(f'Campaign library unavailable, using Python ({exc})')
+
+
+def configure_host(dll):
+    buf, num, text = ct.c_void_p, ct.c_int, ct.c_char_p
+    dll.read_checkpoint.argtypes = [ct.c_ssize_t,buf,num]
+    dll.airfield_layout.argtypes = [text,num,ct.c_double,ct.c_double,buf,num]
+    dll.zone_points.argtypes = [text,num,num,buf,num]
+    dll.write_verified.argtypes = [ct.c_ssize_t,text,num]
+    dll.assembly_size.argtypes = []
+    dll.put_piece.argtypes = [buf,num,text,num]
+    dll.finish_save.argtypes = [buf,num,ct.c_uint32,buf,num]
+    dll.save_lines.argtypes = [text,num,text,buf,num]
+    dll.host_status.argtypes = [num,num,ct.c_double,buf]
+    dll.heartbeat.argtypes = [text,num,text,buf,num]
+    dll.journeys.argtypes = [text,num,buf]
+    dll.terrain_row.argtypes = [text,num,buf]
+    if sys.platform=='win32':
+        dll.dcs_processes.argtypes = [buf,num]
+        dll.launch_dcs.argtypes = [ct.c_wchar_p,ct.c_wchar_p,ct.c_wchar_p,buf,buf]
+        dll.launch_dcs.restype = ct.c_uint32
+        dll.dcs_alive.argtypes = [buf]
+        dll.release_dcs.argtypes = [buf]
+        dll.release_dcs.restype = None
+
+
+def processes():
+    names=('dcs.exe','dcs_server.exe','dcs_updater.exe')
+    rows=(ct.c_uint32*256)()
+    count=lib.dcs_processes(rows,128)
+    if count<0:
+        return None
+    return sorted((names[rows[i*2]],str(rows[i*2+1])) for i in range(count))
+
+
+class DcsChild:
+    """Own only the launch handle. Closing the handle never terminates DCS."""
+    def __init__(self,command,directory):
+        import subprocess
+        self.dll=lib
+        self.handle=ct.c_void_p()
+        pid=ct.c_uint32()
+        line=ct.create_unicode_buffer(subprocess.list2cmdline(command))
+        error=self.dll.launch_dcs(command[0],line,directory,ct.byref(self.handle),ct.byref(pid))
+        if error:
+            raise ct.WinError(error)
+        self.pid=pid.value
+
+    def poll(self):
+        # Unknown is treated as still running.
+        return 0 if self.dll.dcs_alive(self.handle)==0 else None
+
+    def close(self):
+        if self.handle.value:
+            self.dll.release_dcs(self.handle)
+            self.handle.value=None
+
+
+class HostStatus:
+    labels={-1:'unknown',0:'waiting for DCS',1:'updating',2:'running',3:'stopped'}
+
+    def __init__(self,launched):
+        self.clock=(ct.c_double*2)(int(launched),-1)
+
+    def update(self,processes,child_alive,now):
+        state=(-1 if processes is None else 0 if not processes else
+               2 if any(name!='dcs_updater.exe' for name,_ in processes) else 1)
+        if lib:
+            return self.labels[lib.host_status(state,child_alive,now,self.clock)]
+        if state==2:
+            self.clock[0]=1
+        if not self.clock[0] or child_alive or state!=0:
+            self.clock[1]=-1
+        elif self.clock[1]<0:
+            self.clock[1]=now
+        elif now-self.clock[1]>=30:
+            return 'stopped'
+        return self.labels[state]
+
+
+def file_handle(fd):
+    if sys.platform=='win32':
+        import msvcrt
+        return msvcrt.get_osfhandle(fd)
+    return fd
+
+
+def read_checkpoint(path,limit):
+    with path.open('rb',buffering=0) as f:
+        length=os.fstat(f.fileno()).st_size
+        if length>limit:
+            raise ValueError('File too large')
+        if not lib:
+            data=f.read(length+1)
+            if len(data)!=length:
+                raise OSError('Checkpoint changed during read')
+            return data
+        data=bytearray(length)
+        buffer=(ct.c_char*length).from_buffer(data)
+        if not lib.read_checkpoint(file_handle(f.fileno()),buffer,length):
+            raise OSError('Checkpoint read failed or file size changed')
+        return data
+
+
+def write_verified(fd,data):
+    fd=file_handle(fd)
+    if len(data)>0x7fffffff or not lib.write_verified(fd,data,len(data)):
+        raise OSError('Checkpoint write, flush or verification failed')
+
+
+def save_lines(raw):
+    if lib and raw:
+        cap=min(8192,len(raw)//8)
+        offsets=(ct.c_int*(2*cap))()
+        n=lib.save_lines(raw,len(raw),release.prefix(),offsets,cap)
+        if n>=0:
+            for i in range(n):
+                yield raw[offsets[2*i]:offsets[2*i+1]]
+            return
+    for line in raw.split(b'\n'):
+        if release.prefix() in line:
+            yield line
+
+
+class Checkpoint:
+    """One assembly per active campaign. Discard abandoned sequences."""
+    def __init__(self):
+        self.seq=None
+        self.data=None
+        self.dll=lib
+
+    def add(self,seq,index,text):
+        if not 1<=index<=1497 or len(text)>700 or not text.isascii():
+            raise ValueError('Bad checkpoint chunk')
+        if self.seq is not None and seq<self.seq:
+            return
+        if seq!=self.seq:
+            self.data=ct.create_string_buffer(self.dll.assembly_size()) if self.dll else {}
+            self.seq=seq
+        if self.dll:
+            if not self.dll.put_piece(self.data,index,text.encode('ascii'),len(text)):
+                raise ValueError('Bad checkpoint chunk')
+        else:
+            self.data[index]=text
+
+    def finish(self,seq,count,digest):
+        import zlib
+        if not 1<=count<=1497:
+            raise ValueError('Bad checkpoint size')
+        if self.seq is not None and seq<self.seq:
+            return None
+        pending,data=self.seq,self.data
+        self.seq=self.data=None
+        error='Incomplete mission checkpoint'
+        if seq!=pending or len(digest)!=8 or any(c not in '0123456789abcdef' for c in digest):
+            raise ValueError(error)
+        if self.dll:
+            out=ct.create_string_buffer(count*700)
+            n=self.dll.finish_save(data,count,int(digest,16),out,len(out))
+            if n>=0:
+                return out[:n].decode('ascii')
+            if n!=-2:
+                raise ValueError(error)
+        else:
+            if len(data)!=count or any(i not in data for i in range(1,count+1)):
+                raise ValueError(error)
+            raw=''.join(data[i] for i in range(1,count+1))
+            if zlib.adler32(raw.encode('ascii'))!=int(digest,16):
+                raise ValueError(error)
+            if raw.count(';') in (8,9):
+                return raw
+        raise ValueError('Missing '+release.CURRENT+' warehouse snapshot')
+
+
+def heartbeat(raw):
+    fields=(ct.c_int*(9+3*256))()
+    count=lib.heartbeat(raw,len(raw),release.prefix(),fields,256)
+    if count<0:
+        return None if count==-1 else NotImplemented
+    start,pos,size,event,occupied,parked,held,lost,available=fields[:9]
+    stock={}
+    for i in range(9,9+3*count,3):
+        j,n,value=fields[i:i+3]
+        stock[raw[j:j+n].decode('ascii')]=value
+    return start,dict(release=release.CURRENT,elapsed=float(raw[pos:pos+size]),
+        event='heartbeat' if event else 'status',hq='Rayak',native=True,stock=stock,
+        available=available,occupied=occupied,parked=parked,held=held,lost=lost)
+
+
+def journeys(raw):
+    fields=(ct.c_int*20)()
+    count=lib.journeys(raw,len(raw),fields)
+    phases=('pending','moving','missing','landing','deployed')
+    return [dict(site=k,mode='ground' if mode else 'air',phase=phases[phase],x=x,z=z)
+            for k,mode,phase,x,z in struct.iter_unpack('=5i',memoryview(fields)[:count*5])]
+
+
+def zone_points(raw,width):
+    capacity=256 if width==3 else 16
+    fields=(ct.c_int*(capacity*width))()
+    count=lib.zone_points(raw,len(raw),width,fields,capacity)
+    if count<0:
+        raise ValueError('Invalid zone geometry')
+    return [fields[i:i+width] for i in range(0,count*width,width)]
+
+
+def layout(raw,site):
+    fields=(ct.c_int*(5*300))()
+    count=lib.airfield_layout(raw,len(raw),site['x'],site['z'],fields,300)
+    if count==-1:
+        return NotImplemented
+    if count<0:
+        return None
+    runways,parking=[],[]
+    for x,z,course,length,width in struct.iter_unpack('=5i',memoryview(fields)[:5*count]):
+        if length:
+            runways.append(dict(x=x,z=z,course=course/1000,length=length,width=width))
+        else:
+            parking.append(dict(x=x,z=z))
+    return dict(runways=runways,parking=parking)
+
+
+def terrain_row(raw):
+    out=(ct.c_ubyte*224)()
+    if not lib.terrain_row(raw,len(raw),out):
+        raise ValueError('Invalid terrain row')
+    return list(out)
 
 
 class Reports(list):

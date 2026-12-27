@@ -19,7 +19,7 @@ JOB = re.compile(rb'(\d{1,6}):(air|ground):(pending|moving|missing|landing|deplo
 def tracks(session, flights, lines):
     if not session or not flights:
         return
-    for line in reversed(lines):
+    for line in reversed(native.select(lines,b'red path')):
         if b'red path ' not in line:
             continue
         m = TRACK.search(line)
@@ -49,7 +49,7 @@ def tracks(session, flights, lines):
 def journeys(session, elapsed, lines):
     if not session or not isinstance(elapsed,(float,int)):
         return []
-    for line in reversed(lines):
+    for line in reversed(native.select(lines,b'blue journeys')):
         if b'blue journeys ' not in line:
             continue
         m = JOBS.search(line)
@@ -57,6 +57,8 @@ def journeys(session, elapsed, lines):
             continue
         if not -5<=elapsed-int(m[2])<=18 or m[3]==b'none':
             return []
+        if native.lib:
+            return native.journeys(m[3])
         result=[]
         for raw in m[3].split(b'|'):
             job=JOB.fullmatch(raw)
@@ -106,12 +108,12 @@ class Terrain:
         if self.version==224 or time.monotonic()<self.next_update:
             return self.version
         self.next_update=time.monotonic()+5
-        for line in lines:
+        for line in native.select(lines,b'terrain'):
             if b'terrain ' not in line:
                 continue
             m=TERRAIN.search(line)
             if m and m[1].decode()==session and int(m[2])<224 and int(m[2]) not in self.rows:
-                self.rows[int(m[2])]=[ALPHABET.index(c) for c in m[3]]
+                self.rows[int(m[2])]=native.terrain_row(m[3]) if native.lib else [ALPHABET.index(c) for c in m[3]]
         if len(self.rows)!=self.version:
             self.png=relief(self.rows)
             self.version=len(self.rows)

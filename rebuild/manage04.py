@@ -282,7 +282,7 @@ class Management:
                         loaded=self.loaded,history=self.history(),message=self.message)
 
     def command(self,q):
-        from campaign04 import atomic,encode,read,unpack
+        from campaign04 import atomic,encode,read,unpack,envelope_bytes
         with self.guard:
             if not isinstance(q,dict) or q.get('revision')!=self.revision or q.get('session')!=self.session:
                 raise RuntimeError('Campaign changed. Refresh and try again.')
@@ -330,7 +330,7 @@ class Management:
             folder.mkdir()
             if data is not None:
                 dest=folder/'save-000000000001.json'
-                atomic(dest,encode(dict(data=data,sha256=hashlib.sha256(encode(data)).hexdigest())))
+                atomic(dest,envelope_bytes(data))
                 if read(dest)!=data:
                     raise RuntimeError('Could not verify staged save')
             self.select(self.selection['active'],dict(slot=slot,reason=reason))

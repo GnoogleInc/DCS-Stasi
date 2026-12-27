@@ -26,6 +26,10 @@ LIMIT=256*1024
 STALE=35
 
 def parse_tail(raw):
+    if native.lib and len(raw)<=LIMIT:
+        found=native.heartbeat(raw)
+        if found is not NotImplemented:
+            return found
     # Never accept a partial line, unrelated legacy version, or private roster text.
     end=raw.rfind(b'\n')
     # Walk backwards without building a match object for every log line.
@@ -411,6 +415,7 @@ def main():
     p.add_argument('--save',type=Path,help='Read-only preview of a verified checkpoint')
     p.add_argument('--open',action='store_true',help='Open the local Commander in a browser')
     a=p.parse_args()
+    native.prepare(logging.info,packaged_only=True)
     if a.preview or a.save:
         from campaign04 import read,inventory_view
         data=read(a.save) if a.save else dict(seconds=0,fleet='new',orders=[])

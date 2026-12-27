@@ -15,6 +15,7 @@ from logging.handlers import RotatingFileHandler
 from pathlib import Path
 
 import campaign04
+import native_campaign as native
 import dedicated_host
 import launch03
 import release
@@ -121,7 +122,7 @@ class Desktop:
             if not campaign.blocked and pending and path==campaign.folder(pending['slot'])/'save-000000000001.json':
                 self.note('Using the previously staged save.')
                 return
-            envelope = json.loads(path.read_bytes())
+            envelope = json.loads(native.read_checkpoint(path,MAX))
         campaign.command(dict(args,action='import',file=envelope))
         self.note('Checkpoint verified and staged. The original is preserved.')
 
@@ -346,6 +347,7 @@ def main():
     parent=ctypes.c_void_p(win.OpenProcess(0x100000,False,int(sys.argv[1])))
     if not parent:
         raise OSError('Cannot monitor the Stasi desktop window.')
+    native.prepare(logging.info,packaged_only=True)
     desktop=Desktop(notify)
     with ThreadingHTTPServer(('127.0.0.1',0),handler(desktop)) as server:
         server.timeout=0.5
