@@ -4,6 +4,7 @@
 #include <limits>
 #ifdef _WIN32
 #define NOMINMAX
+#include <winsock2.h>
 #include <windows.h>
 #include <tlhelp32.h>
 #else

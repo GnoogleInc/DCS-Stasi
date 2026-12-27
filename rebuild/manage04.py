@@ -1,5 +1,6 @@
 """Host campaign selection. Switch only during a fresh mission handshake."""
 import hashlib
+import native_campaign as native
 import json
 import re
 import secrets
@@ -22,15 +23,33 @@ NAME=re.compile(r'save-[0-9]{12}\.json')
 RELEASE_DIR=re.compile(r'[0-9]{2}[a-z]?[0-9]*')
 
 
+def checkpoint_fleet(value):
+    if not isinstance(value,str) or not 3<=len(value)<=250*83-1:
+        raise ValueError('Invalid fleet')
+    if native.lib:
+        counts=native.checkpoint_fleet(value)
+    else:
+        rows=value.split('|')
+        if len(rows)>250:
+            raise ValueError('Invalid fleet')
+        counts={}
+        for row in rows:
+            if not re.fullmatch(r'[aohlr]:[A-Za-z0-9_ /.-]{1,80}',row):
+                raise ValueError('Invalid fleet')
+            name=row[2:]
+            counts[name]=counts.get(name,0)+int(row[0]=='a')
+    if any(name not in CONFIG['aircraft_prices'] for name in counts):
+        raise ValueError('Unknown aircraft')
+    return {name:n for name,n in counts.items() if n}
+
+
 def verify_orders(data):
     if (set(data)-({'enemy','airbase_inventory','supply_ledger','ground','charters','outages','services','opening_policy','release'} if data['version']==5 else set()))!=({'version','theatre','seconds','fleet','orders'} | ({'world'} if data['version']>=2 else set()) | ({'inventory'} if data['version']>=3 else set()) | ({'economy'} if data['version']>=4 else set()) | ({'territory'} if data['version']==5 else set())) or type(data['version']) is not int or not isinstance(data['orders'],list):
         raise ValueError('Invalid campaign structure')
     if 'opening_policy' in data and (type(data['opening_policy']) is not int or data['opening_policy']!=territory06.OPENING_POLICY):
         raise ValueError('Unknown opening territory policy')
     funds=CONFIG['starting_cash']-CONFIG['cash_reserve']
-    for row in data['fleet'].split('|'):
-        if row[2:] not in CONFIG['aircraft_prices']:
-            raise ValueError('Unknown aircraft')
+    checkpoint_fleet(data['fleet'])
     for o in data['orders']:
         fields={'id','kind','action','basket','mass','cost','status'}
         if o['action']=='supplier' and 'price_version' in o:

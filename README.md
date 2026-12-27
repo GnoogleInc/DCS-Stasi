@@ -18,7 +18,17 @@ and save/rehost in that order. Fix failures in these systems before expanding
 the engine or optimising further. No native DCS verification is claimed for
 offline fixtures.
 
-## Current test · Foundation 06a96
+## Current test · Foundation 06a97
+
+Start a fresh campaign. Previous saves remain on disk. Use the app update control and restart before hosting.
+
+- The Windows x64 library now binds and listens for desktop and Commander connections. The desktop stays on loopback. Optional LAN Commander uses a single private IPv4 address and still requires the temporary password.
+- C++ checks the client address, Host, command origin, permitted POST routes and request size. Python accepts connections, parses HTTP, compares credentials, reads complete messages and dispatches campaign actions. Desktop and Commander reject ambiguous headers and incomplete requests.
+- C++ checks the saved fleet format and counts available aircraft for Commander. The host checks every model against the catalogue, including unavailable aircraft.
+
+Run `python tests/http06a97.py` to exercise both implementations. Offline tests simulate LAN peers. Verify Windows startup, Commander access from a second PC and campaign save/reload in DCS.
+
+### Foundation 06a96
 
 Start a fresh campaign. Earlier saves remain on disk. The app checks the packaged x64 library at startup, so the campaign picker can use C++ before hosting. The local and dedicated host logs identify the active implementation.
 

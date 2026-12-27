@@ -65,6 +65,8 @@ def prepare(report, *, packaged_only=False):
 
 def configure_host(dll):
     buf, num, text = ct.c_void_p, ct.c_int, ct.c_char_p
+    dll.host_listen.argtypes = [ct.c_ssize_t,text,num,num]
+    dll.host_request.argtypes = [num,text,text,num,text,text,text,num,num,num,num,text,num,text,num]
     dll.read_checkpoint.argtypes = [ct.c_ssize_t,buf,num]
     dll.airfield_layout.argtypes = [text,num,ct.c_double,ct.c_double,buf,num]
     dll.zone_points.argtypes = [text,num,num,buf,num]
@@ -75,6 +77,7 @@ def configure_host(dll):
     dll.save_lines.argtypes = [text,num,text,buf,num]
     dll.host_status.argtypes = [num,num,ct.c_double,buf]
     dll.heartbeat.argtypes = [text,num,text,buf,num]
+    dll.checkpoint_fleet.argtypes = [text,num,buf,num]
     dll.journeys.argtypes = [text,num,buf]
     dll.terrain_row.argtypes = [text,num,buf]
     if sys.platform=='win32':
@@ -247,6 +250,16 @@ def heartbeat(raw):
     return start,dict(release=release.CURRENT,elapsed=float(raw[pos:pos+size]),
         event='heartbeat' if event else 'status',hq='Rayak',native=True,stock=stock,
         available=available,occupied=occupied,parked=parked,held=held,lost=lost)
+
+
+def checkpoint_fleet(value):
+    raw = value.encode('ascii')
+    records = (ct.c_int * (250 * 3))()
+    count = lib.checkpoint_fleet(raw, len(raw), records, 250)
+    if count < 1:
+        raise ValueError('Invalid fleet')
+    return {value[start:start+length]: amount
+            for start, length, amount in (records[i:i+3] for i in range(0, count*3, 3))}
 
 
 def journeys(raw):

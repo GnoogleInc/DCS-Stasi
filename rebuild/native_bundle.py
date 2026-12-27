@@ -15,7 +15,7 @@ DIRECTORY = ROOT / 'rebuild/native'
 
 def source_digest(source):
     digest=hashlib.sha256()
-    for path in (source,source.with_name("host.hpp"),source.with_name("commander.hpp")):
+    for path in (source,source.with_name("host.hpp"),source.with_name("commander.hpp"),source.with_name("http.hpp")):
         data=path.read_bytes().replace(b'\r\n',b'\n')
         digest.update(len(data).to_bytes(8,'little'))
         digest.update(data)
@@ -84,7 +84,7 @@ def compile_library(report, source, name):
     report('Campaign engine: building C++ '+label+' (' + ('GNU/Clang' if compiler else 'MSVC') + ')')
     try:
         build.mkdir(parents=True, exist_ok=True)
-        msvc_flags = ['/LD']
+        msvc_flags = ['/LD', 'ws2_32.lib']
         # Isolated compiler output avoids stale CMake/NMake caches and never
         # publishes a half-built library. No compiler install is attempted.
         with tempfile.TemporaryDirectory(prefix='campaign-', dir=build, ignore_cleanup_errors=True) as folder:
@@ -95,7 +95,7 @@ def compile_library(report, source, name):
                 flags.extend(['-shared','-fno-fast-math','-ffp-contract=off'])
                 if not windows:
                     flags.append('-fPIC')
-                subprocess.run([compiler, '-std=c++20', '-O2', *flags, str(source), '-o', str(temporary)],
+                subprocess.run([compiler, '-std=c++20', '-O2', *flags, str(source), '-o', str(temporary), *(['-lws2_32'] if windows else [])],
                                cwd=work, check=True, timeout=90)
             elif vcvars:
                 # vcvars configures PATH, INCLUDE and LIB for the SDK/compiler.

@@ -22,17 +22,51 @@ static bool split(View& text,View sep,View& value) noexcept {
     text.remove_prefix(p+sep.size());
     return true;
 }
+static bool aircraft_name(View name) noexcept {
+    for (char c:name) {
+        if ((c>='a' && c<='z') || (c>='A' && c<='Z') || (c>='0' && c<='9') ||
+            c=='_' || c==' ' || c=='/' || c=='.' || c=='-') continue;
+        return false;
+    }
+    return true;
+}
+
+// Return one (name offset, length, available aircraft) record per model.
+// Keep zero-count models so the caller can check the entire fleet against the catalogue.
+API int checkpoint_fleet(const char* data,int size,int* out,int capacity) noexcept {
+    if (!data || !out || size<3 || size>250*83-1 || capacity<1) return -1;
+    View raw(data,size);
+    int count=0;
+    for (int row=0;row<250;++row) {
+        const auto end=raw.find('|');
+        const View item=raw.substr(0,end);
+        if (item.size()<3 || item.size()>82 || item[1]!=':' ||
+            View("aohlr").find(item[0])==View::npos) return -1;
+        const View name=item.substr(2);
+        if (!aircraft_name(name)) return -1;
+        int i=0;
+        while (i<count && name!=View(data+out[3*i],out[3*i+1])) ++i;
+        if (i==count) {
+            if (count==capacity) return -1;
+            out[3*i]=static_cast<int>(name.data()-data);
+            out[3*i+1]=static_cast<int>(name.size());
+            out[3*i+2]=0;
+            ++count;
+        }
+        if (item[0]=='a') ++out[3*i+2];
+        if (end==View::npos) return count;
+        raw.remove_prefix(end+1);
+    }
+    return -1;
+}
+
 static bool stock(View text,const char* data,int* out,int cap,int& count,int& total) noexcept {
     count=0; total=0;
     for (;;) {
         auto comma=text.find(',');
         View pair=text.substr(0,comma),name;
         if (count>=cap || !split(pair,":",name) || name.empty()) return false;
-        for (char c:name) {
-            if ((c>='a' && c<='z') || (c>='A' && c<='Z') || (c>='0' && c<='9') ||
-                c=='_' || c==' ' || c=='/' || c=='.' || c=='-') continue;
-            return false;
-        }
+        if (!aircraft_name(name)) return false;
         for (int i=0;i<count;++i)
             if (name==View(data+out[3*i],out[3*i+1])) return false;
         int amount;

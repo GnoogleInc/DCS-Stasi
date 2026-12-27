@@ -17,7 +17,7 @@ import threading
 import webbrowser
 import socket
 import secrets
-from http.server import ThreadingHTTPServer
+from host_http import ThreadingHTTPServer
 
 import release
 import dedicated_host

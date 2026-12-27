@@ -10,7 +10,8 @@ import sys
 import threading
 import time
 import webbrowser
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from http.server import BaseHTTPRequestHandler
+from host_http import ThreadingHTTPServer, admission, read_body
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
 
@@ -293,12 +294,10 @@ def handler(desktop):
             self.end_headers()
             self.wfile.write(body)
 
-        def valid(self):
-            return self.client_address[0]=='127.0.0.1' and self.headers.get('Host')==f'127.0.0.1:{self.server.server_port}'
-
         def do_GET(self):
-            if not self.valid():
-                return self.send_error(403)
+            code=admission(self,desktop=True)
+            if code<0:
+                return self.send_error(-code)
             if self.path=='/':
                 return self.reply(200,page)
             if self.path=='/theatre':
@@ -308,16 +307,14 @@ def handler(desktop):
             self.send_error(404)
 
         def do_POST(self):
-            if (not self.valid() or self.path not in ('/host','/control') or
-                self.headers.get('Origin')!='http://'+self.headers['Host'] or
-                self.headers.get('X-Stasi-Desktop')!=token or self.headers.get('Transfer-Encoding')):
-                return self.send_error(403)
+            n=admission(self,desktop=True,token=token)
+            if n==-400:
+                return self.reply(400,{'error':'Invalid request headers or length.'})
+            if n<0:
+                return self.send_error(-n)
             try:
-                n=int(self.headers.get('Content-Length','0'))
-                if not 0<n<=MAX+16384:
-                    raise ValueError('Request too large.')
                 self.connection.settimeout(10)
-                q=json.loads(self.rfile.read(n))
+                q=json.loads(read_body(self,n))
                 if self.path=='/host':
                     desktop.start(q)
                 elif isinstance(q,dict) and set(q)=={'action'}:

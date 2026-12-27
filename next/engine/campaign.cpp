@@ -317,3 +317,4 @@ API int operation_history(int n, const int* rows, int count, Byte* ready, double
 }
 #include "host.hpp"
 #include "commander.hpp"
+#include "http.hpp"

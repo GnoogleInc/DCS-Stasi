@@ -72,17 +72,21 @@ with tempfile.TemporaryDirectory() as tmp:
             get('/api/state',{})
             assert build.call_count==2
             host.shutdown()
-    # Use a loopback test socket and emulate the private address check.
-    with patch.object(server,'private_ipv4',return_value=True):
-        protected=server.handler(reader,lan_address='192.168.1.10',lan_password='fixture')
-        with ThreadingHTTPServer(('127.0.0.1',0),protected) as host:
-            threading.Thread(target=host.serve_forever,daemon=True).start()
-            headers={'Host':f'192.168.1.10:{host.server_port}'}
-            assert get('/api/sites',headers)[0]==401
-            headers['Authorization']='Basic '+base64.b64encode(b'stasi:fixture').decode()
-            assert get('/api/sites',headers)[0]==200
-            assert get('/api/terrain.png?v=224',headers)[0]==200
-            host.shutdown()
+    # Supply a simulated LAN peer to the actual policy in either implementation.
+    class LanServer(ThreadingHTTPServer):
+        def get_request(self):
+            client, address = super().get_request()
+            return client, ('192.168.1.11', address[1])
+
+    protected=server.handler(reader,lan_address='192.168.1.10',lan_password='fixture')
+    with LanServer(('127.0.0.1',0),protected) as host:
+        threading.Thread(target=host.serve_forever,daemon=True).start()
+        headers={'Host':f'192.168.1.10:{host.server_port}'}
+        assert get('/api/sites',headers)[0]==401
+        headers['Authorization']='Basic '+base64.b64encode(b'stasi:fixture').decode()
+        assert get('/api/sites',headers)[0]==200
+        assert get('/api/terrain.png?v=224',headers)[0]==200
+        host.shutdown()
     assert launch03.lan_binding(None)==('127.0.0.1',None)
     assert launch03.lan_binding('192.168.1.10')[1]
 print('Generated mission, map telemetry, capture commands, host caching and HTTP checks passed')

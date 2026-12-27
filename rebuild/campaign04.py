@@ -20,7 +20,7 @@ import supply06
 import ground06
 import transport07
 import release
-from manage04 import Management,verify_orders,MAX,CONFIG
+from manage04 import Management,verify_orders,checkpoint_fleet,MAX,CONFIG
 import json
 import logging
 import os
@@ -32,7 +32,6 @@ import zlib
 from contextlib import contextmanager, suppress
 
 ID = re.compile(r'[0-9a-f]{32}')
-ROW = re.compile(r'[aohlr]:[A-Za-z0-9_ /.-]{1,80}')
 FINAL = {'collected','complete','lost','rejected','review'}
 
 
@@ -72,9 +71,6 @@ def validate(data):
         raise ValueError('Save is not from the current release. Start a new campaign.')
     if data['theatre']!='Syria' or type(data['seconds']) is not int or not 0<=data['seconds']<10**9:
         raise ValueError('Invalid campaign header')
-    rows=data['fleet'].split('|')
-    if not 1<=len(rows)<=250 or not all(ROW.fullmatch(row) for row in rows):
-        raise ValueError('Invalid fleet')
     seen=set()
     for o in data['orders']:
         if not ID.fullmatch(o['id']) or o['id'] in seen or o['action'] not in ('supplier','receipt','aircraft','capture','supplies'):
@@ -136,14 +132,11 @@ def unpack(envelope):
 
 def inventory_view(data):
     # Display-only snapshot. Never use it to authorize a purchase.
-    fleet={}
-    for row in data.get('fleet','').split('|'):
-        if row.startswith('a:'):
-            kind=row[2:]
-            fleet[kind]=fleet.get(kind,0)+1
     if data.get('fleet')=='new':
         from opening_stock import fleet as opening_fleet
         fleet=opening_fleet()
+    else:
+        fleet=checkpoint_fleet(data['fleet'])
     received={}
     for order in data['orders']:
         if order['status']=='complete':

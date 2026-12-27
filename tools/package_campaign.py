@@ -18,7 +18,7 @@ def build():
         source = ROOT / 'next/engine/campaign.cpp'
         binary = Path(folder) / filename
         subprocess.run([sys.executable, '-m', 'ziglang', 'c++', '-target', 'x86_64-windows-gnu',
-                        '-std=c++20', '-O2', '-s', '-ffp-contract=off', '-shared', str(source),
+                        '-std=c++20', '-O2', '-s', '-ffp-contract=off', '-shared', str(source), '-lws2_32',
                         '-o', str(binary)], check=True)
         manifest[filename] = dict(source=source_digest(source),
                                   binary=hashlib.sha256(binary.read_bytes()).hexdigest())
