@@ -1,4 +1,5 @@
 """Paid replacement of lost game garrison slots; historical casualties stay lost."""
+import economy05
 import territory06
 
 SITES={str(s['id']):s for s in territory06.SITES}
@@ -50,7 +51,7 @@ def procure(state,seconds,territory,losses,config,reserve_percent):
     rows=state.get('upgrades',{})
     validate(rows,seconds,losses)
     last=max((p['at'] for r in rows.values() for p in r['history']),default=0)
-    floor=max(config.get('cash_reserve',0),config['starting_cash']*reserve_percent//100)
+    floor=economy05.red_reserve(config, reserve_percent)
     if seconds<1 or (last and seconds-last<INTERVAL) or state['cash']-COST<floor:
         return state
     choices=[]

@@ -53,8 +53,19 @@ function StasiDebug.unaffordablePlayers(session)
     for _,u in pairs(list) do
         local good,id,name=pcall(function()return key(u),u:getPlayerName()end)
         local row=good and playerEconomy.units[id]
-        if row and row.rejected and name and row.rejected==name then
-            result[name]=true
+        -- The hook can run between a budget update and the next poll.
+        -- Authorise removal only for the same, still unaffordable live order.
+        if row and row.rejected==name and name and row.confirmed then
+            local valid,charge=pcall(function()
+                local ammo=u:getAmmo()
+                if type(ammo)~="table" then return nil end
+                return playerEconomy.increment(row,playerEconomy.readAmmo(u,ammo))
+            end)
+            if valid and charge==row.required and charge>playerEconomy.available() then
+                result[name]=true
+            else
+                row.rejected=nil;row.confirmed=nil
+            end
         end
     end
     local encoded={}
@@ -115,6 +126,13 @@ function playerEconomy.valueLots(old)
     for _,lots in pairs(old.lots or {}) do for _,lot in ipairs(lots) do value=value+lot.n*lot.price end end
     return value
 end
+function playerEconomy.increment(old,current)
+    local charge=0
+    for k,row in pairs(current) do
+        charge=charge+math.max(0,row.n-(old.counts[k] or 0))*row.price
+    end
+    return charge
+end
 function playerEconomy.publish()
     log("player weapon ledger "..debugSession.." "..string.format("%.0f %.0f",playerEconomy.total,playerEconomy.refunded))
 end
@@ -159,8 +177,7 @@ function playerEconomy.observe(u,now)
     local ammo=u:getAmmo()
     local id=key(u)
     local old=playerEconomy.units[id] or {counts={},charged=0,lots={}}
-    if old.rejected and old.rejected==player then return end
-    old.rejected=nil;old.returnSample=nil
+    old.returnSample=nil
     -- Two empty reads avoid a transient report being mistaken for a reload.
     if ammo==nil or (type(ammo)=="table" and next(ammo)==nil) then
         old.emptyReads=(old.emptyReads or 0)+1
@@ -168,19 +185,24 @@ function playerEconomy.observe(u,now)
     elseif type(ammo)=="table" then old.emptyReads=0
     else return end
     local current,value,estimated,unknown=playerEconomy.readAmmo(u,ammo)
-    local charge=0
     if playerEconomy.balance==nil then return end
-    for k,row in pairs(current) do
-        charge=charge+math.max(0,row.n-(old.counts[k] or 0))*row.price
-    end
-    if charge>playerEconomy.available() then
-        old.rejected=player;old.grounded=false;old.seen=now;playerEconomy.units[id]=old
-        log("player loadout rejected "..debugSession.." required="..charge.." available="..playerEconomy.available())
-        local reason="Loadout unaffordable: "..playerEconomy.money(charge).." required; "..playerEconomy.money(playerEconomy.available()).." available. Returning to spectators."
-        if trigger.action.outTextForUnit then trigger.action.outTextForUnit(u:getID(),reason,10,true)
-        else trigger.action.outTextForGroup(u:getGroup():getID(),reason,10,true) end
+    local charge=playerEconomy.increment(old,current)
+    local available=playerEconomy.available()
+    if charge>available then
+        old.grounded=false;old.seen=now;playerEconomy.units[id]=old
+        if old.rejected~=player or old.required~=charge then
+            old.rejected=player;old.required=charge;old.since=now;old.confirmed=false
+            checkpointRequested=true
+            local reason="Loadout needs "..playerEconomy.money(charge)..". Available: "..playerEconomy.money(available)..". Rechecking funds before returning to spectators."
+            if trigger.action.outTextForUnit then trigger.action.outTextForUnit(u:getID(),reason,6,true)
+            else trigger.action.outTextForGroup(u:getGroup():getID(),reason,6,true) end
+        elseif not old.confirmed and now-old.since>=6 then
+            old.confirmed=true
+            log("player loadout rejected "..debugSession.." required="..charge.." available="..available)
+        end
         return
     end
+    old.rejected=nil;old.confirmed=nil;old.required=nil;old.since=nil
     if old.emptyReads~=1 then
         playerEconomy.updateLots(old,current,true)
         old.counts={}
@@ -199,7 +221,7 @@ function playerEconomy.observe(u,now)
     -- Keep sampling for refunds, but only show a receipt on entry or a purchase.
     if old.receiptPlayer==player and charge==0 then return end
     old.receiptPlayer=player
-    local message="Faction funds: "..playerEconomy.money(math.max(0,playerEconomy.balance-math.max(0,playerEconomy.total-playerEconomy.committed-(playerEconomy.refunded-playerEconomy.refundCommitted))))
+    local message="Available funds: "..playerEconomy.money(playerEconomy.available())
         .."\nWeapons loaded: "..playerEconomy.money(value)..(estimated and " (estimated items)" or "")
         .."\nWeapons billed this aircraft: "..playerEconomy.money(old.charged)
     if playerEconomy.debt>0 then message=message.."\nUnpaid weapons: "..playerEconomy.money(playerEconomy.debt) end

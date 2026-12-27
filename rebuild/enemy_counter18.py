@@ -1,4 +1,5 @@
 """Persistent paid DCS counterattack requests and reversible field-site ownership."""
+import economy05
 import territory06
 import native_campaign as native
 import enemy_tracks
@@ -75,7 +76,7 @@ def procure(state,seconds,territory,config,reserve_percent):
     plan=state.get('commander',{})
     if plan.get('mode')=='recover':
         return state
-    floor=max(config.get('cash_reserve',0),config['starting_cash']*reserve_percent//100)
+    floor=economy05.red_reserve(config, reserve_percent)
     if state['cash']-COST<floor:
         return state
     intel=enemy_intel13.fresh(state.get('intel',{}),seconds)

@@ -3,6 +3,7 @@ import json
 from copy import deepcopy
 from pathlib import Path
 
+import economy05
 import territory06
 
 ROOT=Path(__file__).resolve().parents[1]
@@ -151,7 +152,7 @@ def procure(state,seconds,territory,config,reserve_percent):
             key=(base,sku)
             target=TARGET_PER_AIRFRAME if index==0 else SECONDARY_PER_AIRFRAME
             demand[key]=min(MAX_STOCK,demand.get(key,0)+target)
-    floor=max(config.get('cash_reserve',0),config['starting_cash']*reserve_percent//100)
+    floor=economy05.red_reserve(config, reserve_percent)
     candidates=[]
     for (base,sku),target in demand.items():
         current=stock(ledger['bases'].get(base,{}).get(sku,{'bought':0,'issued':0}))

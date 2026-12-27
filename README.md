@@ -18,7 +18,15 @@ and save/rehost in that order. Fix failures in these systems before expanding
 the engine or optimising further. No native DCS verification is claimed for
 offline fixtures.
 
-## Current test · Foundation 06a100
+## Current test · Foundation 06a101
+
+Start a fresh campaign from the updated host. Previous releases keep their own saves.
+
+- Blue begins with $500,000, two A-10C II Tank Killers and two A-10As. The original A-10C remains purchasable. Red still starts with $250,000. Income rates are unchanged.
+- Weapon purchases count only newly loaded stores. A shortfall triggers a six-second recheck. The server checks current stores and available funds before moving a pilot to spectators. An exact balance is sufficient. Ambiguous pilot names skip enforcement.
+- The receipt displays available funds after commitments. Both maps passed offline mission and hook simulations. Live multiplayer verification remains pending.
+
+### Foundation 06a100
 
 Stop the previous host, update Stasi and start a fresh campaign. Older saves remain on disk. Use the new mission prepared by the host.
 

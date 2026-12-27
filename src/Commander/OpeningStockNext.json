@@ -2,7 +2,7 @@
   "status": "configured_pending_live_native_verification",
   "location": "Rayak",
   "players": 5,
-  "opening_cash": 250000,
+  "opening_cash": 500000,
   "general_supplies": 2000,
   "unlimited_servicing": [
     "fuel",
@@ -65,7 +65,8 @@
       "aircraft": [
         "A-10A",
         "F-15C",
-        "A-10C"
+        "A-10C",
+        "A-10C_2"
       ],
       "native_id": "weapons.missiles.AIM_9",
       "sku": "aim9m"
@@ -85,7 +86,8 @@
       "quantity": 96,
       "aircraft": [
         "A-10A",
-        "A-10C"
+        "A-10C",
+        "A-10C_2"
       ],
       "native_id": "weapons.missiles.AGM_65D",
       "sku": "agm65d"
@@ -142,7 +144,8 @@
       "quantity": 160,
       "aircraft": [
         "A-10A",
-        "A-10C"
+        "A-10C",
+        "A-10C_2"
       ],
       "native_id": "weapons.bombs.Mk_82",
       "sku": "mk82"
@@ -152,7 +155,8 @@
       "quantity": 48,
       "aircraft": [
         "A-10A",
-        "A-10C"
+        "A-10C",
+        "A-10C_2"
       ],
       "native_id": "weapons.bombs.MK_82AIR",
       "sku": "mk82air"
@@ -162,7 +166,8 @@
       "quantity": 32,
       "aircraft": [
         "A-10A",
-        "A-10C"
+        "A-10C",
+        "A-10C_2"
       ],
       "native_id": "weapons.bombs.Mk_84",
       "sku": "mk84"
@@ -186,7 +191,8 @@
       "aircraft": [
         "A-10A",
         "AH-64D_BLK_II",
-        "A-10C"
+        "A-10C",
+        "A-10C_2"
       ],
       "native_id": "weapons.nurs.HYDRA_70_M151",
       "sku": "hydra151"
@@ -228,6 +234,6 @@
     "Owner approved preceding five-player stock preset and requested two Mi-24P. Additional Hind quantities are balancing defaults, pending native validation.",
     "Expanded catalogue uses native resource-map checks per item. Missing IDs preserve intended stock for future restoration but are not sellable or reported as live available. FAB-500 and S-8 OFP2 mappings are candidates, not verified by a live installation.",
     "Four F-15Cs added to fresh campaign; existing shared AIM-9M stock stays at 64. No extra missile grant pending balance decision.",
-    "Opening A-10 allocation split into two A-10A and two original A-10C (not A-10C_2); existing shared ammunition quantities unchanged."
+    "Opening A-10 allocation split into two A-10A and two A-10C II (A-10C_2) with unchanged shared ammunition quantities."
   ]
 }

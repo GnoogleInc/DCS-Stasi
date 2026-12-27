@@ -81,8 +81,17 @@ def charged(order):
         order['action'] == 'supplier' and state == 'restart')
 
 
-def treasury(config, earned, adjustment, spent):
-    return config['starting_cash'] + earned + adjustment - spent
+def red_start(config):
+    return config.get('red_starting_cash', config['starting_cash'])
+
+
+def red_reserve(config, percent):
+    return max(config.get('cash_reserve', 0), red_start(config) * percent // 100)
+
+
+def treasury(config, earned, adjustment, spent, *, red=False):
+    opening = red_start(config) if red else config['starting_cash']
+    return opening + earned + adjustment - spent
 
 
 def income(previous, old_seconds, seconds, rate):

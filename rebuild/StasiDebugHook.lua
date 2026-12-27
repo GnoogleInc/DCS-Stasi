@@ -177,11 +177,23 @@ local function enforceUnaffordable()
     if not next(denied) then return end
     local listed,ids=pcall(net.get_player_list)
     if not listed or type(ids)~="table" then return end
+    -- The mission reports display names. Never eject a different crew member
+    -- or pilot when a name is ambiguous in the current Blue roster.
+    local candidates={}
     for _,id in pairs(ids) do
         local checked,info=pcall(net.get_player_info,id)
-        if checked and type(info)=="table" and info.side==2 and denied[info.name] and not startupSlotAllowed(info.side,info.slot) then
-            pcall(net.send_chat_to,"[STASI] Loadout exceeds faction funds. Choose a cheaper loadout.",id,1)
-            pcall(net.force_player_slot,id,0,"")
+        if not checked or type(info)~="table" then return end
+        if info.side==2 and denied[info.name] and not startupSlotAllowed(info.side,info.slot) then
+            if candidates[info.name]==nil then candidates[info.name]=id else candidates[info.name]=false end
+        end
+    end
+    for name,id in pairs(candidates) do
+        if id then
+            local checked,info=pcall(net.get_player_info,id)
+            if checked and type(info)=="table" and info.name==name and info.side==2 and not startupSlotAllowed(info.side,info.slot) then
+                pcall(net.send_chat_to,"[STASI] Loadout exceeds faction funds. Choose a cheaper loadout.",id,1)
+                pcall(net.force_player_slot,id,0,"")
+            end
         end
     end
 end

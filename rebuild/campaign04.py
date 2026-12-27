@@ -254,7 +254,7 @@ class Campaign(Management,world04.HostWorld):
                 logging.exception('Player treasury display sync deferred')
 
     def plan_enemy(self,state,territory,seconds,services):
-        floor=max(CONFIG.get('cash_reserve',0),CONFIG['starting_cash']*self.enemy_settings['reservePercent']//100)
+        floor=economy05.red_reserve(CONFIG, self.enemy_settings['reservePercent'])
         state['commander']=strategy.decide(state,territory,seconds,floor,services['regroup'])
 
     def begin(self,boot):

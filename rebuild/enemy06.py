@@ -232,7 +232,7 @@ def procure(state, seconds, territory, config, settings=None, *, regroup=False, 
               and any(r['model']=='Su-25T' for r in active))
     if len(active)>=sum(targets.values())+extra:
         return state
-    floor=max(config.get('cash_reserve',0),config['starting_cash']*settings['reservePercent']//100)
+    floor=economy05.red_reserve(config, settings['reservePercent'])
     discount=policy(config, territory)['factory_discount']
     def price_for(model):
         return economy05.discounted_price(config['aircraft_prices'][model],discount)
@@ -396,7 +396,7 @@ def validate(state, config, seconds, losses):
     enemy_tracks.validate(state.get('tracks',{}),state.get('airframes',[]),seconds)
     if (any(type(n) is not int for n in (earned, carry, cash))
             or not 0 <= carry < PERIOD or not 0 <= earned < 10**12
-            or not 0 <= cash < 10**12 or cash != economy05.treasury(config, earned, adjustment, spent)):
+            or not 0 <= cash < 10**12 or cash != economy05.treasury(config, earned, adjustment, spent, red=True)):
         raise ValueError('Invalid Red balance')
     observations = state['observations']
     if not isinstance(observations, dict):
@@ -424,7 +424,7 @@ def initial(data, config):
                     airframes=[r.copy() for r in state.get('airframes', [])])
     # No retroactive Red earnings or artificial recent activity on old saves.
     return dict(earned=0, carry=data.get('economy', {}).get('carry', 0),
-                cash=config['starting_cash'], observations={},
+                cash=economy05.red_start(config), observations={},
                 airframes=opening_airframes(config) if data.get('fleet')=='new' else [])
 
 
@@ -453,7 +453,7 @@ def advance(previous, old_seconds, seconds, territory, old_losses, new_losses, c
     spent += enemy_upgrade16.validate(previous.get('upgrades',{}),old_seconds)
     spent += enemy_counter18.validate(previous.get('counterattacks',{}),old_seconds)
     adjustment=previous.get('adjustment',0)
-    state=dict(earned=earned, carry=carry, cash=economy05.treasury(config, earned, adjustment, spent),
+    state=dict(earned=earned, carry=carry, cash=economy05.treasury(config, earned, adjustment, spent, red=True),
                observations=observations, airframes=rows)
     if adjustment:
         state['adjustment']=adjustment
@@ -567,7 +567,7 @@ def summary(state, seconds, territory, losses, config, settings=None):
                       status=('Active AWACS' if row['role']=='awacs' and ops.get(str(row['at']))=='r' else 'Active '+row['role'] if ops.get(str(row['at']))=='f' and row['role'] in ('strike','bomber') else labels[ops.get(str(row['at']),'a')]) if str(row['at']) in ops or territory[row.get('home',row['base'])]=='red' else 'Unavailable — base captured',
                       commitment=commitment_preview(row, stage)) for row in rows]
     settings=validate_settings(default_settings() if settings is None else settings)
-    floor=max(config.get('cash_reserve',0),config['starting_cash']*settings['reservePercent']//100)
+    floor=economy05.red_reserve(config, settings['reservePercent'])
     return dict(cash=state['cash'], earned=state['earned'], rate=policy(config, territory)['rate'],
                 commander=strategy.summary(state.get('commander')),
                 strategicPosture=enemy_regions25.strategic_posture(state,seconds,floor),
