@@ -362,7 +362,7 @@ def procure(state, seconds, territory, config, settings=None, *, regroup=False, 
     if focus:
         cell=enemy_regions25.region(focus)
         activity[cell]=min(100,activity.get(cell,0)+65)
-    base = min(pool, key=lambda key: enemy_regions25.base_rank(key,active,activity,role))
+    base = enemy_regions25.choose_base(pool,active,activity,role)
     purchase = dict(at=seconds, base=base, model=model, role=role,
                     cost=price, tier=stage['tier'], discount=discount)
     return dict(state, cash=state['cash']-price, airframes=rows+[purchase])

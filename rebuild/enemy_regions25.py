@@ -4,6 +4,7 @@ Derived entirely from existing persisted game reports and own reserve records.
 No player position census, no new save format, no synthetic combat outcomes.
 The coarse regions are UI/game scheduling buckets, not territorial boundaries.
 """
+from ctypes import c_int
 import native_campaign as native
 import territory06
 import enemy_intel13
@@ -118,6 +119,30 @@ def summary(state,seconds,territory):
                 row[field]+=1
     return sorted((r for r in cells.values() if r['redSites'] or r['activity'] or r['active']),
                   key=lambda r:(-r['activity'],-r['redSites'],r['region']))
+
+
+_map=enemy_tracks.GEOGRAPHY
+_cells=tuple(region(k) for k in _map.ids)
+_cell_ids={c:i for i,c in enumerate(sorted(set(_cells)))}
+_indices=(c_int*len(_cells))(*(_cell_ids[c] for c in _cells))
+
+
+def choose_base(pool,active,activity,role):
+    if native.lib:
+        key=_map.reserve(pool,active,activity,role,_cells,_indices)
+        if key is not None:
+            return key
+    return min(pool,key=lambda k:base_rank(k,active,activity,role))
+
+
+def frontier_scores(candidates,owned,activity):
+    if not candidates or not owned:
+        return {}
+    if native.lib:
+        def weight(k):
+            return importance(k)+min(12,activity.get(region(k),0)*.25)
+        return _map.frontier(set(candidates),set(owned),weight)
+    return {k:value for k in candidates if (value:=frontier_score(k,owned,activity)) is not None}
 
 
 def base_rank(key,active,activity,role=None):

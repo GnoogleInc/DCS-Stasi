@@ -220,8 +220,8 @@ def main(argv=None,desktop=None):
             raise RuntimeError("Close DCS and its updater before launching Stasi.")
         if args.dedicated:
             args.dcs=dedicated_host.server_executable(args.log.parent.parent,args.dcs)
-        report("Campaign economy: in-process Python")
         native_campaign.prepare(report)
+        report("Campaign economy: in-process " + ("C++" if native_campaign.lib else "Python"))
         # Bind before starting DCS; never attach to or kill an unrelated server.
         reader=Reader(args.log)
         address,password=lan_binding(args.lan)

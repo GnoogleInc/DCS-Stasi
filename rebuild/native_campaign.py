@@ -30,9 +30,15 @@ def prepare(report):
         if not path.exists() and not compile_library(report, source, name):
             return
         dll = ct.CDLL(str(path))
-        if dll.campaign_abi() != 1:
+        if dll.campaign_abi() != 2:
             raise ValueError('Campaign library version mismatch')
         buf, num, text = ct.c_void_p, ct.c_int, ct.c_char_p
+        dll.territory_yield.argtypes = [num,num,num,ct.c_int64,buf]
+        dll.campaign_income.argtypes = [ct.c_int64]*4+[buf]
+        dll.frontier.argtypes = [buf,num,buf,buf,buf]
+        dll.frontier.restype = None
+        dll.reserve_base.argtypes = [num,buf,buf,buf,num,buf]
+        dll.operation_history.argtypes = [num,buf,num,buf,buf]
         dll.index_log.argtypes = [text, num, text, buf, num]
         dll.census.argtypes = [text, num, buf, num, buf]
         dll.route_points.argtypes = [text, num, buf]
@@ -43,8 +49,11 @@ def prepare(report):
         dll.nearest.restype = dll.recon.restype = dll.relief_pixels.restype = None
         if pixels({}, dll) != bytes(224*897):
             raise ValueError('Campaign library self-test failed')
+        result = (ct.c_int64*2)()
+        if not dll.territory_yield(9,1,2,100,result) or tuple(result)!=(915,12):
+            raise ValueError('Campaign economy self-test failed')
         lib = dll
-        report('C++ campaign library enabled (Commander, terrain, units, reconnaissance, strategy)')
+        report('C++ campaign library enabled (Commander, terrain, units, reconnaissance, strategy, economy, operations)')
     except (AttributeError, OSError, ValueError, ct.ArgumentError) as exc:
         report(f'Campaign library unavailable, using Python ({exc})')
 
@@ -137,7 +146,36 @@ def prediction(events, now):
 class Geography:
     def __init__(self, sites):
         self.ids = sorted(sites,key=int)
+        self.index = {key:i for i,key in enumerate(self.ids)}
         self.xy = (ct.c_double*(2*len(sites)))(*(sites[k][axis] for k in self.ids for axis in ('x','z')))
+
+    def frontier(self, candidates, owned, weights):
+        n = len(self.ids)
+        flags = (ct.c_ubyte*n)(*((k in owned) + 2*(k in candidates) for k in self.ids))
+        values = (ct.c_double*n)(*(weights(k) if k in candidates else 0 for k in self.ids))
+        scores = (ct.c_double*n)()
+        lib.frontier(self.xy,n,flags,values,scores)
+        return {k:scores[i] for i,k in enumerate(self.ids) if scores[i]>-1e29}
+
+    def reserve(self, pool, active, activity, role, cells, indices):
+        n = len(self.ids)
+        allowed = (ct.c_ubyte*n)()
+        for k in pool:
+            allowed[self.index[k]] = 1
+        levels = (ct.c_double*n)(*(activity.get(c,0) for c in cells))
+        rows = (ct.c_int*(2*len(active)))(*(v for a in active for v in
+                (self.index[a['base']],bool(role) and a.get('role')==role)))
+        i = lib.reserve_base(n,indices,levels,allowed,len(active),rows)
+        return self.ids[i] if i>=0 else None
+
+    def history(self, records):
+        n = len(self.ids)
+        data = (ct.c_int*(3*len(records)))(*(v for k,age,w in records for v in
+                (self.index[k],min(age,7200),w)))
+        ready, penalties = (ct.c_ubyte*n)(), (ct.c_double*n)()
+        if not lib.operation_history(n,data,len(records),ready,penalties):
+            raise ValueError('Invalid campaign operation history')
+        return {k for i,k in enumerate(self.ids) if ready[i]},dict(zip(self.ids,penalties))
 
     def nearest(self, points):
         n = len(points)

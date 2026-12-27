@@ -203,14 +203,14 @@ def decide(state, territory, now, floor, regroup=0):
         options = []
         if owned and state['cash']>=floor+10000:
             activity=regions.scores(state,now)
-            for k in territory06.NEUTRAL_FIELDS-owned:
-                if failed[k] or any(r['site']==k and now-int(i)<1800 for i,r in operations.items()):
+            blocked={r['site'] for i,r in operations.items() if now-int(i)<1800}
+            candidates=territory06.NEUTRAL_FIELDS-owned-blocked
+            for k,score in regions.frontier_scores(candidates,owned,activity).items():
+                if failed[k]:
                     continue
                 if reports.get(k,{}).get('ground'):
                     continue
-                score=regions.frontier_score(k,owned,activity)
-                if score is not None:
-                    options.append((-score,int(k),k))
+                options.append((-score,int(k),k))
         chosen = ('expand',min(options)[2],'quiet','ground') if options else ('observe','','reserve','survey')
     new_mode, target, reason, priority = chosen
     same = (mode,current)==(new_mode,target)

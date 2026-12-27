@@ -18,7 +18,13 @@ and save/rehost in that order. Fix failures in these systems before expanding
 the engine or optimising further. No native DCS verification is claimed for
 offline fixtures.
 
-## Current test · Foundation 06a94
+## Current test · Foundation 06a95
+
+Start a fresh campaign. Existing saves remain on disk. Both hosting modes use the Windows x64 campaign library for territory income, factory discounts, Red expansion scoring, aircraft base allocation and operation history. Strategic planning and dispatch use the same scoring function. The launcher logs **Campaign economy: in-process C++** when the library passes its checks. Python remains the fallback. The standalone worker stays out of the release.
+
+Run `python tests/native06a95.py --bench` from the checkout for decision comparisons and local timings. Python still hosts Commander, validates saves and coordinates DCS. Lua continues to execute mission actions.
+
+### Foundation 06a94
 
 Safe Web blocked a previous ZIP download and identified StasiWorker.exe. The detection is unresolved. Leave any flagged files quarantined. This version removes that executable from the checkout and release packaging. Local and dedicated hosts perform income and site policy calculations directly in Python. They no longer search for, build or launch the standalone economy worker. The separate campaign DLL is unchanged. Start a fresh campaign. Previous saves stay on disk.
 

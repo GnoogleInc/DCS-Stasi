@@ -1,5 +1,7 @@
 """Verified checkpoint economy. Integer money, simulation seconds, no credit."""
 import territory06
+import native_campaign as native
+from ctypes import c_int64
 
 PERIOD = 600
 
@@ -51,6 +53,10 @@ def site_policy(sites, base_rate):
 
 def territory_yield(kinds, base_rate, calculate_policy=site_policy):
     kinds = tuple(kinds)
+    if native.lib and calculate_policy is site_policy and type(base_rate) is int and 0<=base_rate<=10**12 and len(kinds)<=100000:
+        result=(c_int64*2)()
+        if native.lib.territory_yield(len(kinds),kinds.count('oil'),kinds.count('factory'),base_rate,result):
+            return dict(rate=result[0],factory_discount=result[1])
     gross = calculate_policy(kinds, base_rate)
     # Each additional site beyond eight retains 15% of base yield.
     # Oil production is independent of the cost of holding more territory.
@@ -85,6 +91,12 @@ def treasury(config, earned, adjustment, spent):
 def income(previous, old_seconds, seconds, rate):
     if type(seconds) is not int or seconds < old_seconds:
         raise ValueError('Invalid campaign clock')
+    if native.lib:
+        values=(previous['earned'],previous['carry'],seconds-old_seconds,rate)
+        if all(type(v) is int and 0<=v<10**12 for v in values):
+            result=(c_int64*2)()
+            if native.lib.campaign_income(*values,result):
+                return tuple(result)
     periods, carry = divmod(previous['carry'] + seconds-old_seconds, PERIOD)
     return previous['earned'] + periods*rate, carry
 

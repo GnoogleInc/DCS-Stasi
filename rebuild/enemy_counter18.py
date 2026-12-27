@@ -1,5 +1,7 @@
 """Persistent paid DCS counterattack requests and reversible field-site ownership."""
 import territory06
+import native_campaign as native
+import enemy_tracks
 import enemy_regions25
 import enemy_intel13
 
@@ -43,6 +45,28 @@ def outcome_at(ident,row):
     # Older checkpoints lack a separate completion clock.
     return row.get('resolvedAt',row.get('deployedAt',int(ident)))
 
+def history(rows,seconds):
+    # Aggregate once per site, preserving resolved time and pending reservations.
+    records=[(r['site'],seconds-outcome_at(i,r),
+              {'won':0,'cancelled':4,'inconclusive':12}.get(r.get('outcome'),-1))
+             for i,r in rows.items()]
+    if native.lib:
+        ready,penalties=enemy_tracks.GEOGRAPHY.history(records)
+        return ready & ELIGIBLE,{k:penalties[k] for k in ELIGIBLE}
+    age={k:3600 for k in ELIGIBLE}
+    failures=dict.fromkeys(ELIGIBLE,0)
+    penalties=dict.fromkeys(ELIGIBLE,0.0)
+    pending=set()
+    for k,elapsed,weight in records:
+        age[k]=min(age[k],elapsed)
+        if weight<0:
+            pending.add(k)
+        elif elapsed<7200:
+            penalties[k]+=weight*(1-elapsed/7200)
+            failures[k]+=weight==12
+    return {k for k in ELIGIBLE-pending if age[k]>=1800+min(2,failures[k])*900},penalties
+
+
 def procure(state,seconds,territory,config,reserve_percent):
     rows={k:v.copy() for k,v in state.get('counterattacks',{}).items()}
     validate(rows,seconds)
@@ -51,7 +75,6 @@ def procure(state,seconds,territory,config,reserve_percent):
     plan=state.get('commander',{})
     if plan.get('mode')=='recover':
         return state
-    active_sites={r['site'] for r in rows.values() if r['status']=='pending' or 'outcome' not in r}
     floor=max(config.get('cash_reserve',0),config['starting_cash']*reserve_percent//100)
     if state['cash']-COST<floor:
         return state
@@ -59,19 +82,8 @@ def procure(state,seconds,territory,config,reserve_percent):
     # Reclaim previously owned objectives first, subject to the existing
     # campaign cooldown and observed-strength policy.
     options=[k for k in ELIGIBLE if territory[k] in ('blue','neutral') and k in state.get('observations',{})]
-    attempts={k:[outcome_at(i,r) for i,r in rows.items() if r['site']==k] for k in ELIGIBLE}
-    # Do not permanently blacklist a site after a failed game objective.
-    # Recent verified failed outcomes weigh more, and repeated failures
-    # increase the retry interval rather than wasting every available team.
-    penalties={k:sum((4 if r.get('outcome')=='cancelled' else 12 if r.get('outcome')=='inconclusive' else 0)
-                     *max(0,1-(seconds-outcome_at(i,r))/7200)
-                     for i,r in rows.items() if r['site']==k) for k in ELIGIBLE}
-    def ready(k):
-        if k in active_sites:
-            return False
-        recent_failures=sum(r['site']==k and r.get('outcome')=='inconclusive' and seconds-outcome_at(i,r)<7200 for i,r in rows.items())
-        return seconds-max(attempts[k],default=-3600)>=1800+min(2,recent_failures)*900
-    options=[k for k in options if ready(k)
+    ready,penalties=history(rows,seconds)
+    options=[k for k in options if k in ready
              and intel.get(k,{}).get('ground',0)<8 and intel.get(k,{}).get('airDefence',0)==0]
     if options:
         def score(k):
@@ -92,14 +104,11 @@ def procure(state,seconds,territory,config,reserve_percent):
             return state
         candidates=[]
         activity=enemy_regions25.scores(state,seconds)
-        for k in EXPANSION:
-            if territory[k]!='neutral' or not ready(k):
+        for k,score in enemy_regions25.frontier_scores(EXPANSION & ready,owned,activity).items():
+            if territory[k]!='neutral':
                 continue
             report=intel.get(k,{})
             if report.get('ground',0) or report.get('airDefence',0):
-                continue
-            score=enemy_regions25.frontier_score(k,owned,activity)
-            if score is None:
                 continue
             score-=penalties[k]
             if plan.get('site')==k:

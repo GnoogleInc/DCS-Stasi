@@ -3,6 +3,7 @@
 #include <array>
 #include <charconv>
 #include <cstdint>
+#include <cmath>
 #include <string_view>
 
 #ifdef _WIN32
@@ -13,7 +14,7 @@
 
 using View = std::string_view;
 using Byte = std::uint8_t;
-API int campaign_abi() noexcept { return 1; }
+API int campaign_abi() noexcept { return 2; }
 
 // Keep original tagged-line order for protocols with bounded lookback windows.
 // A second tag on a line requires the full Python search semantics.
@@ -223,4 +224,94 @@ API int route_points(const char* data, int size, int* out) noexcept {
         if (raw.empty()) return -1;
     }
     return count;
+}
+
+// Integer campaign rules. Reject values outside the checked host domain
+// before multiplying. The caller retains the exact Python path for those.
+using Money = std::int64_t;
+API int territory_yield(int sites, int oil, int factories, Money base, Money* out) noexcept {
+    if (!out || sites<0 || sites>100000 || oil<0 || factories<0 || oil>sites ||
+        factories>sites-oil || base<0 || base>1000000000000LL) return 0;
+    constexpr int discount[] = {0,10,12,14,16,18,20};
+    out[0] = (sites+oil)*base - std::max(0,sites-8)*(base*85/100);
+    out[1] = discount[std::min(factories,6)];
+    return 1;
+}
+
+API int campaign_income(Money earned, Money carry, Money elapsed, Money rate, Money* out) noexcept {
+    constexpr Money limit=1000000000000LL;
+    if (!out || earned<0 || earned>=limit || carry<0 || carry>=600 ||
+        elapsed<0 || elapsed>1000000000 || rate<0 || rate>=limit) return 0;
+    out[0]=earned+(carry+elapsed)/600*rate;
+    out[1]=(carry+elapsed)%600;
+    return 1;
+}
+
+// Entries use a single shared, numerically sorted site index. The two flags
+// distinguish Red holdings and candidate sites. No live player data is used.
+API void frontier(const double* xy, int n, const Byte* flags, const double* weights,
+                  double* scores) noexcept {
+    for (int i=0; i<n; ++i) {
+        scores[i]=-1e30;
+        if (!(flags[i]&2)) continue;
+        double best=1e30;
+        int support=0;
+        for (int j=0; j<n; ++j) {
+            if (!(flags[j]&1)) continue;
+            const double x=xy[2*i]-xy[2*j], z=xy[2*i+1]-xy[2*j+1];
+            const double d=x*x+z*z;
+            best=std::min(best,d);
+            if (d<=16000.0*16000.0) ++support;
+        }
+        if (best<=100000.0*100000.0)
+            scores[i]=weights[i]+3*std::min(3,support)-std::sqrt(best)/5000;
+    }
+}
+
+// One pass over airframes replaces a complete inventory scan at each base.
+API int reserve_base(int n, const int* cells, const double* activity, const Byte* eligible,
+                     int count, const int* aircraft) noexcept {
+    constexpr int cap=512;
+    if (n<=0 || n>cap || count<0 || count>1000000) return -1;
+    std::array<int,cap> local{}, regional{}, matching{};
+    for (int i=0; i<n; ++i) if (cells[i]<0 || cells[i]>=n) return -1;
+    for (int j=0; j<count; ++j) {
+        const int base=aircraft[2*j];
+        if (base<0 || base>=n) return -1;
+        ++local[base];
+        ++regional[cells[base]];
+        matching[cells[base]]+=aircraft[2*j+1]!=0;
+    }
+    int chosen=-1;
+    double best=0;
+    for (int i=0; i<n; ++i) if (eligible[i]) {
+        const int cell=cells[i];
+        const double score=local[i]*2+regional[cell]*.25+matching[cell]*.8
+                          -std::min(2.0,activity[i]/40);
+        if (chosen<0 || score<best) { chosen=i; best=score; }
+    }
+    return chosen;
+}
+
+// Operation records are (site index, age in seconds, result weight).
+// Pending operations use -1 and keep the site reserved until resolved.
+API int operation_history(int n, const int* rows, int count, Byte* ready, double* penalties) noexcept {
+    if (n<=0 || n>512 || count<0 || count>512) return 0;
+    std::array<int,512> age{}, failures{};
+    age.fill(3600);
+    std::fill_n(ready,n,1);
+    std::fill_n(penalties,n,0.0);
+    for (int j=0; j<count; ++j) {
+        const int i=rows[3*j], elapsed=rows[3*j+1], weight=rows[3*j+2];
+        if (i<0 || i>=n || elapsed<0) return 0;
+        age[i]=std::min(age[i],elapsed);
+        if (weight<0) ready[i]=0;
+        else if (elapsed<7200) {
+            if (weight==12) ++failures[i];
+            penalties[i]+=weight*(1-elapsed/7200.0);
+        }
+    }
+    for (int i=0; i<n; ++i)
+        ready[i]=ready[i] && age[i]>=1800+std::min(2,failures[i])*900;
+    return 1;
 }
