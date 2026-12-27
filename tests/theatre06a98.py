@@ -62,7 +62,50 @@ with tempfile.TemporaryDirectory() as folder:
         session='a'*32
         report=release.prefix()+f'runway manifest {session} {release.RUNWAYS[1]} off 0 1 0 -'.encode()
         assert debug_bridge.runway_manifest([report],session)['counts'][release.RUNWAYS[1]]==1
-        assert 'Airbase.getByName("'+release.HQ+'")' in source
+        # Exercise the actual generated HQ lookup, startup gate and stock readback.
+        def block(first,last):
+            start=source.index(first)
+            return source[start:source.index(last,start)]
+        gate=lua51.LuaRuntime()
+        gate.globals().homeName=release.HQ
+        gate.globals().homeId=22 if release.CAUCASUS else 32
+        gate.execute("""
+BLUE=2; ready=true; debugSession=string.rep('a',32)
+StasiDebug={}; enemyAir={}; pauseSyncUntil=0
+depot={last=-10,items={'ammo'},desired={0}}
+territoryMap={sites={}}; territoryCapture={captured={},nativeReady={}}
+function log() end
+function roster() return {} end
+Fleet={counts=function() return {['Su-25T']=4} end}
+local stock=0
+local warehouse={getInventory=function() return {aircraft={}} end,
+    getItemCount=function() return stock end,
+    setItem=function(_,model,n) if writable then stock=n end end}
+local b={getID=function() return id end,getCoalition=function() return side end,
+         getWarehouse=function() return warehouse end}
+Airbase={getByName=function(name) if name==homeName then return b end end}
+"""+block('local function base()', 'local function key(u)')+
+            block('local function publish(b,stock,allowCredit)','local function status(event)')+
+            block('function depot.sync(b,now,force)','function depot.deliver(')+
+            block('function StasiDebug.startupStatus()', 'function enemyAir.supports(')+"""
+local function tick(now)
+"""+block('        local b=assert(base()', '        local streamPlayers={}')+"""
+end
+side=BLUE; id=homeId==22 and 32 or 22
+assert(not pcall(tick,10) and StasiDebug.startupStatus()=='hq')
+id=homeId; side=1
+assert(not pcall(tick,12) and StasiDebug.startupStatus()=='hq')
+side=BLUE
+assert(StasiDebug.startupStatus()=='warehouse')
+tick(14)
+assert(StasiDebug.startupStatus()=='budget')
+StasiDebug.playerBudgetReady=true
+assert(StasiDebug.startupStatus()=='enemy')
+enemyAir.synced=true
+assert(not pcall(tick,16) and StasiDebug.startupStatus()=='slots')
+writable=true; tick(18)
+assert(stock==4 and StasiDebug.startupStatus()=='ready')
+""")
         if release.CAUCASUS:
             assert 'Rayak' not in source and 'Black Sea' in source
             # Batumi is coastal. Verify both ends have room for the approach.

@@ -18,7 +18,13 @@ and save/rehost in that order. Fix failures in these systems before expanding
 the engine or optimising further. No native DCS verification is claimed for
 offline fixtures.
 
-## Current test · Foundation 06a98
+## Current test · Foundation 06a99
+
+Caucasus startup now checks Batumi against the airport ID used by its Blue warehouse (22). Syria retains Rayak (32). Stage 3 reports whether the mission is waiting for the Blue HQ, ammunition preparation or the weapons budget. The host retries a missing budget file on a current-session budget report.
+
+Stop the old host and update Stasi. Start a fresh campaign and host the newly prepared 06a99 mission. Older saves remain on disk. The generated Lua startup check passed with simulated airfields and warehouse readback on both maps. Live DCS verification is pending.
+
+### Foundation 06a98
 
 Start **Stasi.exe** and choose **Switch to Caucasus** on the idle dashboard, or run **Start Stasi Caucasus.cmd** with the app closed. The Windows launcher remembers the selected map. Switching restarts the app before loading a new site catalogue. Choose a new campaign or a save for that theatre, then host locally or on the dedicated server. Use the mission prepared by the host.
 

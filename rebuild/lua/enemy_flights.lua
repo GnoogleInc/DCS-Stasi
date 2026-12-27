@@ -11,7 +11,9 @@ function StasiDebug.startupStatus()
     if not ready then return "restore" end
     if enemyAir.startupPublished then return "ready" end
     if depot.blocked then return "warehouse_error" end
-    if not depot.ready or not StasiDebug.playerBudgetReady then return "warehouse" end
+    if not base() then return "hq" end
+    if not depot.ready then return "warehouse" end
+    if not StasiDebug.playerBudgetReady then return "budget" end
     if not enemyAir.synced or not enemyAir.startupAirfields then return "enemy" end
     if not enemyAir.startupSecondary then return "secondary" end
     return "slots"

@@ -590,7 +590,9 @@ class Campaign(Management,world04.HostWorld):
             if len(parts)==5:
                 _,_,identity,stage,challenge=parts
                 if ((identity==self.session and self.loaded) or (identity==self.boot and stage=='restore')) and stage in (
-                        'restore','warehouse','warehouse_error','enemy','secondary','slots','ready') and re.fullmatch(r'[a-f0-9]{1,64}',challenge):
+                        'restore','hq','warehouse','budget','warehouse_error','enemy','secondary','slots','ready') and re.fullmatch(r'[a-f0-9]{1,64}',challenge):
+                    if stage=='budget' and not self.player_budget.exists():
+                        self.publish_player_budget()
                     atomic(self.b.root/'startup-report.txt',f'{identity}|{stage}|{challenge}'.encode('ascii'))
             return
         if text.startswith('restored '+self.session+' '):

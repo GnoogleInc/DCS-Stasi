@@ -61,6 +61,12 @@ def script(text):
     start=text.index('},airbases={')+len('},airbases={')
     end=text.index('},sites={},lost={}',start)
     text=text[:start]+','.join(fields)+text[end:]
+    # Bind the startup check to the same DCS airport key as the Blue warehouse.
+    hq, = [site for site in SITES if site['owner']=='blue' and site['airbase']==release.HQ]
+    marker='local name,expected="Rayak",32'
+    if text.count(marker)!=1:
+        raise ValueError('HQ airfield binding missing or ambiguous')
+    text=text.replace(marker,'local name,expected="%s",%d'%(hq['airbase'],hq['id']))
     # Keep the synthetic north-south arrival self-test independent of this runway.
     text=text.replace('local supplierOptions={roundtrip=false,','local supplierOptions={arrivalArea={x=-4000,z=-30000},roundtrip=false,')
     text=text.replace('math.rad(40)', 'math.rad(310)')

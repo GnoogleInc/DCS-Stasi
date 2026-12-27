@@ -140,9 +140,9 @@ local nextRamp=started+5
 local warned={}
 local retryAt={}
 local lastRampReport=""
-local function log(s) env.info("[STASI-06a98] "..s) end
+local function log(s) env.info("[STASI-06a99] "..s) end
 local function warn(s)
-    if not warned[s] then warned[s]=true;env.warning("[STASI-06a98] "..s) end
+    if not warned[s] then warned[s]=true;env.warning("[STASI-06a99] "..s) end
 end
 -- Generated from sites06.json; legacy Crossfire circle/quad rendering.
 local territoryMap={sites={
@@ -394,8 +394,13 @@ function territoryMap.start()
 end
 
 local function base()
-    local b=Airbase.getByName("Rayak")
-    if b and b:getID()==32 and b:getCoalition()==BLUE then return b end
+    local name,expected="Rayak",32
+    local b=Airbase.getByName(name)
+    if not b then return nil,name.." HQ not found" end
+    local id,side=b:getID(),b:getCoalition()
+    if id~=expected then return nil,name.." HQ airfield ID "..tostring(id)..", expected "..expected end
+    if side~=BLUE then return nil,name.." HQ not Blue, coalition "..tostring(side) end
+    return b
 end
 local function key(u) return u:getName().."#"..tostring(u:getID()) end
 local function distance(p,q)
@@ -690,7 +695,7 @@ local function status(event)
     local parts={}
     for k,n in pairs(stock) do parts[#parts+1]=k..":"..n end
     table.sort(parts)
-    local line=string.format("[STASI-06a98] elapsed=%.1f %s Rayak | stock=%s | occupied=%d | parked=%d | held=%d | lost=%d",
+    local line=string.format("[STASI-06a99] elapsed=%.1f %s Rayak | stock=%s | occupied=%d | parked=%d | held=%d | lost=%d",
         (terminalTime or timer.getTime()-started+campaignOffset),event,table.concat(parts,","),sum.occupied,sum.parked,sum.held,sum.lost)
     env.info(line);return line
 end
@@ -3278,7 +3283,7 @@ local function tick(_,now)
         return now+2
     end
     local ok,err=pcall(function()
-        local b=assert(base(),"Rayak unavailable")
+        local b=assert(base())
         depot.sync(b,now,false)
         local players=roster(b)
         local safe=reconcile(b,players)

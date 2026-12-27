@@ -224,7 +224,7 @@ class DebugBridge:
                 return 'loading'
             identity,sep,stage=raw.decode('ascii').partition('|')
             if not sep or not session or stage not in (
-                    'loading','restore','warehouse','warehouse_error','enemy','secondary','slots','ready'):
+                    'loading','restore','hq','warehouse','budget','warehouse_error','enemy','secondary','slots','ready'):
                 return 'loading'
             if identity==getattr(campaign,'boot',None) and stage=='restore':
                 return stage

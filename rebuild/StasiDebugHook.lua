@@ -29,7 +29,9 @@ resetChallenge()
 local startupMessages={
     loading="Stage 1/5: Host: enter BLUE Observer and unpause to start loading. Aircraft and command slots locked.",
     restore="Stage 2/5: Restoring campaign, fleet, territory and supply ledger. Slots locked.",
-    warehouse="Stage 3/5: Preparing unlimited ammunition and verifying aircraft stock. Slots locked.",
+    hq="Stage 3/5: Waiting for Blue HQ airfield. Check dcs.log for HQ name, ID or coalition. Slots locked.",
+    warehouse="Stage 3/5: Preparing unlimited ammunition. Slots locked.",
+    budget="Stage 3/5: Waiting for Commander to confirm the weapons budget. Slots locked.",
     warehouse_error="Loading blocked: native warehouse verification failed. Host: inspect dcs.log and Commander. Slots locked.",
     enemy="Stage 4/5: Synchronising enemy campaign and native airfield ownership. Slots locked.",
     secondary="Stage 4/5: Preparing captured airbases. Slots locked.",
