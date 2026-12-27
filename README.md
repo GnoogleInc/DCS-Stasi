@@ -18,7 +18,12 @@ and save/rehost in that order. Fix failures in these systems before expanding
 the engine or optimising further. No native DCS verification is claimed for
 offline fixtures.
 
-## Current test · Foundation 06a102
+## Current test · Foundation 06a103
+
+Start a fresh campaign on Caucasus or Syria. Older saves remain separate.
+Order one F-16C Viper Block 50 and check that the ferry disappears at HQ and available inventory increases by one. If DCS misses touchdown, the tracker also recognises an airborne delivery found on the HQ runway or at a parking stand. It remembers the landing while busy and retries removal before crediting the aircraft. Check Orders and the mission log for the handoff.
+
+### Foundation 06a102
 
 Start a fresh campaign using the updated host. Keep the host running and open Commander → Enemy. Timed saves do not replay the opener.
 

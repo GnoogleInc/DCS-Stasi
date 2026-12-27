@@ -35,9 +35,16 @@ function supplierOptions.observeRunway() end
 block('local function flightReport','local function arrivalActive')+
 block('function supplierOptions.flightUnit','function supplierOptions.followingArrival')+
 block('local function transition(f,state)','local function onArrivalField')+
-block('local function trackFlight','local function debugPoll')+
+block('function supplierOptions.handoffWaiting','local function debugPoll')+
 block('world.addEventHandler({onEvent=function(_,e)\n    local touch=E.S_EVENT_RUNWAY_TOUCH','-- Data-only transport.')+'''
-Fleet.aircraft={onField=function()return true end}
+Fleet.aircraft={}
+''' + block('function Fleet.aircraft.gone(', '-- Callers mark retirement')+
+block('function Fleet.aircraft.onField(', '    return false\nend')+'''
+    return false
+end
+local atStand=true
+function b:getRunways()return {} end
+function b:getParking()return atStand and {{Term_Type=104,vTerminalPos={x=2,z=0}}} or {} end
 fleet=Fleet.new()
 local initial=#fleet.records
 local air=true
@@ -51,7 +58,8 @@ local unit={getName=function()return "plane" end,getID=function()return 8 end,
 local group={getID=function()return 9 end,getSize=function()return 1 end,getUnit=function()return unit end,
     isExist=function()return active end,destroy=function()active=false end}
 Group={getByName=function()return active and group end}
-function onArrivalField()return true end
+Unit={getByName=function()return active and unit end}
+function onArrivalField(b,p)return Fleet.aircraft.onField(b,p) end
 local function flight(id)
     local f={name="delivery",unitName="plane",kind="Su-25T",aircraft=true,
         id=id,started=0,deadline=900,state="inbound",wasAirborne=true}
@@ -83,6 +91,31 @@ handler.onEvent(nil,event)
 trackFlight(b,65,true,false)
 assert(active and f.state=="review" and #fleet.records==initial+2)
 
+-- First successful poll at parking, no event or prior air observation.
+owner=nil;f=flight("d");f.wasAirborne=nil;f.airStart=true
+unit.getVelocity=function()return {x=0,y=0,z=0}end
+unit.getTypeName=function()return "F-16C_50" end
+f.kind="F-16C_50";aircraftPending.d=true
+atStand=false
+trackFlight(b,4,true,false)
+assert(active and not f.verifiedArrival)
+atStand=true
+trackFlight(b,5,true,true)
+assert(active and f.state=="touchdown" and supplierOptions.handoffWaiting(5))
+assert(not supplierOptions.handoffWaiting(6))
+atStand=false
+local destroy=group.destroy
+group.destroy=function()end
+trackFlight(b,7,true,false)
+assert(active and f.state=="retiring" and #fleet.records==initial+2)
+group.destroy=destroy
+trackFlight(b,13,true,false)
+assert(not active and not outcomes.d)
+trackFlight(b,14,false,true);trackFlight(b,15,true,false)
+local r=fleet.records[initial+3]
+assert(f.finished and outcomes.d=="complete" and not aircraftPending.d)
+assert(#fleet.records==initial+3 and r.kind==f.kind and r.state=="available" and r.noDisplay)
+active=true;owner="pilot";unit.getTypeName=function()return "Su-25T" end
 playerEconomy={balance=10000,committed=0,refundCommitted=0,total=0,refunded=0,debt=0,
     units={},price=function()return 100 end,publish=function()end,available=function()return 10000 end}
 function spec()return true end

@@ -33,7 +33,7 @@ function supplierOptions.startHelicopter(b,q,now,info)
         livery_id=skins and #skins>0 and skins[(debugFlightSerial-1)%#skins+1] or nil,
         x=start.x,y=start.z,alt=start.y,speed=speed,heading=heading,skill="Excellent",
         payload={pylons={},fuel=tonumber(info.desc.fuelMassMax) or 1000,flare=0,chaff=0,gun=0}}}}
-    local f={id=q.id,kind=q.kind,aircraft=true,helicopter=true,name=name,unitName=unitName,
+    local f={id=q.id,kind=q.kind,aircraft=true,airStart=true,helicopter=true,name=name,unitName=unitName,
         started=now,deadline=now+math.ceil(length/speed*2)+2700,state="spawning",slot=slot,maxSpeed=0,goArounds=0}
     q.dispatchedOrders={q};debugFlights[name]=f
     flightReport(f,"spawning")

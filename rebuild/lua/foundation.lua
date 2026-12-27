@@ -140,9 +140,9 @@ local nextRamp=started+5
 local warned={}
 local retryAt={}
 local lastRampReport=""
-local function log(s) env.info("[STASI-06a102] "..s) end
+local function log(s) env.info("[STASI-06a103] "..s) end
 local function warn(s)
-    if not warned[s] then warned[s]=true;env.warning("[STASI-06a102] "..s) end
+    if not warned[s] then warned[s]=true;env.warning("[STASI-06a103] "..s) end
 end
 -- Generated from sites06.json; legacy Crossfire circle/quad rendering.
 local territoryMap={sites={
@@ -695,7 +695,7 @@ local function status(event)
     local parts={}
     for k,n in pairs(stock) do parts[#parts+1]=k..":"..n end
     table.sort(parts)
-    local line=string.format("[STASI-06a102] elapsed=%.1f %s Rayak | stock=%s | occupied=%d | parked=%d | held=%d | lost=%d",
+    local line=string.format("[STASI-06a103] elapsed=%.1f %s Rayak | stock=%s | occupied=%d | parked=%d | held=%d | lost=%d",
         (terminalTime or timer.getTime()-started+campaignOffset),event,table.concat(parts,","),sum.occupied,sum.parked,sum.held,sum.lost)
     env.info(line);return line
 end
@@ -2288,7 +2288,7 @@ local function startSupplier(b,q,now)
     q.dispatchedOrders=orders
     for i,order in ipairs(orders) do
         local u=groupData.units[i]
-        local f={id=order.id,kind=order.kind,cargo=order.cargo,aircraft=delivery,name=name,unitName=u.name,
+        local f={id=order.id,kind=order.kind,cargo=order.cargo,aircraft=delivery,airStart=delivery,name=name,unitName=u.name,
             started=now,deadline=now+math.ceil(length/110)+2700,state="spawning",grouped=grouped}
         f.resumePoint=start==candidate and candidate or nil
         f.slot=slot
@@ -2742,22 +2742,40 @@ function supplierOptions.retireFormation(g,name,now)
     log("AFTER formation retirement "..name)
     return true
 end
+-- Leave a mutation slot for landed orders even during heavy site streaming.
+function supplierOptions.handoffWaiting(now)
+    if now<(supplierOptions.nextHandoffTurn or 0) then return false end
+    for _,f in pairs(debugFlights) do
+        if f.aircraft and not f.finished and (f.state=="touchdown" or f.state=="retiring") then
+            supplierOptions.nextHandoffTurn=now+4
+            return true
+        end
+    end
+    return false
+end
 local function trackFlight(b,now,safe,busy)
     local formations={}
     for _,f in pairs(debugFlights) do f.readyToRetire=nil end
     -- Observe only after settling; never interrogate a freshly created controller.
     for _,f in pairs(debugFlights) do
-        if not f.finished and f.state~="uncertain_spawn" and f.state~="review" and (f.destroyed or f.touchAtBase or now-f.started>=60) then
+        if not f.finished and f.state~="uncertain_spawn" and f.state~="review" and (f.destroyed or f.touchAtBase or now-f.started>=(f.aircraft and 4 or 60)) then
             local ok,err=pcall(function()
                 if f.destroyed then
                     f.finished=true;flightReport(f,"lost");return
                 end
                 local g=Group.getByName(f.name)
-                local u=supplierOptions.flightUnit(g,f)
+                -- A destroyed group can linger as an empty handle. Do not
+                -- query getUnit on it or lose the pending receipt on an error.
+                local single=f.aircraft and not f.grouped
+                local u
+                if not single or f.state~="retiring" then u=supplierOptions.flightUnit(g,f) end
                 if f.state=="retiring" then
                     if g and g:isExist() and g:getID()~=f.groupId then flightReport(f,"review");return end
-                    if (f.grouped and (not u or not u:isExist())) or (not f.grouped and f.aircraft and (not g or not g:isExist())) or (not f.aircraft and (not u or not u:isExist())) then
-                        if busy or not safe then return end
+                    local gone=single and Fleet.aircraft.gone(f.name,f.unitName)
+                    if gone or (not single and (not u or not u:isExist())) then
+                        -- Crediting verified removals only changes the ledger.
+                        -- Native warehouse writes still follow the slot guard.
+                        if not single and (busy or not safe) then return end
                         f.finished=true
                         local credited
                         if f.aircraft then
@@ -2771,12 +2789,28 @@ local function trackFlight(b,now,safe,busy)
                                     end
                                     if not taken then serial.homeStand=f.standId end
                                 end
-                                if serial then log("aircraft handoff "..f.id.." "..serial.id) end
+                                if serial then
+                                    serial.noDisplay=true
+                                    lastReport=-100
+                                    log("aircraft handoff "..f.id.." "..serial.id.." "..f.kind)
+                                end
                             end
                         else credited=paid[f.id] or depot.deliver(b,f,now) end
                         flightReport(f,credited and "complete" or "review")
                         busy=true
-                    elseif now-f.retireAt>10 then flightReport(f,"review") end
+                    elseif single and now-f.retireAt>=6 and (f.retireAttempts or 1)<3 and g and g:isExist() then
+                        -- A native destroy can be ignored. Recheck the same live
+                        -- aircraft, crew and location before another attempt.
+                        local live=supplierOptions.flightUnit(g,f)
+                        if live and live:isExist() and live:getID()==f.unitId and live:getName()==f.unitName
+                            and live:getTypeName()==f.kind and not live:getPlayerName() and live:getLife()>0
+                            and not live:inAir() and g:getSize()==1 and distance(live:getPoint(),b:getPoint())<4000^2 then
+                            if safe and not busy then
+                                f.retireAttempts=(f.retireAttempts or 1)+1;f.retireAt=now
+                                busy=true;g:destroy()
+                            end
+                        elseif now-f.retireAt>=30 then flightReport(f,"review") end
+                    elseif now-f.retireAt>=30 then flightReport(f,"review") end
                     return
                 end
                 -- Missing handles during rollout are not evidence of destruction.
@@ -2808,10 +2842,13 @@ local function trackFlight(b,now,safe,busy)
                     return
                 end
                 f.zeroSince=nil
-                if now>f.deadline then flightReport(f,"review");return end
+                if single and (u:getName()~=f.unitName or u:getTypeName()~=f.kind or g:getSize()~=1) then
+                    flightReport(f,"review");return
+                end
                 local airborne=u:inAir()
+                if now>f.deadline and (not single or f.helicopter or airborne) then flightReport(f,"review");return end
                 if airborne then
-                    f.wasAirborne=true;f.groundSince=nil
+                    f.wasAirborne=true;f.groundSince=nil;f.verifiedArrival=nil
                     local pos,velocity=u:getPoint(),u:getVelocity()
                     f.resumePoint={x=pos.x,y=pos.y,z=pos.z,speed=math.sqrt(velocity.x^2+velocity.z^2)}
                     f.positionAt=now
@@ -2836,9 +2873,28 @@ local function trackFlight(b,now,safe,busy)
                     if not f.runwayObserved and (f.wasAirborne or f.touchAtBase) then
                         -- Native grounded state plus the runway geometry and
                         -- rolling-speed checks allow recovery if the event is late.
-                        supplierOptions.observeRunway(f,u:getPoint(),u:getVelocity(),b,"rollout")
+                        pcall(function() supplierOptions.observeRunway(f,u:getPoint(),u:getVelocity(),b,"rollout") end)
                     end
-                    if not f.landed and (f.wasAirborne or f.touchAtBase) then
+                    if single and not f.helicopter then
+                        -- Ferries spawn airborne. The first successful observation
+                        -- can already be at a stand even without a LAND event.
+                        local p=u:getPoint()
+                        local near=distance(p,b:getPoint())<4000^2 and math.abs(p.y-land.getHeight({x=p.x,y=p.z}))<=15
+                        if near and (f.touchAtBase or f.verifiedArrival or
+                            ((f.wasAirborne or f.airStart) and onArrivalField(b,p))) then
+                            f.verifiedArrival=true;f.landed=true;f.touched=true
+                            if safe and not busy then
+                                f.handoff=true;f.retireAt=now;f.retireAttempts=1
+                                flightReport(f,"retiring")
+                                busy=true;g:destroy()
+                            else transition(f,"touchdown") end
+                            return
+                        end
+                        if now>f.deadline then flightReport(f,"review")
+                        else transition(f,"on_ground") end
+                        return
+                    end
+                    if not f.landed and (f.wasAirborne or f.touchAtBase or f.airStart) then
                         local p,v=u:getPoint(),u:getVelocity()
                         local terrain=land.getHeight({x=p.x,y=p.z})
                         if distance(p,b:getPoint())<4000^2 and math.abs(p.y-terrain)<=15 and math.abs(v.y or 0)<=5 and
@@ -2850,26 +2906,6 @@ local function trackFlight(b,now,safe,busy)
                                 if not f.touchTime then f.touchTime=now;log(string.format("supplier touchdown %s elapsed=%.1f maxObserved=%.1f source=poll",f.name,now-f.started,f.maxSpeed or 0)) end
                             end
                         else f.groundSince=nil end
-                    end
-                end
-                -- Never destroy from a DCS event callback. Confirm the live
-                -- paid ferry on the next safe poll and use the normal receipt
-                -- only after DCS confirms the group has gone.
-                if f.aircraft and not f.helicopter and not f.grouped and not airborne
-                    and (f.touchAtBase or f.groundSince) then
-                    local p=u:getPoint()
-                    if distance(p,b:getPoint())<4000^2 and math.abs(p.y-land.getHeight({x=p.x,y=p.z}))<=15 then
-                        if u:getName()~=f.unitName or u:getTypeName()~=f.kind or g:getSize()~=1 then
-                            flightReport(f,"review");return
-                        end
-                        f.landed=true;f.touched=true
-                        if safe and not busy then
-                            f.handoff=true;f.retireAt=now
-                            flightReport(f,"retiring")
-                            busy=true
-                            g:destroy()
-                        else transition(f,"touchdown") end
-                        return
                     end
                 end
                 if f.origin and f.landed and airborne then
@@ -2931,7 +2967,11 @@ local function trackFlight(b,now,safe,busy)
                     else transition(f,"on_ground") end
                 end
             end)
-            if not ok then flightReport(f,"review");warn("debug supplier observation: "..tostring(err)) end
+            if not ok then
+                f.readFailures=(f.readFailures or 0)+1
+                if not f.aircraft or f.readFailures>=5 then flightReport(f,"review") end
+                warn("debug supplier observation "..f.id.." attempt "..f.readFailures..": "..tostring(err))
+            else f.readFailures=0 end
         end
     end
     if safe and not busy then

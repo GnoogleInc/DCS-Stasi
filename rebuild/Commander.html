@@ -301,7 +301,7 @@ function header(){
    cash:s.cash,aircraft:s.available,blue:sites.filter(v=>v==='blue').length,red:sites.filter(v=>v==='red').length,teams:s.journeys?.length},desktopParent);
  }
 }
-const pendingStates=new Set(['submitted','queued','dispatched','applied','inbound','parked','landed','retiring','restart','delivered']);
+const pendingStates=new Set(['submitted','queued','dispatched','applied','inbound','touchdown','on_ground','parked','landed','retiring','restart','delivered']);
 function incoming(kind,key){
  const orders=state?.market?.orders??state?.checkpointInventory?.orders;
  if(!Array.isArray(orders))return null;
@@ -631,13 +631,13 @@ function warehouseView(){
 function ordersView(){
  const m=state?.market;
  const cargo=b=>entries(b||{}).map(([k,n])=>n+' × '+(reference?.goods?.[k]?.label||k)).join(', ');
- return '<p>Aircraft and cargo purchases wait up to 30 simulation seconds for compatible orders. Matching transports form pairs; compatible fighters form groups of up to four. Each receipt is independent.</p>'+table(['Model','Manifest','Destination','Cost','Order','Transport','Ferry flight'],(m?.orders||[]).slice().reverse().map(o=>{const f=m?.ferryGroups?.[o.id];
+ return '<p>Purchased planes fly individually. HQ credits each aircraft once DCS confirms its removal after landing. Cargo transports can pair up.</p>'+table(['Model','Manifest','Destination','Cost','Order','Transport','Ferry flight'],(m?.orders||[]).slice().reverse().map(o=>{const f=m?.ferryGroups?.[o.id];
  const capture=o.action==='capture'&&/^Capture(Ground|Air)-(\d+)$/.exec(o.kind);
  if(capture){
    const job=activeJourneys().find(j=>j.site===Number(capture[2]));
    return ['Capture',capture[1]==='Air'?'Helicopter':'Ground team',siteName(capture[2]),money(o.cost),o.status,job?.phase||'—','—'];
  }
- return [o.kind,cargo(o.basket)||(o.action==='aircraft'?'Aircraft delivery':'Aircraft collection'),'Rayak',(o.cost===0?'$0 · Debug':money(o.cost)),o.status,m.transports?.[o.id]||'—',f?'Ferry '+f.flight+' · '+f.size+' aircraft':o.action==='aircraft'&&o.status==='queued'?'Collecting orders':'—']}))+
+ return [o.kind,cargo(o.basket)||(o.action==='aircraft'?'Aircraft delivery':'Aircraft collection'),'Rayak',(o.cost===0?'$0 · Debug':money(o.cost)),o.status,m.transports?.[o.id]||'—',f?'Ferry '+f.flight+' · '+f.size+' aircraft':o.action==='aircraft'&&o.status==='queued'?'Awaiting departure':'—']}))+
  '<h3>Delivered to Rayak · cumulative totals</h3>'+table(['Supply','Qty'],entries(m?.stock||{}).map(([k,n])=>[reference?.goods?.[k]?.label||k,n]));
 }
 const limits={'C-130':18000,'IL-76MD':40000};
