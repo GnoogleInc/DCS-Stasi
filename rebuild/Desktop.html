@@ -78,7 +78,7 @@ time{color:#88b5c7}.archive{max-height:275px;overflow:auto}.archive button{displ
 <main id="overview">
 <section>
 <div id="setup">
-<div class="line"><h2>Campaign</h2><button id="refresh">Refresh saves</button></div>
+<div class="line"><h2>Campaign</h2><button id="switchMap">Switch to __OTHER_MAP__</button><button id="refresh">Refresh saves</button></div>
 <div id="latest" class="inset">Checking local and dedicated campaigns…</div>
 <div class="actions"><button id="resume">Continue</button><button id="new">New campaign</button><button id="load">Load save</button></div>
 <div id="library" hidden>
@@ -144,6 +144,7 @@ function stats(rows){
 function update(){
  const selected=saves.find(s=>s.id===choice);
  text('latest',choice==='new'?'New Syria campaign · your existing checkpoints are kept.':choice==='import'?'Import · '+$('file').files[0]?.name:selected?info(selected):'No compatible save found. Start a new campaign or load a save file.');
+ $('switchMap').disabled=busy||phase!=='idle'||!!host.checking;
  $('resume').disabled=!latest();
  $('resume').setAttribute('aria-pressed',!!selected&&selected.id===latest()?.id);
  $('new').setAttribute('aria-pressed',choice==='new');
@@ -206,6 +207,9 @@ async function control(action){
  }catch(e){text('message',e.message)}
  finally{busy=false;update()}
 }
+$('switchMap').onclick=()=>{
+ if(confirm('Restart Stasi on __OTHER_MAP__? Each theatre has separate saves.'))control('switch-theatre');
+};
 $('checkUpdate').onclick=()=>control('check');
 $('installUpdate').onclick=()=>control('update');
 $('quitApp').onclick=()=>control('quit');
@@ -288,7 +292,11 @@ window.addEventListener('message',e=>{
 });
 async function theatre(){
  const sites=await (await fetch('/theatre')).json();
- const dots=sites.map(([x,z,base])=>'<circle cx="'+(394+z*.00025)+'" cy="'+(82-x*.00021)+'" r="'+(base?1.8:1)+'" fill="'+(base?'#8ee4cb':'#648795')+'"/>').join('');
+ const xs=sites.map(s=>s[0]),zs=sites.map(s=>s[1]);
+ const mid=v=>(Math.max(...v)+Math.min(...v))/2;
+ const scale=Math.min(330/(Math.max(...zs)-Math.min(...zs)),144/(Math.max(...xs)-Math.min(...xs)));
+ const cx=mid(xs),cz=mid(zs);
+ const dots=sites.map(([x,z,base])=>'<circle cx="'+(400+(z-cz)*scale)+'" cy="'+(87-(x-cx)*scale)+'" r="'+(base?1.8:1)+'" fill="'+(base?'#8ee4cb':'#648795')+'"/>').join('');
  $('theatre').querySelector('svg').innerHTML='<defs><pattern id="mesh" width="24" height="24" patternUnits="userSpaceOnUse"><path d="M0 24V0H24" fill="none" stroke="#29404c"/></pattern></defs><rect width="600" height="174" fill="url(#mesh)"/>'+dots;
  text('sites',sites.length+' campaign sites · '+sites.filter(r=>r[2]).length+' airbases');
 }

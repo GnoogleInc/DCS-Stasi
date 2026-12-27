@@ -1,5 +1,7 @@
 """Checkpoint codec for field services. All clocks are campaign seconds."""
 import re
+from ctypes import c_int64
+import native_campaign as native
 import territory06
 
 BASES={str(s['id']) for s in territory06.SITES if s['kind']=='airbase'}
@@ -68,7 +70,21 @@ def parse(wire,seconds,ground,transfers):
 
 def settle(old,new,account,side,due,reserved=0):
     """Charge only new damage. Outstanding bills wait behind committed orders."""
-    if any(new[k]<old[k] for k in ('blue','red','saved','serial','expired')):
+    fields=('blue','red','saved','serial','expired')
+    if native.lib and side in ('blue','red'):
+        before=tuple(old[k] for k in fields)
+        after=tuple(new[k] for k in fields)
+        args=(account['cash'],reserved,due)
+        if all(type(n) is int and 0<=n<10**12 for n in args+before+after):
+            ledger=c_int64*len(fields)
+            output=(c_int64*2)()
+            status=native.lib.service_account(*args,side=='blue',ledger(*before),ledger(*after),output)
+            if status<0:
+                raise ValueError('Field ledger regressed')
+            if status:
+                delta,remaining=output
+                return dict(account,cash=account['cash']+delta,adjustment=account.get('adjustment',0)+delta),remaining
+    if any(new[k]<old[k] for k in fields):
         raise ValueError('Field ledger regressed')
     bonus=(new['saved']-old['saved'])*5000 if side=='blue' else 0
     debt=due+new[side]-old[side]

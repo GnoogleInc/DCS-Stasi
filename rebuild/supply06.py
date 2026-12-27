@@ -10,7 +10,7 @@ import transport07
 ROOT=Path(__file__).resolve().parents[1]
 RULES=json.loads((ROOT/'src/Commander/GroundCatalogue.json').read_text(encoding='utf8'))
 SKU='supplies'
-HQ=str(next(s['id'] for s in territory06.SITES if s['name']=='RAYAK'))
+HQ=str(next(s['id'] for s in territory06.SITES if s['owner']=='blue'))
 SITES={str(s['id']):s for s in territory06.SITES}
 RECIPES={r['id']:r for r in RULES['recipes']}
 OPENING=RULES['opening_points']

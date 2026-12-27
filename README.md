@@ -1,6 +1,6 @@
 # DCS-Stasi
 
-Private development repository for DCS Antistasi Syria. No build here is certified stable in live multiplayer.
+Private development repository for DCS Antistasi on Caucasus and Syria. No build here is certified stable in live multiplayer.
 
 [Lessons learned](LEARNED.md) · [Crash investigation](docs/investigation.md) · [Rebuild plan](docs/architecture.md) · [Run history](records/runs.csv) · [Original design](docs/DCS_Antistasi_Master_Development_Plan.txt)
 
@@ -18,7 +18,18 @@ and save/rehost in that order. Fix failures in these systems before expanding
 the engine or optimising further. No native DCS verification is claimed for
 offline fixtures.
 
-## Current test · Foundation 06a97
+## Current test · Foundation 06a98
+
+Start **Stasi.exe** and choose **Switch to Caucasus** on the idle dashboard, or run **Start Stasi Caucasus.cmd** with the app closed. The Windows launcher remembers the selected map. Switching restarts the app before loading a new site catalogue. Choose a new campaign or a save for that theatre, then host locally or on the dedicated server. Use the mission prepared by the host.
+
+- Caucasus starts at Batumi with 21 airfields and 48 fictional sites. Two nearby neutral sites give the first capture teams a choice. The campaign includes the strategic map, airfield stock, territorial front lines, ground construction and the existing Red commander. Airfield reference points and IDs come from pydcs 1.0.0. No pydcs installation is needed to play.
+- Deliveries start over the Black Sea with space to join the approach. Batumi defaults to 13 with 31 and automatic selection available. DCS decides the actual landing direction.
+- Syria keeps Rayak and its existing campaign layout. Each theatre has separate saves and generated mission names. This release starts fresh and keeps earlier saves on disk.
+- The Windows shell now uses C++20. The campaign library handles capture and restoration records, defender losses, weapons receipts, repair bills and rescue bonuses. The Python host and DCS Lua scripts remain required.
+
+Offline verification includes both generated missions, mocked landings and browser controls. Live testing is still needed on Windows, especially Batumi dynamic slots, actual scenery clearance, deliveries, airbase transfers and save/rehost on a second machine. To rebuild Caucasus from the matching Syria template run `python tools/package_caucasus.py`. Run `python tests/theatre06a98.py` for both theatre checks.
+
+### Foundation 06a97
 
 Start a fresh campaign. Previous saves remain on disk. Use the app update control and restart before hosting.
 

@@ -95,7 +95,7 @@ with tempfile.TemporaryDirectory() as tmp:
     host.choice='new'
     host.stage(c)
     assert c.next_state()['fleet']=='new'
-    data=dict(version=5,release=release.CURRENT,theatre='Syria',orders=[],fleet='a:Su-25T',
+    data=dict(version=5,release=release.CURRENT,theatre=release.THEATRE,orders=[],fleet='a:Su-25T',
               seconds=75,territory=territory06.opening(),opening_policy=territory06.OPENING_POLICY,
               inventory=inventory05.stock_for(dict(fleet='new',orders=[])),
               economy=economy05.initial(dict(orders=[]),commander03.CONFIG),

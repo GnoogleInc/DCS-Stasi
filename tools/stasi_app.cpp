@@ -1,7 +1,7 @@
 // Windows x64 desktop shell. The game and embedded UI share a local Python host.
 #define UNICODE
 #define _UNICODE
-#define COBJMACROS
+#define NOMINMAX
 #include <windows.h>
 #include <shlobj.h>
 #include <stdio.h>
@@ -11,6 +11,7 @@ static HWND window;
 static HANDLE events, backend;
 static ICoreWebView2Controller *controller;
 static BOOL hosting;
+static bool caucasus, switchTheatre;
 static WCHAR url[80], profile[MAX_PATH];
 static void error(LPCWSTR message){
     KillTimer(window,1);
@@ -21,41 +22,56 @@ static void resize(void){
     RECT rect;
     if(controller && !IsIconic(window)){
         GetClientRect(window,&rect);
-        ICoreWebView2Controller_put_Bounds(controller,rect);
+        controller->put_Bounds(rect);
     }
 }
 // Both completion handlers live for the entire process.
-#define HANDLER(T,N) \
-static ULONG STDMETHODCALLTYPE N##ref(T *self){return 2;} \
-static ULONG STDMETHODCALLTYPE N##release(T *self){return 1;} \
-static HRESULT STDMETHODCALLTYPE N##query(T *self,REFIID id,void **out){ \
-    if(!out)return E_POINTER; *out=NULL; \
-    if(!IsEqualIID(id,&IID_IUnknown)&&!IsEqualIID(id,&IID_##T))return E_NOINTERFACE; \
-    *out=self;return S_OK; } \
-static T##Vtbl N##table={N##query,N##ref,N##release,N##done}; \
-static T N={&N##table}
+template<class Interface, const IID& Id, class Result>
+class Completion final : public Interface {
+    using Callback = HRESULT (*)(HRESULT, Result*);
+    Callback callback;
+public:
+    explicit Completion(Callback fn) : callback(fn) {}
+    HRESULT STDMETHODCALLTYPE QueryInterface(REFIID id, void** out) override {
+        if (!out) return E_POINTER;
+        *out = nullptr;
+        if (!IsEqualIID(id, IID_IUnknown) && !IsEqualIID(id, Id)) return E_NOINTERFACE;
+        *out = static_cast<Interface*>(this);
+        AddRef();
+        return S_OK;
+    }
+    ULONG STDMETHODCALLTYPE AddRef() override { return 2; }
+    ULONG STDMETHODCALLTYPE Release() override { return 1; }
+    HRESULT STDMETHODCALLTYPE Invoke(HRESULT hr, Result* result) override {
+        return callback(hr, result);
+    }
+};
 
-static HRESULT STDMETHODCALLTYPE viewdone(ICoreWebView2CreateCoreWebView2ControllerCompletedHandler *self,HRESULT hr,ICoreWebView2Controller *result){
+static HRESULT viewdone(HRESULT hr,ICoreWebView2Controller *result){
     ICoreWebView2 *web=NULL;
-    if(FAILED(hr)||!result||FAILED(ICoreWebView2Controller_get_CoreWebView2(result,&web))){
+    if(FAILED(hr)||!result||FAILED(result->get_CoreWebView2(&web))){
         error(L"Cannot open the embedded map. Check the Microsoft Edge WebView2 Runtime.");return S_OK;
     }
     controller=result;
-    ICoreWebView2Controller_AddRef(controller);
+    controller->AddRef();
     resize();
-    ICoreWebView2Controller_put_IsVisible(controller,TRUE);
-    hr=ICoreWebView2_Navigate(web,url);
-    ICoreWebView2_Release(web);
+    controller->put_IsVisible(TRUE);
+    hr=web->Navigate(url);
+    web->Release();
     if(FAILED(hr))error(L"Could not open the Stasi dashboard.");
     return S_OK;
 }
-HANDLER(ICoreWebView2CreateCoreWebView2ControllerCompletedHandler,view);
-static HRESULT STDMETHODCALLTYPE envHandlerdone(ICoreWebView2CreateCoreWebView2EnvironmentCompletedHandler *self,HRESULT hr,ICoreWebView2Environment *env){
-    if(FAILED(hr)||!env||FAILED(ICoreWebView2Environment_CreateCoreWebView2Controller(env,window,&view)))
+static Completion<ICoreWebView2CreateCoreWebView2ControllerCompletedHandler,
+    IID_ICoreWebView2CreateCoreWebView2ControllerCompletedHandler, ICoreWebView2Controller>
+    view(viewdone);
+static HRESULT envHandlerdone(HRESULT hr,ICoreWebView2Environment *env){
+    if(FAILED(hr)||!env||FAILED(env->CreateCoreWebView2Controller(window,&view)))
         error(L"Install the Microsoft Edge WebView2 Runtime and reopen Stasi.");
     return S_OK;
 }
-HANDLER(ICoreWebView2CreateCoreWebView2EnvironmentCompletedHandler,envHandler);
+static Completion<ICoreWebView2CreateCoreWebView2EnvironmentCompletedHandler,
+    IID_ICoreWebView2CreateCoreWebView2EnvironmentCompletedHandler, ICoreWebView2Environment>
+    envHandler(envHandlerdone);
 
 static void open_view(unsigned port){
     typedef HRESULT (WINAPI *CreateView)(PCWSTR,PCWSTR,ICoreWebView2EnvironmentOptions*,ICoreWebView2CreateCoreWebView2EnvironmentCompletedHandler*);
@@ -102,7 +118,11 @@ static void poll_host(void){
                 if(port>0&&port<=65535)open_view(port);
             }else if(line[0]=='B')hosting=TRUE;
             else if(line[0]=='I')hosting=FALSE;
-            else if(line[0]=='Q'&&!hosting){PostMessageW(window,WM_CLOSE,0,0);return;}
+            else if((line[0]=='Q'||line[0]=='T')&&!hosting){
+                switchTheatre=line[0]=='T';
+                PostMessageW(window,WM_CLOSE,0,0);
+                return;
+            }
         }else if(used<39)line[used++]=ch;
     }
     if(WaitForSingleObject(backend,0)==WAIT_OBJECT_0)
@@ -112,17 +132,17 @@ static LRESULT CALLBACK events_proc(HWND w,UINT msg,WPARAM wp,LPARAM lp){
     switch(msg){
     case WM_TIMER:poll_host();return 0;
     case WM_SIZE:
-        if(controller)ICoreWebView2Controller_put_IsVisible(controller,wp!=SIZE_MINIMIZED);
+        if(controller)controller->put_IsVisible(wp!=SIZE_MINIMIZED);
         resize();return 0;
-    case WM_MOVE:if(controller)ICoreWebView2Controller_NotifyParentWindowPositionChanged(controller);break;
-    case WM_SETFOCUS:if(controller)ICoreWebView2Controller_MoveFocus(controller,COREWEBVIEW2_MOVE_FOCUS_REASON_PROGRAMMATIC);break;
+    case WM_MOVE:if(controller)controller->NotifyParentWindowPositionChanged();break;
+    case WM_SETFOCUS:if(controller)controller->MoveFocus(COREWEBVIEW2_MOVE_FOCUS_REASON_PROGRAMMATIC);break;
     case WM_CLOSE:
         poll_host();
         if(hosting){ShowWindow(w,SW_MINIMIZE);return 0;}
         break;
     case WM_DESTROY:
         KillTimer(w,1);
-        if(controller){ICoreWebView2Controller_Close(controller);ICoreWebView2Controller_Release(controller);controller=NULL;}
+        if(controller){controller->Close();controller->Release();controller=NULL;}
         PostQuitMessage(0);return 0;
     }
     return DefWindowProcW(w,msg,wp,lp);
@@ -134,14 +154,27 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE previous,PWSTR command,int show
     DWORD n=GetModuleFileNameW(NULL,folder,MAX_PATH);
     if(!n||n>=MAX_PATH||!wcsrchr(folder,L'\\'))return 1;
     *wcsrchr(folder,L'\\')=0;
-    if(!SetCurrentDirectoryW(folder)||FAILED(SHGetFolderPathW(NULL,CSIDL_LOCAL_APPDATA,NULL,0,profile))||wcslen(profile)>MAX_PATH-32)return 1;
+    if(!SetCurrentDirectoryW(folder)||FAILED(SHGetFolderPathW(NULL,CSIDL_LOCAL_APPDATA,NULL,0,profile))||wcslen(profile)>MAX_PATH-40)return 1;
     wcscat(profile,L"\\StasiCommanderWebView");
+    // Only known theatre names are used. A launcher choice overrides the last session.
+    WCHAR selected[24]={};
+    WCHAR settings[MAX_PATH];
+    wcscpy(settings,profile);
+    wcscat(settings,L"\\map.ini");
+    DWORD supplied=GetEnvironmentVariableW(L"STASI_THEATRE",selected,24);
+    if(!supplied || supplied>=24)
+        GetPrivateProfileStringW(L"Campaign",L"Theatre",L"Syria",selected,24,settings);
+    caucasus=wcscmp(selected,L"Caucasus")==0;
+    const WCHAR* theatre=caucasus?L"Caucasus":L"Syria";
+    if(!SetEnvironmentVariableW(L"STASI_THEATRE",theatre))return 1;
+    CreateDirectoryW(profile,NULL);
+    WritePrivateProfileStringW(L"Campaign",L"Theatre",theatre,settings);
     SetProcessDPIAware();
     if(FAILED(CoInitializeEx(NULL,COINIT_APARTMENTTHREADED)))return 1;
     WNDCLASSW wc={0};wc.lpfnWndProc=events_proc;wc.hInstance=instance;wc.lpszClassName=L"StasiDesktopWindow";
     wc.hbrBackground=(HBRUSH)GetStockObject(BLACK_BRUSH);wc.hCursor=LoadCursor(NULL,IDC_ARROW);
     if(!RegisterClassW(&wc))return 1;
-    window=CreateWindowW(wc.lpszClassName,L"Stasi Commander  /  Syria",WS_OVERLAPPEDWINDOW,CW_USEDEFAULT,CW_USEDEFAULT,1400,920,NULL,NULL,instance,NULL);
+    window=CreateWindowW(wc.lpszClassName,caucasus?L"Stasi Commander  /  Caucasus":L"Stasi Commander  /  Syria",WS_OVERLAPPEDWINDOW,CW_USEDEFAULT,CW_USEDEFAULT,1400,920,NULL,NULL,instance,NULL);
     if(!window)return 1;
     ShowWindow(window,SW_SHOWMAXIMIZED);
     if(!start_host())error(L"Install Python 3.9 or newer and keep Stasi.exe in the project folder.");
@@ -149,5 +182,23 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE previous,PWSTR command,int show
     MSG m;
     while(GetMessage(&m,NULL,0,0)>0){TranslateMessage(&m);DispatchMessage(&m);}
     CoUninitialize();
+    if(events)CloseHandle(events);
+    if(backend)CloseHandle(backend);
+    // Start with clean per-theatre catalogues after the old window has closed.
+    if(switchTheatre){
+        WCHAR app[MAX_PATH];
+        DWORD len=GetModuleFileNameW(NULL,app,MAX_PATH);
+        STARTUPINFOW si={sizeof(si)};
+        PROCESS_INFORMATION child={};
+        if(!len || len>=MAX_PATH ||
+           !SetEnvironmentVariableW(L"STASI_THEATRE",caucasus?L"Syria":L"Caucasus") ||
+           !CreateProcessW(app,NULL,NULL,NULL,FALSE,0,NULL,folder,&si,&child)){
+            MessageBoxW(NULL,L"Could not restart Stasi on the selected map.",L"Stasi Commander",MB_ICONERROR);
+            return 1;
+        }
+        CloseHandle(child.hThread);
+        CloseHandle(child.hProcess);
+    }
     return 0;
 }
+

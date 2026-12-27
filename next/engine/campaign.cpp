@@ -318,3 +318,48 @@ API int operation_history(int n, const int* rows, int count, Byte* ready, double
 #include "host.hpp"
 #include "commander.hpp"
 #include "http.hpp"
+
+// Checkpoint charges may use free cash only. Weapon refunds first extinguish
+// unpaid costs. Rescue bonuses are new income and can pay outstanding repairs.
+namespace settlement {
+constexpr Money limit=1'000'000'000'000LL;
+static bool valid(Money amount) noexcept { return amount>=0 && amount<limit; }
+static Money payment(Money cash,Money reserved,Money income,Money due) noexcept {
+    return std::min(due,std::max<Money>(0,cash+income-reserved));
+}
+}
+API int weapon_account(Money cash,Money reserved,Money due,Money spent,Money refunded,
+                       Money cost,Money refund,Money* result) noexcept {
+    using namespace settlement;
+    if (!result || !valid(cash) || !valid(reserved) || !valid(due) || !valid(spent) ||
+        !valid(refunded) || !valid(cost) || !valid(refund)) return 0;
+    due+=cost;
+    const auto cancelled=std::min(due,refund);
+    due-=cancelled;
+    const auto credit=refund-cancelled;
+    if (credit>spent-refunded) return -1;
+    const auto paid=payment(cash,reserved,credit,due);
+    result[0]=credit-paid;
+    result[1]=due-paid;
+    result[2]=spent+paid;
+    result[3]=refunded+credit;
+    return 1;
+}
+
+API int service_account(Money cash,Money reserved,Money outstanding,int blue,
+                        const Money* before,const Money* after,Money* result) noexcept {
+    using namespace settlement;
+    if (!result || !before || !after || !valid(cash) || !valid(reserved) || !valid(outstanding)) return 0;
+    // Blue bill, Red bill, rescued pilots, issued serial, expired pilots.
+    for (int i=0;i<5;++i) {
+        if (!valid(before[i]) || !valid(after[i])) return 0;
+        if (after[i]<before[i]) return -1;
+    }
+    const auto bonus=blue ? (after[2]-before[2])*5000 : 0;
+    const int side=blue ? 0 : 1;
+    const auto due=outstanding+after[side]-before[side];
+    const auto paid=payment(cash,reserved,bonus,due);
+    result[0]=bonus-paid;
+    result[1]=due-paid;
+    return 1;
+}

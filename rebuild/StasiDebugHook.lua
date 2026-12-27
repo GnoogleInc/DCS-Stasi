@@ -307,7 +307,7 @@ function callbacks.onSimulationFrame()
     if action=="supplies" and (qty~=1 or cargo~="" or not kind:match("^Supplies%-%d+$")) then return end
     if cargo=="batch" and action~="aircraft" then return end
     if action=="landing_tests" and (not ({All=true,AllNormal=true,AllSilent=true,OccupiedNormal=true,OccupiedSilent=true,PairC130J=true,PairC130=true,PairIL76=true,PairC17=true})[kind] or qty~=1 or cargo~="") then return end
-    if action=="airfield" and (not ({Normal=true,Silent=true,RapidOn=true,RapidOff=true,Runway04=true,Runway22=true,RunwayAuto=true,AlignOn=true,AlignOff=true})[kind] or qty~=1 or cargo~="") then return end
+    if action=="airfield" and (not ({Normal=true,Silent=true,RapidOn=true,RapidOff=true,Runway04=true,Runway22=true,Runway13=true,Runway31=true,RunwayAuto=true,AlignOn=true,AlignOff=true})[kind] or qty~=1 or cargo~="") then return end
     if action=="reload" and ((kind~="Arrival" and kind~="Rollback") or qty~=1 or cargo~="") then return end
     if action=="recover" or action=="repair" then
         local ident=kind:match("^g?(%d+)$")

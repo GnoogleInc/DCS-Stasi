@@ -5,12 +5,13 @@ changes at runtime. Lines are a map abstraction, not actual unit positions.
 """
 import hashlib
 import json
+import release
 from pathlib import Path
 import territory06
 
 ROOT=Path(__file__).resolve().parent
 SOURCE=ROOT/'lua'/'frontline.lua'
-GEOMETRY=ROOT/'front_edges21.json'
+GEOMETRY=ROOT/('caucasus_edges.json' if release.CAUCASUS else 'front_edges21.json')
 EDGES=json.loads(GEOMETRY.read_text(encoding='ascii'))['edges']
 IDS={s['id'] for s in territory06.SITES}
 if len(EDGES)>3*len(IDS) or any(len(e)!=6 or e[0] not in IDS or e[1] not in IDS

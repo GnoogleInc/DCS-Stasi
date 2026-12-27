@@ -169,7 +169,7 @@ def main(argv=None,desktop=None):
     parser.add_argument("--dedicated", action="store_true", help="Launch a headless Stasi server and automatically host the prepared mission")
     parser.add_argument("--profile", default=dedicated_host.PROFILE, help="Separate Saved Games name for dedicated mode")
     parser.add_argument("--game-port", type=int, default=dedicated_host.SERVER_PORT)
-    parser.add_argument("--server-name", default="Stasi Syria")
+    parser.add_argument("--server-name", default="Stasi "+release.THEATRE)
     parser.add_argument("--max-players", type=int, default=8)
     parser.add_argument("--private-commander",action="store_true",help="Allow LAN game clients but keep Commander on this computer")
     parser.add_argument("--app-window",action="store_true",help="Open a laptop Commander window")

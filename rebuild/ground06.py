@@ -119,7 +119,7 @@ for i,model in enumerate(RULES['farp']['native_service']['included_support'],1):
     PACKAGES[manual]=[manual];BUILD[manual]=manual
     MANUAL[manual]=dict(id=manual,label='FARP service: '+model['role'],native=model['native'],points=0,category='FARP service')
 TERRITORY_SITES={str(s["id"]) for s in territory06.SITES}
-HQ=str(next(s['id'] for s in territory06.SITES if s['name']=='RAYAK'))
+HQ=str(next(s['id'] for s in territory06.SITES if s['owner']=='blue'))
 LIMIT=RULES['deployment']['max_records']
 FARP_SITE_OFFSET=5000
 FARP_RADIUS=1000

@@ -38,7 +38,7 @@ with tempfile.TemporaryDirectory() as tmp:
     lua.execute('for i=1,224 do tick({},i)end')
     terrain=cm.Terrain()
     assert terrain.collect(session,lines)==224 and terrain.png.startswith(b'\x89PNG')
-    assert terrain.rows[0][0]==0 and terrain.rows[0][-1]==11
+    assert terrain.rows[0][0]==(11 if release.CAUCASUS else 0) and terrain.rows[0][-1]==11
     lua.execute(section('function enemyAir.reportPath','-- Report native presence'))
     lua.execute('enemyAir.reportPath({id=15,waypointPlan={workIndex=2},gameRoute={{x=100,y=-70},{x=800,y=-300,alt=3000,speed=150}}},90)')
     lua.execute(section('function ground.publishCharterRoutes','-- Depart from an eligible'))

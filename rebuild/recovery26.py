@@ -1,5 +1,6 @@
 """Apply player recovery to the immutable DCS release at build time."""
 import hashlib
+import release
 from pathlib import Path
 
 SOURCE=Path(__file__).resolve().parent/'lua'/'player_recovery.lua'
@@ -30,6 +31,7 @@ def patch_runtime(raw):
                 Fleet.recovery.dirty=true
                 log("player recovery waiting "..r.id)
             end'''
+    before=release.localise(before.decode()).encode()
     patches=(
         (b'local function reconcile(b,players)',source+b'\nlocal function reconcile(b,players)'),
         (b'        if r and r.kind==p.kind then\n            r.missing=0',

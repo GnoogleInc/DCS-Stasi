@@ -39,6 +39,8 @@ def arrival_source():
     if source.count(MODULE_BEGIN)!=1 or source.count(MODULE_END)!=1:
         raise RuntimeError('Missing or ambiguous arrival module markers; keep current module.')
     body=source.split(MODULE_BEGIN,1)[1].split(MODULE_END,1)[0].strip()+'\n'
+    if release.CAUCASUS:
+        body=body.replace('preference="22"','preference="13"')
     data=body.encode('ascii')
     if not data or len(data)>MODULE_LIMIT:
         raise RuntimeError('Arrival module too large')
@@ -50,15 +52,18 @@ def arrival_status(lines,session):
         if m and m[1].decode()==session:
             return dict(revision=m[2].decode(),generation=int(m[3]),rollback=m[4]==b'yes')
     return dict(revision='unknown',generation=0,rollback=False)
-AIRFIELD=re.compile(re.escape(release.prefix())+rb'airfield ([a-f0-9]{32}) (normal|silent|unknown) (on|off) (none|spawning|occupied|not_on_runway|retiring|cleared|review) (\d+) (\d+) (04|22|automatic)$')
+RUNWAYS=release.RUNWAYS
+RUNWAY_OPTIONS='|'.join(RUNWAYS).encode()
+RUNWAY_COMMANDS=tuple('Runway'+value for value in RUNWAYS)
+AIRFIELD=re.compile(re.escape(release.prefix())+rb'airfield ([a-f0-9]{32}) (normal|silent|unknown) (on|off) (none|spawning|occupied|not_on_runway|retiring|cleared|review) (\d+) (\d+) ('+RUNWAY_OPTIONS+rb'|automatic)$')
 
 def airfield_status(lines,session):
     for line in reversed(lines):
         m=AIRFIELD.search(line)
         if m and m[1].decode()==session:
             return dict(atc=m[2].decode(),rapid=m[3]==b'on',blocker=m[4].decode(),inbound=int(m[5]),cleared=int(m[6]),runway=m[7].decode())
-    return dict(atc='unknown',rapid=False,blocker='none',inbound=0,cleared=0,runway='22')
-RUNWAY_MANIFEST=re.compile(re.escape(release.prefix())+rb'runway manifest ([a-f0-9]{32}) (04|22|-) (on|off) (\d+) (\d+) (\d+) ([^\r\n]{1,4096})$')
+    return dict(atc='unknown',rapid=False,blocker='none',inbound=0,cleared=0,runway=RUNWAYS[1])
+RUNWAY_MANIFEST=re.compile(re.escape(release.prefix())+rb'runway manifest ([a-f0-9]{32}) ('+RUNWAY_OPTIONS+rb'|-) (on|off) (\d+) (\d+) (\d+) ([^\r\n]{1,4096})$')
 
 def runway_manifest(lines,session):
     for line in reversed(lines):
@@ -69,13 +74,13 @@ def runway_manifest(lines,session):
             rows=[]
             for raw in ([] if m[7]==b'-' else m[7].decode('ascii').split('|')):
                 at,name,kind,planned,actual,source=raw.split(':')
-                if actual not in ('04','22') or planned not in ('04','22','-'):
+                if actual not in RUNWAYS or planned not in (*RUNWAYS,'-'):
                     raise ValueError('Invalid runway')
                 rows.append(dict(at=int(at),name=name,kind=kind,planned=planned,actual=actual,source=source))
-            return dict(active=m[2].decode(),realign=m[3]==b'on',counts={'04':int(m[4]),'22':int(m[5])},realigned=int(m[6]),rows=rows)
+            return dict(active=m[2].decode(),realign=m[3]==b'on',counts={RUNWAYS[0]:int(m[4]),RUNWAYS[1]:int(m[5])},realigned=int(m[6]),rows=rows)
         except (ValueError,UnicodeError):
             continue
-    return dict(active='-',realign=False,counts={'04':0,'22':0},realigned=0,rows=[])
+    return dict(active='-',realign=False,counts=dict.fromkeys(RUNWAYS,0),realigned=0,rows=[])
 
 LANDING_CASES=('Single F-16 straight-in','Two F-16s','F-16 + F/A-18','F-16 + MiG-29','Four mixed fighters','Two C-130J-30s','Two C-130s','Two IL-76MDs','Two C-17As')
 LANDING=re.compile(re.escape(release.prefix())+rb'landing suite ([a-f0-9]{32}) ([a-f0-9]{32}|-) (idle|running|review|complete|clearing|cancelled) ([^\r\n]{1,700})$')
@@ -134,7 +139,7 @@ def collect_warehouse_audit(lines, session, rows):
     items = [{k:v for k,v in rows[i].items() if k != 'total'} for i in range(1,total+1)]
     if len({r['item'] for r in items}) != total:
         return None
-    return dict(session=session, airbase='Rayak', count=total, items=items)
+    return dict(session=session, airbase=release.HQ, count=total, items=items)
 
 
 class DebugBridge:
@@ -307,7 +312,7 @@ class DebugBridge:
         if session and isinstance(self.depot,dict):
             site_prefix=release.prefix()+b'depot site '+session.encode()+b' '
             view=getattr(self,'territory_view',(None,{}))
-            eligible={str(s['id']) for s in territory06.SITES if s['kind']=='airbase' and s['name']!='RAYAK' and view[0]==session and view[1].get(str(s['id']))=='blue'}
+            eligible={str(s['id']) for s in territory06.SITES if s['kind']=='airbase' and s['owner']!='blue' and view[0]==session and view[1].get(str(s['id']))=='blue'}
             for line in reversed(lines):
                 if site_prefix not in line:
                     continue
@@ -746,7 +751,7 @@ class DebugBridge:
             if kind not in ('Arrival','Rollback') or qty!=1:
                 raise ValueError('Invalid module control')
         elif action=='airfield':
-            if kind not in ('Normal','Silent','RapidOn','RapidOff','Runway04','Runway22','RunwayAuto','AlignOn','AlignOff') or qty!=1:
+            if kind not in ('Normal','Silent','RapidOn','RapidOff',*RUNWAY_COMMANDS,'RunwayAuto','AlignOn','AlignOff') or qty!=1:
                 raise ValueError('Invalid airfield control')
         elif action=='landing_tests':
             if kind not in ('All','AllNormal','AllSilent','OccupiedNormal','OccupiedSilent','PairC130J','PairC130','PairIL76','PairC17') or qty!=1:
@@ -781,7 +786,7 @@ class DebugBridge:
 
     def submit_owned_airfield(self,kind,expected_session,request_id,permit,*,owner):
         """Trusted local authority only; not a browser or legacy submit route."""
-        if (not isinstance(kind,str) or kind not in ('Normal','Silent','RapidOn','RapidOff','Runway04','Runway22','RunwayAuto','AlignOn','AlignOff')
+        if (not isinstance(kind,str) or kind not in ('Normal','Silent','RapidOn','RapidOff',*RUNWAY_COMMANDS,'RunwayAuto','AlignOn','AlignOff')
                 or not isinstance(expected_session,str) or not re.fullmatch(r'[0-9a-f]{32}',expected_session)
                 or not isinstance(request_id,str) or not re.fullmatch(r'[0-9a-f]{32}',request_id)
                 or not callable(permit)):

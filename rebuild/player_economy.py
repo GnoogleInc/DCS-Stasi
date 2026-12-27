@@ -1,5 +1,7 @@
 """Player loadout accounting, using fictional campaign catalogue prices."""
 import hashlib
+from ctypes import c_int64
+import native_campaign as native
 import json
 from pathlib import Path
 from warehouse_catalog import CONFIG, STAGED
@@ -32,6 +34,21 @@ def settle(economy, new_cost, reserved, refund=0):
     then return previously paid game currency without touching reservations."""
     if any(type(n) is not int or n<0 for n in (new_cost,reserved,refund)):
         raise ValueError('Invalid player weapon ledger delta')
+    if native.lib:
+        args=(economy['cash'],reserved,economy.get('weapon_debt',0),economy.get('weapon_spent',0),
+              economy.get('weapon_refunded',0),new_cost,refund)
+        if all(type(n) is int and 0<=n<10**12 for n in args):
+            output=(c_int64*4)()
+            status=native.lib.weapon_account(*args,output)
+            if status<0:
+                raise ValueError('Refund exceeds paid weapon ledger')
+            if status:
+                delta,due,spent,returned=output
+                result=dict(economy,cash=economy['cash']+delta,
+                            adjustment=economy.get('adjustment',0)+delta,weapon_debt=due,weapon_spent=spent)
+                if returned or 'weapon_refunded' in economy:
+                    result['weapon_refunded']=returned
+                return result
     debt=economy.get('weapon_debt',0)+new_cost
     spent=economy.get('weapon_spent',0)
     returned=economy.get('weapon_refunded',0)

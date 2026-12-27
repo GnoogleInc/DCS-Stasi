@@ -2,18 +2,21 @@
 No ownership transitions in the catalogue release.
 """
 import json
+import ctypes
+import release
+import native_campaign as native
 import math
 import hashlib
 import enemy_air_defence
 from pathlib import Path
 
-CATALOGUE=json.loads((Path(__file__).resolve().parent/'sites06.json').read_text(encoding='utf8'))
+CATALOGUE=json.loads((Path(__file__).resolve().parent/('caucasus.json' if release.CAUCASUS else 'sites06.json')).read_text(encoding='utf8'))
 KINDS=('airbase','outpost','sam','oil','factory')
 OWNERS=('blue','red','neutral')
 
 def validate_catalogue(c):
-    if c['version']!=1 or c['theatre']!='Syria' or len(c['sites'])!=201:
-        raise ValueError('Invalid Syria site catalogue')
+    if c['version']!=1 or c['theatre']!=release.THEATRE or len(c['sites'])!=(69 if release.CAUCASUS else 201):
+        raise ValueError('Invalid campaign site catalogue')
     ids=set()
     names=set()
     airbases=set()
@@ -33,11 +36,11 @@ def validate_catalogue(c):
             airbases.add(s['airbase'])
         elif s['airbase'] is not None:
             raise ValueError('Unexpected airbase mapping')
-        if s['owner']=='blue' and s['name']!='RAYAK':
+        if s['owner']=='blue' and s['name']!=release.HQ.upper():
             raise ValueError('Unexpected opening Blue site')
-        if s['kind']=='airbase' and s['owner']!=('blue' if s['name']=='RAYAK' else 'red'):
+        if s['kind']=='airbase' and s['owner']!=('blue' if s['name']==release.HQ.upper() else 'red'):
             raise ValueError('Invalid opening airbase ownership')
-    if len(airbases)!=44 or sum(s['name']=='RAYAK' and s['kind']=='airbase' and s['owner']=='blue' for s in c['sites'])!=1:
+    if len(airbases)!=(21 if release.CAUCASUS else 44) or sum(s['name']==release.HQ.upper() and s['kind']=='airbase' and s['owner']=='blue' for s in c['sites'])!=1:
         raise ValueError('Missing HQ or airbases')
     return c
 
@@ -153,7 +156,7 @@ def modernization_wire():
             "garrison.streamingClasses={"+",".join("["+json.dumps(model)+"]="+str(tier) for model,tier in sorted(streaming_classes().items()))+"}\n"+
             "for id,models in pairs(garrison.siteOpening) do local r=garrison.sites[id]; if r then r.units=models end end\n").encode('ascii')
 
-PROMOTED=frozenset(["1968","1969","1972","741","746","747","870","871"])
+PROMOTED=frozenset() if release.CAUCASUS else frozenset(["1968","1969","1972","741","746","747","870","871"])
 
 def patch_runtime(raw):
     # The immutable release MIZ predates this opening policy. Update only
@@ -234,7 +237,20 @@ NEUTRAL_FIELDS={str(s['id']) for s in SITES if s['owner']=='neutral' and s['kind
 GARRISON_SLOTS={f"{s['id']}:{i}" for s in SITES if s['owner']=='red' for i in range(1,len(opening_roster(s))+1)}
 GARRISON_SLOTS.update(f'{k}:{i}' for k in NEUTRAL_FIELDS for i in range(1,EXPANSION_SLOTS+1))
 
+_keys=sorted((str(s['id']) for s in SITES),key=int)
+_ids=(ctypes.c_int*len(_keys))(*map(int,_keys))
+_start=opening()
+_owners=bytes(OWNERS.index(_start[k]) for k in _keys)
+_limits=(ctypes.c_int*len(_keys))(*(256 if _start[k]=='red' else EXPANSION_SLOTS if k in NEUTRAL_FIELDS else 0 for k in _keys))
+
 def validate_losses(losses):
+    if native.lib:
+        if not isinstance(losses,list) or any(not isinstance(x,str) or not x or '|' in x for x in losses):
+            raise ValueError('Invalid garrison loss ledger')
+        wire='|'.join(losses).encode('ascii')
+        if not native.lib.garrison_losses(_ids,_limits,len(_keys),wire,len(wire)):
+            raise ValueError('Invalid garrison loss ledger')
+        return losses
     red={str(s['id']) for s in SITES if s['owner']=='red'}
     def valid(token):
         if not isinstance(token,str):
@@ -258,12 +274,20 @@ def captured_ids(state):
 def capture_wire(state, counterattacks=None):
     validate(state)
     start=opening()
-    parts=captured_ids(state)
     # Legacy r: marks a streamed paid garrison; d: is Red control by
     # mobile units without an extra garrison entitlement.
     paid={r['site'] for r in (counterattacks or {}).values()
           if r.get('kind')=='expand' and r['status']=='spent'
           and r.get('outcome') in (None,'won')}
+    if native.lib:
+        current=bytes(OWNERS.index(state[k]) for k in _keys)
+        funded=bytes(counterattacks is None or k in paid for k in _keys)
+        out=ctypes.create_string_buffer(13*len(_keys))
+        size=native.lib.restore_territory(_ids,_owners,current,funded,len(_keys),out,len(out))
+        if size<0:
+            raise ValueError('Invalid capture ledger')
+        return out.raw[:size].decode('ascii')
+    parts=captured_ids(state)
     for k,owner in state.items():
         if owner==start[k] or owner=='blue':
             continue
@@ -274,6 +298,13 @@ def capture_wire(state, counterattacks=None):
     return '|'.join(sorted(parts)) or 'none'
 
 def from_capture_wire(raw,losses):
+    if native.lib:
+        data=raw.encode('ascii')
+        result=(ctypes.c_ubyte*len(_keys))()
+        if not native.lib.capture_ledger(data,len(data),_ids,_owners,len(_keys),result):
+            raise ValueError('Invalid capture ledger')
+        state={k:OWNERS[v] for k,v in zip(_keys,result)}
+        return validate_capture_losses(state,losses)
     ids=[] if raw=='none' else raw.split('|')
     start=opening()
     if ids!=sorted(set(ids)):
@@ -281,7 +312,7 @@ def from_capture_wire(raw,losses):
     seen=set()
     for token in ids:
         prefix,k=token.split(':',1) if ':' in token else ('b',token)
-        if prefix not in ('b','r','d','n') or k in seen or k not in start or start[k]=='blue' or (prefix in ('r','d') and k not in NEUTRAL_FIELDS) or (prefix=='n' and start[k]!='red'):
+        if (prefix=='b' and ':' in token) or prefix not in ('b','r','d','n') or k in seen or k not in start or start[k]=='blue' or (prefix in ('r','d') and k not in NEUTRAL_FIELDS) or (prefix=='n' and start[k]!='red'):
             raise ValueError('Invalid capture ledger')
         seen.add(k)
         start[k]={'b':'blue','r':'red','d':'red','n':'neutral'}[prefix]

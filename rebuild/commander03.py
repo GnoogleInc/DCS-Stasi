@@ -21,7 +21,7 @@ import argparse, json, re, time, threading, os, base64
 ROOT=Path(__file__).resolve().parents[1]
 CONFIG=json.loads((ROOT/'src/Commander/CampaignDefaults.json').read_text(encoding='utf-8'))
 # Adapted from the legacy Commander's profile selection and bounded frame reader.
-FLEET=re.compile(rb'\[STASI-('+release.alt(release.DISPLAY).encode()+rb')\] elapsed=(\d+(?:\.\d+)?) (heartbeat|status) Rayak \| stock=([A-Za-z0-9_ /.,:\-]+) \| occupied=(\d+) \| parked=(\d+) \| held=(\d+) \| lost=(\d+)\s*$')
+FLEET=re.compile(rb'\[STASI-('+release.alt(release.DISPLAY).encode()+rb')\] elapsed=(\d+(?:\.\d+)?) (heartbeat|status) '+release.HQ.encode()+rb' \| stock=([A-Za-z0-9_ /.,:\-]+) \| occupied=(\d+) \| parked=(\d+) \| held=(\d+) \| lost=(\d+)\s*$')
 LIMIT=256*1024
 STALE=35
 
@@ -53,7 +53,7 @@ def parse_tail(raw):
                 continue
             occupied,parked,held,lost=map(int,(occupied,parked,held,lost))
             if not 0<=elapsed<1e9 or any(n>10000 for n in (*stock.values(),occupied,parked,held,lost)) or parked>sum(stock.values()): continue
-            return start,dict(release=tag.decode(),elapsed=elapsed,event=event.decode(),hq='Rayak',native=True,stock=stock,available=sum(stock.values()),occupied=occupied,parked=parked,held=held,lost=lost)
+            return start,dict(release=tag.decode(),elapsed=elapsed,event=event.decode(),hq=release.HQ,native=True,stock=stock,available=sum(stock.values()),occupied=occupied,parked=parked,held=held,lost=lost)
     return None
 
 
@@ -269,6 +269,16 @@ def connection(reader, debug, include_debug=False):
     return data
 
 
+def commander_page(html):
+    html=release.localise(html)
+    if release.CAUCASUS:
+        html=html.replace('xy(448000,-448000)','xy(248000,132000)')
+        for old,new in zip(('04','22'),release.RUNWAYS):
+            for pattern in ('Runway{}','Next approach {}','RWY {}',"counts['{}']","a.runway||'{}'"):
+                html=html.replace(pattern.format(old),pattern.format(new))
+    return html
+
+
 def handler(reader,debug=None,lan_address=None,lan_password=None):
     # LAN mode is opt-in, bound to one private IPv4 interface, and every
     # endpoint requires the launcher's temporary browser credentials.
@@ -291,13 +301,20 @@ def handler(reader,debug=None,lan_address=None,lan_password=None):
                 self.send_error(-size)
             return size
         def do_GET(self):
+            try:
+                self.serve_get()
+            except (BrokenPipeError, ConnectionResetError):
+                # The embedded map was closed while a snapshot was in flight.
+                self.close_connection=True
+
+        def serve_get(self):
             if self.admitted_size()<0:return
             if self.path=='/':
                 try:
                     html=(ROOT/'rebuild'/'Commander.html').read_text(encoding='utf-8')
                 except OSError:
                     html=HTML
-                body=html.replace('__STASI_DEBUG_TOKEN__',debug.token if debug else '').encode();kind='text/html; charset=utf-8'
+                body=commander_page(html).replace('__STASI_DEBUG_TOKEN__',debug.token if debug else '').encode();kind='text/html; charset=utf-8'
             elif self.path.startswith('/api/terrain.png?'):
                 body=getattr(getattr(reader,'terrain',None),'png',None)
                 if not body:
@@ -402,7 +419,7 @@ def main():
                 orders=view['orders']
                 received=view['received']
                 return dict(status='preview',previewLabel='Verified saved checkpoint' if a.save else 'Opening configuration example',
-                            hq='Rayak',stock=fleet,available=sum(fleet.values()),depot=view['ammo'],
+                            hq=release.HQ,stock=fleet,available=sum(fleet.values()),depot=view['ammo'],
                             elapsed=view['seconds'],territory=view['territory'],checkpointInventory=view,airbaseAmmo=view['airbaseAmmo'],
                             cash=data.get('economy',{}).get('cash',CONFIG['starting_cash']),
                             market=dict(session='preview',enabled=False,orders=orders,stock=received,revision=len(orders),supplies=view['supplies'],

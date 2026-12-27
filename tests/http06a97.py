@@ -35,7 +35,7 @@ def request(port, path, fields=(), body=None):
         for name, value in fields:
             conn.putheader(name, value)
         conn.endheaders(body)
-        if body is not None:
+        if body is not None and ("Content-Length",str(len(body)+1)) in fields:
             conn.sock.shutdown(socket.SHUT_WR)
         response = conn.getresponse()
         return response.status, response.read()

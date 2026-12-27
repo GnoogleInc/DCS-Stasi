@@ -84,7 +84,7 @@ static bool stock(View text,const char* data,int* out,int cap,int& count,int& to
 
 // Find the newest complete current-release heartbeat. Unusual records that
 // exceed the normal output buffer are passed back to the reference reader.
-API int heartbeat(const char* data,int size,const char* prefix,int* out,int cap) noexcept {
+API int theatre_heartbeat(const char* data,int size,const char* prefix,int* out,int cap,const char* station) noexcept {
     using namespace commander;
     View raw(data,size),marker(prefix);
     auto end=raw.rfind('\n');
@@ -100,7 +100,7 @@ API int heartbeat(const char* data,int size,const char* prefix,int* out,int cap)
         if (!line.starts_with("elapsed=")) continue;
         line.remove_prefix(8);
         View elapsed,event,items,field;
-        if (!split(line," ",elapsed) || !split(line," Rayak | stock=",event) ||
+        if (!split(line," ",elapsed) || !split(line,station,event) ||
             (event!="heartbeat" && event!="status") || !split(line," | occupied=",items)) continue;
         const auto dot=elapsed.find('.');
         int seconds;
@@ -215,5 +215,102 @@ API int airfield_layout(const char* data,int size,double cx,double cz,int* out,i
         }
         if (end==View::npos) return count;
         raw.remove_prefix(end+1);
+    }
+}
+
+// Apply an ordered checkpoint capture ledger against this theatre's opening owners.
+// 0 blue, 1 red, 2 neutral. Caller discards the output on any malformed entry.
+API int capture_ledger(const char* data,int size,const int* ids,const Byte* opening,
+                       int count,Byte* result) noexcept {
+    if (!data || !ids || !opening || !result || count<1 || size<1) return 0;
+    std::memcpy(result,opening,count);
+    View rest(data,size), previous;
+    if (rest=="none") return 1;
+    for (int n=0;n<count;++n) {
+        const auto end=rest.find('|');
+        View token=rest.substr(0,end);
+        if (token<=previous) return 0;
+        previous=token;
+        char code='b';
+        if (token.size()>2 && token[1]==':') {
+            code=token[0];
+            if (code=='b') return 0;
+            token.remove_prefix(2);
+        }
+        int key;
+        if (token.empty() || token.front()=='0' || !commander::integer(token,key,9,999999999)) return 0;
+        const auto index=std::lower_bound(ids,ids+count,key)-ids;
+        if (index==count || ids[index]!=key || opening[index]==0 || result[index]!=opening[index]) return 0;
+        if (code=='b') result[index]=0;
+        else if ((code=='r' || code=='d') && opening[index]==2) result[index]=1;
+        else if (code=='n' && opening[index]==1) result[index]=2;
+        else return 0;
+        if (end==View::npos) return 1;
+        rest.remove_prefix(end+1);
+    }
+    return 0;
+}
+
+// Retain the ABI 3 entry point used by existing Syria host tools.
+API int heartbeat(const char* data,int size,const char* prefix,int* out,int cap) noexcept {
+    return theatre_heartbeat(data,size,prefix,out,cap," Rayak | stock=");
+}
+
+// Match territoryCapture.wire's lexical sort (site identifiers vary in width).
+API int restore_territory(const int* ids,const Byte* opening,const Byte* current,
+                          const Byte* paid,int count,char* out,int capacity) noexcept {
+    if (!ids || !opening || !current || !paid || !out || count<1 || count>256 || capacity<4) return -1;
+    char storage[256][12];
+    std::array<View,256> parts;
+    int used=0;
+    for (int i=0;i<count;++i) {
+        if (ids[i]<1 || opening[i]>2 || current[i]>2) return -1;
+        if (current[i]==opening[i]) continue;
+        if (opening[i]==0) return -1;
+        char* token=storage[used];
+        char* digits=token;
+        if (current[i]!=0) {
+            *digits++=current[i]==2 ? 'n' : paid[i] ? 'r' : 'd';
+            *digits++=':';
+        }
+        const auto result=std::to_chars(digits,token+12,ids[i]);
+        if (result.ec!=std::errc{}) return -1;
+        parts[used++]=View(token,result.ptr-token);
+    }
+    if (!used) {
+        std::memcpy(out,"none",4);
+        return 4;
+    }
+    std::sort(parts.begin(),parts.begin()+used);
+    int size=0;
+    for (int i=0;i<used;++i) {
+        auto token=parts[i];
+        if (capacity-size<static_cast<int>(token.size())+(i!=0)) return -1;
+        if (i) out[size++]='|';
+        std::memcpy(out+size,token.data(),token.size());
+        size+=static_cast<int>(token.size());
+    }
+    return size;
+}
+
+// Loss entries carry a stable site ID and a one-based defender slot.
+API int garrison_losses(const int* ids,const int* limits,int count,
+                        const char* data,int size) noexcept {
+    if (!ids || !limits || count<1 || !data || size<0) return 0;
+    if (!size) return 1;
+    View rest(data,size), previous;
+    for (;;) {
+        const auto end=rest.find('|');
+        View token=rest.substr(0,end),site;
+        if (token<=previous) return 0;
+        previous=token;
+        int id,slot;
+        if (!commander::split(token,":",site) || site.empty() || token.empty() ||
+            site.front()=='0' || token.front()=='0' ||
+            !commander::integer(site,id,9,999999999) || !commander::integer(token,slot,3,256)) return 0;
+        const auto i=std::lower_bound(ids,ids+count,id)-ids;
+        if (i==count || ids[i]!=id || slot>limits[i]) return 0;
+        if (end==View::npos) return 1;
+        rest.remove_prefix(end+1);
     }
 }

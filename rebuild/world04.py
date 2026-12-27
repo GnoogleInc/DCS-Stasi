@@ -1,4 +1,4 @@
-"""Build a hostable Syria copy from the trusted release and validated numeric state."""
+"""Build a hostable campaign copy from the trusted release and validated numeric state."""
 from datetime import datetime,timedelta
 import hashlib,io,json,re,zipfile
 import release
@@ -115,7 +115,7 @@ def stamp(data, slot='', offset=0, liveries=None, fog_of_war=False):
     # Time/weather alone collide for unrelated saves and fresh campaigns.
     from campaign04 import encode
     payload=dict(
-        release=release.CURRENT, slot=slot, data=data, fog_of_war=fog_of_war,
+        release=release.CURRENT, theatre=release.THEATRE, slot=slot, data=data, fog_of_war=fog_of_war,
         warehouse=warehouse_catalog.fingerprint(), player_economy=player_economy.fingerprint(), opening=opening_stock.fleet(),
         ground=ground06.fingerprint(), enemy_flights=enemy07.fingerprint(),
         sandbox_economy=sandbox_economy11.fingerprint(),
@@ -199,6 +199,8 @@ def patch_runtime(raw):
     raw=site_scenery.patch_runtime(raw)
     raw=aircraft_manager.patch_runtime(raw)
     raw=ground_manager.patch_runtime(raw)
+    if release.CAUCASUS:
+        raw=release.localise(raw.decode('utf8')).encode('utf8')
     check_numeric_concat(raw)
     return raw
 

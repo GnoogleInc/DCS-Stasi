@@ -1,4 +1,4 @@
-"""Syria campaign checkpoints. No browser or mission filesystem access required."""
+"""Campaign checkpoints. No browser or mission filesystem access required."""
 import hashlib
 import native_campaign as native
 import tempfile
@@ -69,7 +69,7 @@ def envelope_bytes(data):
 def validate(data):
     if data.get('release')!=release.CURRENT or type(data.get('version')) is not int or data['version']!=5:
         raise ValueError('Save is not from the current release. Start a new campaign.')
-    if data['theatre']!='Syria' or type(data['seconds']) is not int or not 0<=data['seconds']<10**9:
+    if data['theatre']!=release.THEATRE or type(data['seconds']) is not int or not 0<=data['seconds']<10**9:
         raise ValueError('Invalid campaign header')
     seen=set()
     for o in data['orders']:
@@ -156,7 +156,7 @@ def inventory_view(data):
 class Campaign(Management,world04.HostWorld):
     def __init__(self,bridge):
         self.b=bridge
-        self.archive_root=bridge.profile/'StasiCampaign'/'Syria'
+        self.archive_root=bridge.profile/'StasiCampaign'/release.THEATRE
         # Release-scoped storage: an upgrade never silently imports older campaigns.
         self.root=self.archive_root/release.CURRENT
         self.root.mkdir(exist_ok=True,parents=True)
@@ -450,7 +450,7 @@ class Campaign(Management,world04.HostWorld):
             next_economy=player_economy.settle(next_economy,weapon_cut-self.weapon_committed,reserved,refund_cut-self.weapon_refund_committed)
             next_economy,blue_due=field_services.settle(self.services,service,next_economy,'blue',self.services['blueDue'],reserved)
             receipt=dict(wire=service_wire,blueDue=blue_due,redDue=red_due)
-            data=validate(dict(version=5,release=release.CURRENT,opening_policy=territory06.OPENING_POLICY,territory=next_territory,inventory=stock,theatre='Syria',seconds=seconds,fleet=rows,orders=orders,
+            data=validate(dict(version=5,release=release.CURRENT,opening_policy=territory06.OPENING_POLICY,territory=next_territory,inventory=stock,theatre=release.THEATRE,seconds=seconds,fleet=rows,orders=orders,
                            world=next_world,economy=next_economy,enemy=next_enemy,airbase_inventory=secondary,supply_ledger=next_supplies,ground=next_ground,charters=charters,outages=next_outages,services=receipt))
             self.store(data)
             self.checkpoint_data=data

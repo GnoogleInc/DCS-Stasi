@@ -106,9 +106,9 @@ def prepare(bridge,config,q,key,free=False):
     mass=0
     repairs=getattr(getattr(bridge,'campaign',None),'services',{}).get('repairs',{})
     if not free and kind=='Supplies' and 'w'+supply06.HQ in repairs:
-        raise RuntimeError('Rayak warehouse under repair')
+        raise RuntimeError('HQ warehouse under repair')
     if not free and kind!='Supplies' and 'r'+supply06.HQ in repairs:
-        raise RuntimeError('Rayak runway under repair')
+        raise RuntimeError('HQ runway under repair')
     if kind=='Supplies':
         if set(items)!={supply06.SKU} or type(items[supply06.SKU]) is not int or items[supply06.SKU]<1:
             raise ValueError('Invalid supply quantity')

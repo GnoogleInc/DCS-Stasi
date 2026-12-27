@@ -17,6 +17,7 @@ def block(start,end):
     return source[i:source.index(end,i)]
 
 vm=lua51.LuaRuntime()
+vm.globals().siteCount=len(world04.territory06.SITES)
 vm.execute('''
 garrison={};territoryCapture={}
 function point(p) return p.x and p.z end
@@ -75,7 +76,7 @@ for _,s in ipairs(territoryMap.sites) do
     assert(gaps==0 and #plan==1 and garrison.inside(s,plan[1]) and distance(centre,plan[1])<=200^2,s.name)
     checked=checked+1
 end
-assert(checked==201)
+assert(checked==siteCount)
 local s={id=1,x=0,z=0,radius=2000,vertices={},owner="red"}
 territoryMap.sites={s}
 local defs={{name="a",x=0,y=0,type="BMP-2"},{name="b",x=80,y=0,type="T-72B"},
@@ -110,4 +111,4 @@ assert(#territoryCapture.ground(1)==0)
 tick(460);tick(480)
 assert(not next(a.groups) and not next(groups))
 ''')
-print('All 201 site outlines, shared Red coverage, losses, reinforcement, ownership, terrain and stream cleanup passed')
+print('All campaign site outlines, shared Red coverage, losses, reinforcement, ownership, terrain and stream cleanup passed')

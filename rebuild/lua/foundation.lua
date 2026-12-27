@@ -140,9 +140,9 @@ local nextRamp=started+5
 local warned={}
 local retryAt={}
 local lastRampReport=""
-local function log(s) env.info("[STASI-06a97] "..s) end
+local function log(s) env.info("[STASI-06a98] "..s) end
 local function warn(s)
-    if not warned[s] then warned[s]=true;env.warning("[STASI-06a97] "..s) end
+    if not warned[s] then warned[s]=true;env.warning("[STASI-06a98] "..s) end
 end
 -- Generated from sites06.json; legacy Crossfire circle/quad rendering.
 local territoryMap={sites={
@@ -690,7 +690,7 @@ local function status(event)
     local parts={}
     for k,n in pairs(stock) do parts[#parts+1]=k..":"..n end
     table.sort(parts)
-    local line=string.format("[STASI-06a97] elapsed=%.1f %s Rayak | stock=%s | occupied=%d | parked=%d | held=%d | lost=%d",
+    local line=string.format("[STASI-06a98] elapsed=%.1f %s Rayak | stock=%s | occupied=%d | parked=%d | held=%d | lost=%d",
         (terminalTime or timer.getTime()-started+campaignOffset),event,table.concat(parts,","),sum.occupied,sum.parked,sum.held,sum.lost)
     env.info(line);return line
 end
@@ -1942,6 +1942,13 @@ end
 function supplierOptions.offshoreOrigin(b,slot)
     local bp=b:getPoint()
     local seed=coord.LLtoLO(33.90,35.30,3800)
+    -- Coastal HQs need room for the slowdown leg and the 8 NM final gate.
+    -- Select the closest verified open water to the theatre's arrival area.
+    local arrivalArea=supplierOptions.arrivalArea
+    local function rank(p)
+        if not arrivalArea then return p.d2 end
+        return (p.x-bp.x-arrivalArea.x)^2+(p.z-bp.z-arrivalArea.z)^2
+    end
     local function water(x,z)
         return land.getSurfaceType({x=x,y=z})==3
     end
@@ -1961,7 +1968,7 @@ function supplierOptions.offshoreOrigin(b,slot)
             end
         end
         table.sort(cache.grid,function(a,c)
-            if a.d2~=c.d2 then return a.d2<c.d2 end
+            if rank(a)~=rank(c) then return rank(a)<rank(c) end
             if a.x~=c.x then return a.x<c.x end
             return a.z<c.z
         end)
@@ -2003,7 +2010,7 @@ function supplierOptions.offshoreOrigin(b,slot)
             for iz=-8,8 do
                 local p={x=coarse.x+ix*250,z=coarse.z+iz*250}
                 p.d2=distance(p,bp)
-                if p.d2>=2000^2 and p.d2<best.d2 and separated(p) and openSea(p) then best=p end
+                if p.d2>=2000^2 and rank(p)<rank(best) and separated(p) and openSea(p) then best=p end
             end
         end
         cache.slots[#cache.slots+1]=best

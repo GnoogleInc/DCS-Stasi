@@ -31,7 +31,7 @@ def checkpoints(profiles):
     rows = []
     for mode, profile in profiles.items():
         index = Management()
-        index.base = profile/'StasiCampaign'/'Syria'/release.CURRENT
+        index.base = profile/'StasiCampaign'/release.THEATRE/release.CURRENT
         index.selection = dict(active='original', next=None)
         index.history_cache = {}
         index.blocked = False
@@ -106,7 +106,7 @@ class Desktop:
         if choice=='new':
             if campaign.blocked or campaign.selection['next'] or campaign.files(campaign.root):
                 campaign.command(dict(args,action='new'))
-            self.note('Preparing a new Syria campaign.')
+            self.note(f'Preparing a new {release.THEATRE} campaign.')
             return
         if choice=='import':
             envelope = self.imported
@@ -201,7 +201,12 @@ class Desktop:
                 return
             if self.phase!='idle' or self.checking:
                 raise RuntimeError('Wait until hosting and update checks have finished.')
-            if action=='check':
+            if action=='switch-theatre':
+                if not (ROOT/'Stasi.exe').is_file():
+                    raise RuntimeError('The Stasi desktop executable is missing.')
+                self.phase='closing'
+                self.notify('T')
+            elif action=='check':
                 self.checking=True
                 self.available=None
                 self.note('Checking GitHub main for updates…')
@@ -280,7 +285,9 @@ class Desktop:
 
 def handler(desktop):
     token=secrets.token_hex(32)
-    page=(ROOT/'rebuild'/'Desktop.html').read_text(encoding='utf8').replace('__DESKTOP_TOKEN__',token).encode()
+    page=release.localise((ROOT/'rebuild'/'Desktop.html').read_text(encoding='utf8'))
+    page=page.replace('__OTHER_MAP__','Syria' if release.CAUCASUS else 'Caucasus')
+    page=page.replace('__DESKTOP_TOKEN__',token).encode()
     class Control(BaseHTTPRequestHandler):
         def reply(self,code,value):
             html=isinstance(value,bytes)

@@ -15,6 +15,7 @@ def block(start,end):
     i=source.index(start)
     return source[i:source.index(end,i)]
 lua=lua51.LuaRuntime()
+lua.globals().homeField=release.HQ
 lua.compile(Path('rebuild/StasiDebugHook.lua').read_text())
 lua.execute('''
 debugSession="test";debugQueue={};debugLastReport=0
@@ -58,7 +59,7 @@ local function flight(id)
     return f
 end
 local f=flight('a')
-local event={id=1,initiator=unit,place={getName=function()return "Rayak" end}}
+local event={id=1,initiator=unit,place={getName=function()return homeField end}}
 handler.onEvent(nil,event)
 assert(f.touchAtBase and active)
 trackFlight(b,11,true,false)

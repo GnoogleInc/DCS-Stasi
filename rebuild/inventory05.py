@@ -13,7 +13,7 @@ PRE_F104_KEYS=PRE_EXPANSION_KEYS-{'w_aim_9j','w_mk_82snakeye'}
 
 def validate_stock(stock):
     if not isinstance(stock,dict) or set(stock) not in (set(CORE_KEYS),PRE_F104_KEYS,PRE_EXPANSION_KEYS,EDITION_6_KEYS,EDITION_7_KEYS,EDITION_8_KEYS,set(KEYS)) or any(type(n)!=int or not 0<=n<=1000000 for n in stock.values()):
-        raise ValueError('Invalid Rayak stock')
+        raise ValueError('Invalid HQ stock')
     return {key:stock.get(key,0) for key in KEYS}
 
 
@@ -51,7 +51,7 @@ def parse_report(raw):
 
 def validate_sites(sites, territory):
     eligible={str(s['id']) for s in territory06.SITES if s['kind']=='airbase'
-              and s['name']!='RAYAK'}
+              and s['owner']!='blue'}
     if not isinstance(sites,dict) or not set(sites)<=eligible:
         raise ValueError('Invalid friendly airbase inventory')
     return {site:validate_stock(stock) for site,stock in sites.items()}

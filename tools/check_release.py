@@ -20,6 +20,10 @@ sys.path.insert(0, str(ROOT / 'rebuild'))
 import release
 
 problems = []
+text = release.RUNTIME.read_text(encoding='utf8')
+if release.CAUCASUS:
+    from package_caucasus import script
+    text = script(text)
 miz = release.MISSION
 sha = Path(str(miz) + '.sha256')
 if not miz.is_file():
@@ -29,9 +33,8 @@ else:
     if not sha.is_file() or sha.read_text().split()[0] != digest:
         problems.append(miz.name + ' does not match its .sha256')
     with zipfile.ZipFile(miz) as z:
-        if z.testzip() or z.read(release.SCRIPT) != release.RUNTIME.read_bytes():
+        if z.testzip() or z.read(release.SCRIPT).decode().replace('\r\n','\n') != text or z.read('theatre').decode()!=release.THEATRE:
             problems.append('rebuild/lua/foundation.lua differs from the script in ' + miz.name)
-text = release.RUNTIME.read_text(encoding='utf8')
 if '[STASI-%s]' % release.CURRENT not in text:
     problems.append('runtime does not log as STASI-' + release.CURRENT)
 try:

@@ -5,14 +5,29 @@ Nothing else in rebuild/ should spell a release tag.  tools/check_release.py
 fails if one does.
 """
 import re
+import os
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-CURRENT = '06a97'
+CURRENT = '06a98'
 # Only the current release is recognised. No old heartbeat or command wire.
 COMPATIBLE = DISPLAY = MARKET = LIVE = (CURRENT,)
 
-MISSION_NAME = 'DCS_Stasi_Foundation_%s.miz' % CURRENT
+THEATRE = os.environ.get('STASI_THEATRE', 'Syria')
+if THEATRE not in ('Syria', 'Caucasus'):
+    raise ValueError('Unknown Stasi theatre')
+CAUCASUS = THEATRE == 'Caucasus'
+HQ = 'Batumi' if CAUCASUS else 'Rayak'
+RUNWAYS = ('31','13') if CAUCASUS else ('04','22')
+SUFFIX = '_Caucasus' if CAUCASUS else ''
+
+def localise(text):
+    if not CAUCASUS:
+        return text
+    return (text.replace('Rayak', HQ).replace('RAYAK', HQ.upper())
+            .replace('Syria', THEATRE).replace('SYRIA', THEATRE.upper()))
+
+MISSION_NAME = 'DCS_Stasi_Foundation_%s%s.miz' % (CURRENT, SUFFIX)
 MISSION = ROOT / 'releases' / MISSION_NAME
 RUNTIME = ROOT / 'rebuild' / 'lua' / 'foundation.lua'
 SCRIPT = 'l10n/DEFAULT/foundation.lua'
@@ -30,5 +45,5 @@ def prefix(tag=None):
 
 def host_name(slot):
     """File name of a prepared campaign copy (slot is 'A' or 'B')."""
-    return 'Stasi_%s_%s.miz' % (CURRENT, slot)
+    return 'Stasi_%s%s_%s.miz' % (CURRENT, SUFFIX, slot)
 

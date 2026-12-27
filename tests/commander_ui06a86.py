@@ -1,18 +1,17 @@
-"""Optional Playwright check with the Syria catalogue and simulated HTTP replies."""
+"""Optional Playwright check with the selected catalogue and simulated HTTP replies."""
 from pathlib import Path
 import json,sys,os
 sys.path.insert(0,'rebuild')
-import commander_map
+import commander_map, commander03, frontline21, release
 from playwright.sync_api import sync_playwright
-s=json.load(open('rebuild/sites06.json'))
-s['frontEdges']=json.load(open('rebuild/front_edges21.json'))['edges']
-state=dict(status='recent',hook='active',admitted=True,territoryReady=True,elapsed=460,territory={str(k['id']):k['owner'] for k in s['sites']},cash=90000,groundControl=dict(session='a'*32,enabled=True),terrainRows=224,fogOfWar=False,deployZones=[],journeys=[],enemyObjectives=[dict(site=120,action='cap',score=83,reason='guard-base',status='selected')],enemy=dict(seconds=460,commander=dict(mode='defend',reason='Repeated contacts',priority='air',site='RAYAK',review=900)),enemyLiveFlights={'15':dict(group='G',site=120,job='cap',phase='airborne',position=dict(x=60000,z=50000),fuel=88,path=[dict(x=60000,z=60000,y=0,speed=0),dict(x=-120000,z=32000,y=5000,speed=160),dict(x=40000,z=-20000,y=0,speed=90)],workIndex=2)})
+s=frontline21.catalogue()
+state=dict(status='recent',hook='active',admitted=True,territoryReady=True,elapsed=460,territory={str(k['id']):k['owner'] for k in s['sites']},cash=90000,groundControl=dict(session='a'*32,enabled=True),terrainRows=224,fogOfWar=False,deployZones=[],journeys=[],enemyObjectives=[dict(site=120,action='cap',score=83,reason='guard-base',status='selected')],enemy=dict(seconds=460,commander=dict(mode='defend',reason='Repeated contacts',priority='air',site=release.HQ.upper(),review=900)),enemyLiveFlights={'15':dict(group='G',site=120,job='cap',phase='airborne',position=dict(x=60000,z=50000),fuel=88,path=[dict(x=60000,z=60000,y=0,speed=0),dict(x=-120000,z=32000,y=5000,speed=160),dict(x=40000,z=-20000,y=0,speed=90)],workIndex=2)})
 state['territory']['120']='neutral'
 orders=[]
 errors=[]
 def serve(route):
  url=route.request.url.split('local')[-1]
- if url=='/':return route.fulfill(path='rebuild/Commander.html',content_type='text/html')
+ if url=='/':return route.fulfill(body=commander03.commander_page(commander03.HTML),content_type='text/html')
  if url.startswith('/api/terrain'):return route.fulfill(body=commander_map.relief({i:[0 if j<80 else 10 for j in range(224)]for i in range(224)}),content_type='image/png')
  if url=='/api/ground':orders.append(route.request.post_data_json);return route.fulfill(json={'id':'1'*32})
  route.fulfill(json={'/api/sites':s,'/api/state':state,'/api/reference':{'captureCost':{'ground':5000,'air':15000},'goods':{},'manualGround':[]},'/api/catalog':[]}.get(url,{}))

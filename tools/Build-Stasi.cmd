@@ -7,7 +7,8 @@ if errorlevel 1 exit /b 1
 set "HEADERS=%SDK%\build\native\include"
 where cl.exe >nul 2>&1
 if not errorlevel 1 (
- cl /nologo /O2 /MT /W3 /I"%HEADERS%" tools\stasi_app.c /Fe:Stasi.exe user32.lib gdi32.lib shell32.lib ole32.lib uuid.lib /link /SUBSYSTEM:WINDOWS /MACHINE:X64
+ cl /std:c++20 /EHsc /nologo /O2 /MT /W3 /I"%HEADERS%" tools\stasi_app.cpp /Fe:Stasi.exe user32.lib gdi32.lib shell32.lib ole32.lib uuid.lib /link /SUBSYSTEM:WINDOWS /MACHINE:X64
  exit /b
 )
-py -3 -m ziglang cc -I"%HEADERS%" -target x86_64-windows-gnu -Os -s -municode -Wl,--subsystem,windows tools\stasi_app.c -o Stasi.exe -luser32 -lgdi32 -lshell32 -lole32 -luuid
+py -3 -m ziglang c++ -std=c++20 -I"%HEADERS%" -target x86_64-windows-gnu -Os -s -municode -Wl,--subsystem,windows tools\stasi_app.cpp -o Stasi.exe -luser32 -lgdi32 -lshell32 -lole32 -luuid
+

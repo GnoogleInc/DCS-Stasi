@@ -76,7 +76,12 @@ def configure_host(dll):
     dll.finish_save.argtypes = [buf,num,ct.c_uint32,buf,num]
     dll.save_lines.argtypes = [text,num,text,buf,num]
     dll.host_status.argtypes = [num,num,ct.c_double,buf]
-    dll.heartbeat.argtypes = [text,num,text,buf,num]
+    dll.theatre_heartbeat.argtypes = [text,num,text,buf,num,text]
+    dll.weapon_account.argtypes = [ct.c_int64]*7+[buf]
+    dll.service_account.argtypes = [ct.c_int64]*3+[num,buf,buf,buf]
+    dll.capture_ledger.argtypes = [text,num,buf,text,num,buf]
+    dll.restore_territory.argtypes = [buf,text,text,text,num,buf,num]
+    dll.garrison_losses.argtypes = [buf,buf,num,text,num]
     dll.checkpoint_fleet.argtypes = [text,num,buf,num]
     dll.journeys.argtypes = [text,num,buf]
     dll.terrain_row.argtypes = [text,num,buf]
@@ -239,7 +244,7 @@ class Checkpoint:
 
 def heartbeat(raw):
     fields=(ct.c_int*(9+3*256))()
-    count=lib.heartbeat(raw,len(raw),release.prefix(),fields,256)
+    count=lib.theatre_heartbeat(raw,len(raw),release.prefix(),fields,256,(" "+release.HQ+" | stock=").encode())
     if count<0:
         return None if count==-1 else NotImplemented
     start,pos,size,event,occupied,parked,held,lost,available=fields[:9]
@@ -248,7 +253,7 @@ def heartbeat(raw):
         j,n,value=fields[i:i+3]
         stock[raw[j:j+n].decode('ascii')]=value
     return start,dict(release=release.CURRENT,elapsed=float(raw[pos:pos+size]),
-        event='heartbeat' if event else 'status',hq='Rayak',native=True,stock=stock,
+        event='heartbeat' if event else 'status',hq=release.HQ,native=True,stock=stock,
         available=available,occupied=occupied,parked=parked,held=held,lost=lost)
 
 

@@ -20,7 +20,7 @@ SINGLE = re.compile(
     r'^missionCommands\.addCommandForCoalition\(BLUE,"([^"\n]+)",nil,function\(\)\n'
     r'.*?^end\)\n', re.M | re.S)
 RUNWAYS = re.compile(
-    r'^for _,choice in ipairs\(\{"automatic","04","22"\}\) do\n'
+    r'^for _,choice in ipairs\(\{"automatic",(?:"04","22"|"31","13")\}\) do\n'
     r'    local value=choice\n'
     r'    missionCommands\.addCommandForCoalition\(BLUE,"Stasi \| Supplier runway "\.\.value,nil,function\(\)\n'
     r'.*?^end\n', re.M | re.S)
