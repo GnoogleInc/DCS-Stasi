@@ -17,6 +17,39 @@ def block(start,end):
 lua=lua51.LuaRuntime()
 lua.globals().homeField=release.HQ
 lua.compile(Path('rebuild/StasiDebugHook.lua').read_text())
+# The hook can submit the same request three times when its return is blank.
+lua.execute('''
+local ready=true
+local debugSession="live"
+local debugSeen,debugTotal={},0
+local debugQueue={{action="supplier"}}
+local landingTests={}
+local lastReport=500
+local messages={}
+local function log(s)messages[#messages+1]=s end
+local function spec(kind)return kind=="F-16C_50" end
+''' + block('local Fleet={}','function Fleet.claim')+
+block('local outcomes={}', 'local depot={')+
+block('StasiDebug={}', 'local supplierTypes=')+'''
+local id=string.rep("a",32)
+fleet=Fleet.new()
+local before=#fleet.records
+for i=1,3 do
+    local result=StasiDebug.submit("live",id,"add","F-16C_50",2,"")
+    assert(result==(i==1 and "applied" or "duplicate"))
+end
+assert(#messages==1 and messages[1]:find("result=applied detail=debug stock added: 2"))
+assert(#fleet.records==before+2 and checkpointRequested and lastReport==-100)
+assert(#debugQueue==1 and debugQueue[1].action=="supplier")
+assert(StasiDebug.submit("live",string.rep("b",32),"add","unknown",2,"")=="rejected")
+assert(#fleet.records==before+2)
+while #fleet.records<248 do table.insert(fleet.records,{}) end
+aircraftPending.reserved=true
+assert(StasiDebug.submit("live",string.rep("c",32),"add","F-16C_50",2,"")=="rejected")
+assert(#fleet.records==248)
+''')
+lua=lua51.LuaRuntime()
+lua.globals().homeField=release.HQ
 lua.execute('''
 debugSession="test";debugQueue={};debugLastReport=0
 outcomes={};paid={};aircraftPending={};supplierOptions={}

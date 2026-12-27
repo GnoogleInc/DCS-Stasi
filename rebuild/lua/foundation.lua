@@ -126,6 +126,7 @@ end
 local fleet=Fleet.new()
 local BLUE=coalition.side.BLUE
 local campaignOffset=0
+local ready=false
 local terminal=false
 local terminalTime=nil
 local nextIncome=600
@@ -140,9 +141,9 @@ local nextRamp=started+5
 local warned={}
 local retryAt={}
 local lastRampReport=""
-local function log(s) env.info("[STASI-06a103] "..s) end
+local function log(s) env.info("[STASI-06a104] "..s) end
 local function warn(s)
-    if not warned[s] then warned[s]=true;env.warning("[STASI-06a103] "..s) end
+    if not warned[s] then warned[s]=true;env.warning("[STASI-06a104] "..s) end
 end
 -- Generated from sites06.json; legacy Crossfire circle/quad rendering.
 local territoryMap={sites={
@@ -695,7 +696,7 @@ local function status(event)
     local parts={}
     for k,n in pairs(stock) do parts[#parts+1]=k..":"..n end
     table.sort(parts)
-    local line=string.format("[STASI-06a103] elapsed=%.1f %s Rayak | stock=%s | occupied=%d | parked=%d | held=%d | lost=%d",
+    local line=string.format("[STASI-06a104] elapsed=%.1f %s Rayak | stock=%s | occupied=%d | parked=%d | held=%d | lost=%d",
         (terminalTime or timer.getTime()-started+campaignOffset),event,table.concat(parts,","),sum.occupied,sum.parked,sum.held,sum.lost)
     env.info(line);return line
 end
@@ -1314,6 +1315,24 @@ function StasiDebug.submit(session,id,action,kind,quantity,manifest)
     end
     if debugTotal>=500 then debugAck(id,"rejected","debug command limit");return "limit" end
     debugSeen[id]=true;debugTotal=debugTotal+1
+    -- Credits only update campaign records. Native writes stay in publish().
+    if action=="add" or action=="receipt" then
+        local ok,success,detail=pcall(function()
+            if not ready then return false,"campaign not ready" end
+            if #fleet.records+quantity+aircraftCount()>250 then return false,"debug fleet limit" end
+            if not spec(kind) then return false,"aircraft model unavailable" end
+            for i=1,quantity do
+                local r,reason=Fleet.credit(fleet,"debug-"..id.."-"..i,kind)
+                assert(r,reason)
+            end
+            return true,(action=="receipt" and "simulated delivery receipt: " or "debug stock added: ")..quantity
+        end)
+        if not ok then debugAck(id,"review",success);return "review" end
+        local state=success and "applied" or "rejected"
+        if success then lastReport=-100 end
+        debugAck(id,state,detail)
+        return state
+    end
     debugQueue[#debugQueue+1]={id=id,action=action,kind=kind,quantity=quantity,cargo=cargo,
         batchAt=((action=="aircraft" and manifest=="batch") or cargo) and timer.getTime() or nil}
     if cargo then promise(debugQueue[#debugQueue],timer.getTime()) end
@@ -3023,13 +3042,7 @@ local function trackFlight(b,now,safe,busy)
             for i=1,q.quantity do eligible[i].state="removed" end
             return true,"removed "..q.quantity.." available aircraft; ramp retirement follows"
         end
-        if #fleet.records+q.quantity+aircraftCount()>250 then return false,"debug fleet limit" end
-        if not spec(q.kind) then return false,"aircraft model unavailable" end
-        for i=1,q.quantity do
-            local r,reason=Fleet.credit(fleet,"debug-"..q.id.."-"..i,q.kind)
-            assert(r,reason)
-        end
-        return true,(q.action=="receipt" and "simulated delivery receipt: " or "debug stock added: ")..q.quantity
+        return false,"unsupported queued action"
     end)
     if q.action=="aircraft" then
         for _,order in ipairs(q.dispatchedOrders or {q}) do
@@ -3149,7 +3162,6 @@ local function captureWorld()
     end
     return table.concat(stands,"|")..";"..table.concat(flight,"|")..";"..weather
 end
-local ready=false
 local boot=debugSession
 local nextSave,sequenceNo=60,0
 

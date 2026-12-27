@@ -18,7 +18,12 @@ and save/rehost in that order. Fix failures in these systems before expanding
 the engine or optimising further. No native DCS verification is claimed for
 offline fixtures.
 
-## Current test · Foundation 06a103
+## Current test · Foundation 06a104
+
+Start a fresh campaign on either map. Earlier saves stay separate.
+In Debug → Aircraft stock, add two F-16C Block 50 aircraft while a delivery is pending. The mission credits the fleet immediately and requests a checkpoint. DCS warehouse updates still wait for player and slot checks. An applied acknowledgement confirms the campaign credit. Do not resend a queued request or overwrite request.txt.
+
+### Foundation 06a103
 
 Start a fresh campaign on Caucasus or Syria. Older saves remain separate.
 Order one F-16C Viper Block 50 and check that the ferry disappears at HQ and available inventory increases by one. If DCS misses touchdown, the tracker also recognises an airborne delivery found on the HQ runway or at a parking stand. It remembers the landing while busy and retries removal before crediting the aircraft. Check Orders and the mission log for the handoff.
