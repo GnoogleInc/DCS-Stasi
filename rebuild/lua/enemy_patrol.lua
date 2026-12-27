@@ -18,7 +18,7 @@ function enemyAir.patrolTasks(enabled,x,z,altitude,speed)
         roe(open),
         -- EngageTargets is an en-route task; the orbit is the timed main
         -- task. Do not treat engagement as a second finite main task.
-        {id="EngageTargets",params={targetTypes={"Air"},priority=0}},
+        {id="EngageTargets",params={targetTypes={"Air"},priority=0,maxDistEnabled=true,maxDist=30000}},
         {id="ControlledTask",params={
             task={id="Orbit",params={pattern="Circle",point={x=x,y=z},altitude=altitude,speed=speed}},
             stopCondition={duration=600}}}
@@ -38,4 +38,11 @@ function enemyAir.strikeTasks(groupId)
         roe(AI.Option.Air.val.ROE.OPEN_FIRE),
         {number=2,enabled=true,auto=false,id="AttackGroup",params={groupId=groupId}}}}}
     return hold,engage,hold
+end
+
+function enemyAir.openingTasks(site)
+    local start,work,finish=enemyAir.strikeTasks(0)
+    work.params.tasks[2]={number=2,enabled=true,auto=false,id="Bombing",params={
+        point={x=site.x,y=site.z},expend="All",attackQty=1,attackQtyLimit=true}}
+    return start,work,finish
 end

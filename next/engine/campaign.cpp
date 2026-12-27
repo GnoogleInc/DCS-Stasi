@@ -233,7 +233,7 @@ API int territory_yield(int sites, int oil, int factories, Money base, Money* ou
     if (!out || sites<0 || sites>100000 || oil<0 || factories<0 || oil>sites ||
         factories>sites-oil || base<0 || base>1000000000000LL) return 0;
     constexpr int discount[] = {0,10,12,14,16,18,20};
-    out[0] = (sites+oil)*base - std::max(0,sites-8)*(base*85/100);
+    out[0] = (sites+oil)*base;
     out[1] = discount[std::min(factories,6)];
     return 1;
 }

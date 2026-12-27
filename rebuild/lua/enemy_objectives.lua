@@ -31,6 +31,7 @@ function enemyAir.paidQueue(ids,now)
             if job.kind=="cap" and nativeCaps==0 then score,reason=100,"baseline-coverage";baseline=true
             elseif job.kind=="qrf" then score,reason=80,"reported-disturbance"
             elseif job.kind=="sead" then score,reason=78,"confirmed-radar"
+            elseif job.opening then score,reason=95,"opening-order"
             elseif job.kind=="strike" then
                 score,reason=job.operationId and 85 or 55,job.operationId and "operation-support" or "eligible-site-report"
             end
@@ -66,7 +67,7 @@ function enemyAir.chooseCombatObjective(now,extraOnly)
             add("strike",target.site.id,target.operationId and 85 or 55,target.operationId and "operation-support" or "eligible-site-report",target,"ground")
         end
     end
-    if not extraOnly and caps>0 then add("cap",0,30,"reserve-coverage",nil,"fighter") end
+    if not extraOnly and caps==1 then add("cap",0,30,"reserve-coverage",nil,"fighter") end
     for _,o in ipairs(rows) do enemyAir.rateObjective(o,now) end
     enemyAir.objectiveOrder(rows)
     local selected,assignment

@@ -392,14 +392,17 @@ class DebugBridge:
     def enemy_presence(self,session,elapsed,lines):
         if not session or not isinstance(elapsed,(int,float)):
             return None
-        pattern=re.compile(re.escape(release.prefix())+rb'red presence ([a-f0-9]{32}) (\d+) (\d+) (\d+) (\d+) (\d+)\r?$')
+        pattern=re.compile(re.escape(release.prefix())+rb'red presence ([a-f0-9]{32}) (\d+) (\d+) (\d+) (\d+) (\d+)(?: ([a-z]+) ([a-z]+))?\r?$')
         for line in reversed(lines):
             m=pattern.search(line)
             if m and m[1].decode()==session:
-                seconds,pending,verified,airborne,missing=map(int,m.groups()[1:])
+                seconds,pending,verified,airborne,missing=map(int,m.groups()[1:6])
                 if not -15<=elapsed-seconds<=25 or airborne>verified or max(pending,verified,missing)>250:
                     return None
-                return dict(seconds=seconds,pending=pending,verified=verified,airborne=airborne,missing=missing)
+                result=dict(seconds=seconds,pending=pending,verified=verified,airborne=airborne,missing=missing)
+                if m[7]:
+                    result.update(cruise=m[7].decode(),ballistic=m[8].decode())
+                return result
         return None
 
     def airbase_bounds(self, session, lines):
@@ -580,7 +583,7 @@ class DebugBridge:
     def enemy_live_flights(self,session,elapsed,lines):
         if not session or not isinstance(elapsed,(int,float)):
             return {}
-        pattern=re.compile(re.escape(release.prefix())+rb'red live flight ([a-f0-9]{32}) (\d{1,12}) (airborne|returning|departing|landed|retiring|planned|registering) (\d+) (\d+) (-?\d+)(?: (cap|qrf|strike|sead|escort|recon|delivery|awacs) (\d+)(?: (cap|qrf|strike|bomber|recon|delivery|returning|awacs) (routine|priority) (\d+) (\d+) (\d+))?)?(?: (sam-avoidance|sam-detected|sam-diverted|sam-return-diverted))?(?: group=([\w-]+) loadout=([\w-]+))?(?: route=(\d{1,9}),(\d{1,4}),(direct|detour))?\r?$')
+        pattern=re.compile(re.escape(release.prefix())+rb'red live flight ([a-f0-9]{32}) (\d{1,12}) (airborne|returning|departing|landed|retiring|planned|registering) (\d+) (\d+) (-?\d+)(?: (cap|qrf|strike|sead|escort|recon|delivery|awacs) (\d+)(?: (cap|qrf|strike|bomber|recon|delivery|returning|awacs) (routine|priority) (\d+) (\d+) (\d+))?)?(?: (response-unsafe|alert-expired|sam-avoidance|sam-detected|sam-diverted|sam-return-diverted))?(?: group=([\w-]+) loadout=([\w-]+))?(?: route=(\d{1,9}),(\d{1,4}),(direct|detour))?\r?$')
         result={}
         for line in lines:
             m=pattern.search(line)

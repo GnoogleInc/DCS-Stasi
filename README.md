@@ -18,7 +18,16 @@ and save/rehost in that order. Fix failures in these systems before expanding
 the engine or optimising further. No native DCS verification is claimed for
 offline fixtures.
 
-## Current test · Foundation 06a99
+## Current test · Foundation 06a100
+
+Stop the previous host, update Stasi and start a fresh campaign. Older saves remain on disk. Use the new mission prepared by the host.
+
+- Both coalitions receive $5,000 per productive site and $10,000 per oil site every ten campaign minutes. Every site pays in full. On a new Caucasus campaign Blue starts at $5,000 and Red at $320,000 per payment.
+- Nearby alerts share one QRF group. Four response aircraft can be committed across the map, including reservations and returning flights. Two patrol groups can cover separate areas. Reports expire for dispatch after five minutes. Old alerts, reported defences and nearby losses can recall flights.
+- A fresh start gives Red one scenario launcher and requests one paid cruise missile bomber mission against the published starting HQ. Commander shows the opening orders in Enemy. Only a matching DCS missile shot event changes the status to fired. Timed saves skip the opening orders on rehost.
+- The Caucasus arrival reload test uses Batumi runway choices 31 and 13. The prepared missions and simulated controllers passed offline checks. Verify actual aircraft departures and weapon releases in DCS.
+
+### Foundation 06a99
 
 Caucasus startup now checks Batumi against the airport ID used by its Blue warehouse (22). Syria retains Rayak (32). Stage 3 reports whether the mission is waiting for the Blue HQ, ammunition preparation or the weapons budget. The host retries a missing budget file on a current-session budget report.
 

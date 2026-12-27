@@ -67,7 +67,8 @@ def script(text):
     if text.count(marker)!=1:
         raise ValueError('HQ airfield binding missing or ambiguous')
     text=text.replace(marker,'local name,expected="%s",%d'%(hq['airbase'],hq['id']))
-    # Keep the synthetic north-south arrival self-test independent of this runway.
+    # Exercise both configured runway choices in the arrival reload check.
+    text=text.replace('ipairs({"04","22"})','ipairs({"31","13"})').replace('pref=="04"','pref=="31"')
     text=text.replace('local supplierOptions={roundtrip=false,','local supplierOptions={arrivalArea={x=-4000,z=-30000},roundtrip=false,')
     text=text.replace('math.rad(40)', 'math.rad(310)')
     for old,new in zip(('04','22'),release.RUNWAYS):

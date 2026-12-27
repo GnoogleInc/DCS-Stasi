@@ -55,7 +55,7 @@ def prepare(report, *, packaged_only=False):
         if pixels({}, dll) != bytes(224*897):
             raise ValueError('Campaign library self-test failed')
         result = (ct.c_int64*2)()
-        if not dll.territory_yield(9,1,2,100,result) or tuple(result)!=(915,12):
+        if not dll.territory_yield(9,1,2,100,result) or tuple(result)!=(1000,12):
             raise ValueError('Campaign economy self-test failed')
         lib = dll
         report('C++ campaign library enabled (Commander, terrain, units, reconnaissance, strategy, economy, operations, host, saves)')

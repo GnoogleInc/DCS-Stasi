@@ -27,7 +27,7 @@ for n in range(200):
     orders = [dict(action='aircraft',status='complete',cost=1234)] if n%2 else []
     with patch.object(economy05.territory06,"owned_kinds",return_value=kinds):
         actual = economy05.advance(state,seconds,end,orders,config,kinds)
-    rate = 100*(min(8,len(kinds))+kinds.count('oil')) + 15*max(0,len(kinds)-8)
+    rate = 100*(len(kinds)+kinds.count('oil'))
     periods,carry = divmod(state['carry']+end-seconds,600)
     earned = state['earned'] + periods*rate
     check(actual['earned']==earned)

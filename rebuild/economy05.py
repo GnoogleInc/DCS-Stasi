@@ -45,7 +45,7 @@ def productive(territory, damage):
 
 
 def site_policy(sites, base_rate):
-    """Base yield before the shared territory overhead and factory scale."""
+    """Full site yield before the factory discount scale."""
     sites = tuple(sites)
     return dict(rate=sum(base_rate * (2 if kind == 'oil' else 1) for kind in sites),
                 factory_discount=10 if 'factory' in sites else 0)
@@ -58,10 +58,7 @@ def territory_yield(kinds, base_rate, calculate_policy=site_policy):
         if native.lib.territory_yield(len(kinds),kinds.count('oil'),kinds.count('factory'),base_rate,result):
             return dict(rate=result[0],factory_discount=result[1])
     gross = calculate_policy(kinds, base_rate)
-    # Each additional site beyond eight retains 15% of base yield.
-    # Oil production is independent of the cost of holding more territory.
-    overhead = max(0, len(kinds)-8) * (base_rate * 85 // 100)
-    return dict(rate=gross['rate']-overhead,
+    return dict(rate=gross["rate"],
                 factory_discount=factory_discount(kinds.count('factory')))
 
 
